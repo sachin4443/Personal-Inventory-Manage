@@ -5,8 +5,8 @@ It uses the same Apps Script backend, Google Sheet and Drive folders. The backen
 
 | | |
 |---|---|
-| Ready-to-install debug APK | **`dist/PersonalInventory-1.0.0-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
-| Package | `com.personalinventory.app`, version 1.0.0 (code 1) |
+| Ready-to-install debug APK | **`dist/PersonalInventory-1.0.1-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
+| Package | `com.personalinventory.app`, version 1.0.1 (code 2) |
 | Android versions | 8.0 (API 26) to 16 (API 36) |
 | Web app it connects to | `WEB_APP_URL` in `android/gradle.properties` |
 
@@ -57,6 +57,7 @@ Other protections in the app:
 |---|---|
 | `./gradlew assembleDebug` | ✓ APK built |
 | JVM unit tests (`./gradlew testDebugUnitTest`): URL policy, invite-link parsing, MIME/accept mapping, file-name sanitising, chunk re-assembly, bridge message parsing | ✓ 18 / 18 |
+| Launch tests (Robolectric, simulated Android 15): app start, rotation, invite deep link, PDF viewer with a bad file. Added after 1.0.0 crashed on launch. The simulator has no real WebView, so these cover start-up up to the WebView set-up. | ✓ 3 / 3 |
 | Android Lint (`./gradlew lintDebug`) | ✓ 0 errors. The remaining warnings are newer-library notices and style hints. |
 | Signed release (`assembleRelease` with a test keystore) | ✓ R8-minified, 1.9 MB, signature verified |
 | **Bridge end-to-end** (`node tests/android-bridge-test.js`). Chromium (the same Blink engine as Android WebView) with an Android WebView user agent and phone screen. Uses the exact Apps Script frame layout (top page, cross-origin sandbox iframe, `/blank`, `document.write`), the **real unmodified web app and backend**, and a fake native side. | ✓ 21 / 21 |
@@ -95,12 +96,12 @@ The existing web-app suites still pass: backend 142/142, browser 19/19.
 
 ## 3. Install the debug APK
 
-1. Copy `dist/PersonalInventory-1.0.0-debug.apk` to the phone, or download it from the GitHub branch.
+1. Copy `dist/PersonalInventory-1.0.1-debug.apk` to the phone, or download it from the GitHub branch.
 2. Open it. Allow "Install unknown apps" for your file manager or browser when Android asks.
 3. Or install from a computer with USB debugging:
 
 ```bash
-adb install -r dist/PersonalInventory-1.0.0-debug.apk
+adb install -r dist/PersonalInventory-1.0.1-debug.apk
 ```
 
 The debug APK is signed with a debug key. Use it for testing and personal installs; use a release build (next section) for long-term use or Play Store.
@@ -190,7 +191,18 @@ Updating an existing deployment (**Manage deployments → Edit → New version**
 
 ---
 
-## 6. Limitations
+## 6. Version history
+
+- **1.0.1**: Fixes a crash immediately on opening. The file chooser read the app's package name while the screen was still being constructed (`FileChooser.kt`), which throws on every launch. A launch test now guards against this. Install it over 1.0.0; it uses the same signing key.
+- **1.0.0**: First build. It crashed on launch.
+
+If the app still closes on your phone, capture the crash with a USB cable and send it:
+
+```bash
+adb logcat -d -b crash
+```
+
+## 7. Limitations
 
 - **Google sign-in** ("Continue with my Google account") is hidden in the app because Google blocks sign-in inside embedded WebViews. Email-code sign-in works for the owner and for invited users. The web app in a browser still offers both.
 - **Needs internet.** All data lives in your Google Sheet/Drive and permissions are checked live, so there is no offline mode.
@@ -198,7 +210,7 @@ Updating an existing deployment (**Manage deployments → Edit → New version**
 - **Downloads on Android 8–9** are saved to the app's own Downloads folder (`Android/data/com.personalinventory.app/files/Download`). Android 10 and newer use the public **Downloads/PersonalInventory**.
 - **Android System WebView.** It must be reasonably current (2021 or newer). The app shows a message if it is too old.
 
-## 7. Source layout
+## 8. Source layout
 
 ```
 android/
@@ -216,5 +228,5 @@ android/
     UrlPolicy.kt, MimeUtil.kt, ChunkAssembler.kt, BridgeMessage.kt, AppFileProvider.kt
   app/src/test/…          JVM unit tests
 tests/android-bridge-test.js   end-to-end bridge verification against the real web app
-dist/PersonalInventory-1.0.0-debug.apk
+dist/PersonalInventory-1.0.1-debug.apk
 ```

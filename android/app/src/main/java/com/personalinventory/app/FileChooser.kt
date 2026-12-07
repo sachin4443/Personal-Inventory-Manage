@@ -41,7 +41,8 @@ class FileChooser(private val activity: AppCompatActivity) {
     private var multiple = false
     private var cameraFile: File? = null
 
-    private val authority = activity.packageName + ".files"
+    // Read lazily: the Activity has no Context yet while it is being constructed.
+    private val authority get() = activity.packageName + ".files"
     private val uploadsRoot get() = File(activity.cacheDir, "uploads")
 
     private val cameraPermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
