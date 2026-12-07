@@ -1,0 +1,41 @@
+package com.personalinventory.app
+
+import org.json.JSONObject
+
+/** Messages that bridge.js sends to native code. Parsing is unit-tested. */
+sealed class BridgeMessage {
+    object Hello : BridgeMessage()
+    object AppReady : BridgeMessage()
+    data class Session(val token: String?) : BridgeMessage()
+    data class Copy(val text: String) : BridgeMessage()
+    data class BackResult(val id: Int, val handled: Boolean) : BridgeMessage()
+    data class Error(val message: String) : BridgeMessage()
+    data class File(val chunk: ChunkAssembler.FileChunk) : BridgeMessage()
+
+    companion object {
+        private val TOKEN = Regex("^[a-f0-9]{40,128}$")
+
+        fun parse(raw: String?): BridgeMessage? {
+            if (raw == null || raw.length > 1_000_000) return null
+            val o = try { JSONObject(raw) } catch (_: Exception) { return null }
+            return when (o.optString("t")) {
+                "hello" -> Hello
+                "app-ready" -> AppReady
+                "session" -> {
+                    val tok = if (o.isNull("token")) null else o.optString("token")
+                    if (tok != null && !TOKEN.matches(tok)) null else Session(tok)
+                }
+                "copy" -> Copy(o.optString("text").take(5000))
+                "back-result" -> BackResult(o.optInt("id", -1), o.optBoolean("handled", false))
+                "error" -> Error(o.optString("message").take(300))
+                "file" -> try {
+                    File(ChunkAssembler.FileChunk(
+                        id = o.getString("id"), kind = o.getString("kind"),
+                        name = o.optString("name", "download"), mime = o.optString("mime", "application/octet-stream"),
+                        seq = o.getInt("seq"), total = o.getInt("total"), data = o.getString("data")))
+                } catch (_: Exception) { null }
+                else -> null
+            }
+        }
+    }
+}

@@ -2,6 +2,12 @@
   "name": "personal-inventory-tests",
   "private": true,
   "description": "Runs the Apps Script source against an in-memory Google services mock",
-  "scripts": { "test": "node run-tests.js", "ui": "node ui-test.js" },
-  "devDependencies": { "xlsx": "0.18.5" }
+  "scripts": {
+    "test": "node run-tests.js",
+    "ui": "node ui-test.js",
+    "android-bridge": "node android-bridge-test.js"
+  },
+  "devDependencies": {
+    "xlsx": "0.18.5"
+  }
 }

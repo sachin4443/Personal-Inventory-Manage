@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="surface">#121417</color>
+    <color name="on_surface">#E6E8EB</color>
+    <color name="muted">#A0A8B0</color>
+</resources>

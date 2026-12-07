@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A coin with a stack of notes behind it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#D8ECF8"
+        android:pathData="M30,36h40a4,4 0,0 1,4 4v22a4,4 0,0 1,-4 4h-40a4,4 0,0 1,-4 -4v-22a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#1F5F8B"
+        android:pathData="M36,42h28v2h-28zM36,48h18v2h-18z" />
+    <path android:fillColor="#F2C14E"
+        android:pathData="M68,60m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path android:fillColor="#C99A2E"
+        android:pathData="M68,60m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <path android:fillColor="#F2C14E"
+        android:pathData="M68,60m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+</vector>

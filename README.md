@@ -28,7 +28,8 @@ No external hosting or database.
 | 11 | Deployment instructions | `docs/DEPLOYMENT.md` |
 | — | Security design | `docs/SECURITY.md` |
 | — | Live self-test on your account | `apps-script/SelfTest.js` → `runSelfTest` |
-| — | Automated tests | `tests/run-tests.js` (backend, 142 checks), `tests/ui-test.js` (browser, 19 checks) |
+| — | Automated tests | `tests/run-tests.js` (backend, 142 checks), `tests/ui-test.js` (browser, 19 checks), `tests/android-bridge-test.js` (Android bridge, 21 checks) |
+| — | **Android app (Kotlin)** | `android/` → debug APK `dist/PersonalInventory-1.0.0-debug.apk`; build, signing and device checklist in **[docs/ANDROID.md](docs/ANDROID.md)** |
 
 Other modules: `Config.js` (schema/settings), `Db.js` (Sheets repository), `Security.js` (crypto, locks, validation, logs), `Inventory.js` (items/purchases/sales/collections/albums), `Api.js` (`doGet` + the single `apiCall` router).
 
