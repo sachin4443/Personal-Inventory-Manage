@@ -736,7 +736,21 @@ t('doGet serves the SPA, refuses framing, includes CSS/JS', () => {
   const out = ctx.doGet({ parameter: {} }); const html = out.getContent();
   return out.xfo === 'DEFAULT' && html.indexOf('window.APP_CONFIGURED = true') !== -1 && html.indexOf('apiCall') !== -1 && html.indexOf('<?') === -1;
 });
-t('Client never uses innerHTML (XSS-safe rendering)', () => !/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Client.html'), 'utf8')));
+t('Client and Mobile never use innerHTML (XSS-safe rendering)', () => ['Client.html', 'Mobile.html'].every((f) =>
+  !/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(fs.readFileSync(path.join(__dirname, '..', 'apps-script', f), 'utf8'))));
+t('v1.2: page carries the version and loads the phone layout before Client', () => {
+  const html = ctx.doGet({ parameter: {} }).getContent();
+  return html.indexOf('data-version="' + ctx.APP.VERSION + '"') !== -1 && html.indexOf('window.PI_MOBILE') !== -1 &&
+    html.indexOf('window.PI_MOBILE') < html.indexOf('var CORE');
+});
+t('v1.2: items list returns a thumbnail file for items with a photo', () => {
+  const tok = otpLogin(OWNER);
+  const list = okCall(tok, 'items.list');
+  const withImg = list.filter((i) => i.imageCount > 0);
+  ok(withImg.length > 0, 'fixture has an item with a photo');
+  return withImg.every((i) => okCall(tok, 'items.get', { itemId: i.itemId }).files.some((f) => f.kind === 'image' && f.fileId === i.thumbFileId)) &&
+    list.filter((i) => !i.imageCount).every((i) => !i.thumbFileId);
+});
 t('Only intended functions are public (all helpers end in "_")', () => {
   const src = fs.readdirSync(path.join(__dirname, '..', 'apps-script')).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(__dirname, '..', 'apps-script', f), 'utf8')).join('\n');
   const pub = [...src.matchAll(/^function ([A-Za-z0-9]+)\s*\(/gm)].map((m) => m[1]).sort();

@@ -290,6 +290,7 @@
 
   function signedOut(msg) {
     saveToken(null); S.user = null; S.cache = {};
+    if (S.mobile) M.onSignedOut();
     $('topbar').classList.add('hidden'); $('sidenav').classList.add('hidden');
     renderLogin(msg);
   }
@@ -301,8 +302,8 @@
       $('brandName').textContent = S.settings.appName;
       document.title = S.settings.appName;
       $('whoami').textContent = me.email + (me.role === 'owner' ? ' · Owner' : '');
-      $('topbar').classList.remove('hidden'); $('sidenav').classList.remove('hidden');
-      buildNav();
+      if (S.mobile) M.afterLogin();
+      else { $('topbar').classList.remove('hidden'); $('sidenav').classList.remove('hidden'); buildNav(); }
       if (S.params.share) {
         var t = S.params.share; S.params.share = null;
         return api('shared.openLink', { token: t }).then(function (r) { go('shared', { focus: r.itemIds }); }, function (e) { fail(e); go(defaultRoute()); });
@@ -314,6 +315,7 @@
 
   /* ---------------- login ---------------- */
   function renderLogin(message) {
+    if (S.mobile) return M.renderLogin(message);
     var app = clear($('app'));
     if (!window.APP_CONFIGURED) {
       app.appendChild(h('div', { class: 'center-card' }, h('h1', { text: 'Not set up yet' }),
@@ -421,18 +423,23 @@
   }
 
   var VIEWS = {};
-  function go(route, arg) {
+  function go(route, arg, opts) {
     S.route = route;
+    if (S.mobile) M.onNavigate(route, arg, opts || {});
     Array.prototype.forEach.call(document.querySelectorAll('#sidenav a'), function (a) { a.classList.toggle('active', a.getAttribute('data-route') === route); });
     var app = clear($('app'));
     app.appendChild(h('div', { class: 'spinner' }));
     var view = VIEWS[route];
-    if (!view || (S.user.role !== 'owner' && route !== 'shared')) view = VIEWS.shared;
+    if (!view || (S.user.role !== 'owner' && route !== 'shared' && route !== 'account')) view = VIEWS.shared;
     Promise.resolve().then(function () { return view(arg); }).then(function (node) {
       if (S.route !== route) return;
+      if (S.mobile) node = M.wrap(route, node);
       clear(app).appendChild(node);
       app.focus();
-    }).catch(function (e) { clear(app).appendChild(h('div', { class: 'card' }, h('h2', { text: 'Could not load' }), h('p', { text: e.message }))); });
+    }).catch(function (e) {
+      var err = h('div', { class: 'card' }, h('h2', { text: 'Could not load' }), h('p', { text: e.message }));
+      clear(app).appendChild(S.mobile ? M.wrap(route, err) : err);
+    });
   }
 
   function lists() {
@@ -1423,6 +1430,20 @@
     });
   }
 
+  /* ---------------- v1.2: phone layout (Mobile.html) ----------------
+   * The Android app (and ?ui=mobile) gets a phone-style UI: bottom navigation, full-screen forms,
+   * OTP boxes … It reuses everything below through this object; the server API is the same. */
+  var CORE = {
+    S: S, h: h, append: append, clear: clear, $: $, money: money, num: num, fmtDate: fmtDate, today: today, statusBadge: statusBadge,
+    api: api, toast: toast, fail: fail, busy: busy, modal: modal, confirmDialog: confirmDialog, field: field, input: input, select: select,
+    withBlank: withBlank, formData: formData, table: table, readFileB64: readFileB64, b64ToBlob: b64ToBlob, downloadB64: downloadB64,
+    copyText: copyText, shareSheet: shareSheet, showPdf: showPdf, discountText: discountText, invoiceDialog: invoiceDialog,
+    openInvoice: openInvoice, VIEWS: VIEWS, go: go, lists: lists, itemsCached: itemsCached, bulkDelete: bulkDelete,
+    publicLinkWizard: publicLinkWizard, shareWizard: shareWizard, filesSection: filesSection, logoEl: logoEl, itemShareText: itemShareText,
+    reportView: reportView, signedOut: signedOut, onLoggedIn: onLoggedIn, itemOptions: itemOptions, viewFile: viewFile, openShared: openShared
+  };
+  var M = typeof window.PI_MOBILE === 'function' ? window.PI_MOBILE(CORE) : null;
+
   /* ---------------- boot ---------------- */
   $('logoutBtn').addEventListener('click', function () {
     api('auth.logout').catch(function () {}).then(function () { signedOut('You have signed out.'); });
@@ -1431,8 +1452,10 @@
 
   function boot(params) {
     S.params = { invite: params.invite || null, share: params.share || null };
+    if (params.pub) return window.APP_CONFIGURED ? renderPublic(params.pub) : renderLogin(); // public catalogue: no sign-in, no session used
+    S.mobile = !!(M && M.shouldUse(params.ui));
+    if (S.mobile) M.enter();
     if (!window.APP_CONFIGURED) return renderLogin();
-    if (params.pub) return renderPublic(params.pub); // public catalogue: no sign-in, no session used
     api('auth.config').then(function (c) { S.settings = c; }).catch(function () {}).then(function () {
       var t = loadToken();
       if (t) { // an existing session wins; the invite flow is only needed when signed out
@@ -1447,7 +1470,7 @@
     google.script.url.getLocation(function (loc) {
       var p = loc && loc.parameter ? loc.parameter : {};
       var clean = function (v) { return typeof v === 'string' && /^[a-f0-9]{40,128}$/.test(v) ? v : null; };
-      boot({ invite: clean(p.invite), share: clean(p.share), pub: clean(p.pub) });
+      boot({ invite: clean(p.invite), share: clean(p.share), pub: clean(p.pub), ui: p.ui === 'mobile' || p.ui === 'classic' ? p.ui : null });
     });
   } else boot({});
 })();

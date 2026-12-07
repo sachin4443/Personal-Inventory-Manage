@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -33,6 +32,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     private val fileDispatcher = Dispatchers.Default.limitedParallelism(1)
 
     private val hideOverlay = Runnable { binding.loadingOverlay.visibility = View.GONE }
+    private lateinit var barBackground: BarBackground
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -169,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         appProxy = null
         binding.errorView.visibility = View.GONE
         binding.loadingOverlay.visibility = View.VISIBLE
+        splashStatusBar()
         handler.removeCallbacks(hideOverlay)
         handler.postDelayed(hideOverlay, 25_000)
         wv.loadUrl(url)
@@ -205,6 +207,7 @@ class MainActivity : AppCompatActivity() {
             is BridgeMessage.Error -> snack(msg.message)
             is BridgeMessage.File -> onFileChunk(msg.chunk)
             is BridgeMessage.ShareText -> share(msg.text, null, null, msg.target)
+            is BridgeMessage.Theme -> applyTheme(msg)
         }
     }
 
@@ -438,14 +441,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyInsets() {
+        barBackground = BarBackground(ContextCompat.getColor(this, R.color.surface), ContextCompat.getColor(this, R.color.splash))
+        binding.root.background = barBackground
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             v.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = maxOf(bars.bottom, ime.bottom))
+            barBackground.top = bars.top
             WindowInsetsCompat.CONSUMED
         }
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !night
+        splashStatusBar()
+    }
+
+    /** Status bar during the splash: brand blue with white icons. */
+    private fun splashStatusBar() = applyTheme(BridgeMessage.Theme(ContextCompat.getColor(this, R.color.splash), dark = true))
+
+    /** v1.2: the phone layout reports its top-bar colour; the status bar follows it. */
+    private fun applyTheme(t: BridgeMessage.Theme) {
+        barBackground.topColor = t.color
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !t.dark
     }
 
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_SHORT).show()

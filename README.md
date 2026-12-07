@@ -26,7 +26,7 @@ No external hosting or database.
 | # | Deliverable | File(s) |
 |---|---|---|
 | 1 | Apps Script source | `apps-script/*.js`, `apps-script/appsscript.json` |
-| 2 | Frontend HTML/CSS/JS | `apps-script/Index.html`, `Styles.html`, `Client.html` |
+| 2 | Frontend HTML/CSS/JS | `apps-script/Index.html`, `Styles.html`, `Client.html`, `Mobile.html` (v1.2 phone layout used by the Android app) |
 | 3 | Database initialisation | `apps-script/SetupDatabase.js` (+ `Setup.js` → `setupApp`) |
 | 4 | Drive folder creation | `apps-script/SetupDrive.js` |
 | 5 | Owner authentication | `apps-script/Auth.js` |
@@ -39,8 +39,8 @@ No external hosting or database.
 | — | Security design | `docs/SECURITY.md` |
 | — | Live self-test on your account | `apps-script/SelfTest.js` → `runSelfTest` |
 | — | Invoices & public links (v1.1) | `apps-script/Invoices.js`, `apps-script/PublicLinks.js`; schema upgrade in `SetupDatabase.js` → `ensureSchema_` |
-| — | Automated tests | `tests/run-tests.js` (backend, 179 checks), `tests/ui-test.js` (browser, 29 checks), `tests/android-bridge-test.js` (Android bridge, 24 checks) |
-| — | **Android app (Kotlin)** | `android/` → debug APK `dist/Seetaram-1.1.1-debug.apk`; build, signing and device checklist in **[docs/ANDROID.md](docs/ANDROID.md)** |
+| — | Automated tests | `tests/run-tests.js` (backend, 181 checks), `tests/ui-test.js` (browser, 29 checks), `tests/mobile-ui-test.js` (v1.2 phone layout, 15 checks), `tests/android-bridge-test.js` (Android bridge, 28 checks) |
+| — | **Android app (Kotlin)** | `android/` → debug APK `dist/Seetaram-1.2.0-debug.apk`; build, signing and device checklist in **[docs/ANDROID.md](docs/ANDROID.md)** |
 
 Other modules: `Config.js` (schema/settings), `Db.js` (Sheets repository), `Security.js` (crypto, locks, validation, logs), `Inventory.js` (items/purchases/sales/collections/albums), `Api.js` (`doGet` + the single `apiCall` router).
 
@@ -49,6 +49,8 @@ Other modules: `Config.js` (schema/settings), `Db.js` (Sheets repository), `Secu
 2. Run `setupApp` once from the editor.
 3. Deploy as a Web app (Execute as: **Me**).
 4. Run `runSelfTest` and confirm `ALL PASSED`.
+
+**Updating to v1.2 (phone design).** Copy all of `apps-script/` — including the **new `Mobile.html`** — then **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy**, and install `dist/Seetaram-1.2.0-debug.apk`. No database change. Browsers keep the classic layout (`?ui=mobile` previews the phone one).
 
 **Updating an existing installation to v1.1.**
 1. Copy the changed files from `apps-script/`, or run `clasp push`. The changed files are `Config.js`, `Api.js`, `Inventory.js`, `Reports.js`, `Backup.js`, `SetupDatabase.js`, `Client.html` and `Styles.html`, plus the new `Invoices.js` and `PublicLinks.js`.

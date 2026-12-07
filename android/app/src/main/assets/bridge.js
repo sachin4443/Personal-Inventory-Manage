@@ -13,6 +13,8 @@
  *   - hardware Back button                     → closes dialogs / menus / goes to the home screen
  *   - window.PIAndroidShare({target, text, file}) → Android share sheet / WhatsApp (v1.1 web app;
  *                                                older web apps simply never call it)
+ *   - window.PIAndroidTheme('#RRGGBB')         → status-bar / background colour of the v1.2 phone layout
+ *   - window.PIBack()  (v1.2 phone layout)     → asked first when Back is pressed
  *   - hides the two Google sign-in options that cannot work inside an Android WebView
  *
  * Messages go through the "PIAndroid" object that androidx.webkit injects only into
@@ -120,6 +122,11 @@
 
   /* ---------- native share (WhatsApp / any app) ---------- */
   function cleanTarget(t) { return t === 'whatsapp' ? 'whatsapp' : 'any'; }
+  /* v1.2: the phone layout tells the app which colour its top bar has (status bar follows it). */
+  window.PIAndroidTheme = function (color) {
+    if (typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color)) send({ t: 'theme', color: color });
+  };
+
   window.PIAndroidShare = function (o) {
     o = o || {};
     var text = String(o.text || '').slice(0, 5000), target = cleanTarget(o.target);
@@ -171,6 +178,9 @@
     return null;
   }
   function handleBack() {
+    if (typeof window.PIBack === 'function') {                        // 0. v1.2 phone layout has its own back stack
+      try { return window.PIBack() === true; } catch (e) { /* fall through to the generic rules */ }
+    }
     var modalRoot = document.getElementById('modalRoot');
     if (!modalRoot) return false;
     if (modalRoot.firstChild) {                                      // 1. close an open dialog

@@ -68,6 +68,13 @@ After any code change: **Deploy → Manage deployments → Edit → Version: New
 
 **Public catalogue links (v1.1)** let people open a view-only catalogue without signing in. They only work if *Who has access* is **Anyone**. With *Anyone with Google account*, a visitor must sign in to Google first; they still see only the catalogue.
 
+### Upgrading to 1.2 (phone design for the Android app)
+1. Copy every file in `apps-script/` into the project (or `clasp push`). **One file is new: `Mobile.html`** (HTML file, name `Mobile`). `Index.html`, `Client.html`, `Styles.html`, `Inventory.js`, `Api.js` and `Config.js` changed.
+2. **Deploy → Manage deployments → ✏ → Version: New version → Deploy** (same URL).
+3. Install `dist/Seetaram-1.2.0-debug.apk` over the old app. There is no database change in 1.2.
+
+The phone layout is used automatically inside the Android app. Browsers keep the classic layout; to preview the phone layout in a browser, add `?ui=mobile` to the web-app URL (`?ui=classic` goes back).
+
 ### Upgrading from 1.0 to 1.1 (Seetaram 1.1.1)
 The app name changes to **Seetaram** automatically when the old default name "Personal Inventory" is still set. A custom name you chose yourself is kept; you can change it any time in Settings → App name. Existing Drive folders and the database spreadsheet keep their names, because the app finds them by ID.
 

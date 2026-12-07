@@ -3,6 +3,7 @@
     <color name="brand">#1F5F8B</color>
     <color name="brand_dark">#16476A</color>
     <color name="brand_light">#8CC4EA</color>
+    <color name="splash">#1E4FD8</color>
     <color name="surface">#FFFFFF</color>
     <color name="on_surface">#1B1F24</color>
     <color name="muted">#5B6670</color>

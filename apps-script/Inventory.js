@@ -92,7 +92,9 @@ function itemView_(it, stock) {
     o[k] = typeof s[k] === 'number' ? round2_(s[k]) : (s[k] || '');
   });
   var files = dbAll_('Files').filter(function (f) { return f.itemId === it.itemId && !f.deleted; });
-  o.imageCount = files.filter(function (f) { return f.kind === 'image'; }).length;
+  var images = files.filter(function (f) { return f.kind === 'image'; });
+  o.imageCount = images.length;
+  o.thumbFileId = images.length ? images[0].fileId : ''; // v1.2: list thumbnail (served by files.get, permission-checked)
   o.docCount = files.filter(function (f) { return f.kind === 'document'; }).length;
   return o;
 }

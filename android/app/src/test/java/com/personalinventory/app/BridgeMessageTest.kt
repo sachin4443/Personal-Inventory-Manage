@@ -37,4 +37,15 @@ class BridgeMessageTest {
         val old = BridgeMessage.parse("""{"t":"file","id":"f1","kind":"download","name":"a.csv","mime":"text/csv","seq":0,"total":1,"data":"QUJD"}""")
         assertEquals("any", (old as BridgeMessage.File).chunk.target) // v1.0 messages still parse
     }
+
+    @Test fun parsesThemeColours() {
+        val blue = BridgeMessage.parse("""{"t":"theme","color":"#1E4FD8"}""") as BridgeMessage.Theme
+        assertEquals(0xFF1E4FD8.toInt(), blue.color)
+        assertEquals(true, blue.dark) // white status-bar icons on blue
+        val white = BridgeMessage.parse("""{"t":"theme","color":"#FFFFFF"}""") as BridgeMessage.Theme
+        assertEquals(false, white.dark) // dark icons on white
+        listOf("red", "#FFF", "#12345678", "rgb(0,0,0)", "#GGGGGG", "").forEach {
+            assertNull(it, BridgeMessage.parse("""{"t":"theme","color":"$it"}"""))
+        }
+    }
 }

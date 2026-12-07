@@ -113,7 +113,7 @@ let sandboxBase = '';
 
 // ---- the "native" side (mirrors MainActivity.onBridgeMessage) ----
 class FakeNative {
-  constructor(token) { this.token = token || null; this.messages = []; this.files = []; this.copies = []; this.pending = {}; this.appFrame = null; this.errors = []; this.backResults = []; this.shares = []; }
+  constructor(token) { this.token = token || null; this.messages = []; this.files = []; this.copies = []; this.pending = {}; this.appFrame = null; this.errors = []; this.backResults = []; this.shares = []; this.themes = []; }
   handle(frame, raw) {
     const m = JSON.parse(raw);
     this.messages.push({ frame: frame.url(), m });
@@ -124,6 +124,7 @@ class FakeNative {
     else if (m.t === 'error') this.errors.push(m.message);
     else if (m.t === 'back-result') this.backResults.push(m);
     else if (m.t === 'shareText') this.shares.push({ text: m.text, target: m.target });
+    else if (m.t === 'theme') this.themes.push(m.color);
     else if (m.t === 'file') {
       const p = this.pending[m.id] || (this.pending[m.id] = { parts: [], n: 0, m });
       if (p.parts[m.seq] === undefined) { p.parts[m.seq] = m.data; p.n++; }
@@ -175,12 +176,14 @@ function makePdf(padBytes) {
   const jsErrors = [];
 
   /** One "app install": a browser context with the bridge injected and a fake native side. */
-  async function openApp(native, query) {
+  async function openApp(native, query, opts) {
+    opts = opts || {};
     const c = await browser.newContext({ userAgent: ANDROID_UA, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true });
     await c.exposeBinding('__piNativePost', (source, raw) => native.handle(source.frame, raw));
     // Emulates addDocumentStartJavaScript(origin rule = the sandbox origin) + addWebMessageListener("PIAndroid").
     await c.addInitScript({ content: `if (location.host === ${JSON.stringify(sandboxHost)}) {
         window.__PI_BRIDGE_TEST__ = true;
+        ${opts.mobile ? '' : "try { localStorage.setItem('pi_ui', 'classic'); } catch (e) {}"} // v1.0/v1.1 steps drive the classic layout
         window.PIAndroid = { postMessage: function (s) { window.__piNativePost(s); }, onmessage: null };
         ${BRIDGE}
       }` });
@@ -450,6 +453,43 @@ function makePdf(padBytes) {
       .apiCall({ token: sessionStorage.getItem('pi_session'), action: 'items.list', args: {} })));
     expect(r.ok === false && r.error.code === 'FORBIDDEN', JSON.stringify(r));
   });
+  console.log('\n▶ v1.2 phone layout inside the app');
+  const phoneNative = new FakeNative();
+  const { p: phonePage, f: ph } = await openApp(phoneNative, '', { mobile: true });
+  await step('App opens the phone layout by default (OTP login, white status bar)', async () => {
+    await ph.waitForSelector('.m-login >> text=Sign in with Email OTP');
+    expect(await ph.$('body.m'), 'body.m');
+    await until(() => phoneNative.themes.includes('#FFFFFF'), 3000, 'white theme');
+    await shot(phonePage, 'm-login');
+  });
+  await step('OTP boxes sign in; status bar turns blue', async () => {
+    await ph.fill('input[name=email]', 'owner@example.com');
+    await ph.click('button:has-text("Send OTP")');
+    await ph.waitForSelector('.m-otp');
+    await ph.fill('.m-otp >> nth=0', await otp('owner@example.com'));
+    await ph.waitForSelector('.m-hello');
+    await until(() => phoneNative.themes[phoneNative.themes.length - 1] === '#1E4FD8', 3000, 'blue theme');
+    expect(phoneNative.token && /^[a-f0-9]{40,128}$/.test(phoneNative.token), 'token mirrored');
+    await shot(phonePage, 'm-home');
+  });
+  await step('Native Back uses the phone back stack (Items → Home → exit)', async () => {
+    await ph.click('#mnav a:has-text("Items")');
+    await ph.waitForSelector('.m-title:text-is("Items")');
+    await ph.click('.m-item >> nth=0');
+    await ph.waitForSelector('.m-hero');
+    expect(await phoneNative.back() === true); await ph.waitForSelector('.m-title:text-is("Items")');
+    expect(await phoneNative.back() === true); await ph.waitForSelector('.m-hello');
+    expect(await phoneNative.back() === false, 'Back on Home closes the app');
+  });
+  await step('Purchase "Camera" tile asks the native chooser for the camera (capture)', async () => {
+    await ph.click('.m-quick:has-text("Purchase")');
+    await ph.waitForSelector('.m-title:text-is("New Purchase")');
+    expect(await ph.$('.m-tile:has-text("Camera") input[type=file][capture=environment][accept="image/*"]'), 'camera input');
+    expect(await ph.$('.m-tile:has-text("PDF") input[type=file][accept="application/pdf"]'), 'pdf input');
+    await shot(phonePage, 'm-purchase');
+    expect(await phoneNative.back() === true); await ph.waitForSelector('.m-hello');
+  });
+
   await step('No WebView-level downloads and no bridge errors', async () => {
     expect(aliceDownloads.length === 0, 'downloads went to WebView');
     expect(!ownerNative.errors.length && !aliceNative.errors.length, ownerNative.errors.concat(aliceNative.errors).join(' | '));

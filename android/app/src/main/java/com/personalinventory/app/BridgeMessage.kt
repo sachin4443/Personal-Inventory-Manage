@@ -13,9 +13,21 @@ sealed class BridgeMessage {
     data class File(val chunk: ChunkAssembler.FileChunk) : BridgeMessage()
     /** v1.1: share text (no file) to WhatsApp or any app. */
     data class ShareText(val text: String, val target: String) : BridgeMessage()
+    /** v1.2: colour of the web page's top bar, so the status bar matches (#RRGGBB only). */
+    data class Theme(val color: Int, val dark: Boolean) : BridgeMessage()
 
     companion object {
         private val TOKEN = Regex("^[a-f0-9]{40,128}$")
+        private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
+
+        /** Parses #RRGGBB to an opaque ARGB int; dark = white status-bar icons are needed. */
+        fun theme(hex: String): Theme? {
+            if (!COLOR.matches(hex)) return null
+            val rgb = hex.substring(1).toInt(16)
+            val r = (rgb shr 16) and 0xFF; val g = (rgb shr 8) and 0xFF; val b = rgb and 0xFF
+            val luma = (299 * r + 587 * g + 114 * b) / 1000
+            return Theme((0xFF shl 24) or rgb, luma < 160)
+        }
 
         fun parse(raw: String?): BridgeMessage? {
             if (raw == null || raw.length > 1_000_000) return null
@@ -29,6 +41,7 @@ sealed class BridgeMessage {
                 }
                 "copy" -> Copy(o.optString("text").take(5000))
                 "back-result" -> BackResult(o.optInt("id", -1), o.optBoolean("handled", false))
+                "theme" -> theme(o.optString("color"))
                 "error" -> Error(o.optString("message").take(300))
                 "shareText" -> o.optString("text").take(5000).let { if (it.isBlank()) null else ShareText(it, ShareTargets.clean(o.optString("target"))) }
                 "file" -> try {

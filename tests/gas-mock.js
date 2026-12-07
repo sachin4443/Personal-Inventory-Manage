@@ -296,11 +296,12 @@ function createGas(options = {}) {
         evaluate() {
           const src = readHtml(name);
           const vars = Object.assign({}, tpl); delete vars.evaluate;
-          const out = src.replace(/<\?(!?=)([\s\S]*?)\?>/g, (m, kind, expr) => {
+          const out = src.replace(/<\?(!?=)([\s\S]*?)\?>/g, (m, kind, expr, offset) => {
             const keys = Object.keys(vars);
             const fn = vm.runInContext('(function(' + keys.join(',') + '){ return (' + expr.trim().replace(/;$/, '') + '); })', ctx);
             const val = fn.apply(null, keys.map((k) => vars[k]));
             if (kind === '!=') return String(val);
+            if (src[offset - 1] === '"') return String(val).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); // attribute context: HTML-escaped
             return JSON.stringify(val); // contextual escaping inside <script> (only place we use <?= ?>)
           });
           return htmlOutput(out);

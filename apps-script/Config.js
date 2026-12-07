@@ -10,7 +10,7 @@
 
 var APP = {
   NAME: 'Seetaram',
-  VERSION: '1.1.1',
+  VERSION: '1.2.0',
   SCHEMA_VERSION: 3,   // bump when SCHEMA changes; the first API call after deploy migrates the sheets
   TZ: 'Asia/Kolkata',
 

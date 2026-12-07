@@ -14,6 +14,7 @@ function doGet(e) {
   var configured = !!prop_(PROP.DB_ID) && !!prop_(PROP.OWNER);
   var tpl = HtmlService.createTemplateFromFile('Index');
   tpl.configured = configured;
+  tpl.version = APP.VERSION;
   var title = configured ? getSettings_().appName : APP.NAME;
   return tpl.evaluate()
     .setTitle(title)

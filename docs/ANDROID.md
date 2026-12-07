@@ -5,7 +5,7 @@ It uses the same Apps Script backend, Google Sheet and Drive folders. The backen
 
 | | |
 |---|---|
-| Ready-to-install debug APK | **`dist/Seetaram-1.1.1-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
+| Ready-to-install debug APK | **`dist/Seetaram-1.2.0-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
 | Package | `com.personalinventory.app`, version 1.0.1 (code 2) |
 | Android versions | 8.0 (API 26) to 16 (API 36) |
 | Web app it connects to | `WEB_APP_URL` in `android/gradle.properties` |
@@ -100,12 +100,12 @@ The web-app suites pass: backend 179/179, browser 29/29. Both include the v1.1 f
 
 ## 3. Install the debug APK
 
-1. Copy `dist/Seetaram-1.1.1-debug.apk` to the phone, or download it from the GitHub branch.
+1. Copy `dist/Seetaram-1.2.0-debug.apk` to the phone, or download it from the GitHub branch.
 2. Open it. Allow "Install unknown apps" for your file manager or browser when Android asks.
 3. Or install from a computer with USB debugging:
 
 ```bash
-adb install -r dist/Seetaram-1.1.1-debug.apk
+adb install -r dist/Seetaram-1.2.0-debug.apk
 ```
 
 The debug APK is signed with a debug key. Use it for testing and personal installs; use a release build (next section) for long-term use or Play Store.
@@ -201,6 +201,15 @@ Updating an existing deployment (**Manage deployments → Edit → New version**
 
 ## 6. Version history
 
+- **1.2.0**: The app has the new **phone design** (needs web app v1.2 — copy the new `apps-script/Mobile.html` and redeploy).
+  - Blue splash screen with the logo, name and tagline.
+  - Email OTP login with six code boxes and a 30-second resend timer.
+  - Home with stat cards (Total Items, Stock Value, Purchases, Sales), Quick Actions and a bottom bar: Home · Items · Transactions · Reports · More.
+  - Items list with photos, search, filters, a ⋮ menu and multi-select (share, public link, delete).
+  - Full-screen Add Item, New Purchase (bill by **Camera / Gallery / PDF**) and New Sale, with a sticky **Total Amount** bar.
+  - Reports list, Vendors, Customers, Categories and the rest under More.
+  - The status bar takes the page's colour. Back follows the app's own screen history. The **Camera** tile opens the camera directly.
+  - Browsers keep the classic desktop layout; in the app, More → *Use classic (desktop) layout* switches back.
 - **1.1.1**: The app is renamed **Seetaram** and has a new logo.
   - Launcher icon: an adaptive icon with a themed version for Android 13+. The loading screen shows the logo and name.
   - New downloads go to **Downloads/Seetaram**.
@@ -238,8 +247,9 @@ android/
     PdfViewerActivity.kt native PDF viewer (view-only mode = FLAG_SECURE)
     ZoomRecyclerView.kt  pinch-zoom for the viewer
     TokenStore.kt        Keystore-encrypted session token
+    BarBackground.kt     status-bar colour behind the edge-to-edge layout (v1.2)
     UrlPolicy.kt, MimeUtil.kt, ChunkAssembler.kt, BridgeMessage.kt, AppFileProvider.kt, ShareTargets.kt
   app/src/test/…          JVM unit tests
 tests/android-bridge-test.js   end-to-end bridge verification against the real web app
-dist/Seetaram-1.1.1-debug.apk
+dist/Seetaram-1.2.0-debug.apk
 ```

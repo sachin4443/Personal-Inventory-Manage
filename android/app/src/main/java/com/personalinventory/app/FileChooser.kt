@@ -81,6 +81,7 @@ class FileChooser(private val activity: AppCompatActivity) {
         docMimes = accept.mimeTypes.toTypedArray()
 
         if (!accept.allowsImages) { launchFiles(); return true } // e.g. Excel/CSV import
+        if (params.isCaptureEnabled) { startCamera(); return true } // v1.2 "Camera" tile (capture=environment)
 
         val options = arrayOf(
             activity.getString(R.string.source_camera),
