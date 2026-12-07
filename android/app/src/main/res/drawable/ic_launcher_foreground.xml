@@ -1,16 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A coin with a stack of notes behind it. -->
+<!-- Seetaram logo: a banknote behind a gold coin with an "S" monogram (same art as branding/seetaram-logo.svg).
+     Scaled to 74% so it sits inside the adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#D8ECF8"
-        android:pathData="M30,36h40a4,4 0,0 1,4 4v22a4,4 0,0 1,-4 4h-40a4,4 0,0 1,-4 -4v-22a4,4 0,0 1,4 -4z" />
-    <path android:fillColor="#1F5F8B"
-        android:pathData="M36,42h28v2h-28zM36,48h18v2h-18z" />
-    <path android:fillColor="#F2C14E"
-        android:pathData="M68,60m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
-    <path android:fillColor="#C99A2E"
-        android:pathData="M68,60m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
-    <path android:fillColor="#F2C14E"
-        android:pathData="M68,60m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.74" android:scaleY="0.74">
+        <group android:translateX="-3" android:translateY="-4">
+            <group android:pivotX="54" android:pivotY="54" android:rotation="-14">
+                <path android:fillColor="#3FA36B"
+                    android:pathData="M26,30h46a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4h-46a4,4 0,0 1,-4 -4v-24a4,4 0,0 1,4 -4z" />
+                <path android:strokeColor="#BFE6CC" android:strokeWidth="1.6"
+                    android:pathData="M28,34h42a2,2 0,0 1,2 2v20a2,2 0,0 1,-2 2h-42a2,2 0,0 1,-2 -2v-20a2,2 0,0 1,2 -2z" />
+                <path android:fillColor="#BFE6CC"
+                    android:pathData="M36,46m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+            </group>
+            <path android:fillColor="#C99A2E"
+                android:pathData="M60,60m-25,0a25,25 0,1 1,50 0a25,25 0,1 1,-50 0" />
+            <path android:fillColor="#F2C14E"
+                android:pathData="M60,60m-22.5,0a22.5,22.5 0,1 1,45 0a22.5,22.5 0,1 1,-45 0" />
+            <path android:strokeColor="#C99A2E" android:strokeWidth="1.6"
+                android:pathData="M60,60m-18.5,0a18.5,18.5 0,1 1,37 0a18.5,18.5 0,1 1,-37 0" />
+            <path android:strokeColor="#16476A" android:strokeWidth="5.2"
+                android:strokeLineCap="round" android:strokeLineJoin="round"
+                android:pathData="M68.2,50.6C65.8,46.6 53.6,46.2 52.6,52.8C51.6,59.4 68.4,57.8 67.6,65.8C66.8,73.4 54,73.6 51.4,68.8" />
+        </group>
+    </group>
 </vector>

@@ -11,11 +11,11 @@ import java.io.File
 
 /**
  * Saves downloaded files:
- *  - Android 10+: public Downloads/PersonalInventory (MediaStore, no permission needed)
+ *  - Android 10+: public Downloads/Seetaram (MediaStore, no permission needed)
  *  - Android 8–9: the app's own Downloads folder (no storage permission needed)
  */
 object DownloadSaver {
-    const val SUBFOLDER = "PersonalInventory"
+    const val SUBFOLDER = "Seetaram"
 
     data class Saved(val uri: Uri, val displayName: String, val mime: String)
 

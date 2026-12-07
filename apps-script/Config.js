@@ -9,9 +9,9 @@
  */
 
 var APP = {
-  NAME: 'Personal Inventory',
-  VERSION: '1.1.0',
-  SCHEMA_VERSION: 2,   // bump when SCHEMA changes; the first API call after deploy migrates the sheets
+  NAME: 'Seetaram',
+  VERSION: '1.1.1',
+  SCHEMA_VERSION: 3,   // bump when SCHEMA changes; the first API call after deploy migrates the sheets
   TZ: 'Asia/Kolkata',
 
   // Session lifetimes

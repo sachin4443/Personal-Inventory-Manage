@@ -53,7 +53,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Hosts the existing Personal Inventory web app (unchanged Apps Script deployment).
+ * Hosts the existing Seetaram (formerly "Personal Inventory") web app (unchanged Apps Script deployment).
  *
  * All data, authentication (email OTP), permissions and sharing rules stay on the
  * server exactly as in the browser. The app adds what a plain WebView lacks:
@@ -286,7 +286,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Personal Inventory link", text))
+        cm.setPrimaryClip(ClipData.newPlainText("Seetaram link", text))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.copied)
     }
 

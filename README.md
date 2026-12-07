@@ -1,4 +1,8 @@
-# Personal Inventory — private owner + selected sharing
+# Seetaram — private coin & note inventory (owner + selected sharing)
+
+<img src="branding/seetaram-wordmark.png" alt="Seetaram" width="360">
+
+*Formerly "Personal Inventory".* The logo files (SVG, plus PNG at 192, 512 and 1024 px) are in [`branding/`](branding/).
 
 A single-owner inventory app for Indian & foreign **currency notes and coins**, built entirely on Google infrastructure:
 **Google Apps Script** (backend + web app), **Google Sheets** (database), **Google Drive** (images, documents, backups).
@@ -35,8 +39,8 @@ No external hosting or database.
 | — | Security design | `docs/SECURITY.md` |
 | — | Live self-test on your account | `apps-script/SelfTest.js` → `runSelfTest` |
 | — | Invoices & public links (v1.1) | `apps-script/Invoices.js`, `apps-script/PublicLinks.js`; schema upgrade in `SetupDatabase.js` → `ensureSchema_` |
-| — | Automated tests | `tests/run-tests.js` (backend, 177 checks), `tests/ui-test.js` (browser, 29 checks), `tests/android-bridge-test.js` (Android bridge, 24 checks) |
-| — | **Android app (Kotlin)** | `android/` → debug APK `dist/PersonalInventory-1.1.0-debug.apk`; build, signing and device checklist in **[docs/ANDROID.md](docs/ANDROID.md)** |
+| — | Automated tests | `tests/run-tests.js` (backend, 179 checks), `tests/ui-test.js` (browser, 29 checks), `tests/android-bridge-test.js` (Android bridge, 24 checks) |
+| — | **Android app (Kotlin)** | `android/` → debug APK `dist/Seetaram-1.1.1-debug.apk`; build, signing and device checklist in **[docs/ANDROID.md](docs/ANDROID.md)** |
 
 Other modules: `Config.js` (schema/settings), `Db.js` (Sheets repository), `Security.js` (crypto, locks, validation, logs), `Inventory.js` (items/purchases/sales/collections/albums), `Api.js` (`doGet` + the single `apiCall` router).
 

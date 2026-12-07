@@ -1,7 +1,7 @@
 /**
  * SetupDrive.js — Google Drive folder creation and privacy verification.
  *
- *   Personal Inventory (Private)/
+ *   Seetaram (Private)/
  *     ├── Database/     (master spreadsheet)
  *     ├── Images/       (item images)
  *     ├── Documents/    (certificates, invoices, PDFs)
@@ -46,7 +46,7 @@ function createDriveFolders_() {
   var props = PropertiesService.getScriptProperties();
   var root = existingFolder_(PROP.ROOT);
   if (!root) {
-    root = DriveApp.createFolder('Personal Inventory (Private)');
+    root = DriveApp.createFolder(APP.NAME + ' (Private)');
     props.setProperty(PROP.ROOT, root.getId());
   }
   makePrivate_(root);

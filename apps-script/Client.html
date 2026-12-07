@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  var S = { token: null, user: null, settings: { appName: 'Personal Inventory', currency: '₹' }, lists: null,
+  var S = { token: null, user: null, settings: { appName: 'Seetaram', currency: '₹' }, lists: null,
     params: {}, route: null, cache: {} };
   var TOKEN_KEY = 'pi_session';
 
@@ -35,6 +35,13 @@
     if (c === null || c === undefined || c === false) return;
     if (Array.isArray(c)) { c.forEach(function (x) { append(el, x); }); return; }
     el.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  /** The app logo (static SVG from Index.html's <template>, cloned — no HTML strings). */
+  function logoEl(cls) {
+    var t = $('logoTpl');
+    var svg = t && t.content && t.content.firstElementChild ? t.content.firstElementChild.cloneNode(true) : h('span');
+    if (cls) svg.classList.add(cls);
+    return svg;
   }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
   function $(id) { return document.getElementById(id); }
@@ -315,6 +322,7 @@
     }
     var card = h('div', { class: 'center-card' });
     app.appendChild(card);
+    card.appendChild(logoEl('logo-lg'));
     card.appendChild(h('h1', { text: S.settings.appName }));
     if (message) card.appendChild(h('div', { class: 'notice', text: message }));
 
@@ -1404,7 +1412,7 @@
       }
       q.addEventListener('input', render); render();
       clear(app).appendChild(h('div', { class: 'public-wrap' },
-        h('div', { class: 'public-head' }, h('div', { style: 'flex:1' }, h('div', { class: 'small muted', text: v.seller.name }), h('h1', { text: v.title, style: 'margin:2px 0' })),
+        h('div', { class: 'public-head' }, logoEl('logo-md'), h('div', { style: 'flex:1' }, h('div', { class: 'small muted', text: v.seller.name }), h('h1', { text: v.title, style: 'margin:2px 0' })),
           v.link ? h('button', { class: 'btn btn-wa btn-sm', text: 'Share catalogue', onclick: function () { shareSheet({ title: 'Share catalogue', text: v.title + '\n' + v.link }); } }) : null),
         v.message ? h('p', { text: v.message }) : null,
         h('p', { class: 'small muted', text: v.items.length + ' item(s)' + (v.expiresAt ? ' · link valid until ' + fmtDate(v.expiresAt) : '') }),

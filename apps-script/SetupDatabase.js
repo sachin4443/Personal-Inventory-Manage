@@ -13,7 +13,7 @@ function initDatabase_(databaseFolder) {
   }
   var created = false;
   if (!ss) {
-    ss = SpreadsheetApp.create('Personal Inventory — DATABASE (private, do not share)');
+    ss = SpreadsheetApp.create(APP.NAME + ' — DATABASE (private, do not share)');
     props.setProperty(PROP.DB_ID, ss.getId());
     created = true;
     if (databaseFolder) {
@@ -101,6 +101,9 @@ function ensureSchema_() {
     var ss = db_();
     var report = {};
     Object.keys(SCHEMA).forEach(function (n) { report[n] = ensureSheet_(ss, n); });
+    // v3: the app was renamed to "Seetaram". Only the old DEFAULT name is replaced; a custom name is kept.
+    var name = dbGet_('Config', 'appName');
+    if (name && name.value === 'Personal Inventory') setSetting_('appName', APP.NAME);
     PropertiesService.getScriptProperties().setProperty(PROP.SCHEMA_VERSION, String(APP.SCHEMA_VERSION));
     console.log('Schema upgraded to v' + APP.SCHEMA_VERSION + ': ' + JSON.stringify(report));
   });

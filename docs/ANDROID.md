@@ -5,7 +5,7 @@ It uses the same Apps Script backend, Google Sheet and Drive folders. The backen
 
 | | |
 |---|---|
-| Ready-to-install debug APK | **`dist/PersonalInventory-1.1.0-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
+| Ready-to-install debug APK | **`dist/Seetaram-1.1.1-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
 | Package | `com.personalinventory.app`, version 1.0.1 (code 2) |
 | Android versions | 8.0 (API 26) to 16 (API 36) |
 | Web app it connects to | `WEB_APP_URL` in `android/gradle.properties` |
@@ -24,7 +24,7 @@ A plain WebView breaks these parts of the app:
 
 | Feature | What the web app does | Plain WebView | Android app |
 |---|---|---|---|
-| File downloads (originals, CSV/JSON reports, backups) | `<a download href="blob:…">.click()` | Nothing happens | The bridge reads the Blob and sends it to native code in 512 KB chunks. The app saves it to **Downloads/PersonalInventory** and offers **Open**. |
+| File downloads (originals, CSV/JSON reports, backups) | `<a download href="blob:…">.click()` | Nothing happens | The bridge reads the Blob and sends it to native code in 512 KB chunks. The app saves it to **Downloads/Seetaram** and offers **Open**. |
 | Viewing a PDF invoice | `<iframe src="blob:…pdf">` | WebView cannot render PDFs (blank or error) | Opens the **native PDF viewer** (PdfRenderer, pinch-zoom). For view-only shares it is screenshot-protected (`FLAG_SECURE`), has no Share or Save, and the temporary copy is deleted on close. |
 | Camera / gallery / PDF upload | `<input type=file accept=…>` | No chooser opens | Offers **Camera**, **Gallery** or **Files**. Asks for camera permission, fixes EXIF rotation and resizes to 2560 px JPEG. HEIC/WebP are converted to JPEG. Files keep their real name and extension, so the server's type checks pass. Excel/CSV import opens the file picker directly. |
 | "Copy link" (invites/shares) | `navigator.clipboard` | Often unavailable, so you get a prompt() | Copies to the Android clipboard. |
@@ -86,7 +86,7 @@ The end-to-end test covers:
   - a sale with a ₹ discount and its invoice PDF sent to WhatsApp, to other apps and to the native viewer
   - item details shared as text
 
-The web-app suites pass: backend 177/177, browser 29/29. Both include the v1.1 features.
+The web-app suites pass: backend 179/179, browser 29/29. Both include the v1.1 features.
 
 **Not possible here:** running the APK on a phone or emulator. This build machine has no hardware virtualisation. Please run the checklist in section 5 on a real device once. The parts only a device can show are:
 
@@ -100,12 +100,12 @@ The web-app suites pass: backend 177/177, browser 29/29. Both include the v1.1 f
 
 ## 3. Install the debug APK
 
-1. Copy `dist/PersonalInventory-1.1.0-debug.apk` to the phone, or download it from the GitHub branch.
+1. Copy `dist/Seetaram-1.1.1-debug.apk` to the phone, or download it from the GitHub branch.
 2. Open it. Allow "Install unknown apps" for your file manager or browser when Android asks.
 3. Or install from a computer with USB debugging:
 
 ```bash
-adb install -r dist/PersonalInventory-1.1.0-debug.apk
+adb install -r dist/Seetaram-1.1.1-debug.apk
 ```
 
 The debug APK is signed with a debug key. Use it for testing and personal installs; use a release build (next section) for long-term use or Play Store.
@@ -182,7 +182,7 @@ Updating an existing deployment (**Manage deployments → Edit → New version**
 5. **Gallery upload.** Choose files → Gallery, pick 2 photos, then Upload.
 6. **PDF invoice upload.** Under Documents, choose files → Files → pick a PDF → Upload.
 7. **View PDF.** Tap **View** on the PDF. The native viewer opens; pinch-zoom works. Back returns to the app.
-8. **Download.** Tap **⬇** on the PDF. A "Saved to Downloads" message appears. Tap **Open**, then check the Files app → Downloads/PersonalInventory.
+8. **Download.** Tap **⬇** on the PDF. A "Saved to Downloads" message appears. Tap **Open**, then check the Files app → Downloads/Seetaram.
 9. **Reports.** Reports → Export CSV. Then Export to Google Sheet → Open sheet, which opens in Sheets or the browser.
 10. **Import.** Import → Choose file → pick your `.xlsx` → Upload & analyse → Preview → Confirm.
 11. **Collections & albums.** Create one and add an item.
@@ -201,6 +201,10 @@ Updating an existing deployment (**Manage deployments → Edit → New version**
 
 ## 6. Version history
 
+- **1.1.1**: The app is renamed **Seetaram** and has a new logo.
+  - Launcher icon: an adaptive icon with a themed version for Android 13+. The loading screen shows the logo and name.
+  - New downloads go to **Downloads/Seetaram**.
+  - The package ID is unchanged, so it installs over 1.1.0 and keeps your sign-in.
 - **1.1.0**: Native share for the v1.1 web app. Invoices, documents and item details go straight to WhatsApp (or WhatsApp Business), or to any app through the Android share sheet. Public catalogue links (`?pub=`) open in the app. It works with the 1.0 web app too: the share feature just stays unused until the web app is updated. Install it over 1.0.1; it uses the same signing key.
 - **1.0.1**: Fixes a crash immediately on opening. The file chooser read the app's package name while the screen was still being constructed (`FileChooser.kt`), which throws on every launch. A launch test now guards against this. Install it over 1.0.0; it uses the same signing key.
 - **1.0.0**: First build. It crashed on launch.
@@ -216,7 +220,7 @@ adb logcat -d -b crash
 - **Google sign-in** ("Continue with my Google account") is hidden in the app because Google blocks sign-in inside embedded WebViews. Email-code sign-in works for the owner and for invited users. The web app in a browser still offers both.
 - **Needs internet.** All data lives in your Google Sheet/Drive and permissions are checked live, so there is no offline mode.
 - **Google banner.** Apps Script shows its "This application was created by a Google Apps Script user" bar at the top. This is Google's and cannot be removed from a script.google.com app.
-- **Downloads on Android 8–9** are saved to the app's own Downloads folder (`Android/data/com.personalinventory.app/files/Download`). Android 10 and newer use the public **Downloads/PersonalInventory**.
+- **Downloads on Android 8–9** are saved to the app's own Downloads folder (`Android/data/com.personalinventory.app/files/Download`). Android 10 and newer use the public **Downloads/Seetaram**.
 - **Android System WebView.** It must be reasonably current (2021 or newer). The app shows a message if it is too old.
 
 ## 8. Source layout
@@ -230,12 +234,12 @@ android/
     MainActivity.kt      WebView host: navigation policy, bridge messages, back, errors, deep links
     FileChooser.kt       camera / gallery / files for <input type=file>
     ImageProcessor.kt    EXIF rotation + resize → JPEG
-    DownloadSaver.kt     MediaStore Downloads/PersonalInventory
+    DownloadSaver.kt     MediaStore Downloads/Seetaram
     PdfViewerActivity.kt native PDF viewer (view-only mode = FLAG_SECURE)
     ZoomRecyclerView.kt  pinch-zoom for the viewer
     TokenStore.kt        Keystore-encrypted session token
     UrlPolicy.kt, MimeUtil.kt, ChunkAssembler.kt, BridgeMessage.kt, AppFileProvider.kt, ShareTargets.kt
   app/src/test/…          JVM unit tests
 tests/android-bridge-test.js   end-to-end bridge verification against the real web app
-dist/PersonalInventory-1.1.0-debug.apk
+dist/Seetaram-1.1.1-debug.apk
 ```

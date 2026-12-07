@@ -53,7 +53,7 @@ t('Lists seeded from the uploaded workbook (categories, grades, low-stock=2)', (
 });
 t('Drive folder tree created and private', () => {
   const names = [...state.files.values()].filter((f) => f.folder).map((f) => f.name);
-  ['Personal Inventory (Private)', 'Images', 'Documents', 'Backups', 'Imports', 'Exports', 'Database'].forEach((n) => ok(names.includes(n), n));
+  ['Seetaram (Private)', 'Images', 'Documents', 'Backups', 'Imports', 'Exports', 'Database'].forEach((n) => ok(names.includes(n), n));
   return ctx.verifyDrivePrivacy_().ok;
 });
 t('Database spreadsheet moved into Database folder (not My Drive root)', () => {
@@ -526,13 +526,15 @@ t('Old sheets without discount columns / Invoices / PublicLinks are upgraded on 
   ss.deleteSheet(ss.getSheetByName('Invoices')); ss.deleteSheet(ss.getSheetByName('PublicLinks'));
   g.state.props.SCHEMA_VERSION = '1';
   g.ctx.dbResetMemo_();
+  g.ctx.withLock_(() => g.ctx.setSetting_('appName', 'Personal Inventory')); // the old default name
   g.ctx.withLock_(() => {
     g.ctx.dbInsert_('Items', { itemId: 'INN-001', category: 'Indian Note', title: 'Legacy', version: 1, deleted: false });
     g.ctx.dbInsert_('Purchases', { purchaseId: 'P-OLD', date: '2025-01-01', itemId: 'INN-001', qty: 2, unitCost: 100, shipping: 10, status: 'Received', deleted: false });
   });
   const tok = g.ctx.apiCall({ action: 'auth.googleAccount', args: {} }).data.token;
   const it = g.ctx.apiCall({ token: tok, action: 'items.get', args: { itemId: 'INN-001' } }).data;
-  ok(g.state.props.SCHEMA_VERSION === '2', 'schema version ' + g.state.props.SCHEMA_VERSION);
+  ok(g.state.props.SCHEMA_VERSION === '3', 'schema version ' + g.state.props.SCHEMA_VERSION);
+  ok(g.ctx.getSettings_().appName === 'Seetaram', 'old default app name renamed: ' + g.ctx.getSettings_().appName);
   ok(ss.getSheetByName('Invoices') && ss.getSheetByName('PublicLinks'), 'new sheets created');
   const hdr = ss.getSheetByName('Purchases').getRange(1, 1, 1, ss.getSheetByName('Purchases').getLastColumn()).getValues()[0];
   ok(['discountType', 'discountValue', 'discount'].every((c) => hdr.includes(c)), 'discount columns added');
@@ -717,6 +719,15 @@ t('A public token is NOT an email share: it does not grant shared.* access to si
 t('Shared / invited users cannot use any v1.1 owner action', () => ['invoices.create', 'invoices.pdf', 'invoices.list', 'items.bulkDelete', 'items.bulkDeleteCheck', 'publicLinks.create', 'publicLinks.list', 'publicLinks.revoke']
   .every((a) => errCode(call(carolToken, a, { itemIds: [pubItem], type: 'sale', refId: 'x', scopeType: 'item', scopeIds: [pubItem] })) === 'FORBIDDEN'));
 t('Anonymous visitors cannot use owner v1.1 actions either', () => ['invoices.pdf', 'items.bulkDelete', 'publicLinks.list'].every((a) => errCode(call(null, a, {})) === 'UNAUTHENTICATED'));
+t('Rename to Seetaram keeps a custom app name the owner chose', () => {
+  const g = createGas({ owner: OWNER });
+  g.state.activeUser = OWNER; g.ctx.setupApp();
+  g.ctx.withLock_(() => g.ctx.setSetting_('appName', 'Sharma Collection'));
+  g.state.props.SCHEMA_VERSION = '2';
+  g.ctx.apiCall({ action: 'auth.config', args: {} });
+  return g.state.props.SCHEMA_VERSION === '3' && g.ctx.getSettings_().appName === 'Sharma Collection';
+});
+t('New installs are named Seetaram', () => ctx.APP.NAME === 'Seetaram' && ctx.DEFAULT_SETTINGS.appName === 'Seetaram');
 t('Public links are backed up and restore only as a security table (opt-in)', () => ctx.RESTORE_SECURITY_TABLES.includes('PublicLinks') && ctx.RESTORE_DATA_TABLES.includes('Invoices'));
 
 /* ======================================================================= */

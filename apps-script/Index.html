@@ -10,13 +10,14 @@
 <body>
   <header id="topbar" class="topbar hidden">
     <button id="menuBtn" class="icon-btn" aria-label="Menu">☰</button>
-    <div class="brand" id="brandName">Personal Inventory</div>
+    <div class="brand-wrap"><svg class="logo" viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="24" fill="#1F5F8B"/><g transform="translate(-3 -4)"><g transform="rotate(-14 54 54)"><rect x="22" y="30" width="54" height="32" rx="4" fill="#3FA36B"/><rect x="26" y="34" width="46" height="24" rx="2" fill="none" stroke="#BFE6CC" stroke-width="1.6"/><circle cx="36" cy="46" r="5" fill="#BFE6CC"/></g><circle cx="60" cy="60" r="25" fill="#C99A2E"/><circle cx="60" cy="60" r="22.5" fill="#F2C14E"/><circle cx="60" cy="60" r="18.5" fill="none" stroke="#C99A2E" stroke-width="1.6"/><path d="M68.2,50.6 C65.8,46.6 53.6,46.2 52.6,52.8 C51.6,59.4 68.4,57.8 67.6,65.8 C66.8,73.4 54,73.6 51.4,68.8" fill="none" stroke="#16476A" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="brand" id="brandName">Seetaram</div></div>
     <div class="spacer"></div>
     <div id="whoami" class="whoami"></div>
     <button id="logoutBtn" class="btn btn-ghost">Sign out</button>
   </header>
   <div class="layout">
     <nav id="sidenav" class="sidenav hidden" aria-label="Main"></nav>
+    <template id="logoTpl"><svg class="logo" viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="24" fill="#1F5F8B"/><g transform="translate(-3 -4)"><g transform="rotate(-14 54 54)"><rect x="22" y="30" width="54" height="32" rx="4" fill="#3FA36B"/><rect x="26" y="34" width="46" height="24" rx="2" fill="none" stroke="#BFE6CC" stroke-width="1.6"/><circle cx="36" cy="46" r="5" fill="#BFE6CC"/></g><circle cx="60" cy="60" r="25" fill="#C99A2E"/><circle cx="60" cy="60" r="22.5" fill="#F2C14E"/><circle cx="60" cy="60" r="18.5" fill="none" stroke="#C99A2E" stroke-width="1.6"/><path d="M68.2,50.6 C65.8,46.6 53.6,46.2 52.6,52.8 C51.6,59.4 68.4,57.8 67.6,65.8 C66.8,73.4 54,73.6 51.4,68.8" fill="none" stroke="#16476A" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></g></svg></template>
     <main id="app" class="main" tabindex="-1">
       <div class="center-card"><div class="spinner"></div><p class="muted">Loading…</p></div>
     </main>
