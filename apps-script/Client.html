@@ -1,0 +1,1078 @@
+<script>
+/* Client.html — single-page frontend.
+ * SECURITY: the browser holds only an opaque session token. It never decides who
+ * may see what: every call goes to apiCall() where the server re-verifies identity
+ * and permissions. All dynamic text is rendered with textContent (never as raw HTML),
+ * so data cannot inject markup or script.
+ */
+(function () {
+  'use strict';
+
+  var S = { token: null, user: null, settings: { appName: 'Personal Inventory', currency: '₹' }, lists: null,
+    params: {}, route: null, cache: {} };
+  var TOKEN_KEY = 'pi_session';
+
+  /* ---------------- tiny DOM helpers ---------------- */
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (k === 'checked') el.checked = !!v;
+      else if (k === 'selected') el.selected = !!v;
+      else if (k === 'disabled') el.disabled = !!v;
+      else el.setAttribute(k, v === true ? '' : String(v));
+    });
+    for (var i = 2; i < arguments.length; i++) append(el, arguments[i]);
+    return el;
+  }
+  function append(el, c) {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { append(el, x); }); return; }
+    el.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+  function $(id) { return document.getElementById(id); }
+  function money(n) { var v = Number(n || 0); return (S.settings.currency || '₹') + v.toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+  function num(n) { return Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+  function fmtDate(iso) { if (!iso) return ''; var d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function statusBadge(s) {
+    var cls = { 'In Stock': 'ok', 'Low Stock': 'warn', 'Sold Out': 'bad', 'On Order': 'info', active: 'ok', invited: 'info', expired: 'warn',
+      deactivated: 'warn', revoked: 'bad', ok: 'ok', failed: 'bad', denied: 'bad', error: 'bad' }[s] || '';
+    return h('span', { class: 'badge ' + cls, text: s || '—' });
+  }
+
+  /* ---------------- API ---------------- */
+  function api(action, args) {
+    return new Promise(function (resolve, reject) {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) return resolve(res.data);
+          var err = (res && res.error) || { code: 'ERROR', message: 'Unexpected error' };
+          if (err.code === 'UNAUTHENTICATED' && S.token) { signedOut(err.message); }
+          var e = new Error(err.message); e.code = err.code; reject(e);
+        })
+        .withFailureHandler(function (e) { var x = new Error((e && e.message) || 'Network error'); x.code = 'NETWORK'; reject(x); })
+        .apiCall({ token: S.token, action: action, args: args || {} });
+    });
+  }
+
+  function toast(msg, type) {
+    var t = h('div', { class: 'toast ' + (type || ''), text: msg });
+    $('toastRoot').appendChild(t);
+    setTimeout(function () { t.remove(); }, type === 'error' ? 6000 : 3500);
+  }
+  function fail(e) { toast(e.message || String(e), 'error'); }
+
+  function busy(btn, promise) {
+    if (btn) btn.disabled = true;
+    return promise.then(function (x) { if (btn) btn.disabled = false; return x; }, function (e) { if (btn) btn.disabled = false; throw e; });
+  }
+
+  /* ---------------- modal ---------------- */
+  function modal(title, body, actions, opts) {
+    opts = opts || {};
+    var root = $('modalRoot');
+    var close = function () { clear(root); };
+    var foot = h('div', { class: 'modal-foot' });
+    (actions || []).forEach(function (a) {
+      foot.appendChild(h('button', { class: 'btn ' + (a.cls || ''), text: a.label, onclick: function (ev) { a.onClick(ev, close); } }));
+    });
+    foot.appendChild(h('button', { class: 'btn btn-secondary', text: actions && actions.length ? 'Cancel' : 'Close', onclick: close }));
+    var m = h('div', { class: 'modal' + (opts.wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'modal-head' }, h('h2', { text: title }), h('button', { class: 'btn btn-secondary btn-sm', text: '✕', onclick: close, 'aria-label': 'Close' })),
+      h('div', { class: 'modal-body' }, body), foot);
+    clear(root).appendChild(h('div', { class: 'modal-backdrop', onclick: function (e) { if (e.target === e.currentTarget) close(); } }, m));
+    return close;
+  }
+
+  function confirmDialog(title, text, okLabel, danger) {
+    return new Promise(function (resolve) {
+      var resolved = false;
+      modal(title, h('p', { text: text }), [{ label: okLabel || 'OK', cls: danger ? 'btn-danger' : '', onClick: function (e, close) { resolved = true; close(); resolve(true); } }]);
+      var observer = new MutationObserver(function () { if (!$('modalRoot').firstChild) { observer.disconnect(); if (!resolved) resolve(false); } });
+      observer.observe($('modalRoot'), { childList: true });
+    });
+  }
+
+  /* ---------------- form helpers ---------------- */
+  function field(label, input, full) { return h('div', { class: 'field' + (full ? ' full' : '') }, h('label', { text: label }), input); }
+  function input(name, value, attrs) { return h('input', Object.assign({ name: name, value: value === undefined || value === null ? '' : value }, attrs || {})); }
+  function select(name, options, value, attrs) {
+    var s = h('select', Object.assign({ name: name }, attrs || {}));
+    options.forEach(function (o) {
+      var opt = typeof o === 'object' ? o : { value: o, label: o };
+      s.appendChild(h('option', { value: opt.value, text: opt.label, selected: String(opt.value) === String(value === undefined ? '' : value) }));
+    });
+    return s;
+  }
+  function withBlank(list, label) { return [{ value: '', label: label || '—' }].concat(list.map(function (x) { return { value: x, label: x }; })); }
+  function formData(form) {
+    var o = {};
+    Array.prototype.forEach.call(form.querySelectorAll('input,select,textarea'), function (el) {
+      if (!el.name) return;
+      if (el.type === 'checkbox') o[el.name] = el.checked;
+      else if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; }
+      else o[el.name] = el.value;
+    });
+    return o;
+  }
+  function table(columns, rows, onRow) {
+    var thead = h('tr', null, columns.map(function (c) { return h('th', { class: c.num ? 'num' : '', text: c.label }); }));
+    var tbody = h('tbody');
+    if (!rows.length) tbody.appendChild(h('tr', null, h('td', { colspan: columns.length, class: 'muted', text: 'Nothing here yet.' })));
+    rows.forEach(function (r) {
+      var tr = h('tr', { class: onRow ? 'clickable' : '' }, columns.map(function (c) {
+        var v = c.render ? c.render(r) : r[c.key];
+        return h('td', { class: c.num ? 'num' : '' }, v instanceof Node ? v : (v === undefined || v === null ? '' : String(v)));
+      }));
+      if (onRow) tr.addEventListener('click', function (e) { if (!e.target.closest('button,input,a,select')) onRow(r); });
+      tbody.appendChild(tr);
+    });
+    return h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, thead), tbody));
+  }
+  function readFileB64(file) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result).split(',')[1] || ''); };
+      r.onerror = function () { reject(new Error('Could not read file')); };
+      r.readAsDataURL(file);
+    });
+  }
+  function b64ToBlob(b64, mime) {
+    var bin = atob(b64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime || 'application/octet-stream' });
+  }
+  function downloadB64(name, mime, b64) {
+    var url = URL.createObjectURL(b64ToBlob(b64, mime));
+    var a = h('a', { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  }
+  function copyText(t) {
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Copied'); }, function () { prompt('Copy this link:', t); });
+    else prompt('Copy this link:', t);
+  }
+
+  /* ---------------- session ---------------- */
+  function saveToken(t) { S.token = t; try { if (t) sessionStorage.setItem(TOKEN_KEY, t); else sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* storage blocked */ } }
+  function loadToken() { try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
+
+  function signedOut(msg) {
+    saveToken(null); S.user = null; S.cache = {};
+    $('topbar').classList.add('hidden'); $('sidenav').classList.add('hidden');
+    renderLogin(msg);
+  }
+
+  function onLoggedIn(res) {
+    saveToken(res.token);
+    return api('auth.me').then(function (me) {
+      S.user = me; S.settings = me.settings || S.settings; S.lists = me.lists;
+      $('brandName').textContent = S.settings.appName;
+      document.title = S.settings.appName;
+      $('whoami').textContent = me.email + (me.role === 'owner' ? ' · Owner' : '');
+      $('topbar').classList.remove('hidden'); $('sidenav').classList.remove('hidden');
+      buildNav();
+      if (S.params.share) {
+        var t = S.params.share; S.params.share = null;
+        return api('shared.openLink', { token: t }).then(function (r) { go('shared', { focus: r.itemIds }); }, function (e) { fail(e); go(defaultRoute()); });
+      }
+      go(defaultRoute());
+    });
+  }
+  function defaultRoute() { return S.user.role === 'owner' ? 'dashboard' : 'shared'; }
+
+  /* ---------------- login ---------------- */
+  function renderLogin(message) {
+    var app = clear($('app'));
+    if (!window.APP_CONFIGURED) {
+      app.appendChild(h('div', { class: 'center-card' }, h('h1', { text: 'Not set up yet' }),
+        h('p', { class: 'muted', text: 'The owner must open the Apps Script editor and run setupApp(), then deploy the web app.' })));
+      return;
+    }
+    var card = h('div', { class: 'center-card' });
+    app.appendChild(card);
+    card.appendChild(h('h1', { text: S.settings.appName }));
+    if (message) card.appendChild(h('div', { class: 'notice', text: message }));
+
+    var inviteToken = S.params.invite || null;
+    var state = { email: '', masked: '' };
+    var stepBox = h('div');
+    card.appendChild(stepBox);
+
+    function emailStep() {
+      clear(stepBox);
+      if (inviteToken) {
+        stepBox.appendChild(h('p', { class: 'muted', text: 'Checking your invitation…' }));
+        api('auth.inviteInfo', { inviteToken: inviteToken }).then(function (info) {
+          clear(stepBox);
+          if (!info.valid) {
+            stepBox.appendChild(h('div', { class: 'notice', text: info.reason }));
+            inviteToken = null; S.params.invite = null;
+            stepBox.appendChild(h('button', { class: 'btn btn-secondary', text: 'Sign in with email instead', onclick: emailStep }));
+            return;
+          }
+          state.masked = info.maskedEmail;
+          stepBox.appendChild(h('p', null, 'You were invited as ', h('b', { text: info.maskedEmail }), '. We will email you a one-time code to verify it is you.'));
+          var btn = h('button', { class: 'btn', text: 'Email me a code', onclick: function () { sendCode(btn); } });
+          stepBox.appendChild(btn);
+        }, fail);
+        return;
+      }
+      var emailInput = input('email', state.email, { type: 'email', placeholder: 'you@example.com', autocomplete: 'email', required: true });
+      var btn = h('button', { class: 'btn', text: 'Email me a sign-in code', type: 'submit' });
+      var form = h('form', { onsubmit: function (e) { e.preventDefault(); state.email = emailInput.value.trim(); sendCode(btn); } },
+        field('Email address', emailInput), h('div', { style: 'height:12px' }), btn);
+      stepBox.appendChild(form);
+      emailInput.focus();
+    }
+
+    function sendCode(btn) {
+      var args = inviteToken ? { inviteToken: inviteToken } : { email: state.email };
+      busy(btn, api('auth.requestOtp', args)).then(function (r) { state.masked = r.maskedEmail; codeStep(r.message); }, fail);
+    }
+
+    function codeStep(msg) {
+      clear(stepBox);
+      stepBox.appendChild(h('p', { class: 'muted', text: msg }));
+      var codeInput = input('code', '', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, class: 'code-input', placeholder: '••••••' });
+      var btn = h('button', { class: 'btn', text: 'Verify & sign in', type: 'submit' });
+      stepBox.appendChild(h('form', { onsubmit: function (e) {
+        e.preventDefault();
+        var args = inviteToken ? { inviteToken: inviteToken, code: codeInput.value } : { email: state.email, code: codeInput.value };
+        busy(btn, api('auth.verifyOtp', args)).then(function (res) { S.params.invite = null; return onLoggedIn(res); }).catch(fail);
+      } }, codeInput, h('div', { style: 'height:12px' }), btn));
+      stepBox.appendChild(h('p', null, h('button', { class: 'btn-link', text: 'Use a different email / resend', onclick: emailStep })));
+      codeInput.focus();
+    }
+
+    emailStep();
+
+    card.appendChild(h('div', { class: 'divider', text: 'or' }));
+    var gbtn = h('button', { class: 'btn btn-secondary', style: 'width:100%', text: 'Continue with my Google account',
+      onclick: function () { busy(gbtn, api('auth.googleAccount')).then(onLoggedIn).catch(fail); } });
+    card.appendChild(gbtn);
+    card.appendChild(h('p', { class: 'small muted', text: 'Works for the owner and for invited users Google identifies to this app. Otherwise use the email code.' }));
+
+    if (S.settings.googleClientId) {
+      var gisBox = h('div', { id: 'gisBtn', style: 'display:flex;justify-content:center;margin-top:10px' });
+      card.appendChild(gisBox);
+      loadGis(function () {
+        google.accounts.id.initialize({ client_id: S.settings.googleClientId, callback: function (resp) {
+          api('auth.googleIdToken', { credential: resp.credential }).then(onLoggedIn).catch(fail);
+        } });
+        google.accounts.id.renderButton(gisBox, { theme: 'outline', size: 'large', text: 'signin_with' });
+      });
+    }
+  }
+
+  function loadGis(cb) {
+    if (window.google && google.accounts && google.accounts.id) return cb();
+    var s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = cb;
+    document.head.appendChild(s);
+  }
+
+  /* ---------------- navigation ---------------- */
+  var OWNER_NAV = [
+    ['dashboard', 'Dashboard'], ['items', 'Inventory'], ['purchases', 'Purchases'], ['sales', 'Sales'], ['groups', 'Collections & Albums'],
+    ['-'], ['sharing', 'Sharing'], ['users', 'Users & Invitations'], ['-'], ['import', 'Import (Excel/CSV)'], ['reports', 'Reports'],
+    ['backup', 'Backup & Restore'], ['logs', 'Access Log'], ['settings', 'Settings & Security'], ['-'], ['shared', 'Shared view (preview)']
+  ];
+  var USER_NAV = [['shared', 'Shared with me']];
+
+  function buildNav() {
+    var nav = clear($('sidenav'));
+    (S.user.role === 'owner' ? OWNER_NAV : USER_NAV).forEach(function (n) {
+      if (n[0] === '-') { nav.appendChild(h('div', { class: 'sep' })); return; }
+      nav.appendChild(h('a', { 'data-route': n[0], text: n[1], onclick: function () { go(n[0]); nav.classList.remove('open'); } }));
+    });
+  }
+
+  var VIEWS = {};
+  function go(route, arg) {
+    S.route = route;
+    Array.prototype.forEach.call(document.querySelectorAll('#sidenav a'), function (a) { a.classList.toggle('active', a.getAttribute('data-route') === route); });
+    var app = clear($('app'));
+    app.appendChild(h('div', { class: 'spinner' }));
+    var view = VIEWS[route];
+    if (!view || (S.user.role !== 'owner' && route !== 'shared')) view = VIEWS.shared;
+    Promise.resolve().then(function () { return view(arg); }).then(function (node) {
+      if (S.route !== route) return;
+      clear(app).appendChild(node);
+      app.focus();
+    }).catch(function (e) { clear(app).appendChild(h('div', { class: 'card' }, h('h2', { text: 'Could not load' }), h('p', { text: e.message }))); });
+  }
+
+  function lists() {
+    if (S.lists) return Promise.resolve(S.lists);
+    return api('settings.get').then(function (r) { S.lists = r.lists; return S.lists; });
+  }
+  function itemsCached(force) {
+    if (S.cache.items && !force) return Promise.resolve(S.cache.items);
+    return api('items.list').then(function (r) { S.cache.items = r; return r; });
+  }
+
+  /* ---------------- owner: dashboard ---------------- */
+  VIEWS.dashboard = function () {
+    return api('dashboard').then(function (d) {
+      function kpi(label, value) { return h('div', { class: 'kpi' }, h('div', { class: 'label', text: label }), h('div', { class: 'value', text: value })); }
+      return h('div', null,
+        h('h1', { text: 'Dashboard' }),
+        h('h2', { text: 'Money' }),
+        h('div', { class: 'grid kpis' }, kpi('Total purchase spend', money(d.money.purchaseSpend)), kpi('Sales revenue', money(d.money.salesRevenue)),
+          kpi('Net profit', money(d.money.netProfit)), kpi('Profit margin', d.money.margin + '%'), kpi('Payments pending', money(d.money.paymentsPending))),
+        h('h2', { text: 'Stock' }),
+        h('div', { class: 'grid kpis' }, kpi('Items', num(d.stock.items)), kpi('Units in stock', num(d.stock.units)), kpi('Value at cost', money(d.stock.valueAtCost)),
+          kpi('Value at selling', money(d.stock.valueAtSelling)), kpi('Potential profit', money(d.stock.potentialProfit)), kpi('Low on stock', num(d.stock.lowStock))),
+        h('h2', { text: 'To-do & sharing' }),
+        h('div', { class: 'grid kpis' }, kpi('Orders to dispatch', d.todo.toDispatch), kpi('Purchases awaiting delivery', d.todo.awaitingDelivery),
+          kpi('Active shared users', d.sharing.activeUsers), kpi('Active shares', d.sharing.activeShares)),
+        h('h2', { text: 'By category' }),
+        table([{ key: 'category', label: 'Category' }, { key: 'items', label: 'Items', num: 1 }, { key: 'units', label: 'Units in stock', num: 1 },
+          { label: 'Stock value (cost)', num: 1, render: function (r) { return money(r.stockValue); } }, { key: 'unitsSold', label: 'Units sold', num: 1 },
+          { label: 'Revenue', num: 1, render: function (r) { return money(r.revenue); } }, { label: 'Net profit', num: 1, render: function (r) { return money(r.profit); } }], d.byCategory));
+    });
+  };
+
+  /* ---------------- owner: items ---------------- */
+  VIEWS.items = function () {
+    return Promise.all([itemsCached(true), lists(), api('collections.list'), api('albums.list')]).then(function (res) {
+      var all = res[0], L = res[1], cols = res[2], albums = res[3];
+      var selected = {};
+      var q = input('q', '', { placeholder: 'Search ID, title, country, serial…', type: 'search' });
+      var fCat = select('category', withBlank(L.category, 'All categories'));
+      var fStatus = select('status', withBlank(['In Stock', 'Low Stock', 'Sold Out', 'On Order'], 'Any status'));
+      var fCol = select('collectionId', [{ value: '', label: 'All collections' }].concat(cols.map(function (c) { return { value: c.collectionId, label: c.name }; })));
+      var listBox = h('div');
+      var selInfo = h('span', { class: 'muted' });
+      function render() {
+        var qs = q.value.toLowerCase();
+        var rows = all.filter(function (it) {
+          return (!fCat.value || it.category === fCat.value) && (!fStatus.value || it.status === fStatus.value) && (!fCol.value || it.collectionId === fCol.value) &&
+            (!qs || [it.itemId, it.title, it.country, it.denomination, it.yearSeries, it.serialRef, it.grade].join(' ').toLowerCase().indexOf(qs) !== -1);
+        });
+        clear(listBox).appendChild(table([
+          { label: '', render: function (r) { return h('input', { type: 'checkbox', checked: !!selected[r.itemId], onchange: function (e) { if (e.target.checked) selected[r.itemId] = true; else delete selected[r.itemId]; updateSel(); } }); } },
+          { key: 'itemId', label: 'Item ID' }, { key: 'title', label: 'Title' }, { key: 'category', label: 'Category' }, { key: 'country', label: 'Country' },
+          { key: 'denomination', label: 'Denom.' }, { key: 'grade', label: 'Grade' }, { key: 'stock', label: 'Stock', num: 1 },
+          { label: 'Avg cost', num: 1, render: function (r) { return money(r.avgCost); } }, { label: 'Price', num: 1, render: function (r) { return r.sellingPrice === '' ? '' : money(r.sellingPrice); } },
+          { label: 'Status', render: function (r) { return statusBadge(r.status); } }, { label: 'Files', render: function (r) { return '🖼 ' + r.imageCount + '  📄 ' + r.docCount; } }
+        ], rows, function (r) { openItem(r.itemId); }));
+      }
+      function updateSel() { var n = Object.keys(selected).length; selInfo.textContent = n ? n + ' selected' : ''; }
+      [q, fCat, fStatus, fCol].forEach(function (el) { el.addEventListener('input', render); el.addEventListener('change', render); });
+      render();
+      function selIds() { var ids = Object.keys(selected); if (!ids.length) { toast('Select items first', 'error'); return null; } return ids; }
+      return h('div', null,
+        h('div', { class: 'row' }, h('h1', { text: 'Inventory', style: 'flex:1' }),
+          h('button', { class: 'btn', text: '+ Add item', onclick: function () { itemForm(null, L, cols); } })),
+        h('div', { class: 'card row' }, h('div', { style: 'flex:2;min-width:200px' }, q), fCat, fStatus, fCol),
+        h('div', { class: 'row', style: 'margin-bottom:10px' }, selInfo,
+          h('button', { class: 'btn btn-secondary btn-sm', text: 'Share selected…', onclick: function () { var ids = selIds(); if (ids) shareWizard({ scopeType: 'items', scopeIds: ids }); } }),
+          h('button', { class: 'btn btn-secondary btn-sm', text: 'Add selected to album…', onclick: function () {
+            var ids = selIds(); if (!ids) return;
+            var sel = select('albumId', [{ value: '', label: '— New album —' }].concat(albums.map(function (a) { return { value: a.albumId, label: a.name }; })));
+            var nm = input('name', '', { placeholder: 'New album name' });
+            modal('Add to album', h('div', { class: 'form-grid' }, field('Album', sel), field('New album name', nm)), [{ label: 'Save', onClick: function (e, close) {
+              var a = albums.filter(function (x) { return x.albumId === sel.value; })[0];
+              var args = a ? { albumId: a.albumId, name: a.name, description: a.description, itemIds: a.itemIds.concat(ids.filter(function (i) { return a.itemIds.indexOf(i) === -1; })) } : { name: nm.value, itemIds: ids };
+              busy(e.target, api('albums.save', args)).then(function () { close(); toast('Album saved', 'ok'); go('items'); }).catch(fail);
+            } }]);
+          } }),
+          h('button', { class: 'btn btn-secondary btn-sm', text: 'Set collection…', onclick: function () {
+            var ids = selIds(); if (!ids) return;
+            var sel = select('collectionId', cols.map(function (c) { return { value: c.collectionId, label: c.name }; }));
+            if (!cols.length) { toast('Create a collection first (Collections & Albums)', 'error'); return; }
+            modal('Move to collection', field('Collection', sel), [{ label: 'Save', onClick: function (e, close) {
+              var c = cols.filter(function (x) { return x.collectionId === sel.value; })[0];
+              busy(e.target, api('collections.save', { collectionId: c.collectionId, name: c.name, description: c.description, itemIds: ids })).then(function () { close(); toast('Updated', 'ok'); go('items'); }).catch(fail);
+            } }]);
+          } })),
+        listBox);
+    });
+  };
+
+  function itemForm(item, L, cols) {
+    item = item || {};
+    var f = h('form', { class: 'form-grid' },
+      field('Item ID (blank = auto, e.g. INN-001)', input('itemId', item.itemId, { disabled: !!item.itemId })),
+      field('Category', select('category', withBlank(L.category), item.category)),
+      field('Country', input('country', item.country)),
+      field('Denomination', input('denomination', item.denomination)),
+      field('Year / Series', input('yearSeries', item.yearSeries)),
+      field('Grade', select('grade', withBlank(L.grade), item.grade)),
+      field('Item title / description', input('title', item.title), true),
+      field('Serial no. / catalogue ref', input('serialRef', item.serialRef)),
+      field('Selling price / unit', input('sellingPrice', item.sellingPrice, { type: 'number', step: '0.01', min: '0' })),
+      field('Collection', select('collectionId', [{ value: '', label: '—' }].concat(cols.map(function (c) { return { value: c.collectionId, label: c.name }; })), item.collectionId)),
+      field('Storage location', input('storageLocation', item.storageLocation)),
+      field('Private notes (never shared)', h('textarea', { name: 'notes', value: item.notes || '' }), true));
+    modal(item.itemId ? 'Edit ' + item.itemId : 'Add item', f, [{ label: 'Save', onClick: function (e, close) {
+      var d = formData(f);
+      var p = item.itemId ? api('items.update', { itemId: item.itemId, version: item.version, item: d }) : api('items.create', { item: d });
+      busy(e.target, p).then(function (saved) { close(); toast('Saved', 'ok'); S.cache.items = null; openItem(saved.itemId); }).catch(fail);
+    } }], { wide: true });
+  }
+
+  function openItem(itemId) { go('item', itemId); }
+
+  VIEWS.item = function (itemId) {
+    return Promise.all([api('items.get', { itemId: itemId }), lists(), api('collections.list')]).then(function (res) {
+      var it = res[0], L = res[1], cols = res[2];
+      var colName = (cols.filter(function (c) { return c.collectionId === it.collectionId; })[0] || {}).name || '—';
+      function kv(k, v) { return h('div', { class: 'field' }, h('label', { text: k }), h('div', { text: v === '' || v === undefined ? '—' : String(v) })); }
+      var wrap = h('div', null,
+        h('div', { class: 'row' }, h('button', { class: 'btn btn-secondary btn-sm', text: '← Inventory', onclick: function () { go('items'); } }),
+          h('h1', { text: it.itemId + ' · ' + (it.title || it.denomination), style: 'flex:1;margin:0' }), statusBadge(it.status)),
+        h('div', { style: 'height:12px' }),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', text: 'Edit', onclick: function () { itemForm(it, L, cols); } }),
+          h('button', { class: 'btn btn-secondary', text: 'Share this item…', onclick: function () { shareWizard({ scopeType: 'item', scopeIds: [it.itemId] }); } }),
+          h('button', { class: 'btn btn-secondary', text: '+ Purchase', onclick: function () { purchaseForm({ itemId: it.itemId }, L, function () { go('item', it.itemId); }); } }),
+          h('button', { class: 'btn btn-secondary', text: '+ Sale', onclick: function () { saleForm({ itemId: it.itemId, unitPrice: it.sellingPrice }, L, function () { go('item', it.itemId); }); } }),
+          h('button', { class: 'btn btn-danger', text: 'Delete', onclick: function () {
+            confirmDialog('Delete item', 'Delete ' + it.itemId + '? It will disappear from the app and from every share.', 'Delete', true).then(function (ok) {
+              if (ok) api('items.delete', { itemId: it.itemId }).then(function () { S.cache.items = null; toast('Deleted'); go('items'); }).catch(fail);
+            });
+          } })),
+        h('div', { class: 'card', style: 'margin-top:14px' }, h('div', { class: 'form-grid' },
+          kv('Category', it.category), kv('Country', it.country), kv('Denomination', it.denomination), kv('Year / Series', it.yearSeries),
+          kv('Serial / Ref', it.serialRef), kv('Grade', it.grade), kv('Collection', colName), kv('Storage location', it.storageLocation),
+          kv('Qty bought (received)', it.bought), kv('Qty sold', it.sold), kv('Stock in hand', it.stock), kv('On order', it.onOrder),
+          kv('Avg cost / unit', money(it.avgCost)), kv('Stock value (cost)', money(it.stockValue)), kv('Selling price', it.sellingPrice === '' ? '' : money(it.sellingPrice)),
+          kv('Potential value', money(it.potentialValue))),
+          it.notes ? h('p', null, h('b', { text: 'Notes: ' }), it.notes) : null));
+      wrap.appendChild(filesSection(it, true));
+      wrap.appendChild(h('h2', { text: 'Shared with' }));
+      wrap.appendChild(it.shares.length ? h('div', null, it.shares.map(function (s) { return h('span', { class: 'badge info', style: 'margin-right:6px', text: s.granteeEmail + ' (' + s.scopeType + ')' }); }))
+        : h('p', { class: 'muted', text: 'Private — not shared with anyone.' }));
+      wrap.appendChild(h('h2', { text: 'Purchases' }));
+      wrap.appendChild(table([{ key: 'date', label: 'Date' }, { key: 'seller', label: 'Seller' }, { key: 'qty', label: 'Qty', num: 1 },
+        { label: 'Unit cost', num: 1, render: function (r) { return money(r.unitCost); } }, { label: 'Landed', num: 1, render: function (r) { return money(r.landedCost); } },
+        { label: 'Status', render: function (r) { return statusBadge(r.status); } }], it.purchases, function (r) { purchaseForm(r, L, function () { go('item', it.itemId); }); }));
+      wrap.appendChild(h('h2', { text: 'Sales' }));
+      wrap.appendChild(table([{ key: 'date', label: 'Date' }, { key: 'buyer', label: 'Buyer' }, { key: 'qty', label: 'Qty', num: 1 },
+        { label: 'Amount', num: 1, render: function (r) { return money(r.amount); } }, { label: 'Profit', num: 1, render: function (r) { return money(r.profit); } },
+        { label: 'Order', render: function (r) { return statusBadge(r.orderStatus); } }], it.sales, function (r) { saleForm(r, L, function () { go('item', it.itemId); }); }));
+      return wrap;
+    });
+  };
+
+  /* Images & documents (owner manages; shared users see per permission) */
+  function filesSection(it, isOwner) {
+    var box = h('div');
+    var images = it.files.filter(function (f) { return f.kind === 'image'; });
+    var docs = it.files.filter(function (f) { return f.kind === 'document'; });
+    box.appendChild(h('h2', { text: 'Images' }));
+    if (isOwner) box.appendChild(uploader(it.itemId, 'image', 'image/*'));
+    var gal = h('div', { class: 'gallery' });
+    images.forEach(function (f) { gal.appendChild(imageCard(f, isOwner, it.itemId)); });
+    box.appendChild(images.length ? gal : h('p', { class: 'muted', text: 'No images.' }));
+    box.appendChild(h('h2', { text: 'Documents' }));
+    if (isOwner) box.appendChild(uploader(it.itemId, 'document', '.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,image/jpeg,image/png'));
+    box.appendChild(docs.length ? table([{ key: 'name', label: 'Name' }, { key: 'caption', label: 'Caption' }, { label: 'Size', num: 1, render: function (r) { return Math.round(r.size / 1024) + ' KB'; } },
+      { label: '', render: function (r) { return fileButtons(r, isOwner, it.itemId); } }], docs) : h('p', { class: 'muted', text: 'No documents.' }));
+    return box;
+  }
+
+  function uploader(itemId, kind, accept) {
+    var fileInput = h('input', { type: 'file', accept: accept, multiple: true });
+    var caption = input('caption', '', { placeholder: 'Caption (optional)' });
+    var btn = h('button', { class: 'btn btn-sm', text: 'Upload', onclick: function () {
+      var files = Array.prototype.slice.call(fileInput.files);
+      if (!files.length) return toast('Choose a file', 'error');
+      var chain = Promise.resolve();
+      files.forEach(function (file) {
+        chain = chain.then(function () {
+          if (file.size > 10 * 1024 * 1024) throw new Error(file.name + ' is larger than 10 MB');
+          return readFileB64(file).then(function (b64) {
+            return api('files.upload', { itemId: itemId, kind: kind, name: file.name, mimeType: file.type || 'application/octet-stream', base64: b64, caption: caption.value });
+          });
+        });
+      });
+      busy(btn, chain).then(function () { toast('Uploaded', 'ok'); S.cache.items = null; go('item', itemId); }).catch(fail);
+    } });
+    return h('div', { class: 'row', style: 'margin-bottom:10px' }, fileInput, h('div', { style: 'width:220px' }, caption), btn);
+  }
+
+  function imageCard(f, isOwner, itemId) {
+    var ph = h('div', { class: 'ph', text: f.canView ? 'Loading…' : '🔒 Preview not permitted' });
+    var card = h('div', { class: 'gimg' }, ph, h('div', { class: 'meta' }, h('span', { text: f.caption || f.name }), fileButtons(f, isOwner, itemId)));
+    if (f.canView) {
+      api('files.get', { fileId: f.fileId, mode: 'view' }).then(function (r) {
+        var img = h('img', { alt: f.caption || f.name, draggable: 'false', src: URL.createObjectURL(b64ToBlob(r.base64, r.mimeType)) });
+        img.addEventListener('contextmenu', function (e) { if (!f.canDownload) e.preventDefault(); });
+        img.addEventListener('click', function () { viewFile(f); });
+        card.replaceChild(img, ph);
+      }, function (e) { ph.textContent = e.message; });
+    }
+    return card;
+  }
+
+  function fileButtons(f, isOwner, itemId) {
+    var row = h('span', { class: 'row' });
+    if (f.canView) row.appendChild(h('button', { class: 'btn btn-secondary btn-sm', text: 'View', onclick: function () { viewFile(f); } }));
+    if (f.canDownload) row.appendChild(h('button', { class: 'btn btn-secondary btn-sm', text: '⬇', title: 'Download original', onclick: function (e) {
+      busy(e.target, api('files.get', { fileId: f.fileId, mode: 'download' })).then(function (r) { downloadB64(r.name, r.mimeType, r.base64); }).catch(fail);
+    } }));
+    if (isOwner) row.appendChild(h('button', { class: 'btn btn-secondary btn-sm', text: '🗑', title: 'Delete', onclick: function () {
+      confirmDialog('Delete file', 'Delete ' + f.name + '? (moved to Drive trash)', 'Delete', true).then(function (ok) {
+        if (ok) api('files.delete', { fileId: f.fileId }).then(function () { go('item', itemId); }).catch(fail);
+      });
+    } }));
+    return row;
+  }
+
+  function viewFile(f) {
+    var body = h('div', { class: 'viewer' }, h('div', { class: 'spinner' }));
+    modal(f.name, body, [], { wide: true });
+    api('files.get', { fileId: f.fileId, mode: 'view' }).then(function (r) {
+      clear(body);
+      var url = URL.createObjectURL(b64ToBlob(r.base64, r.mimeType));
+      if (r.inline && r.mimeType === 'application/pdf') body.appendChild(h('iframe', { src: url, title: f.name }));
+      else {
+        var img = h('img', { src: url, alt: f.name, draggable: 'false' });
+        if (!f.canDownload) img.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        body.appendChild(img);
+      }
+      if (!f.canDownload) body.appendChild(h('p', { class: 'small muted', text: 'View-only preview. Downloading the original is not permitted.' }));
+    }, function (e) { clear(body).appendChild(h('p', { text: e.message })); });
+  }
+
+  /* ---------------- owner: purchases & sales ---------------- */
+  function itemOptions(items) { return items.map(function (i) { return { value: i.itemId, label: i.itemId + ' — ' + (i.title || i.denomination) }; }); }
+
+  function purchaseForm(p, L, done) {
+    itemsCached().then(function (items) {
+      var f = h('form', { class: 'form-grid' },
+        field('Date', input('date', p.date || today(), { type: 'date' })), field('Item', select('itemId', itemOptions(items), p.itemId)),
+        field('Order / invoice no.', input('invoiceNo', p.invoiceNo)), field('Seller / source', input('seller', p.seller)),
+        field('Platform', select('platform', withBlank(L.channel), p.platform)), field('Qty', input('qty', p.qty || 1, { type: 'number', min: 1, step: 1 })),
+        field('Unit cost', input('unitCost', p.unitCost, { type: 'number', min: 0, step: '0.01' })), field('Shipping / other charges', input('shipping', p.shipping || 0, { type: 'number', min: 0, step: '0.01' })),
+        field('Payment mode', select('paymentMode', withBlank(L.paymentMode), p.paymentMode)), field('Tracking no.', input('trackingNo', p.trackingNo)),
+        field('Status (only Received counts as stock)', select('status', L.purchaseStatus, p.status || 'Received')), field('Notes', input('notes', p.notes)));
+      var actions = [{ label: 'Save', onClick: function (e, close) {
+        busy(e.target, api('purchases.save', { purchaseId: p.purchaseId, purchase: formData(f) })).then(function () { close(); toast('Saved', 'ok'); S.cache.items = null; done(); }).catch(fail);
+      } }];
+      if (p.purchaseId) actions.push({ label: 'Delete', cls: 'btn-danger', onClick: function (e, close) {
+        busy(e.target, api('purchases.delete', { purchaseId: p.purchaseId })).then(function () { close(); S.cache.items = null; done(); }).catch(fail);
+      } });
+      modal(p.purchaseId ? 'Edit purchase' : 'Record purchase', f, actions, { wide: true });
+    });
+  }
+
+  function saleForm(s, L, done) {
+    itemsCached().then(function (items) {
+      var allow = h('input', { type: 'checkbox', name: '__allowNegative' });
+      var f = h('form', { class: 'form-grid' },
+        field('Date', input('date', s.date || today(), { type: 'date' })), field('Item', select('itemId', itemOptions(items), s.itemId)),
+        field('Order no.', input('orderNo', s.orderNo)), field('Buyer name / handle', input('buyer', s.buyer)),
+        field('Channel', select('channel', withBlank(L.channel), s.channel)), field('Qty', input('qty', s.qty || 1, { type: 'number', min: 1, step: 1 })),
+        field('Selling price / unit', input('unitPrice', s.unitPrice, { type: 'number', min: 0, step: '0.01' })),
+        field('Shipping charged to buyer', input('shipCharged', s.shipCharged || 0, { type: 'number', min: 0, step: '0.01' })),
+        field('Shipping cost paid', input('shipCost', s.shipCost || 0, { type: 'number', min: 0, step: '0.01' })),
+        field('Platform fee / deduction', input('fee', s.fee || 0, { type: 'number', min: 0, step: '0.01' })),
+        field('Payment status', select('paymentStatus', L.paymentStatus, s.paymentStatus || 'Pending')),
+        field('Order status', select('orderStatus', L.saleStatus, s.orderStatus || 'To Dispatch')),
+        field('Tracking no.', input('trackingNo', s.trackingNo)), field('Notes', input('notes', s.notes)),
+        h('label', { class: 'check field full' }, allow, 'Allow negative stock (e.g. purchase not yet recorded)'));
+      var actions = [{ label: 'Save', onClick: function (e, close) {
+        var d = formData(f); var an = d.__allowNegative; delete d.__allowNegative;
+        busy(e.target, api('sales.save', { saleId: s.saleId, sale: d, allowNegative: an })).then(function () { close(); toast('Saved', 'ok'); S.cache.items = null; done(); }).catch(fail);
+      } }];
+      if (s.saleId) actions.push({ label: 'Delete', cls: 'btn-danger', onClick: function (e, close) {
+        busy(e.target, api('sales.delete', { saleId: s.saleId })).then(function () { close(); S.cache.items = null; done(); }).catch(fail);
+      } });
+      modal(s.saleId ? 'Edit sale' : 'Record sale', f, actions, { wide: true });
+    });
+  }
+
+  VIEWS.purchases = function () {
+    return Promise.all([api('purchases.list'), lists()]).then(function (r) {
+      var L = r[1];
+      return h('div', null, h('div', { class: 'row' }, h('h1', { text: 'Purchases', style: 'flex:1' }),
+        h('button', { class: 'btn', text: '+ Record purchase', onclick: function () { purchaseForm({}, L, function () { go('purchases'); }); } })),
+        table([{ key: 'date', label: 'Date' }, { key: 'invoiceNo', label: 'Invoice' }, { key: 'seller', label: 'Seller' }, { key: 'itemId', label: 'Item' }, { key: 'itemTitle', label: 'Title' },
+          { key: 'qty', label: 'Qty', num: 1 }, { label: 'Unit cost', num: 1, render: function (x) { return money(x.unitCost); } },
+          { label: 'Shipping', num: 1, render: function (x) { return money(x.shipping); } }, { label: 'Landed', num: 1, render: function (x) { return money(x.landedCost); } },
+          { label: 'Status', render: function (x) { return statusBadge(x.status); } }], r[0].slice().reverse(), function (row) { purchaseForm(row, L, function () { go('purchases'); }); }));
+    });
+  };
+
+  VIEWS.sales = function () {
+    return Promise.all([api('sales.list'), lists()]).then(function (r) {
+      var L = r[1];
+      return h('div', null, h('div', { class: 'row' }, h('h1', { text: 'Sales', style: 'flex:1' }),
+        h('button', { class: 'btn', text: '+ Record sale', onclick: function () { saleForm({}, L, function () { go('sales'); }); } })),
+        table([{ key: 'date', label: 'Date' }, { key: 'orderNo', label: 'Order' }, { key: 'buyer', label: 'Buyer' }, { key: 'itemId', label: 'Item' }, { key: 'channel', label: 'Channel' },
+          { key: 'qty', label: 'Qty', num: 1 }, { label: 'Amount', num: 1, render: function (x) { return money(x.amount); } },
+          { label: 'COGS', num: 1, render: function (x) { return money(x.cogs); } }, { label: 'Net profit', num: 1, render: function (x) { return money(x.profit); } },
+          { label: 'Payment', render: function (x) { return statusBadge(x.paymentStatus); } }, { label: 'Order', render: function (x) { return statusBadge(x.orderStatus); } }],
+        r[0].slice().reverse(), function (row) { saleForm(row, L, function () { go('sales'); }); }));
+    });
+  };
+
+  /* ---------------- owner: collections & albums ---------------- */
+  function itemPicker(items, chosen) {
+    var sel = {}; (chosen || []).forEach(function (id) { sel[id] = true; });
+    var q = input('q', '', { placeholder: 'Filter…', type: 'search' });
+    var box = h('div', { class: 'picker' });
+    function render() {
+      clear(box);
+      var qs = q.value.toLowerCase();
+      items.filter(function (i) { return !qs || (i.itemId + ' ' + i.title + ' ' + i.country).toLowerCase().indexOf(qs) !== -1; }).forEach(function (i) {
+        box.appendChild(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!sel[i.itemId], onchange: function (e) { if (e.target.checked) sel[i.itemId] = true; else delete sel[i.itemId]; } }),
+          i.itemId + ' — ' + (i.title || i.denomination)));
+      });
+    }
+    q.addEventListener('input', render); render();
+    return { el: h('div', null, q, h('div', { style: 'height:6px' }), box), value: function () { return Object.keys(sel); } };
+  }
+
+  VIEWS.groups = function () {
+    return Promise.all([api('collections.list'), api('albums.list'), itemsCached(true)]).then(function (r) {
+      var cols = r[0], albums = r[1], items = r[2];
+      function colForm(c) {
+        c = c || {};
+        var name = input('name', c.name), desc = h('textarea', { name: 'description', value: c.description || '' });
+        var picker = itemPicker(items, items.filter(function (i) { return c.collectionId && i.collectionId === c.collectionId; }).map(function (i) { return i.itemId; }));
+        modal(c.collectionId ? 'Edit collection' : 'New collection', h('div', null, h('div', { class: 'form-grid' }, field('Name', name), field('Description', desc, true)),
+          h('h3', { text: 'Items in this collection (each item belongs to one collection)' }), picker.el), [{ label: 'Save', onClick: function (e, close) {
+          busy(e.target, api('collections.save', { collectionId: c.collectionId, name: name.value, description: desc.value, itemIds: picker.value() }))
+            .then(function () { close(); toast('Saved', 'ok'); go('groups'); }).catch(fail);
+        } }], { wide: true });
+      }
+      function albumForm(a) {
+        a = a || {};
+        var name = input('name', a.name), desc = h('textarea', { name: 'description', value: a.description || '' });
+        var picker = itemPicker(items, a.itemIds || []);
+        modal(a.albumId ? 'Edit album' : 'New album', h('div', null, h('div', { class: 'form-grid' }, field('Name', name), field('Description', desc, true)),
+          h('h3', { text: 'Items in this album (an item can be in many albums)' }), picker.el), [{ label: 'Save', onClick: function (e, close) {
+          busy(e.target, api('albums.save', { albumId: a.albumId, name: name.value, description: desc.value, itemIds: picker.value() }))
+            .then(function () { close(); toast('Saved', 'ok'); go('groups'); }).catch(fail);
+        } }], { wide: true });
+      }
+      function actions(kind, row) {
+        return h('span', { class: 'row' },
+          h('button', { class: 'btn btn-secondary btn-sm', text: 'Share…', onclick: function () { shareWizard({ scopeType: kind, scopeIds: [row[kind + 'Id']] }); } }),
+          h('button', { class: 'btn btn-secondary btn-sm', text: 'Edit', onclick: function () { kind === 'collection' ? colForm(row) : albumForm(row); } }),
+          h('button', { class: 'btn btn-secondary btn-sm', text: 'Delete', onclick: function () {
+            confirmDialog('Delete ' + kind, 'Delete "' + row.name + '"? Items are kept; shares of this ' + kind + ' stop covering them.', 'Delete', true).then(function (ok) {
+              if (ok) api(kind === 'collection' ? 'collections.delete' : 'albums.delete', kind === 'collection' ? { collectionId: row.collectionId } : { albumId: row.albumId })
+                .then(function () { go('groups'); }).catch(fail);
+            });
+          } }));
+      }
+      return h('div', null, h('h1', { text: 'Collections & Albums' }),
+        h('p', { class: 'muted', text: 'Collections group items (one per item). Albums are hand-picked selections (an item can be in many). Both can be shared; shares update automatically as items are added or removed.' }),
+        h('div', { class: 'row' }, h('h2', { text: 'Collections', style: 'flex:1' }), h('button', { class: 'btn btn-sm', text: '+ New collection', onclick: function () { colForm(); } })),
+        table([{ key: 'name', label: 'Name' }, { key: 'description', label: 'Description' }, { key: 'itemCount', label: 'Items', num: 1 }, { label: '', render: function (c) { return actions('collection', c); } }], cols),
+        h('div', { class: 'row' }, h('h2', { text: 'Albums', style: 'flex:1' }), h('button', { class: 'btn btn-sm', text: '+ New album', onclick: function () { albumForm(); } })),
+        table([{ key: 'name', label: 'Name' }, { key: 'description', label: 'Description' }, { key: 'itemCount', label: 'Items', num: 1 }, { label: '', render: function (a) { return actions('album', a); } }], albums));
+    });
+  };
+
+  /* ---------------- owner: sharing ---------------- */
+  var PERM_LABELS = [['viewDetails', 'View item details'], ['viewImages', 'View images (preview)'], ['downloadImages', 'Download original images'],
+    ['viewDocs', 'View documents'], ['downloadDocs', 'Download documents'], ['edit', 'Edit item details (title, grade, year…)']];
+
+  function permChecks(perms) {
+    return h('div', { class: 'perm-grid' }, PERM_LABELS.map(function (p) {
+      return h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'perm_' + p[0], checked: perms ? !!perms[p[0]] : p[0] === 'viewDetails' || p[0] === 'viewImages' }), p[1]);
+    }));
+  }
+  function readPerms(form) { var d = formData(form), o = {}; PERM_LABELS.forEach(function (p) { o[p[0]] = !!d['perm_' + p[0]]; }); return o; }
+
+  function shareWizard(preset) {
+    preset = preset || {};
+    Promise.all([itemsCached(), api('collections.list'), api('albums.list'), api('users.list')]).then(function (r) {
+      var items = r[0], cols = r[1], albums = r[2], users = r[3];
+      var dl = h('datalist', { id: 'userList' }, users.filter(function (u) { return u.status === 'active' || u.status === 'invited'; }).map(function (u) { return h('option', { value: u.email }); }));
+      var scopeType = preset.scopeType || 'item';
+      var scopeBox = h('div');
+      var picker = null, scopeSel = null;
+      function renderScope() {
+        clear(scopeBox); picker = null; scopeSel = null;
+        if (scopeType === 'items') { picker = itemPicker(items, preset.scopeType === 'items' ? preset.scopeIds : []); scopeBox.appendChild(picker.el); return; }
+        var opts = scopeType === 'item' ? itemOptions(items) : scopeType === 'collection' ? cols.map(function (c) { return { value: c.collectionId, label: c.name + ' (' + c.itemCount + ' items)' }; })
+          : albums.map(function (a) { return { value: a.albumId, label: a.name + ' (' + a.itemCount + ' items)' }; });
+        scopeSel = select('scope', opts, preset.scopeType === scopeType ? (preset.scopeIds || [])[0] : undefined);
+        scopeBox.appendChild(opts.length ? scopeSel : h('p', { class: 'muted', text: 'Nothing to choose — create one first.' }));
+      }
+      var radios = h('div', { class: 'row' }, [['item', 'One item'], ['items', 'Selected items'], ['collection', 'Collection'], ['album', 'Album']].map(function (t) {
+        return h('label', { class: 'check' }, h('input', { type: 'radio', name: 'scopeType', value: t[0], checked: scopeType === t[0], onchange: function () { scopeType = t[0]; renderScope(); } }), t[1]);
+      }));
+      renderScope();
+      var f = h('form', null,
+        h('div', { class: 'form-grid' }, field('Share with (email)', input('granteeEmail', '', { type: 'email', list: 'userList', required: true })), dl,
+          field('Their name (for new invites)', input('granteeName', '')), field('Expires (optional)', input('expiresAt', '', { type: 'date' }))),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'inviteIfNeeded', checked: true }), 'Invite them if they do not have access yet'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'notify', checked: true }), 'Email them a link'),
+        h('h3', { text: 'What to share' }), radios, scopeBox,
+        h('h3', { text: 'Permissions (each one is independent)' }), permChecks(),
+        field('Note (only you see this)', input('note', '')));
+      modal('Share', f, [{ label: 'Create share', onClick: function (e, close) {
+        var d = formData(f);
+        var ids = picker ? picker.value() : (scopeSel && scopeSel.value ? [scopeSel.value] : []);
+        var args = { granteeEmail: d.granteeEmail, granteeName: d.granteeName, scopeType: scopeType, scopeIds: ids, perms: readPerms(f),
+          expiresAt: d.expiresAt ? new Date(d.expiresAt + 'T23:59:59').toISOString() : '', inviteIfNeeded: d.inviteIfNeeded, notify: d.notify, note: d.note };
+        busy(e.target, api('shares.create', args)).then(function (s) {
+          close(); toast('Shared ' + s.itemCount + ' item(s) with ' + s.granteeEmail, 'ok');
+          if (S.route === 'sharing') go('sharing');
+        }).catch(fail);
+      } }], { wide: true });
+    }).catch(fail);
+  }
+
+  VIEWS.sharing = function () {
+    var showAll = !!S.cache.showAllShares;
+    return api('shares.list', { includeInactive: showAll }).then(function (shares) {
+      function permText(s) { return PERM_LABELS.filter(function (p) { return s[p[0]]; }).map(function (p) { return p[0]; }).join(', '); }
+      function editShare(s) {
+        var f = h('form', null, permChecks(s), field('Expires (blank = never)', input('expiresAt', s.expiresAt ? s.expiresAt.slice(0, 10) : '', { type: 'date' })), field('Note', input('note', s.note)));
+        modal('Edit share for ' + s.granteeEmail, f, [{ label: 'Save', onClick: function (e, close) {
+          var d = formData(f);
+          busy(e.target, api('shares.update', { shareId: s.shareId, perms: readPerms(f), expiresAt: d.expiresAt ? new Date(d.expiresAt + 'T23:59:59').toISOString() : '', note: d.note }))
+            .then(function () { close(); toast('Updated', 'ok'); go('sharing'); }).catch(fail);
+        } }]);
+      }
+      return h('div', null,
+        h('div', { class: 'row' }, h('h1', { text: 'Sharing', style: 'flex:1' }), h('button', { class: 'btn', text: '+ New share', onclick: function () { shareWizard(); } })),
+        h('p', { class: 'muted', text: 'Everything is private unless listed here. Each share is tied to one verified email; links do not work for anyone else. Revoking takes effect immediately.' }),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: showAll, onchange: function (e) { S.cache.showAllShares = e.target.checked; go('sharing'); } }), 'Show expired & revoked'),
+        table([{ key: 'granteeEmail', label: 'Shared with' }, { label: 'What', render: function (s) { return s.scopeType + ': ' + (s.scopeIds || []).join(', '); } },
+          { key: 'itemCount', label: 'Items', num: 1 }, { label: 'Permissions', render: permText },
+          { label: 'Expires', render: function (s) { return s.expiresAt ? fmtDate(s.expiresAt) : 'Never'; } }, { label: 'State', render: function (s) { return statusBadge(s.state); } },
+          { label: '', render: function (s) {
+            if (s.state === 'revoked') return '';
+            return h('span', { class: 'row' },
+              s.link ? h('button', { class: 'btn btn-secondary btn-sm', text: 'Copy link', onclick: function () { copyText(s.link); } }) : null,
+              h('button', { class: 'btn btn-secondary btn-sm', text: 'Edit', onclick: function () { editShare(s); } }),
+              h('button', { class: 'btn btn-danger btn-sm', text: 'Revoke', onclick: function (e) {
+                busy(e.target, api('shares.revoke', { shareId: s.shareId })).then(function () { toast('Revoked'); go('sharing'); }).catch(fail);
+              } }));
+          } }], shares));
+    });
+  };
+
+  /* ---------------- owner: users ---------------- */
+  VIEWS.users = function () {
+    return api('users.list').then(function (users) {
+      var f = h('form', { class: 'form-grid', onsubmit: function (e) { e.preventDefault(); } },
+        field('Email', input('email', '', { type: 'email', required: true })), field('Name', input('name', '')), field('Notes', input('notes', '')),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'sendEmail', checked: true }), 'Send invitation email'));
+      var inviteBtn = h('button', { class: 'btn', text: 'Invite', onclick: function () {
+        var d = formData(f);
+        busy(inviteBtn, api('users.invite', d)).then(function (r) { showInviteLink(r); go('users'); }).catch(fail);
+      } });
+      function showInviteLink(r) {
+        modal('Invitation created', h('div', null, h('p', { text: (r.emailed ? 'Email sent to ' : 'Invitation for ') + r.email + '. Expires ' + fmtDate(r.expiresAt) + '.' }),
+          r.link ? h('div', null, h('p', { class: 'muted', text: 'You can also send this personal link yourself (it only works for this email, once):' }),
+            h('pre', { class: 'json', text: r.link }), h('button', { class: 'btn btn-secondary', text: 'Copy link', onclick: function () { copyText(r.link); } }))
+            : h('p', { class: 'muted', text: 'Deploy the web app to get invitation links.' })), []);
+      }
+      function act(label, action, u, cls, confirmText) {
+        return h('button', { class: 'btn btn-sm ' + (cls || 'btn-secondary'), text: label, onclick: function (e) {
+          var go2 = function () { busy(e.target, api(action, { email: u.email })).then(function (r) { if (r && r.link) showInviteLink(r); toast('Done', 'ok'); go('users'); }).catch(fail); };
+          if (confirmText) confirmDialog(label, confirmText, label, true).then(function (ok) { if (ok) go2(); }); else go2();
+        } });
+      }
+      return h('div', null, h('h1', { text: 'Users & Invitations' }),
+        h('div', { class: 'card' }, h('h2', { text: 'Invite someone', style: 'margin-top:0' }), f, h('div', { style: 'height:10px' }), inviteBtn),
+        table([{ key: 'email', label: 'Email' }, { key: 'name', label: 'Name' }, { label: 'Status', render: function (u) { return statusBadge(u.status); } },
+          { key: 'activeShares', label: 'Active shares', num: 1 }, { label: 'Last sign-in', render: function (u) { return fmtDate(u.lastLoginAt); } },
+          { label: 'Invite expires', render: function (u) { return u.status === 'invited' || u.status === 'expired' ? fmtDate(u.inviteExpiresAt) : ''; } },
+          { label: '', render: function (u) {
+            var row = h('span', { class: 'row' });
+            if (u.status !== 'active') row.appendChild(act('Re-send invite', 'users.resend', u));
+            if (u.status === 'active') row.appendChild(act('Deactivate', 'users.deactivate', u, '', 'Deactivate ' + u.email + '? They are signed out immediately; shares are kept for later.'));
+            if (u.status === 'deactivated') row.appendChild(act('Activate', 'users.activate', u));
+            if (u.status !== 'revoked') row.appendChild(act('Revoke', 'users.revoke', u, 'btn-danger', 'Revoke ' + u.email + '? They are signed out immediately and ALL their shares are revoked.'));
+            return row;
+          } }], users));
+    });
+  };
+
+  /* ---------------- owner: import ---------------- */
+  VIEWS['import'] = function () {
+    var box = h('div');
+    var st = {};
+    var FIELD_LABELS = { itemId: 'Item ID', category: 'Category', country: 'Country', denomination: 'Denomination', yearSeries: 'Year / Series', title: 'Title / description',
+      serialRef: 'Serial / catalogue ref', grade: 'Grade', collection: 'Collection (name)', sellingPrice: 'Selling price', storageLocation: 'Storage location', notes: 'Notes',
+      openingQty: 'Opening stock qty', openingUnitCost: 'Opening unit cost', date: 'Date', invoiceNo: 'Invoice no.', seller: 'Seller', platform: 'Platform', qty: 'Qty',
+      unitCost: 'Unit cost', shipping: 'Shipping', paymentMode: 'Payment mode', trackingNo: 'Tracking no.', status: 'Status', orderNo: 'Order no.', buyer: 'Buyer',
+      channel: 'Channel', unitPrice: 'Selling price / unit', shipCharged: 'Shipping charged', shipCost: 'Shipping cost', fee: 'Platform fee', paymentStatus: 'Payment status', orderStatus: 'Order status' };
+    function steps(n) { return h('div', { class: 'steps' }, ['1 Upload', '2 Map columns', '3 Preview', '4 Done'].map(function (t, i) { return h('span', { class: 'step' + (i === n ? ' active' : ''), text: t }); })); }
+
+    function upload() {
+      var fi = h('input', { type: 'file', accept: '.xlsx,.xls,.csv' });
+      var btn = h('button', { class: 'btn', text: 'Upload & analyse', onclick: function () {
+        var file = fi.files[0]; if (!file) return toast('Choose a file', 'error');
+        busy(btn, readFileB64(file).then(function (b64) { return api('import.upload', { name: file.name, base64: b64 }); })).then(function (r) {
+          st.importId = r.importId; st.sheets = r.sheets; st.name = r.name; chooseSheet(r.sheets[0]);
+        }).catch(fail);
+      } });
+      clear(box).appendChild(h('div', { class: 'card' }, steps(0),
+        h('p', null, 'Upload an Excel (.xlsx / .xls) or CSV file. Your ', h('b', { text: 'Currency_Coin_Inventory.xlsx' }), ' layout (Inventory, Purchases, Sales sheets) is recognised automatically. Import ', h('b', { text: 'Inventory first' }), ', then Purchases and Sales.'),
+        h('div', { class: 'row' }, fi, btn)));
+    }
+    function chooseSheet(sheetName, target, headerRow) {
+      api('import.analyze', { importId: st.importId, sheetName: sheetName, target: target, headerRow: headerRow }).then(function (a) { st.analysis = a; mapping(a); }).catch(fail);
+    }
+    function mapping(a) {
+      var sheetSel = select('sheet', st.sheets, a.sheetName, { onchange: function (e) { chooseSheet(e.target.value); } });
+      var targetSel = select('target', ['Inventory', 'Purchases', 'Sales'], a.target, { onchange: function (e) { chooseSheet(a.sheetName, e.target.value, a.headerRow); } });
+      var hdrInput = input('headerRow', a.headerRow, { type: 'number', min: 1, style: 'width:90px', onchange: function (e) { chooseSheet(a.sheetName, a.target, e.target.value); } });
+      var colOpts = [{ value: '', label: '— ignore —' }].concat(a.headers.map(function (hd, i) { return { value: String(i), label: (hd || '(blank)') + '  [col ' + (i + 1) + ']' }; }));
+      var mapForm = h('div', { class: 'form-grid' }, a.fields.map(function (fname) {
+        var req = a.required.indexOf(fname) !== -1;
+        return field((FIELD_LABELS[fname] || fname) + (req ? ' *' : ''), select('map_' + fname, colOpts, a.mapping[fname] !== undefined ? String(a.mapping[fname]) : ''));
+      }));
+      var dup = select('dupMode', a.target === 'Inventory'
+        ? [{ value: 'skip', label: 'Skip duplicates (safe)' }, { value: 'update', label: 'Update existing items with file values' }, { value: 'import', label: 'Import possible duplicates as new items' }]
+        : [{ value: 'skip', label: 'Skip duplicates (safe)' }, { value: 'import', label: 'Import duplicates anyway' }]);
+      var sample = a.sample.length ? table(a.headers.map(function (hd, i) { return { label: hd || '#' + (i + 1), render: function (r) { return r[i]; } }; }), a.sample)
+        : h('p', { class: 'muted', text: 'This sheet has no data rows (only headers/formulas).' });
+      var btn = h('button', { class: 'btn', text: 'Preview import', onclick: function () {
+        var m = {}; a.fields.forEach(function (fname) { var v = mapForm.querySelector('[name=map_' + fname + ']').value; if (v !== '') m[fname] = Number(v); });
+        st.req = { importId: st.importId, sheetName: a.sheetName, target: a.target, headerRow: a.headerRow, mapping: m, dupMode: dup.value };
+        busy(btn, api('import.preview', st.req)).then(preview).catch(fail);
+      } });
+      clear(box).appendChild(h('div', { class: 'card' }, steps(1),
+        h('div', { class: 'form-grid' }, field('Sheet', sheetSel), field('Import into', targetSel), field('Header row', hdrInput), field('Duplicates', dup)),
+        h('p', { class: 'muted', text: a.totalRows + ' data row(s) found. Calculated columns (stock, totals, profit) are ignored — the app recalculates them.' }),
+        h('h3', { text: 'Column mapping' }), mapForm, h('h3', { text: 'First rows' }), sample,
+        h('div', { class: 'row end', style: 'margin-top:12px' }, h('button', { class: 'btn btn-secondary', text: 'Cancel', onclick: cancel }), btn)));
+    }
+    function preview(p) {
+      var c = p.counts;
+      var btn = h('button', { class: 'btn', text: 'Confirm import (' + (c.insert + c.update) + ' rows)', disabled: !(c.insert + c.update), onclick: function () {
+        confirmDialog('Confirm import', 'Write ' + c.insert + ' new and ' + c.update + ' updated ' + p.target + ' rows to your database?', 'Import').then(function (ok) {
+          if (!ok) return;
+          busy(btn, api('import.commit', Object.assign({ confirm: true }, st.req))).then(done).catch(fail);
+        });
+      } });
+      var keys = p.rows.length ? Object.keys(p.rows.reduce(function (acc, r) { Object.keys(r.record).forEach(function (k) { acc[k] = 1; }); return acc; }, {})) : [];
+      clear(box).appendChild(h('div', { class: 'card' }, steps(2),
+        h('div', { class: 'row' }, h('span', { class: 'badge ok', text: c.insert + ' new' }), h('span', { class: 'badge info', text: c.update + ' update' }),
+          h('span', { class: 'badge warn', text: c.skip + ' skipped (duplicates)' }), h('span', { class: 'badge bad', text: c.error + ' errors' })),
+        p.truncated ? h('p', { class: 'muted', text: 'Showing the first 300 rows.' }) : null,
+        h('div', { style: 'height:10px' }),
+        table([{ key: 'rowNum', label: 'Row' }, { label: 'Action', render: function (r) { return statusBadge(r.action); } }, { key: 'dup', label: 'Duplicate' },
+          { label: 'Problems', render: function (r) { return r.errors.join('; '); } }].concat(keys.map(function (k) { return { label: FIELD_LABELS[k] || k, render: function (r) { return r.record[k]; } }; })), p.rows),
+        h('div', { class: 'row end', style: 'margin-top:12px' }, h('button', { class: 'btn btn-secondary', text: '← Back to mapping', onclick: function () { mapping(st.analysis); } }), btn)));
+    }
+    function done(r) {
+      S.cache.items = null;
+      clear(box).appendChild(h('div', { class: 'card' }, steps(3), h('h2', { text: 'Import complete' }),
+        h('p', { text: r.target + ': ' + r.inserted + ' added, ' + r.updated + ' updated, ' + r.skipped + ' skipped, ' + r.errors + ' rows with errors not imported.' }),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', text: 'Import another sheet from this file', onclick: function () { chooseSheet(st.analysis.sheetName === 'Inventory' && st.sheets.indexOf('Purchases') !== -1 ? 'Purchases' : st.analysis.sheetName === 'Purchases' && st.sheets.indexOf('Sales') !== -1 ? 'Sales' : st.analysis.sheetName); } }),
+          h('button', { class: 'btn btn-secondary', text: 'Finish (delete uploaded file)', onclick: cancel }))));
+    }
+    function cancel() { if (st.importId) api('import.cancel', { importId: st.importId }).catch(function () {}); st = {}; upload(); }
+    upload();
+    return h('div', null, h('h1', { text: 'Import from Excel / CSV' }), box);
+  };
+
+  /* ---------------- owner: reports ---------------- */
+  var REPORTS = [['stock', 'Stock & valuation'], ['lowStock', 'Low stock / sold out'], ['sales', 'Sales & profit'], ['purchases', 'Purchases'],
+    ['monthly', 'Monthly summary'], ['category', 'By category'], ['sharing', 'Sharing (who has access to what)'], ['access', 'Access log']];
+
+  function reportView(defaultType, title) {
+    var typeSel = select('type', REPORTS.map(function (r) { return { value: r[0], label: r[1] }; }), defaultType);
+    var from = input('from', '', { type: 'date' }), to = input('to', '', { type: 'date' });
+    var out = h('div');
+    function args() { return { type: typeSel.value, from: from.value, to: to.value }; }
+    function run() {
+      clear(out).appendChild(h('div', { class: 'spinner' }));
+      api('reports.get', args()).then(function (d) {
+        clear(out).appendChild(table(d.columns.map(function (c) { return { label: c, render: function (r) { var v = r[c]; return typeof v === 'boolean' ? (v ? '✓' : '') : v; } }; }), d.rows));
+      }).catch(function (e) { clear(out).appendChild(h('p', { text: e.message })); });
+    }
+    function exp(format, btn) {
+      busy(btn, api('reports.export', Object.assign({ format: format }, args()))).then(function (r) {
+        if (r.sheet) modal('Exported to Google Sheets', h('div', null, h('p', { text: r.name + ' was saved in your private Exports folder.' }), h('a', { href: r.url, target: '_blank', rel: 'noopener', text: 'Open sheet' })), []);
+        else downloadB64(r.name, r.mimeType, r.base64);
+      }).catch(fail);
+    }
+    [typeSel, from, to].forEach(function (el) { el.addEventListener('change', run); });
+    run();
+    var b1 = h('button', { class: 'btn btn-secondary btn-sm', text: 'Export CSV', onclick: function () { exp('csv', b1); } });
+    var b2 = h('button', { class: 'btn btn-secondary btn-sm', text: 'Export JSON', onclick: function () { exp('json', b2); } });
+    var b3 = h('button', { class: 'btn btn-secondary btn-sm', text: 'Export to Google Sheet', onclick: function () { exp('sheet', b3); } });
+    return h('div', null, h('h1', { text: title }), h('div', { class: 'card row' }, field('Report', typeSel), field('From', from), field('To', to), h('div', { class: 'spacer' }), b1, b2, b3), out);
+  }
+  VIEWS.reports = function () { return reportView('stock', 'Reports'); };
+  VIEWS.logs = function () { return reportView('access', 'Access & activity log'); };
+
+  /* ---------------- owner: backup ---------------- */
+  VIEWS.backup = function () {
+    return api('backup.list').then(function (b) {
+      var enabled = h('input', { type: 'checkbox', checked: b.scheduled });
+      var hour = input('hour', b.backupHour, { type: 'number', min: 0, max: 23, style: 'width:80px' });
+      var saveBtn = h('button', { class: 'btn btn-secondary btn-sm', text: 'Save schedule', onclick: function () {
+        busy(saveBtn, api('backup.schedule', { enabled: enabled.checked, hour: hour.value })).then(function () { toast('Schedule saved', 'ok'); go('backup'); }).catch(fail);
+      } });
+      var runBtn = h('button', { class: 'btn', text: 'Back up now', onclick: function () {
+        busy(runBtn, api('backup.run')).then(function () { toast('Backup complete', 'ok'); go('backup'); }).catch(fail);
+      } });
+      function restore(bk, btn) {
+        busy(btn, api('backup.restorePrepare', { backupId: bk.backupId })).then(function (p) {
+          var typed = input('confirm', '', { placeholder: 'Type RESTORE' });
+          var sec = h('input', { type: 'checkbox' });
+          modal('Restore backup', h('div', null,
+            h('div', { class: 'notice', text: p.warning }),
+            h('p', { text: 'Backup: ' + p.name + ' (' + fmtDate(p.ts) + ')' }),
+            table([{ key: 't', label: 'Table' }, { key: 'n', label: 'Rows in backup', num: 1 }], Object.keys(p.rowCounts).map(function (k) { return { t: k, n: p.rowCounts[k] === null ? '—' : p.rowCounts[k] }; })),
+            h('label', { class: 'check' }, sec, 'Also restore Users & Shares (may re-enable access you revoked after this backup)'),
+            field('Type RESTORE to confirm', typed)), [{ label: 'Restore now', cls: 'btn-danger', onClick: function (e, close) {
+            busy(e.target, api('backup.restoreCommit', { backupId: p.backupId, confirmToken: p.confirmToken, confirmText: typed.value, includeSecurity: sec.checked }))
+              .then(function () { close(); signedOut('Restore complete. Everyone has been signed out — please sign in again.'); }).catch(fail);
+          } }]);
+        }).catch(fail);
+      }
+      return h('div', null, h('h1', { text: 'Backup & Restore' }),
+        h('div', { class: 'card' }, h('div', { class: 'row' }, runBtn, h('div', { class: 'spacer' }),
+          h('label', { class: 'check' }, enabled, 'Daily automatic backup at hour'), hour, h('span', { class: 'muted', text: '(IST)' }), saveBtn),
+          h('p', { class: 'muted small', text: 'Each backup = full copy of the database spreadsheet + inventory metadata JSON + file-reference JSON, stored in your private Backups folder. Keeps the latest ' + b.retention + '.' })),
+        table([{ label: 'When', render: function (x) { return fmtDate(x.ts); } }, { key: 'type', label: 'Type' }, { label: 'Status', render: function (x) { return statusBadge(x.status); } },
+          { key: 'detail', label: 'Details' }, { key: 'by', label: 'By' },
+          { label: '', render: function (x) { if (x.status !== 'ok') return ''; var btn = h('button', { class: 'btn btn-secondary btn-sm', text: 'Restore…' }); btn.onclick = function () { restore(x, btn); }; return btn; } }], b.backups));
+    });
+  };
+
+  /* ---------------- owner: settings & security ---------------- */
+  VIEWS.settings = function () {
+    return api('settings.get').then(function (r) {
+      var s = r.settings, L = r.lists;
+      var f = h('form', { class: 'form-grid' },
+        field('App name', input('appName', s.appName)), field('Currency symbol', input('currency', s.currency)),
+        field('Low-stock alert (units)', input('lowStockThreshold', s.lowStockThreshold, { type: 'number', min: 0 })),
+        field('Invitation expiry (days)', input('inviteExpiryDays', s.inviteExpiryDays, { type: 'number', min: 1 })),
+        field('Backups to keep', input('backupRetention', s.backupRetention, { type: 'number', min: 1 })),
+        field('Google Sign-In OAuth client ID (optional)', input('googleClientId', s.googleClientId, { placeholder: '1234-abc.apps.googleusercontent.com' }), true));
+      var listNames = { category: 'Categories', grade: 'Grades', channel: 'Channels / platforms', paymentMode: 'Payment modes', purchaseStatus: 'Purchase statuses', saleStatus: 'Sale statuses', paymentStatus: 'Payment statuses' };
+      var lf = h('div', { class: 'form-grid' }, Object.keys(listNames).map(function (k) { return field(listNames[k] + ' (one per line)', h('textarea', { name: k, value: (L[k] || []).join('\n'), rows: 6 })); }));
+      var saveBtn = h('button', { class: 'btn', text: 'Save settings', onclick: function () {
+        var lists = {}; Object.keys(listNames).forEach(function (k) { lists[k] = lf.querySelector('[name=' + k + ']').value.split('\n').map(function (x) { return x.trim(); }).filter(String); });
+        busy(saveBtn, api('settings.update', { settings: formData(f), lists: lists })).then(function (x) { S.lists = x.lists; S.settings.currency = x.settings.currency; toast('Saved', 'ok'); }).catch(fail);
+      } });
+      var privacyOut = h('div');
+      function privacy(fix, btn) {
+        busy(btn, api('security.drive', { fix: fix })).then(function (p) {
+          clear(privacyOut).appendChild(p.ok ? h('p', null, statusBadge('ok'), ' ' + p.checked + ' folders/files checked — all private.')
+            : h('div', null, h('p', null, statusBadge('bad'), ' Problems found:'), table([{ key: 'name', label: 'Name' }, { key: 'access', label: 'Access' }, { key: 'viewers', label: 'Viewers' }, { key: 'editors', label: 'Editors' }], p.problems)));
+        }).catch(fail);
+      }
+      var chk = h('button', { class: 'btn btn-secondary', text: 'Check Drive privacy', onclick: function () { privacy(false, chk); } });
+      var fix = h('button', { class: 'btn btn-secondary', text: 'Re-apply private sharing', onclick: function () { privacy(true, fix); } });
+      var out = h('button', { class: 'btn btn-danger', text: 'Sign out all sessions everywhere', onclick: function () {
+        confirmDialog('Sign out everyone', 'Every session (including yours) will end immediately.', 'Sign out all', true).then(function (ok) {
+          if (ok) api('auth.logoutEverywhere').then(function () { signedOut('All sessions ended.'); }).catch(fail);
+        });
+      } });
+      return h('div', null, h('h1', { text: 'Settings & Security' }),
+        h('div', { class: 'card' }, h('h2', { text: 'General', style: 'margin-top:0' }), f, h('h2', { text: 'Dropdown lists' }), lf, h('div', { style: 'height:12px' }), saveBtn),
+        h('div', { class: 'card' }, h('h2', { text: 'Google Drive privacy', style: 'margin-top:0' }),
+          h('p', { class: 'muted', text: 'Images, documents, backups and the database live in private folders in your Drive. Shared users never get Drive access — files are streamed through the app after a permission check.' }),
+          h('div', { class: 'row' }, chk, fix), privacyOut),
+        h('div', { class: 'card danger-zone' }, h('h2', { text: 'Sessions', style: 'margin-top:0' }), out));
+    });
+  };
+
+  /* ---------------- shared view (users, and owner preview) ---------------- */
+  VIEWS.shared = function (opts) {
+    opts = opts || {};
+    return api('shared.list').then(function (items) {
+      var focus = opts.focus || null;
+      var shown = focus ? items.filter(function (i) { return focus.indexOf(i.itemId) !== -1; }) : items;
+      var wrap = h('div', null, h('h1', { text: S.user.role === 'owner' ? 'Shared view (owner sees everything)' : 'Shared with me' }));
+      if (focus) wrap.appendChild(h('p', null, 'Showing items from your link. ', h('button', { class: 'btn-link', text: 'Show everything shared with me', onclick: function () { go('shared'); } })));
+      if (!shown.length) { wrap.appendChild(h('div', { class: 'card' }, h('p', { class: 'muted', text: 'Nothing has been shared with you yet (or the share has expired).' }))); return wrap; }
+      var q = input('q', '', { placeholder: 'Search…', type: 'search' });
+      var tiles = h('div', { class: 'tiles' });
+      function render() {
+        clear(tiles);
+        var qs = q.value.toLowerCase();
+        shown.filter(function (i) { return !qs || JSON.stringify([i.itemId, i.title, i.country, i.denomination, i.yearSeries, i.grade]).toLowerCase().indexOf(qs) !== -1; }).forEach(function (it) {
+          tiles.appendChild(h('div', { class: 'tile', onclick: function () { openShared(it.itemId); } },
+            h('div', { class: 'thumb', text: it.imageCount ? '🖼 ' + it.imageCount : '🪙' }),
+            h('div', { class: 'body' }, h('div', { class: 'title', text: it.title || it.denomination || it.itemId }),
+              h('div', { class: 'small muted', text: [it.itemId, it.country, it.denomination, it.yearSeries, it.grade].filter(Boolean).join(' · ') }),
+              it.perms.viewDetails && it.sellingPrice !== '' && it.sellingPrice !== undefined ? h('div', { text: money(it.sellingPrice) }) : null,
+              it.perms.edit ? h('span', { class: 'badge info', text: 'You can edit' }) : null)));
+        });
+      }
+      q.addEventListener('input', render); render();
+      wrap.appendChild(h('div', { class: 'card' }, q));
+      wrap.appendChild(tiles);
+      return wrap;
+    });
+  };
+
+  function openShared(itemId) {
+    var body = h('div', null, h('div', { class: 'spinner' }));
+    var close = modal('Item', body, [], { wide: true });
+    api('shared.item', { itemId: itemId }).then(function (it) {
+      clear(body);
+      var p = it.perms;
+      body.appendChild(h('h2', { text: it.title || it.itemId, style: 'margin-top:0' }));
+      body.appendChild(h('div', { class: 'row' }, PERM_LABELS.filter(function (x) { return p[x[0]]; }).map(function (x) { return h('span', { class: 'badge info', text: x[1] }); })));
+      if (p.viewDetails) {
+        var kv = function (k, v) { return h('div', { class: 'field' }, h('label', { text: k }), h('div', { text: v === '' || v === undefined ? '—' : String(v) })); };
+        body.appendChild(h('div', { class: 'form-grid', style: 'margin-top:12px' }, kv('Item ID', it.itemId), kv('Category', it.category), kv('Country', it.country),
+          kv('Denomination', it.denomination), kv('Year / Series', it.yearSeries), kv('Serial / Ref', it.serialRef), kv('Grade', it.grade),
+          kv('Price', it.sellingPrice === '' ? '' : money(it.sellingPrice))));
+      }
+      if (p.edit) {
+        var ef = h('form', { class: 'form-grid' }, field('Title', input('title', it.title), true), field('Country', input('country', it.country)),
+          field('Denomination', input('denomination', it.denomination)), field('Year / Series', input('yearSeries', it.yearSeries)),
+          field('Serial / Ref', input('serialRef', it.serialRef)), field('Grade', input('grade', it.grade)));
+        var sb = h('button', { class: 'btn', text: 'Save changes', onclick: function (e) {
+          e.preventDefault();
+          busy(sb, api('shared.update', { itemId: it.itemId, version: it.version, item: formData(ef) })).then(function () { toast('Saved', 'ok'); close(); openShared(itemId); }).catch(fail);
+        } });
+        body.appendChild(h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { text: 'Edit (permitted by owner)', style: 'margin-top:0' }), ef, h('div', { style: 'height:10px' }), sb));
+      }
+      if (it.files.length) body.appendChild(filesSection(it, false));
+      else if (!p.viewDetails && !p.edit) body.appendChild(h('p', { class: 'muted', text: 'No files available.' }));
+    }, function (e) { clear(body).appendChild(h('p', { text: e.message })); });
+  }
+
+  /* ---------------- boot ---------------- */
+  $('logoutBtn').addEventListener('click', function () {
+    api('auth.logout').catch(function () {}).then(function () { signedOut('You have signed out.'); });
+  });
+  $('menuBtn').addEventListener('click', function () { $('sidenav').classList.toggle('open'); });
+
+  function boot(params) {
+    S.params = { invite: params.invite || null, share: params.share || null };
+    if (!window.APP_CONFIGURED) return renderLogin();
+    api('auth.config').then(function (c) { S.settings = c; }).catch(function () {}).then(function () {
+      var t = loadToken();
+      if (t) { // an existing session wins; the invite flow is only needed when signed out
+        S.token = t;
+        var inv = S.params.invite; S.params.invite = null;
+        onLoggedIn({ token: t }).catch(function () { S.params.invite = inv; signedOut(); });
+      } else renderLogin();
+    });
+  }
+
+  if (window.google && google.script && google.script.url) {
+    google.script.url.getLocation(function (loc) {
+      var p = loc && loc.parameter ? loc.parameter : {};
+      var clean = function (v) { return typeof v === 'string' && /^[a-f0-9]{40,128}$/.test(v) ? v : null; };
+      boot({ invite: clean(p.invite), share: clean(p.share) });
+    });
+  } else boot({});
+})();
+</script>

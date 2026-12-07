@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <?!= include_('Styles'); ?>
+</head>
+<body>
+  <header id="topbar" class="topbar hidden">
+    <button id="menuBtn" class="icon-btn" aria-label="Menu">☰</button>
+    <div class="brand" id="brandName">Personal Inventory</div>
+    <div class="spacer"></div>
+    <div id="whoami" class="whoami"></div>
+    <button id="logoutBtn" class="btn btn-ghost">Sign out</button>
+  </header>
+  <div class="layout">
+    <nav id="sidenav" class="sidenav hidden" aria-label="Main"></nav>
+    <main id="app" class="main" tabindex="-1">
+      <div class="center-card"><div class="spinner"></div><p class="muted">Loading…</p></div>
+    </main>
+  </div>
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+  <script>
+    window.APP_CONFIGURED = <?= !!configured ?>;
+  </script>
+  <?!= include_('Client'); ?>
+</body>
+</html>
