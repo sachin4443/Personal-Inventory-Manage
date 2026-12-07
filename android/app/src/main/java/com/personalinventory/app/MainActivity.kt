@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         applyInsets()
         fileChooser.cleanUp()
         File(cacheDir, "pdf").deleteRecursively()
+        File(cacheDir, "share").deleteRecursively()
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -203,6 +204,7 @@ class MainActivity : AppCompatActivity() {
             is BridgeMessage.BackResult -> onBackResult(msg)
             is BridgeMessage.Error -> snack(msg.message)
             is BridgeMessage.File -> onFileChunk(msg.chunk)
+            is BridgeMessage.ShareText -> share(msg.text, null, null, msg.target)
         }
     }
 
@@ -210,7 +212,11 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val file = withContext(fileDispatcher) { assembler.add(chunk) } ?: return@launch
-                if (file.kind == "view") openPdfViewOnly(file) else saveDownload(file)
+                when (file.kind) {
+                    "view" -> openPdfViewOnly(file)
+                    "share" -> shareFile(file)
+                    else -> saveDownload(file)
+                }
             } catch (_: ChunkAssembler.TooLargeException) {
                 snack(getString(R.string.download_failed, "file too large"))
             } catch (e: Exception) {
@@ -244,6 +250,38 @@ class MainActivity : AppCompatActivity() {
             File(dir, "view_${System.nanoTime()}.pdf").apply { writeBytes(file.bytes) }
         }
         startActivity(PdfViewerActivity.intent(this, Uri.fromFile(tmp), file.name, viewOnly = true))
+    }
+
+    // ---------------------------------------------------------------- v1.1: native share
+
+    /** Writes the file to cache/share (served only via the app's FileProvider, read-grant per share) and shares it. */
+    private suspend fun shareFile(file: ChunkAssembler.CompleteFile) {
+        val mime = MimeUtil.normalize(file.mime) ?: MimeUtil.mimeForName(file.name) ?: "application/octet-stream"
+        val uri = withContext(Dispatchers.IO) {
+            val dir = File(cacheDir, "share").apply { mkdirs() }
+            dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000) it.delete() }
+            val out = File(dir, MimeUtil.safeFileName(file.name, mime, "file")).apply { writeBytes(file.bytes) }
+            androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", out)
+        }
+        share(file.text, uri, mime, file.target)
+    }
+
+    private fun share(text: String, uri: Uri?, mime: String?, target: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            if (uri != null) {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else type = "text/plain"
+            if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
+        }
+        for (pkg in ShareTargets.packagesFor(target)) {
+            try { startActivity(Intent(send).setPackage(pkg)); return } catch (_: ActivityNotFoundException) { /* try next */ }
+        }
+        if (target == ShareTargets.WHATSAPP) toast(R.string.whatsapp_missing)
+        try { startActivity(Intent.createChooser(send, getString(R.string.share_via))) }
+        catch (_: ActivityNotFoundException) { toast(R.string.no_app_to_open) }
     }
 
     private fun copyToClipboard(text: String) {

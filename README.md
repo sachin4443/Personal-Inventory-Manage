@@ -10,6 +10,12 @@ No external hosting or database.
 - Purchases, sales, stock, average cost and profit, calculated exactly like the owner's `Currency_Coin_Inventory.xlsx`.
 - Excel (XLSX/XLS) and CSV import with column mapping, duplicate detection, preview and confirmation.
 - Reports with CSV, JSON and Google Sheet export. Scheduled backups. Two-step restore. Access log.
+- **v1.1:**
+  - **Discounts** on purchases and sales, as % or a fixed ₹ amount, with Subtotal − Discount = Payable.
+  - **Invoices:** sale invoices and purchase vouchers with permanent numbers, as PDFs you can view, download or share.
+  - **WhatsApp / native share** for invoices, documents and item details.
+  - **Bulk delete** with a warning for items that have purchases or sales.
+  - **Public catalogue links** that anyone can open without signing in, for selling. They show safe fields only.
 
 ## Deliverables → files
 
@@ -28,8 +34,9 @@ No external hosting or database.
 | 11 | Deployment instructions | `docs/DEPLOYMENT.md` |
 | — | Security design | `docs/SECURITY.md` |
 | — | Live self-test on your account | `apps-script/SelfTest.js` → `runSelfTest` |
-| — | Automated tests | `tests/run-tests.js` (backend, 142 checks), `tests/ui-test.js` (browser, 19 checks), `tests/android-bridge-test.js` (Android bridge, 21 checks) |
-| — | **Android app (Kotlin)** | `android/` → debug APK `dist/PersonalInventory-1.0.1-debug.apk`; build, signing and device checklist in **[docs/ANDROID.md](docs/ANDROID.md)** |
+| — | Invoices & public links (v1.1) | `apps-script/Invoices.js`, `apps-script/PublicLinks.js`; schema upgrade in `SetupDatabase.js` → `ensureSchema_` |
+| — | Automated tests | `tests/run-tests.js` (backend, 177 checks), `tests/ui-test.js` (browser, 29 checks), `tests/android-bridge-test.js` (Android bridge, 24 checks) |
+| — | **Android app (Kotlin)** | `android/` → debug APK `dist/PersonalInventory-1.1.0-debug.apk`; build, signing and device checklist in **[docs/ANDROID.md](docs/ANDROID.md)** |
 
 Other modules: `Config.js` (schema/settings), `Db.js` (Sheets repository), `Security.js` (crypto, locks, validation, logs), `Inventory.js` (items/purchases/sales/collections/albums), `Api.js` (`doGet` + the single `apiCall` router).
 
@@ -38,6 +45,12 @@ Other modules: `Config.js` (schema/settings), `Db.js` (Sheets repository), `Secu
 2. Run `setupApp` once from the editor.
 3. Deploy as a Web app (Execute as: **Me**).
 4. Run `runSelfTest` and confirm `ALL PASSED`.
+
+**Updating an existing installation to v1.1.**
+1. Copy the changed files from `apps-script/`, or run `clasp push`. The changed files are `Config.js`, `Api.js`, `Inventory.js`, `Reports.js`, `Backup.js`, `SetupDatabase.js`, `Client.html` and `Styles.html`, plus the new `Invoices.js` and `PublicLinks.js`.
+2. In the editor, choose **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy**. The URL stays the same.
+3. On the first request, the database adds the new columns and sheets by itself. Existing rows and figures are unchanged.
+4. Fill in **Settings → Business details**: the invoice header and your WhatsApp number.
 5. Open the URL, sign in, and import your workbook.
 
 Full steps: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.

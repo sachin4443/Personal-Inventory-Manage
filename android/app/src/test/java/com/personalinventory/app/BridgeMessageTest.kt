@@ -26,4 +26,15 @@ class BridgeMessageTest {
         assertNull(BridgeMessage.parse("""{"t":"file","id":"f1"}"""))
         assertNull(BridgeMessage.parse(null))
     }
+
+    @Test fun parsesShareMessages() {
+        assertEquals(BridgeMessage.ShareText("hi", "whatsapp"), BridgeMessage.parse("""{"t":"shareText","text":"hi","target":"whatsapp"}"""))
+        assertEquals(BridgeMessage.ShareText("hi", "any"), BridgeMessage.parse("""{"t":"shareText","text":"hi","target":"com.evil.app"}"""))
+        assertNull(BridgeMessage.parse("""{"t":"shareText","text":"  "}"""))
+        val f = BridgeMessage.parse("""{"t":"file","id":"f1","kind":"share","name":"INV-2026-0001.pdf","mime":"application/pdf","seq":0,"total":1,"data":"QUJD","text":"Invoice","target":"whatsapp"}""")
+        val c = (f as BridgeMessage.File).chunk
+        assertEquals(listOf("share", "Invoice", "whatsapp"), listOf(c.kind, c.text, c.target))
+        val old = BridgeMessage.parse("""{"t":"file","id":"f1","kind":"download","name":"a.csv","mime":"text/csv","seq":0,"total":1,"data":"QUJD"}""")
+        assertEquals("any", (old as BridgeMessage.File).chunk.target) // v1.0 messages still parse
+    }
 }

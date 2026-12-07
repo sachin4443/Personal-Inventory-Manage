@@ -44,7 +44,7 @@
   function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function statusBadge(s) {
     var cls = { 'In Stock': 'ok', 'Low Stock': 'warn', 'Sold Out': 'bad', 'On Order': 'info', active: 'ok', invited: 'info', expired: 'warn',
-      deactivated: 'warn', revoked: 'bad', ok: 'ok', failed: 'bad', denied: 'bad', error: 'bad' }[s] || '';
+      deactivated: 'warn', revoked: 'bad', ok: 'ok', failed: 'bad', denied: 'bad', error: 'bad', issued: 'ok', cancelled: 'bad', Available: 'ok', 'Sold out': 'bad' }[s] || '';
     return h('span', { class: 'badge ' + cls, text: s || '—' });
   }
 
@@ -159,6 +159,122 @@
   function copyText(t) {
     if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Copied'); }, function () { prompt('Copy this link:', t); });
     else prompt('Copy this link:', t);
+  }
+
+  /* ---------------- v1.1: share sheet (WhatsApp / other apps / copy / download) ----------------
+   * Android app: window.PIAndroidShare (added by the app's bridge) hands the text and/or file to
+   * Android's native share (WhatsApp directly, or the system chooser).
+   * Browser: Web Share API when the browser allows it, otherwise WhatsApp Web/App via wa.me
+   * (text) plus a download of the file so it can be attached. */
+  function hasAndroidShare() { return typeof window.PIAndroidShare === 'function'; }
+  function waUrl(text, number) { return 'https://wa.me/' + (number || '') + '?text=' + encodeURIComponent(text || ''); }
+  function openExternal(url) {
+    var a = h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function webShare(text, file) {
+    if (!navigator.share) return Promise.reject(new Error('unsupported'));
+    var data = { text: text };
+    if (file) {
+      var f;
+      try { f = new File([b64ToBlob(file.base64, file.mime)], file.name, { type: file.mime }); } catch (e) { return Promise.reject(e); }
+      if (!navigator.canShare || !navigator.canShare({ files: [f] })) return Promise.reject(new Error('unsupported'));
+      data.files = [f];
+    }
+    try { return Promise.resolve(navigator.share(data)); } catch (e) { return Promise.reject(e); }
+  }
+  /** opts: { title, text, file: { name, mime, base64 } (optional), number: WhatsApp number (optional) } */
+  function shareSheet(opts) {
+    var text = opts.text || '', file = opts.file || null;
+    function viaWhatsApp(e, close) {
+      if (hasAndroidShare()) { window.PIAndroidShare({ target: 'whatsapp', text: text, file: file }); close(); return; }
+      webShare(text, file).then(close, function (err) {
+        if (err && err.name === 'AbortError') return; // user closed the system share sheet
+        if (file) { downloadB64(file.name, file.mime, file.base64); toast('PDF downloaded — attach it in WhatsApp', 'ok'); }
+        openExternal(waUrl(text, opts.number)); close();
+      });
+    }
+    function viaOther(e, close) {
+      if (hasAndroidShare()) { window.PIAndroidShare({ target: 'any', text: text, file: file }); close(); return; }
+      webShare(text, file).then(close, function (err) { if (err && err.name === 'AbortError') return; copyText(text); if (file) downloadB64(file.name, file.mime, file.base64); close(); });
+    }
+    var body = h('div', { class: 'share-sheet' },
+      file ? h('p', null, '📄 ', h('b', { text: file.name })) : null,
+      text && (!file || text !== file.name) ? h('pre', { class: 'json share-text', text: text }) : null);
+    var actions = [{ label: 'WhatsApp', cls: 'btn-wa', onClick: viaWhatsApp }, { label: 'Other apps…', cls: 'btn-secondary', onClick: viaOther }];
+    if (text) actions.push({ label: 'Copy text', cls: 'btn-secondary', onClick: function () { copyText(text); } });
+    if (file) actions.push({ label: 'Download', cls: 'btn-secondary', onClick: function () { downloadB64(file.name, file.mime, file.base64); } });
+    modal(opts.title || 'Share', body, actions);
+  }
+
+  /** Shows a PDF (base64) in the viewer dialog — the Android app opens its native PDF viewer instead. */
+  function showPdf(name, b64) {
+    var body = h('div', { class: 'viewer' });
+    modal(name, body, [], { wide: true });
+    var url = URL.createObjectURL(b64ToBlob(b64, 'application/pdf'));
+    var fr = h('iframe');
+    body.appendChild(fr);
+    fr.setAttribute('src', url); fr.setAttribute('title', name);
+  }
+
+  function discountText(x) {
+    if (!x.discount) return '';
+    return money(x.discount) + (x.discountType === 'percent' ? ' (' + num(x.discountValue) + '%)' : '');
+  }
+
+  /* ---------------- v1.1: invoices ---------------- */
+  function invoiceText(inv) {
+    var biz = S.settings.businessName || S.settings.appName || '';
+    return [(inv.type === 'sale' ? 'Invoice ' : 'Purchase voucher ') + inv.invoiceNo + (biz ? ' — ' + biz : ''),
+      'Date: ' + inv.issueDate + (inv.party ? '   ' + (inv.type === 'sale' ? 'To: ' : 'From: ') + inv.party : ''),
+      inv.itemTitle + ' (' + inv.itemId + ') × ' + inv.qty + ' @ ' + money(inv.unitPrice),
+      'Subtotal: ' + money(inv.subtotal),
+      inv.discount ? 'Discount: −' + discountText(inv) : '',
+      inv.charges ? 'Shipping: ' + money(inv.charges) : '',
+      (inv.type === 'sale' ? 'Total payable: ' : 'Total paid: ') + money(inv.total)].filter(Boolean).join('\n');
+  }
+  function invoicePdf(inv, btn) { return busy(btn, api('invoices.pdf', { invoiceId: inv.invoiceId })); }
+
+  function invoiceDialog(inv, done) {
+    function line(k, v, b) { return h('tr', null, h('td', { class: 'muted', text: k }), h('td', { class: 'num' + (b ? ' total' : ''), text: v })); }
+    var body = h('div', null,
+      h('div', { class: 'row' }, h('h2', { text: inv.invoiceNo, style: 'margin:0;flex:1' }), statusBadge(inv.status === 'issued' ? 'issued' : 'cancelled')),
+      h('p', { class: 'muted', text: (inv.type === 'sale' ? 'Sale invoice' : 'Purchase voucher') + ' · issued ' + inv.issueDate + (inv.party ? ' · ' + inv.party : '') }),
+      h('p', null, h('b', { text: inv.itemTitle }), ' (' + inv.itemId + ') × ' + inv.qty + ' @ ' + money(inv.unitPrice)),
+      h('table', { class: 'summary' }, h('tbody', null, line('Subtotal', money(inv.subtotal)),
+        inv.discount ? line('Discount', '−' + discountText(inv)) : null, inv.charges ? line('Shipping / charges', money(inv.charges)) : null,
+        line(inv.type === 'sale' ? 'Total payable' : 'Total paid', money(inv.total), true))),
+      inv.status !== 'issued' ? h('div', { class: 'notice', text: 'This invoice was cancelled' + (inv.cancelledAt ? ' on ' + fmtDate(inv.cancelledAt) : '') + '.' }) : null);
+    var actions = [
+      { label: 'View PDF', onClick: function (e) { invoicePdf(inv, e.target).then(function (r) { showPdf(r.name, r.base64); }).catch(fail); } },
+      { label: 'Download PDF', cls: 'btn-secondary', onClick: function (e) { invoicePdf(inv, e.target).then(function (r) { downloadB64(r.name, r.mimeType, r.base64); }).catch(fail); } },
+      { label: 'Share / WhatsApp', cls: 'btn-wa', onClick: function (e) {
+        invoicePdf(inv, e.target).then(function (r) { shareSheet({ title: 'Share ' + inv.invoiceNo, text: invoiceText(inv), file: { name: r.name, mime: r.mimeType, base64: r.base64 } }); }).catch(fail);
+      } }];
+    if (inv.status === 'issued') {
+      actions.push({ label: 'Re-issue', cls: 'btn-secondary', onClick: function () {
+        confirmDialog('Re-issue invoice', 'Cancel ' + inv.invoiceNo + ' and issue a new invoice with the current figures of this transaction?', 'Re-issue').then(function (ok) {
+          if (ok) api('invoices.create', { type: inv.type, refId: inv.refId, reissue: true }).then(function (n) { toast('Issued ' + n.invoiceNo, 'ok'); invoiceDialog(n, done); if (done) done(); }).catch(fail);
+        });
+      } });
+      actions.push({ label: 'Cancel invoice', cls: 'btn-danger', onClick: function () {
+        confirmDialog('Cancel invoice', 'Mark ' + inv.invoiceNo + ' as cancelled? The number is kept in your records and is never reused.', 'Cancel invoice', true).then(function (ok) {
+          if (ok) api('invoices.cancel', { invoiceId: inv.invoiceId }).then(function () { toast('Cancelled'); if (done) done(); }).catch(fail);
+        });
+      } });
+    }
+    modal(inv.type === 'sale' ? 'Invoice' : 'Purchase voucher', body, actions);
+  }
+  /** Opens the invoice of a sale/purchase, issuing it first if it has none. */
+  function openInvoice(type, refId, btn, done) {
+    return busy(btn, api('invoices.create', { type: type, refId: refId })).then(function (inv) {
+      if (inv.created) toast('Invoice ' + inv.invoiceNo + ' issued', 'ok');
+      invoiceDialog(inv, done);
+    }).catch(fail);
+  }
+  function invoiceBtn(type, refId, done) {
+    return h('button', { class: 'btn btn-secondary btn-sm', text: '🧾 Invoice', title: type === 'sale' ? 'Invoice (PDF)' : 'Purchase voucher (PDF)',
+      onclick: function (e) { openInvoice(type, refId, e.target, done); } });
   }
 
   /* ---------------- session ---------------- */
@@ -282,7 +398,7 @@
 
   /* ---------------- navigation ---------------- */
   var OWNER_NAV = [
-    ['dashboard', 'Dashboard'], ['items', 'Inventory'], ['purchases', 'Purchases'], ['sales', 'Sales'], ['groups', 'Collections & Albums'],
+    ['dashboard', 'Dashboard'], ['items', 'Inventory'], ['purchases', 'Purchases'], ['sales', 'Sales'], ['invoices', 'Invoices'], ['groups', 'Collections & Albums'],
     ['-'], ['sharing', 'Sharing'], ['users', 'Users & Invitations'], ['-'], ['import', 'Import (Excel/CSV)'], ['reports', 'Reports'],
     ['backup', 'Backup & Restore'], ['logs', 'Access Log'], ['settings', 'Settings & Security'], ['-'], ['shared', 'Shared view (preview)']
   ];
@@ -359,6 +475,7 @@
           return (!fCat.value || it.category === fCat.value) && (!fStatus.value || it.status === fStatus.value) && (!fCol.value || it.collectionId === fCol.value) &&
             (!qs || [it.itemId, it.title, it.country, it.denomination, it.yearSeries, it.serialRef, it.grade].join(' ').toLowerCase().indexOf(qs) !== -1);
         });
+        shownRows = rows;
         clear(listBox).appendChild(table([
           { label: '', render: function (r) { return h('input', { type: 'checkbox', checked: !!selected[r.itemId], onchange: function (e) { if (e.target.checked) selected[r.itemId] = true; else delete selected[r.itemId]; updateSel(); } }); } },
           { key: 'itemId', label: 'Item ID' }, { key: 'title', label: 'Title' }, { key: 'category', label: 'Category' }, { key: 'country', label: 'Country' },
@@ -367,15 +484,21 @@
           { label: 'Status', render: function (r) { return statusBadge(r.status); } }, { label: 'Files', render: function (r) { return '🖼 ' + r.imageCount + '  📄 ' + r.docCount; } }
         ], rows, function (r) { openItem(r.itemId); }));
       }
+      var shownRows = [];
       function updateSel() { var n = Object.keys(selected).length; selInfo.textContent = n ? n + ' selected' : ''; }
-      [q, fCat, fStatus, fCol].forEach(function (el) { el.addEventListener('input', render); el.addEventListener('change', render); });
+      q.addEventListener('input', render); // not 'change': a re-render on blur would swallow the click on a row
+      [fCat, fStatus, fCol].forEach(function (el) { el.addEventListener('change', render); });
       render();
       function selIds() { var ids = Object.keys(selected); if (!ids.length) { toast('Select items first', 'error'); return null; } return ids; }
+      var allBox = h('input', { type: 'checkbox', title: 'Select all shown', onchange: function (e) {
+        shownRows.forEach(function (r) { if (e.target.checked) selected[r.itemId] = true; else delete selected[r.itemId]; });
+        updateSel(); render();
+      } });
       return h('div', null,
         h('div', { class: 'row' }, h('h1', { text: 'Inventory', style: 'flex:1' }),
           h('button', { class: 'btn', text: '+ Add item', onclick: function () { itemForm(null, L, cols); } })),
         h('div', { class: 'card row' }, h('div', { style: 'flex:2;min-width:200px' }, q), fCat, fStatus, fCol),
-        h('div', { class: 'row', style: 'margin-bottom:10px' }, selInfo,
+        h('div', { class: 'row', style: 'margin-bottom:10px' }, h('label', { class: 'check' }, allBox, 'Select all shown'), selInfo,
           h('button', { class: 'btn btn-secondary btn-sm', text: 'Share selected…', onclick: function () { var ids = selIds(); if (ids) shareWizard({ scopeType: 'items', scopeIds: ids }); } }),
           h('button', { class: 'btn btn-secondary btn-sm', text: 'Add selected to album…', onclick: function () {
             var ids = selIds(); if (!ids) return;
@@ -395,10 +518,43 @@
               var c = cols.filter(function (x) { return x.collectionId === sel.value; })[0];
               busy(e.target, api('collections.save', { collectionId: c.collectionId, name: c.name, description: c.description, itemIds: ids })).then(function () { close(); toast('Updated', 'ok'); go('items'); }).catch(fail);
             } }]);
-          } })),
+          } }),
+          h('button', { class: 'btn btn-secondary btn-sm', text: 'Public link for selected…', onclick: function () { var ids = selIds(); if (ids) publicLinkWizard({ scopeType: 'items', scopeIds: ids }); } }),
+          h('button', { class: 'btn btn-danger btn-sm', text: 'Delete selected…', onclick: function (e) { var ids = selIds(); if (ids) bulkDelete(ids, e.target, function () { selected = {}; go('items'); }); } })),
         listBox);
     });
   };
+
+  /* v1.1: bulk removal — checks links to purchases/sales first; linked items are kept unless explicitly included. */
+  function bulkDelete(ids, btn, done) {
+    busy(btn, api('items.bulkDeleteCheck', { itemIds: ids })).then(function (c) {
+      var inc = h('input', { type: 'checkbox', name: 'includeLinked' });
+      var body = h('div', null,
+        h('p', null, h('b', { text: c.deletable.length + ' item(s)' }), ' will be removed from the app and from every share and public link.'),
+        c.deletable.length ? h('p', { class: 'small muted', text: c.deletable.map(function (x) { return x.itemId; }).join(', ') }) : null,
+        c.linked.length ? h('div', { class: 'notice warn-box' },
+          h('p', { style: 'margin-top:0' }, h('b', { text: '⚠ ' + c.linked.length + ' selected item(s) have purchases or sales.' }),
+            ' They are kept by default so your stock, profit and invoice history stay complete.'),
+          table([{ key: 'itemId', label: 'Item' }, { key: 'title', label: 'Title' }, { key: 'purchases', label: 'Purchases', num: 1 }, { key: 'sales', label: 'Sales', num: 1 }], c.linked),
+          h('label', { class: 'check', style: 'margin-top:8px' }, inc, 'Delete these linked items too (their purchases/sales stay in reports)')) : null,
+        c.notFound.length ? h('p', { class: 'small muted', text: 'Already deleted / not found: ' + c.notFound.join(', ') }) : null,
+        h('p', { class: 'small muted', text: 'Deleted items are hidden (soft delete); the rows stay in your spreadsheet and backups.' }));
+      modal('Delete ' + ids.length + ' selected item(s)?', body, [{ label: 'Delete', cls: 'btn-danger', onClick: function (e, close) {
+        if (!c.deletable.length && !inc.checked) { toast('Nothing to delete — tick the box to include linked items', 'error'); return; }
+        busy(e.target, api('items.bulkDelete', { itemIds: ids, includeLinked: inc.checked })).then(function (r) {
+          close(); S.cache.items = null;
+          toast('Deleted ' + r.deleted.length + ' item(s)' + (r.skippedLinked.length ? ' · kept ' + r.skippedLinked.length + ' linked' : ''), 'ok');
+          done();
+        }).catch(fail);
+      } }]);
+    }).catch(fail);
+  }
+
+  function itemShareText(it) {
+    return [(it.title || it.denomination || it.itemId) + ' (' + it.itemId + ')',
+      [it.category, it.country, it.denomination, it.yearSeries, it.grade, it.serialRef ? 'Ref ' + it.serialRef : ''].filter(Boolean).join(' · '),
+      it.sellingPrice !== '' && it.sellingPrice !== undefined ? 'Price: ' + money(it.sellingPrice) : ''].filter(Boolean).join('\n');
+  }
 
   function itemForm(item, L, cols) {
     item = item || {};
@@ -438,8 +594,12 @@
           h('button', { class: 'btn btn-secondary', text: 'Share this item…', onclick: function () { shareWizard({ scopeType: 'item', scopeIds: [it.itemId] }); } }),
           h('button', { class: 'btn btn-secondary', text: '+ Purchase', onclick: function () { purchaseForm({ itemId: it.itemId }, L, function () { go('item', it.itemId); }); } }),
           h('button', { class: 'btn btn-secondary', text: '+ Sale', onclick: function () { saleForm({ itemId: it.itemId, unitPrice: it.sellingPrice }, L, function () { go('item', it.itemId); }); } }),
+          h('button', { class: 'btn btn-secondary', text: 'Public link…', onclick: function () { publicLinkWizard({ scopeType: 'item', scopeIds: [it.itemId] }); } }),
+          h('button', { class: 'btn btn-wa', text: 'WhatsApp', onclick: function () { shareSheet({ title: 'Share item details', text: itemShareText(it) }); } }),
           h('button', { class: 'btn btn-danger', text: 'Delete', onclick: function () {
-            confirmDialog('Delete item', 'Delete ' + it.itemId + '? It will disappear from the app and from every share.', 'Delete', true).then(function (ok) {
+            var linked = it.purchases.length + it.sales.length;
+            confirmDialog('Delete item', (linked ? '⚠ This item has ' + it.purchases.length + ' purchase(s) and ' + it.sales.length + ' sale(s). They stay in your reports, but the item will no longer appear in stock. ' : '') +
+              'Delete ' + it.itemId + '? It will disappear from the app and from every share.', 'Delete', true).then(function (ok) {
               if (ok) api('items.delete', { itemId: it.itemId }).then(function () { S.cache.items = null; toast('Deleted'); go('items'); }).catch(fail);
             });
           } })),
@@ -456,12 +616,14 @@
         : h('p', { class: 'muted', text: 'Private — not shared with anyone.' }));
       wrap.appendChild(h('h2', { text: 'Purchases' }));
       wrap.appendChild(table([{ key: 'date', label: 'Date' }, { key: 'seller', label: 'Seller' }, { key: 'qty', label: 'Qty', num: 1 },
-        { label: 'Unit cost', num: 1, render: function (r) { return money(r.unitCost); } }, { label: 'Landed', num: 1, render: function (r) { return money(r.landedCost); } },
-        { label: 'Status', render: function (r) { return statusBadge(r.status); } }], it.purchases, function (r) { purchaseForm(r, L, function () { go('item', it.itemId); }); }));
+        { label: 'Unit cost', num: 1, render: function (r) { return money(r.unitCost); } }, { label: 'Discount', num: 1, render: discountText },
+        { label: 'Landed', num: 1, render: function (r) { return money(r.landedCost); } },
+        { label: 'Status', render: function (r) { return statusBadge(r.status); } }, { label: '', render: function (r) { return invoiceBtn('purchase', r.purchaseId); } }], it.purchases, function (r) { purchaseForm(r, L, function () { go('item', it.itemId); }); }));
       wrap.appendChild(h('h2', { text: 'Sales' }));
       wrap.appendChild(table([{ key: 'date', label: 'Date' }, { key: 'buyer', label: 'Buyer' }, { key: 'qty', label: 'Qty', num: 1 },
-        { label: 'Amount', num: 1, render: function (r) { return money(r.amount); } }, { label: 'Profit', num: 1, render: function (r) { return money(r.profit); } },
-        { label: 'Order', render: function (r) { return statusBadge(r.orderStatus); } }], it.sales, function (r) { saleForm(r, L, function () { go('item', it.itemId); }); }));
+        { label: 'Discount', num: 1, render: discountText }, { label: 'Amount', num: 1, render: function (r) { return money(r.amount); } },
+        { label: 'Profit', num: 1, render: function (r) { return money(r.profit); } },
+        { label: 'Order', render: function (r) { return statusBadge(r.orderStatus); } }, { label: '', render: function (r) { return invoiceBtn('sale', r.saleId); } }], it.sales, function (r) { saleForm(r, L, function () { go('item', it.itemId); }); }));
       return wrap;
     });
   };
@@ -523,6 +685,11 @@
     if (f.canDownload) row.appendChild(h('button', { class: 'btn btn-secondary btn-sm', text: '⬇', title: 'Download original', onclick: function (e) {
       busy(e.target, api('files.get', { fileId: f.fileId, mode: 'download' })).then(function (r) { downloadB64(r.name, r.mimeType, r.base64); }).catch(fail);
     } }));
+    if (f.canDownload) row.appendChild(h('button', { class: 'btn btn-secondary btn-sm', text: '↗', title: 'Share (WhatsApp / other apps)', onclick: function (e) {
+      busy(e.target, api('files.get', { fileId: f.fileId, mode: 'download' })).then(function (r) {
+        shareSheet({ title: 'Share ' + r.name, text: f.caption || r.name, file: { name: r.name, mime: r.mimeType, base64: r.base64 } });
+      }).catch(fail);
+    } }));
     if (isOwner) row.appendChild(h('button', { class: 'btn btn-secondary btn-sm', text: '🗑', title: 'Delete', onclick: function () {
       confirmDialog('Delete file', 'Delete ' + f.name + '? (moved to Drive trash)', 'Delete', true).then(function (ok) {
         if (ok) api('files.delete', { fileId: f.fileId }).then(function () { go('item', itemId); }).catch(fail);
@@ -550,6 +717,27 @@
   /* ---------------- owner: purchases & sales ---------------- */
   function itemOptions(items) { return items.map(function (i) { return { value: i.itemId, label: i.itemId + ' — ' + (i.title || i.denomination) }; }); }
 
+  /* v1.1: discount (none / % / ₹) with a live Subtotal − Discount (+ shipping) = Payable summary */
+  function discountFields(rec, unitName, chargeName, payableLabel) {
+    var type = select('discountType', [{ value: '', label: 'No discount' }, { value: 'percent', label: '% (percent)' }, { value: 'amount', label: '₹ fixed amount' }], rec.discountType || '');
+    var val = input('discountValue', rec.discountValue || '', { type: 'number', min: 0, step: '0.01', placeholder: '0' });
+    var sum = h('div', { class: 'calc full' });
+    function update(form) {
+      var d = formData(form);
+      var sub = (Number(d.qty) || 0) * (Number(d[unitName]) || 0);
+      var v = Number(d.discountValue) || 0;
+      var disc = d.discountType === 'percent' ? sub * Math.min(v, 100) / 100 : d.discountType === 'amount' ? Math.min(v, sub) : 0;
+      disc = Math.round(disc * 100) / 100;
+      var ch = Number(d[chargeName]) || 0;
+      val.disabled = !d.discountType;
+      clear(sum).appendChild(h('span', null, 'Subtotal ', h('b', { text: money(sub) }), '  −  Discount ', h('b', { text: money(disc) }),
+        ch ? h('span', null, '  +  Shipping ', h('b', { text: money(ch) })) : null, '  =  ' + payableLabel + ' ', h('b', { class: 'payable', text: money(sub - disc + ch) })));
+    }
+    return { nodes: [field('Discount', type), field('Discount value', val), sum], bind: function (form) {
+      form.addEventListener('input', function () { update(form); }); form.addEventListener('change', function () { update(form); }); update(form);
+    } };
+  }
+
   function purchaseForm(p, L, done) {
     itemsCached().then(function (items) {
       var f = h('form', { class: 'form-grid' },
@@ -559,9 +747,12 @@
         field('Unit cost', input('unitCost', p.unitCost, { type: 'number', min: 0, step: '0.01' })), field('Shipping / other charges', input('shipping', p.shipping || 0, { type: 'number', min: 0, step: '0.01' })),
         field('Payment mode', select('paymentMode', withBlank(L.paymentMode), p.paymentMode)), field('Tracking no.', input('trackingNo', p.trackingNo)),
         field('Status (only Received counts as stock)', select('status', L.purchaseStatus, p.status || 'Received')), field('Notes', input('notes', p.notes)));
+      var disc = discountFields(p, 'unitCost', 'shipping', 'Total payable');
+      disc.nodes.forEach(function (n) { f.appendChild(n); }); disc.bind(f);
       var actions = [{ label: 'Save', onClick: function (e, close) {
         busy(e.target, api('purchases.save', { purchaseId: p.purchaseId, purchase: formData(f) })).then(function () { close(); toast('Saved', 'ok'); S.cache.items = null; done(); }).catch(fail);
       } }];
+      if (p.purchaseId) actions.push({ label: '🧾 Voucher', cls: 'btn-secondary', onClick: function (e, close) { close(); openInvoice('purchase', p.purchaseId, null, done); } });
       if (p.purchaseId) actions.push({ label: 'Delete', cls: 'btn-danger', onClick: function (e, close) {
         busy(e.target, api('purchases.delete', { purchaseId: p.purchaseId })).then(function () { close(); S.cache.items = null; done(); }).catch(fail);
       } });
@@ -584,10 +775,13 @@
         field('Order status', select('orderStatus', L.saleStatus, s.orderStatus || 'To Dispatch')),
         field('Tracking no.', input('trackingNo', s.trackingNo)), field('Notes', input('notes', s.notes)),
         h('label', { class: 'check field full' }, allow, 'Allow negative stock (e.g. purchase not yet recorded)'));
+      var disc = discountFields(s, 'unitPrice', 'shipCharged', 'Buyer pays');
+      disc.nodes.forEach(function (n) { f.insertBefore(n, f.lastChild); }); disc.bind(f);
       var actions = [{ label: 'Save', onClick: function (e, close) {
         var d = formData(f); var an = d.__allowNegative; delete d.__allowNegative;
         busy(e.target, api('sales.save', { saleId: s.saleId, sale: d, allowNegative: an })).then(function () { close(); toast('Saved', 'ok'); S.cache.items = null; done(); }).catch(fail);
       } }];
+      if (s.saleId) actions.push({ label: '🧾 Invoice', cls: 'btn-secondary', onClick: function (e, close) { close(); openInvoice('sale', s.saleId, null, done); } });
       if (s.saleId) actions.push({ label: 'Delete', cls: 'btn-danger', onClick: function (e, close) {
         busy(e.target, api('sales.delete', { saleId: s.saleId })).then(function () { close(); S.cache.items = null; done(); }).catch(fail);
       } });
@@ -602,8 +796,10 @@
         h('button', { class: 'btn', text: '+ Record purchase', onclick: function () { purchaseForm({}, L, function () { go('purchases'); }); } })),
         table([{ key: 'date', label: 'Date' }, { key: 'invoiceNo', label: 'Invoice' }, { key: 'seller', label: 'Seller' }, { key: 'itemId', label: 'Item' }, { key: 'itemTitle', label: 'Title' },
           { key: 'qty', label: 'Qty', num: 1 }, { label: 'Unit cost', num: 1, render: function (x) { return money(x.unitCost); } },
+          { label: 'Discount', num: 1, render: discountText },
           { label: 'Shipping', num: 1, render: function (x) { return money(x.shipping); } }, { label: 'Landed', num: 1, render: function (x) { return money(x.landedCost); } },
-          { label: 'Status', render: function (x) { return statusBadge(x.status); } }], r[0].slice().reverse(), function (row) { purchaseForm(row, L, function () { go('purchases'); }); }));
+          { label: 'Status', render: function (x) { return statusBadge(x.status); } },
+          { label: '', render: function (x) { return invoiceBtn('purchase', x.purchaseId); } }], r[0].slice().reverse(), function (row) { purchaseForm(row, L, function () { go('purchases'); }); }));
     });
   };
 
@@ -613,10 +809,33 @@
       return h('div', null, h('div', { class: 'row' }, h('h1', { text: 'Sales', style: 'flex:1' }),
         h('button', { class: 'btn', text: '+ Record sale', onclick: function () { saleForm({}, L, function () { go('sales'); }); } })),
         table([{ key: 'date', label: 'Date' }, { key: 'orderNo', label: 'Order' }, { key: 'buyer', label: 'Buyer' }, { key: 'itemId', label: 'Item' }, { key: 'channel', label: 'Channel' },
-          { key: 'qty', label: 'Qty', num: 1 }, { label: 'Amount', num: 1, render: function (x) { return money(x.amount); } },
+          { key: 'qty', label: 'Qty', num: 1 }, { label: 'Discount', num: 1, render: discountText }, { label: 'Amount', num: 1, render: function (x) { return money(x.amount); } },
           { label: 'COGS', num: 1, render: function (x) { return money(x.cogs); } }, { label: 'Net profit', num: 1, render: function (x) { return money(x.profit); } },
-          { label: 'Payment', render: function (x) { return statusBadge(x.paymentStatus); } }, { label: 'Order', render: function (x) { return statusBadge(x.orderStatus); } }],
+          { label: 'Payment', render: function (x) { return statusBadge(x.paymentStatus); } }, { label: 'Order', render: function (x) { return statusBadge(x.orderStatus); } },
+          { label: '', render: function (x) { return invoiceBtn('sale', x.saleId, function () { go('sales'); }); } }],
         r[0].slice().reverse(), function (row) { saleForm(row, L, function () { go('sales'); }); }));
+    });
+  };
+
+  /* ---------------- owner: invoices (v1.1) ---------------- */
+  VIEWS.invoices = function () {
+    var showCancelled = !!S.cache.showCancelledInvoices;
+    return api('invoices.list', { includeCancelled: showCancelled }).then(function (rows) {
+      var typeSel = select('type', [{ value: '', label: 'Sales & purchases' }, { value: 'sale', label: 'Sale invoices' }, { value: 'purchase', label: 'Purchase vouchers' }], S.cache.invoiceType || '');
+      var box = h('div');
+      function render() {
+        S.cache.invoiceType = typeSel.value;
+        clear(box).appendChild(table([{ key: 'invoiceNo', label: 'Invoice no.' }, { key: 'issueDate', label: 'Issued' }, { label: 'Type', render: function (x) { return x.type === 'sale' ? 'Sale' : 'Purchase'; } },
+          { key: 'party', label: 'Party' }, { label: 'Item', render: function (x) { return x.itemId + ' — ' + x.itemTitle; } }, { key: 'qty', label: 'Qty', num: 1 },
+          { label: 'Subtotal', num: 1, render: function (x) { return money(x.subtotal); } }, { label: 'Discount', num: 1, render: discountText },
+          { label: 'Total', num: 1, render: function (x) { return money(x.total); } }, { label: 'Status', render: function (x) { return statusBadge(x.status); } }],
+          rows.filter(function (x) { return !typeSel.value || x.type === typeSel.value; }), function (x) { invoiceDialog(x, function () { go('invoices'); }); }));
+      }
+      typeSel.addEventListener('change', render); render();
+      return h('div', null, h('h1', { text: 'Invoices' }),
+        h('p', { class: 'muted', text: 'Every invoice keeps a permanent number and a copy of the figures at the time it was issued. Create one from a sale or purchase with the 🧾 Invoice button.' }),
+        h('div', { class: 'card row' }, field('Show', typeSel), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: showCancelled, onchange: function (e) { S.cache.showCancelledInvoices = e.target.checked; go('invoices'); } }), 'Include cancelled')),
+        box);
     });
   };
 
@@ -732,9 +951,58 @@
     }).catch(fail);
   }
 
+  /* v1.1: public catalogue links — anyone with the link can VIEW (no sign-in); safe fields + image previews only */
+  function publicLinkMsg(l) { return (l.title || 'Catalogue') + (l.message ? '\n' + l.message : '') + '\n' + l.link; }
+  function showPublicLink(l) {
+    modal('Public link ready', h('div', null,
+      h('p', null, 'Anyone with this link can view ', h('b', { text: l.itemCount + ' item(s)' }), ' without signing in. Cost, profit, notes, storage location and documents are never shown.'),
+      l.link ? h('pre', { class: 'json', text: l.link }) : h('p', { class: 'muted', text: 'Deploy the web app to get public links.' })),
+      l.link ? [{ label: 'Copy link', cls: 'btn-secondary', onClick: function () { copyText(l.link); } },
+        { label: 'Share / WhatsApp', cls: 'btn-wa', onClick: function () { shareSheet({ title: 'Share catalogue', text: publicLinkMsg(l) }); } }] : []);
+  }
+  function publicLinkWizard(preset) {
+    preset = preset || {};
+    Promise.all([itemsCached(), api('collections.list'), api('albums.list')]).then(function (r) {
+      var items = r[0], cols = r[1], albums = r[2];
+      var scopeType = preset.scopeType || 'items';
+      var scopeBox = h('div'), picker = null, scopeSel = null;
+      function renderScope() {
+        clear(scopeBox); picker = null; scopeSel = null;
+        if (scopeType === 'items') { picker = itemPicker(items, preset.scopeType === 'items' ? preset.scopeIds : []); scopeBox.appendChild(picker.el); return; }
+        var opts = scopeType === 'item' ? itemOptions(items) : scopeType === 'collection' ? cols.map(function (c) { return { value: c.collectionId, label: c.name + ' (' + c.itemCount + ' items)' }; })
+          : albums.map(function (a) { return { value: a.albumId, label: a.name + ' (' + a.itemCount + ' items)' }; });
+        scopeSel = select('scope', opts, preset.scopeType === scopeType ? (preset.scopeIds || [])[0] : undefined);
+        scopeBox.appendChild(opts.length ? scopeSel : h('p', { class: 'muted', text: 'Nothing to choose — create one first.' }));
+      }
+      var radios = h('div', { class: 'row' }, [['item', 'One item'], ['items', 'Selected items'], ['collection', 'Collection'], ['album', 'Album']].map(function (t) {
+        return h('label', { class: 'check' }, h('input', { type: 'radio', name: 'pubScope', value: t[0], checked: scopeType === t[0], onchange: function () { scopeType = t[0]; renderScope(); } }), t[1]);
+      }));
+      renderScope();
+      var f = h('form', null,
+        h('div', { class: 'form-grid' }, field('Title shown to visitors', input('title', preset.title || 'Catalogue')), field('Expires (optional)', input('expiresAt', '', { type: 'date' })),
+          field('Message (optional)', input('message', ''), true)),
+        h('h3', { text: 'What to show' }), radios, scopeBox,
+        h('h3', { text: 'Visitors can see' }),
+        h('div', { class: 'perm-grid' },
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'showPrice', checked: true }), 'Selling price'),
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'showImages', checked: true }), 'Image previews'),
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'showStock', checked: true }), 'Availability (in stock / sold out)')),
+        h('p', { class: 'small muted', text: 'Never shown: purchase cost, profit, sales, notes, storage location, documents or original files. Anyone who has the link can open it — revoke it any time on the Sharing page.' }));
+      modal('Public link (anyone with the link)', f, [{ label: 'Create public link', onClick: function (e, close) {
+        var d = formData(f);
+        var ids = picker ? picker.value() : (scopeSel && scopeSel.value ? [scopeSel.value] : []);
+        busy(e.target, api('publicLinks.create', { title: d.title, message: d.message, scopeType: scopeType, scopeIds: ids, showPrice: d.showPrice, showImages: d.showImages, showStock: d.showStock,
+          expiresAt: d.expiresAt ? new Date(d.expiresAt + 'T23:59:59').toISOString() : '' })).then(function (l) {
+          close(); showPublicLink(l); if (S.route === 'sharing') go('sharing');
+        }).catch(fail);
+      } }], { wide: true });
+    }).catch(fail);
+  }
+
   VIEWS.sharing = function () {
     var showAll = !!S.cache.showAllShares;
-    return api('shares.list', { includeInactive: showAll }).then(function (shares) {
+    return Promise.all([api('shares.list', { includeInactive: showAll }), api('publicLinks.list', { includeInactive: showAll })]).then(function (res) {
+      var shares = res[0], pubLinks = res[1];
       function permText(s) { return PERM_LABELS.filter(function (p) { return s[p[0]]; }).map(function (p) { return p[0]; }).join(', '); }
       function editShare(s) {
         var f = h('form', null, permChecks(s), field('Expires (blank = never)', input('expiresAt', s.expiresAt ? s.expiresAt.slice(0, 10) : '', { type: 'date' })), field('Note', input('note', s.note)));
@@ -759,7 +1027,26 @@
               h('button', { class: 'btn btn-danger btn-sm', text: 'Revoke', onclick: function (e) {
                 busy(e.target, api('shares.revoke', { shareId: s.shareId })).then(function () { toast('Revoked'); go('sharing'); }).catch(fail);
               } }));
-          } }], shares));
+          } }], shares),
+        h('div', { class: 'row', style: 'margin-top:22px' }, h('h2', { text: 'Public links (anyone with the link)', style: 'flex:1;margin:0' }),
+          h('button', { class: 'btn', text: '+ New public link', onclick: function () { publicLinkWizard(); } })),
+        h('p', { class: 'muted', text: 'For selling: a view-only catalogue anyone can open without signing in — item details, price, availability and image previews only. Visitors can enquire on WhatsApp (set your number in Settings).' }),
+        table([{ key: 'title', label: 'Title' }, { label: 'What', render: function (l) { return l.scopeType + ': ' + (l.scopeIds || []).join(', '); } },
+          { key: 'itemCount', label: 'Items', num: 1 },
+          { label: 'Shows', render: function (l) { return ['details', l.showPrice ? 'price' : '', l.showImages ? 'images' : '', l.showStock ? 'availability' : ''].filter(Boolean).join(', '); } },
+          { label: 'Expires', render: function (l) { return l.expiresAt ? fmtDate(l.expiresAt) : 'Never'; } }, { key: 'views', label: 'Views', num: 1 },
+          { label: 'State', render: function (l) { return statusBadge(l.state); } },
+          { label: '', render: function (l) {
+            if (l.state === 'revoked') return '';
+            return h('span', { class: 'row' },
+              l.link ? h('button', { class: 'btn btn-secondary btn-sm', text: 'Copy link', onclick: function () { copyText(l.link); } }) : null,
+              l.link ? h('button', { class: 'btn btn-wa btn-sm', text: 'WhatsApp', onclick: function () { shareSheet({ title: 'Share catalogue', text: publicLinkMsg(l) }); } }) : null,
+              h('button', { class: 'btn btn-danger btn-sm', text: 'Revoke', onclick: function (e) {
+                confirmDialog('Revoke public link', 'Stop "' + l.title + '" working for everyone who has it?', 'Revoke', true).then(function (ok) {
+                  if (ok) busy(e.target, api('publicLinks.revoke', { linkId: l.linkId })).then(function () { toast('Revoked'); go('sharing'); }).catch(fail);
+                });
+              } }));
+          } }], pubLinks));
     });
   };
 
@@ -885,7 +1172,7 @@
 
   /* ---------------- owner: reports ---------------- */
   var REPORTS = [['stock', 'Stock & valuation'], ['lowStock', 'Low stock / sold out'], ['sales', 'Sales & profit'], ['purchases', 'Purchases'],
-    ['monthly', 'Monthly summary'], ['category', 'By category'], ['sharing', 'Sharing (who has access to what)'], ['access', 'Access log']];
+    ['monthly', 'Monthly summary'], ['category', 'By category'], ['sharing', 'Sharing (who has access to what)'], ['invoices', 'Invoices'], ['access', 'Access log']];
 
   function reportView(defaultType, title) {
     var typeSel = select('type', REPORTS.map(function (r) { return { value: r[0], label: r[1] }; }), defaultType);
@@ -960,11 +1247,20 @@
         field('Invitation expiry (days)', input('inviteExpiryDays', s.inviteExpiryDays, { type: 'number', min: 1 })),
         field('Backups to keep', input('backupRetention', s.backupRetention, { type: 'number', min: 1 })),
         field('Google Sign-In OAuth client ID (optional)', input('googleClientId', s.googleClientId, { placeholder: '1234-abc.apps.googleusercontent.com' }), true));
+      var bf = h('form', { class: 'form-grid' },
+        field('Business / shop name (invoice header)', input('businessName', s.businessName, { placeholder: s.appName })),
+        field('Phone', input('businessPhone', s.businessPhone)), field('Email (shown on invoices)', input('businessEmail', s.businessEmail, { type: 'email' })),
+        field('GSTIN / Tax ID (optional)', input('taxId', s.taxId)),
+        field('WhatsApp number for enquiries (with country code)', input('whatsappNumber', s.whatsappNumber, { placeholder: '919876543210', inputmode: 'tel' })),
+        field('Address', h('textarea', { name: 'businessAddress', value: s.businessAddress || '', rows: 3 }), true),
+        field('Invoice terms / footer', h('textarea', { name: 'invoiceTerms', value: s.invoiceTerms || '', rows: 2 }), true));
       var listNames = { category: 'Categories', grade: 'Grades', channel: 'Channels / platforms', paymentMode: 'Payment modes', purchaseStatus: 'Purchase statuses', saleStatus: 'Sale statuses', paymentStatus: 'Payment statuses' };
       var lf = h('div', { class: 'form-grid' }, Object.keys(listNames).map(function (k) { return field(listNames[k] + ' (one per line)', h('textarea', { name: k, value: (L[k] || []).join('\n'), rows: 6 })); }));
       var saveBtn = h('button', { class: 'btn', text: 'Save settings', onclick: function () {
         var lists = {}; Object.keys(listNames).forEach(function (k) { lists[k] = lf.querySelector('[name=' + k + ']').value.split('\n').map(function (x) { return x.trim(); }).filter(String); });
-        busy(saveBtn, api('settings.update', { settings: formData(f), lists: lists })).then(function (x) { S.lists = x.lists; S.settings.currency = x.settings.currency; toast('Saved', 'ok'); }).catch(fail);
+        busy(saveBtn, api('settings.update', { settings: Object.assign(formData(f), formData(bf)), lists: lists })).then(function (x) {
+          S.lists = x.lists; S.settings.currency = x.settings.currency; S.settings.businessName = x.settings.businessName; toast('Saved', 'ok');
+        }).catch(fail);
       } });
       var privacyOut = h('div');
       function privacy(fix, btn) {
@@ -981,7 +1277,7 @@
         });
       } });
       return h('div', null, h('h1', { text: 'Settings & Security' }),
-        h('div', { class: 'card' }, h('h2', { text: 'General', style: 'margin-top:0' }), f, h('h2', { text: 'Dropdown lists' }), lf, h('div', { style: 'height:12px' }), saveBtn),
+        h('div', { class: 'card' }, h('h2', { text: 'General', style: 'margin-top:0' }), f, h('h2', { text: 'Business details (invoices & public catalogue)' }), bf, h('h2', { text: 'Dropdown lists' }), lf, h('div', { style: 'height:12px' }), saveBtn),
         h('div', { class: 'card' }, h('h2', { text: 'Google Drive privacy', style: 'margin-top:0' }),
           h('p', { class: 'muted', text: 'Images, documents, backups and the database live in private folders in your Drive. Shared users never get Drive access — files are streamed through the app after a permission check.' }),
           h('div', { class: 'row' }, chk, fix), privacyOut),
@@ -1048,6 +1344,77 @@
     }, function (e) { clear(body).appendChild(h('p', { text: e.message })); });
   }
 
+  /* ---------------- v1.1: public catalogue page (?pub=…) — no sign-in ---------------- */
+  function publicApi(action, args) {
+    return new Promise(function (resolve, reject) {
+      google.script.run.withSuccessHandler(function (res) {
+        if (res && res.ok) return resolve(res.data);
+        reject(new Error(((res && res.error) || {}).message || 'Unexpected error'));
+      }).withFailureHandler(function (e) { reject(new Error((e && e.message) || 'Network error')); })
+        .apiCall({ token: null, action: action, args: args });
+    });
+  }
+  function renderPublic(token) {
+    var app = clear($('app'));
+    app.classList.add('public-page');
+    app.appendChild(h('div', { class: 'center-card' }, h('div', { class: 'spinner' }), h('p', { class: 'muted', text: 'Loading catalogue…' })));
+    publicApi('public.view', { token: token }).then(function (v) {
+      S.settings.currency = v.currency || S.settings.currency;
+      document.title = v.title + ' · ' + v.seller.name;
+      var imgCache = {};
+      function loadImg(fileId, holder, alt) {
+        var p = imgCache[fileId] || (imgCache[fileId] = publicApi('public.image', { token: token, fileId: fileId }));
+        p.then(function (r) {
+          var img = h('img', { alt: alt, draggable: 'false', src: URL.createObjectURL(b64ToBlob(r.base64, r.mimeType)) });
+          img.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+          clear(holder).appendChild(img);
+        }, function () { holder.textContent = '🪙'; });
+      }
+      function enquireText(it) { return 'Hi, I am interested in ' + (it.title || it.denomination || it.itemId) + ' (' + it.itemId + ')' + (it.price !== undefined ? ' listed at ' + money(it.price) : '') + '. Is it available?'; }
+      function enquireBtn(it) {
+        return v.seller.whatsapp ? h('button', { class: 'btn btn-wa btn-sm', text: 'Enquire on WhatsApp', onclick: function (e) { e.stopPropagation(); openExternal(waUrl(enquireText(it), v.seller.whatsapp)); } }) : null;
+      }
+      function details(it) { return [it.category, it.country, it.denomination, it.yearSeries, it.grade, it.serialRef ? 'Ref ' + it.serialRef : ''].filter(Boolean).join(' · '); }
+      function openPublicItem(it) {
+        var gal = h('div', { class: 'gallery' });
+        it.images.forEach(function (im) { var ph = h('div', { class: 'ph', text: 'Loading…' }); gal.appendChild(h('div', { class: 'gimg' }, ph, im.caption ? h('div', { class: 'meta', text: im.caption }) : null)); loadImg(im.fileId, ph, im.caption || it.title); });
+        modal(it.title || it.itemId, h('div', null,
+          h('p', { class: 'muted', text: it.itemId + ' · ' + details(it) }),
+          h('div', { class: 'row' }, it.price !== undefined ? h('span', { class: 'price', text: money(it.price) }) : null,
+            it.available !== undefined ? statusBadge(it.available ? 'Available' : 'Sold out') : null),
+          it.images.length ? gal : null,
+          h('div', { class: 'row', style: 'margin-top:12px' }, enquireBtn(it))), [], { wide: true });
+      }
+      var q = input('q', '', { placeholder: 'Search…', type: 'search' });
+      var tiles = h('div', { class: 'tiles' });
+      function render() {
+        clear(tiles);
+        var qs = q.value.toLowerCase();
+        v.items.filter(function (i) { return !qs || JSON.stringify([i.itemId, i.title, i.country, i.denomination, i.yearSeries, i.grade, i.serialRef]).toLowerCase().indexOf(qs) !== -1; }).forEach(function (it) {
+          var thumb = h('div', { class: 'thumb', text: it.images.length ? '🖼' : '🪙' });
+          if (it.images.length) loadImg(it.images[0].fileId, thumb, it.title);
+          tiles.appendChild(h('div', { class: 'tile', onclick: function () { openPublicItem(it); } }, thumb,
+            h('div', { class: 'body' }, h('div', { class: 'title', text: it.title || it.denomination || it.itemId }),
+              h('div', { class: 'small muted', text: [it.itemId, it.country, it.denomination, it.yearSeries, it.grade].filter(Boolean).join(' · ') }),
+              h('div', { class: 'row', style: 'margin-top:6px' }, it.price !== undefined ? h('span', { class: 'price', text: money(it.price) }) : null,
+                it.available !== undefined ? statusBadge(it.available ? 'Available' : 'Sold out') : null),
+              h('div', { style: 'margin-top:8px' }, enquireBtn(it)))));
+        });
+        if (!tiles.firstChild) tiles.appendChild(h('p', { class: 'muted', text: 'No items.' }));
+      }
+      q.addEventListener('input', render); render();
+      clear(app).appendChild(h('div', { class: 'public-wrap' },
+        h('div', { class: 'public-head' }, h('div', { style: 'flex:1' }, h('div', { class: 'small muted', text: v.seller.name }), h('h1', { text: v.title, style: 'margin:2px 0' })),
+          v.link ? h('button', { class: 'btn btn-wa btn-sm', text: 'Share catalogue', onclick: function () { shareSheet({ title: 'Share catalogue', text: v.title + '\n' + v.link }); } }) : null),
+        v.message ? h('p', { text: v.message }) : null,
+        h('p', { class: 'small muted', text: v.items.length + ' item(s)' + (v.expiresAt ? ' · link valid until ' + fmtDate(v.expiresAt) : '') }),
+        h('div', { class: 'card' }, q), tiles,
+        h('p', { class: 'small muted', style: 'margin-top:24px;text-align:center', text: 'View-only catalogue shared by ' + v.seller.name + '.' })));
+    }, function (e) {
+      clear(app).appendChild(h('div', { class: 'center-card' }, h('h1', { text: 'Link not available' }), h('p', { class: 'muted', text: e.message })));
+    });
+  }
+
   /* ---------------- boot ---------------- */
   $('logoutBtn').addEventListener('click', function () {
     api('auth.logout').catch(function () {}).then(function () { signedOut('You have signed out.'); });
@@ -1057,6 +1424,7 @@
   function boot(params) {
     S.params = { invite: params.invite || null, share: params.share || null };
     if (!window.APP_CONFIGURED) return renderLogin();
+    if (params.pub) return renderPublic(params.pub); // public catalogue: no sign-in, no session used
     api('auth.config').then(function (c) { S.settings = c; }).catch(function () {}).then(function () {
       var t = loadToken();
       if (t) { // an existing session wins; the invite flow is only needed when signed out
@@ -1071,7 +1439,7 @@
     google.script.url.getLocation(function (loc) {
       var p = loc && loc.parameter ? loc.parameter : {};
       var clean = function (v) { return typeof v === 'string' && /^[a-f0-9]{40,128}$/.test(v) ? v : null; };
-      boot({ invite: clean(p.invite), share: clean(p.share) });
+      boot({ invite: clean(p.invite), share: clean(p.share), pub: clean(p.pub) });
     });
   } else boot({});
 })();

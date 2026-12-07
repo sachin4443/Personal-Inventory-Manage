@@ -45,7 +45,12 @@ function createGas(options = {}) {
     let buf = toBuf(bytes);
     return {
       getBytes: () => toSigned(buf), getDataAsString: () => buf.toString('utf8'), getContentType: () => mime,
-      getName: () => name, setName(n) { name = n; return this; }, _buf: () => buf
+      getName: () => name, setName(n) { name = n; return this; }, _buf: () => buf,
+      // HTML → PDF conversion: the mock wraps the HTML in a minimal PDF envelope so tests can inspect the content.
+      getAs: (target) => {
+        if (target !== 'application/pdf' || mime !== 'text/html') throw new Error('mock getAs: unsupported ' + mime + ' → ' + target);
+        return Blob(Buffer.concat([Buffer.from('%PDF-1.4\n%MOCK-HTML\n'), buf, Buffer.from('\n%%EOF\n')]), 'application/pdf', String(name).replace(/\.html$/, '.pdf'));
+      }
     };
   }
 

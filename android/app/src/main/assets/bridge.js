@@ -11,6 +11,8 @@
  *                                                stays signed in across app restarts
  *                                                (the server still validates/expires it)
  *   - hardware Back button                     → closes dialogs / menus / goes to the home screen
+ *   - window.PIAndroidShare({target, text, file}) → Android share sheet / WhatsApp (v1.1 web app;
+ *                                                older web apps simply never call it)
  *   - hides the two Google sign-in options that cannot work inside an Android WebView
  *
  * Messages go through the "PIAndroid" object that androidx.webkit injects only into
@@ -47,18 +49,23 @@
 
   /* ---------- send a Blob to native, in chunks ---------- */
   var seq = 0;
+  function sendB64(kind, name, mime, b64, extra) {
+    if (b64.length / 4 * 3 > MAX_BYTES) { send({ t: 'error', message: 'File is larger than 25 MB.' }); return; }
+    var id = 'f' + Date.now() + '_' + (++seq);
+    var total = Math.max(1, Math.ceil(b64.length / CHUNK));
+    for (var i = 0; i < total; i++) {
+      var m = { t: 'file', id: id, kind: kind, name: String(name || 'download').slice(0, 150),
+        mime: mime || 'application/octet-stream', seq: i, total: total, data: b64.slice(i * CHUNK, (i + 1) * CHUNK) };
+      if (extra) { m.text = extra.text; m.target = extra.target; }
+      send(m);
+    }
+  }
   function sendBlob(kind, name, blob) {
     if (blob.size > MAX_BYTES) { send({ t: 'error', message: 'File is larger than 25 MB.' }); return; }
-    var id = 'f' + Date.now() + '_' + (++seq);
     var reader = new FileReader();
     reader.onload = function () {
       var data = String(reader.result);
-      var b64 = data.slice(data.indexOf(',') + 1);
-      var total = Math.max(1, Math.ceil(b64.length / CHUNK));
-      for (var i = 0; i < total; i++) {
-        send({ t: 'file', id: id, kind: kind, name: String(name || 'download').slice(0, 150),
-          mime: blob.type || 'application/octet-stream', seq: i, total: total, data: b64.slice(i * CHUNK, (i + 1) * CHUNK) });
-      }
+      sendB64(kind, name, blob.type, data.slice(data.indexOf(',') + 1));
     };
     reader.onerror = function () { send({ t: 'error', message: 'Could not read the file.' }); };
     reader.readAsDataURL(blob);
@@ -110,6 +117,19 @@
     note.appendChild(p); note.appendChild(btn);
     if (frame.parentNode) { frame.parentNode.insertBefore(note, frame); frame.style.display = 'none'; }
   }
+
+  /* ---------- native share (WhatsApp / any app) ---------- */
+  function cleanTarget(t) { return t === 'whatsapp' ? 'whatsapp' : 'any'; }
+  window.PIAndroidShare = function (o) {
+    o = o || {};
+    var text = String(o.text || '').slice(0, 5000), target = cleanTarget(o.target);
+    var f = o.file;
+    if (f && typeof f.base64 === 'string' && f.base64) {
+      sendB64('share', f.name || 'file', f.mime, f.base64, { text: text, target: target });
+    } else if (text) {
+      send({ t: 'shareText', text: text, target: target });
+    }
+  };
 
   /* ---------- clipboard ---------- */
   try {

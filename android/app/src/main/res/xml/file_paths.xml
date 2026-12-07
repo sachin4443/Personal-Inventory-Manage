@@ -3,5 +3,6 @@
     <cache-path name="uploads" path="uploads/" />
     <cache-path name="camera" path="camera/" />
     <cache-path name="pdf" path="pdf/" />
+    <cache-path name="share" path="share/" />
     <external-files-path name="downloads" path="Download/" />
 </paths>

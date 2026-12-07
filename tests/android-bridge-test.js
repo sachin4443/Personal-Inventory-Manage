@@ -113,7 +113,7 @@ let sandboxBase = '';
 
 // ---- the "native" side (mirrors MainActivity.onBridgeMessage) ----
 class FakeNative {
-  constructor(token) { this.token = token || null; this.messages = []; this.files = []; this.copies = []; this.pending = {}; this.appFrame = null; this.errors = []; this.backResults = []; }
+  constructor(token) { this.token = token || null; this.messages = []; this.files = []; this.copies = []; this.pending = {}; this.appFrame = null; this.errors = []; this.backResults = []; this.shares = []; }
   handle(frame, raw) {
     const m = JSON.parse(raw);
     this.messages.push({ frame: frame.url(), m });
@@ -123,10 +123,11 @@ class FakeNative {
     else if (m.t === 'copy') this.copies.push(m.text);
     else if (m.t === 'error') this.errors.push(m.message);
     else if (m.t === 'back-result') this.backResults.push(m);
+    else if (m.t === 'shareText') this.shares.push({ text: m.text, target: m.target });
     else if (m.t === 'file') {
       const p = this.pending[m.id] || (this.pending[m.id] = { parts: [], n: 0, m });
       if (p.parts[m.seq] === undefined) { p.parts[m.seq] = m.data; p.n++; }
-      if (p.n === m.total) { delete this.pending[m.id]; this.files.push({ kind: m.kind, name: m.name, mime: m.mime, chunks: m.total, bytes: Buffer.from(p.parts.join(''), 'base64') }); }
+      if (p.n === m.total) { delete this.pending[m.id]; this.files.push({ kind: m.kind, name: m.name, mime: m.mime, chunks: m.total, text: m.text, target: m.target, bytes: Buffer.from(p.parts.join(''), 'base64') }); }
     }
   }
   reply(frame, obj) { return frame.evaluate((s) => window.PIAndroid.onmessage({ data: s }), JSON.stringify(obj)).catch(() => {}); }
@@ -299,6 +300,57 @@ function makePdf(padBytes) {
     await app.click('.gimg button[title="Download original"]');
     const f = await until(() => ownerNative.files[n], 5000, 'download');
     expect(f.kind === 'download' && f.mime === 'image/jpeg' && f.bytes[0] === 0xff && f.bytes[1] === 0xd8, f.name + ' ' + f.mime);
+  });
+  await step('v1.1 Share a document → native share to WhatsApp (bytes + caption)', async () => {
+    const n = ownerNative.files.length;
+    await app.click('tr:has-text("invoice.pdf"):not(:has-text("big")) button[title^="Share"]');
+    await app.waitForSelector('.modal .share-sheet');
+    await app.click('.modal-foot button:has-text("WhatsApp")');
+    const f = await until(() => ownerNative.files[n], 5000, 'share');
+    expect(f.kind === 'share' && f.target === 'whatsapp' && f.name === 'invoice.pdf' && f.mime === 'application/pdf', JSON.stringify({ k: f.kind, t: f.target, n: f.name }));
+    expect(Buffer.compare(f.bytes, smallPdf) === 0, 'bytes differ');
+    expect(!(await app.$('.modal')), 'share sheet closes');
+  });
+  await step('v1.1 Sale with ₹ discount → invoice PDF → WhatsApp / other apps / native viewer', async () => {
+    await app.click('button:has-text("+ Sale")');
+    await app.fill('.modal input[name=unitPrice]', '500');
+    await app.fill('.modal input[name=buyer]', 'Meera');
+    await app.selectOption('.modal select[name=discountType]', 'amount');
+    await app.fill('.modal input[name=discountValue]', '50');
+    await app.waitForFunction(() => /Buyer pays ₹450/.test(document.querySelector('.modal .calc').textContent));
+    await shot(ownerPage, '04b-sale-discount');
+    await app.click('.modal-foot button:has-text("Save")');
+    await app.waitForSelector('tr:has-text("Meera") button:has-text("Invoice")');
+    await app.click('tr:has-text("Meera") button:has-text("Invoice")');
+    await app.waitForSelector('.modal h2:has-text("INV-")');
+    await shot(ownerPage, '04c-invoice');
+    let n = ownerNative.files.length;
+    await app.click('.modal-foot button:has-text("Share / WhatsApp")');
+    await app.waitForSelector('.modal .share-sheet');
+    await app.click('.modal-foot button:has-text("WhatsApp")');
+    let f = await until(() => ownerNative.files[n], 5000, 'invoice share');
+    expect(f.kind === 'share' && f.target === 'whatsapp' && /^INV-\d{4}-\d{4}\.pdf$/.test(f.name) && f.bytes.slice(0, 4).toString() === '%PDF', f.name);
+    expect(/Total payable: ₹450/.test(f.text) && /Discount: −₹50/.test(f.text), f.text);
+    await app.click('tr:has-text("Meera") button:has-text("Invoice")');
+    await app.click('.modal-foot button:has-text("Share / WhatsApp")');
+    await app.waitForSelector('.modal .share-sheet');
+    n = ownerNative.files.length;
+    await app.click('.modal-foot button:has-text("Other apps")');
+    f = await until(() => ownerNative.files[n], 5000, 'invoice share any');
+    expect(f.kind === 'share' && f.target === 'any', f.target);
+    await app.click('tr:has-text("Meera") button:has-text("Invoice")');
+    n = ownerNative.files.length;
+    await app.click('.modal-foot button:has-text("View PDF")');
+    f = await until(() => ownerNative.files[n], 5000, 'invoice view');
+    expect(f.kind === 'view' && /^INV-/.test(f.name), f.kind + ' ' + f.name);
+    expect(await ownerNative.back() === true);
+  });
+  await step('v1.1 Item details → WhatsApp as text (no file)', async () => {
+    const n = ownerNative.shares.length;
+    await app.click('button.btn-wa:has-text("WhatsApp")');
+    await app.click('.modal-foot button:has-text("WhatsApp")');
+    const sh = await until(() => ownerNative.shares[n], 5000, 'shareText');
+    expect(sh.target === 'whatsapp' && sh.text.includes('₹100 Lion Capital') && sh.text.includes(itemId), JSON.stringify(sh));
   });
   await step('Back: item page → Inventory → Dashboard → exit', async () => {
     expect(await ownerNative.back() === true);

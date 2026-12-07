@@ -21,6 +21,8 @@
     <string name="download_failed">Download failed: %1$s</string>
     <string name="open">Open</string>
     <string name="no_app_to_open">No app is installed that can open this file.</string>
+    <string name="share_via">Share via</string>
+    <string name="whatsapp_missing">WhatsApp is not installed — choose another app.</string>
     <string name="copied">Link copied</string>
     <string name="opened_externally">Opened in your browser</string>
     <string name="no_browser">No app can open this link.</string>

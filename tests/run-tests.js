@@ -511,6 +511,214 @@ t('Restore refuses files outside the private Backups folder', () => {
   return errCode(call(ownerToken, 'backup.restorePrepare', { backupId: 'B-EVIL' })) === 'VALIDATION';
 });
 
+
+/* ======================================================================= */
+group('v1.1 · Automatic schema upgrade of an existing (v1.0) database');
+t('Old sheets without discount columns / Invoices / PublicLinks are upgraded on the first API call, data kept', () => {
+  const g = createGas({ owner: OWNER });
+  g.state.activeUser = OWNER; g.ctx.setupApp();
+  const ss = g.ctx.SpreadsheetApp.openById(g.state.props.DB_SPREADSHEET_ID);
+  // Rebuild the v1.0 layout: Purchases/Sales without the 3 discount columns, no Invoices / PublicLinks sheets.
+  ['Purchases', 'Sales'].forEach((n) => {
+    const sh = ss.getSheetByName(n); const hdr = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    hdr.forEach((h, i) => { if (/^discount/.test(h)) sh.getRange(1, i + 1).setValue(''); });
+  });
+  ss.deleteSheet(ss.getSheetByName('Invoices')); ss.deleteSheet(ss.getSheetByName('PublicLinks'));
+  g.state.props.SCHEMA_VERSION = '1';
+  g.ctx.dbResetMemo_();
+  g.ctx.withLock_(() => {
+    g.ctx.dbInsert_('Items', { itemId: 'INN-001', category: 'Indian Note', title: 'Legacy', version: 1, deleted: false });
+    g.ctx.dbInsert_('Purchases', { purchaseId: 'P-OLD', date: '2025-01-01', itemId: 'INN-001', qty: 2, unitCost: 100, shipping: 10, status: 'Received', deleted: false });
+  });
+  const tok = g.ctx.apiCall({ action: 'auth.googleAccount', args: {} }).data.token;
+  const it = g.ctx.apiCall({ token: tok, action: 'items.get', args: { itemId: 'INN-001' } }).data;
+  ok(g.state.props.SCHEMA_VERSION === '2', 'schema version ' + g.state.props.SCHEMA_VERSION);
+  ok(ss.getSheetByName('Invoices') && ss.getSheetByName('PublicLinks'), 'new sheets created');
+  const hdr = ss.getSheetByName('Purchases').getRange(1, 1, 1, ss.getSheetByName('Purchases').getLastColumn()).getValues()[0];
+  ok(['discountType', 'discountValue', 'discount'].every((c) => hdr.includes(c)), 'discount columns added');
+  eq([it.avgCost, it.purchases[0].discount, it.purchases[0].landedCost], [105, 0, 210]); // legacy row: identical figures
+  // a sale with discount on the upgraded database
+  const s2 = g.ctx.apiCall({ token: tok, action: 'sales.save', args: { sale: { itemId: 'INN-001', qty: 1, unitPrice: 300, discountType: 'percent', discountValue: 10, orderStatus: 'Delivered' } } }).data;
+  return s2.discount === 30 && s2.amount === 270;
+});
+
+group('v1.1 · Discounts on purchases and sales (% and ₹)');
+state.cache.clear(); state.activeUser = '';
+ownerToken = otpLogin(OWNER);
+let dItem;
+t('Purchase with % discount: subtotal, discount, landed cost and average cost', () => {
+  dItem = okCall(ownerToken, 'items.create', { item: { category: 'Indian Coin', title: 'Discount test coin', sellingPrice: 500 } }).itemId;
+  const p = okCall(ownerToken, 'purchases.save', { purchase: { itemId: dItem, qty: 4, unitCost: 250, shipping: 40, discountType: 'percent', discountValue: 10, status: 'Received' } });
+  eq([p.subtotal, p.discount, p.landedCost, p.payable], [1000, 100, 940, 940]);
+  return okCall(ownerToken, 'items.get', { itemId: dItem }).avgCost === 235; // (1000 − 100 + 40) / 4
+});
+t('Sale with ₹ (fixed) discount: amount, payable and profit use the discounted price', () => {
+  const s = okCall(ownerToken, 'sales.save', { sale: { itemId: dItem, qty: 2, unitPrice: 500, shipCharged: 60, shipCost: 50, fee: 20, discountType: 'amount', discountValue: 150, paymentStatus: 'Paid', orderStatus: 'Delivered' } });
+  eq([s.subtotal, s.discount, s.amount, s.payable, s.cogs, s.profit], [1000, 150, 850, 910, 470, 370]); // 850+60−50−20−470
+  return true;
+});
+t('Accepts "%" / "₹" as discount type aliases', () => {
+  const a = okCall(ownerToken, 'sales.save', { sale: { itemId: dItem, qty: 1, unitPrice: 100, discountType: '%', discountValue: 5, orderStatus: 'Delivered' } });
+  const b = okCall(ownerToken, 'sales.save', { sale: { itemId: dItem, qty: 1, unitPrice: 100, discountType: '₹', discountValue: 5, orderStatus: 'Cancelled' } });
+  return a.discountType === 'percent' && a.discount === 5 && b.discountType === 'amount' && b.discount === 5;
+});
+t('Invalid discounts are rejected (>100 %, more than subtotal, negative, unknown type)', () => {
+  const bad = [{ discountType: 'percent', discountValue: 101 }, { discountType: 'amount', discountValue: 5000 }, { discountType: 'amount', discountValue: -1 }, { discountType: 'bogus', discountValue: 1 }];
+  return bad.every((d) => errCode(call(ownerToken, 'purchases.save', { purchase: Object.assign({ itemId: dItem, qty: 1, unitCost: 100, status: 'Received' }, d) })) === 'VALIDATION');
+});
+t('No discount → numbers identical to v1.0 (workbook formulas)', () => {
+  const p = okCall(ownerToken, 'purchases.save', { purchase: { itemId: dItem, qty: 1, unitCost: 100, shipping: 5, status: 'Ordered' } });
+  return p.discount === 0 && p.discountType === '' && p.landedCost === 105;
+});
+t('Dashboard spend and reports include discounts', () => {
+  const rep = okCall(ownerToken, 'reports.get', { type: 'sales' });
+  ok(rep.columns.includes('discount') && rep.columns.includes('payable'));
+  const row = rep.rows.find((r) => r.itemId === dItem && r.discount === 150);
+  return row && row.amount === 850 && okCall(ownerToken, 'reports.get', { type: 'purchases' }).columns.includes('discount');
+});
+
+group('v1.1 · Invoices (records + PDF)');
+let inv1, saleForInv;
+t('Owner sets business details used on invoices', () => {
+  const r = okCall(ownerToken, 'settings.update', { settings: { businessName: 'Sharma Coins & Notes', businessAddress: 'Jaipur, Rajasthan', businessPhone: '+91 98765 43210', taxId: '08ABCDE1234F1Z5', whatsappNumber: '+91 98765-43210' } });
+  return r.settings.businessName === 'Sharma Coins & Notes' && r.settings.whatsappNumber === '919876543210';
+});
+t('Invalid WhatsApp number rejected', () => errCode(call(ownerToken, 'settings.update', { settings: { whatsappNumber: 'call me' } })) === 'VALIDATION');
+t('Invoice for a sale: sequential number and a snapshot of the discounted figures', () => {
+  saleForInv = okCall(ownerToken, 'sales.list', { itemId: dItem }).find((s) => s.discount === 150);
+  inv1 = okCall(ownerToken, 'invoices.create', { type: 'sale', refId: saleForInv.saleId });
+  ok(/^INV-\d{4}-0001$/.test(inv1.invoiceNo), inv1.invoiceNo);
+  eq([inv1.subtotal, inv1.discount, inv1.charges, inv1.total, inv1.status, inv1.created], [1000, 150, 60, 910, 'issued', true]);
+  return true;
+});
+t('Asking again returns the SAME invoice (no duplicate numbers)', () => {
+  const again = okCall(ownerToken, 'invoices.create', { type: 'sale', refId: saleForInv.saleId });
+  return again.invoiceId === inv1.invoiceId && again.created === false;
+});
+t('Editing the sale does not change the issued invoice; re-issue cancels it and issues the next number', () => {
+  okCall(ownerToken, 'sales.save', { saleId: saleForInv.saleId, sale: Object.assign({}, saleForInv, { discountType: 'amount', discountValue: 100 }) });
+  const kept = okCall(ownerToken, 'invoices.list', { refId: saleForInv.saleId }).find((x) => x.invoiceId === inv1.invoiceId);
+  ok(kept.total === 910, 'snapshot unchanged');
+  const re = okCall(ownerToken, 'invoices.create', { type: 'sale', refId: saleForInv.saleId, reissue: true });
+  const all = okCall(ownerToken, 'invoices.list', { refId: saleForInv.saleId });
+  ok(/-0002$/.test(re.invoiceNo) && re.total === 960, re.invoiceNo + ' ' + re.total);
+  return all.find((x) => x.invoiceId === inv1.invoiceId).status === 'cancelled';
+});
+t('Purchase voucher (PUR-…) for a purchase', () => {
+  const p = okCall(ownerToken, 'purchases.list', { itemId: dItem }).find((x) => x.discount === 100);
+  const v = okCall(ownerToken, 'invoices.create', { type: 'purchase', refId: p.purchaseId });
+  return /^PUR-\d{4}-0001$/.test(v.invoiceNo) && v.total === 940 && v.party === p.seller;
+});
+t('Invoice PDF contains business details, invoice no, discount and total (values HTML-escaped)', () => {
+  const r = okCall(ownerToken, 'invoices.pdf', { invoiceId: inv1.invoiceId });
+  const txt = Buffer.from(r.base64, 'base64').toString('utf8');
+  ok(r.mimeType === 'application/pdf' && r.name === inv1.invoiceNo + '.pdf' && txt.startsWith('%PDF'));
+  ['Sharma Coins &amp; Notes', inv1.invoiceNo, '08ABCDE1234F1Z5', 'Discount', '150.00', '910.00', 'CANCELLED'].forEach((x) => ok(txt.includes(x), 'missing ' + x));
+  return !txt.includes('Sharma Coins & Notes'); // raw "&" must be escaped
+});
+t('Invoice amounts use Indian digit grouping', () => ctx.fmtMoney_(1234567.5) === '12,34,567.50' && ctx.fmtMoney_(999) === '999.00');
+t('Invoices for deleted / unknown transactions are refused', () => errCode(call(ownerToken, 'invoices.create', { type: 'sale', refId: 'S-NOPE' })) === 'NOT_FOUND');
+t('Invoices report lists them', () => okCall(ownerToken, 'reports.get', { type: 'invoices' }).rows.length >= 3);
+
+group('v1.1 · Bulk removal');
+let bA, bB, bC;
+t('Dry-run tells which items are linked to purchases/sales', () => {
+  bA = okCall(ownerToken, 'items.create', { item: { category: 'Foreign Note', title: 'Bulk A' } }).itemId;
+  bB = okCall(ownerToken, 'items.create', { item: { category: 'Foreign Note', title: 'Bulk B' } }).itemId;
+  bC = okCall(ownerToken, 'items.create', { item: { category: 'Foreign Note', title: 'Bulk C (has purchase)' } }).itemId;
+  okCall(ownerToken, 'purchases.save', { purchase: { itemId: bC, qty: 1, unitCost: 10, status: 'Received' } });
+  const r = okCall(ownerToken, 'items.bulkDeleteCheck', { itemIds: [bA, bB, bC, 'NOPE-1'] });
+  eq([r.deletable.map((x) => x.itemId), r.linked.map((x) => x.itemId), r.linked[0].purchases, r.notFound], [[bA, bB], [bC], 1, ['NOPE-1']]);
+  return true;
+});
+t('Bulk delete removes unlinked items and KEEPS linked ones by default', () => {
+  const r = okCall(ownerToken, 'items.bulkDelete', { itemIds: [bA, bB, bC] });
+  eq([r.deleted, r.skippedLinked.map((x) => x.itemId)], [[bA, bB], [bC]]);
+  const ids = okCall(ownerToken, 'items.list').map((i) => i.itemId);
+  return !ids.includes(bA) && !ids.includes(bB) && ids.includes(bC);
+});
+t('Linked item removed only with explicit includeLinked; its purchase stays in reports', () => {
+  const r = okCall(ownerToken, 'items.bulkDelete', { itemIds: [bC], includeLinked: true });
+  return r.deleted[0] === bC && okCall(ownerToken, 'reports.get', { type: 'purchases' }).rows.some((p) => p.itemId === bC);
+});
+t('Soft delete: rows stay in the sheet with deleted = TRUE', () => [bA, bB, bC].every((id) => ctx.dbGet_('Items', id).deleted === true));
+t('Bulk delete is logged', () => ctx.dbAll_('AccessLog').some((l) => l.action === 'item.bulkDelete' && l.detail.includes(bA)));
+t('Validation: empty list, >500 items', () => errCode(call(ownerToken, 'items.bulkDelete', { itemIds: [] })) === 'VALIDATION' &&
+  errCode(call(ownerToken, 'items.bulkDelete', { itemIds: Array.from({ length: 501 }, (_, i) => 'X-' + i) })) === 'VALIDATION');
+
+group('v1.1 · Public catalogue links (commerce)');
+const CAROL = 'carol@example.com';
+let pubItem, pubLink, carolToken;
+t('Owner creates a public link for selected items (price + images + stock shown)', () => {
+  pubItem = okCall(ownerToken, 'items.create', { item: { category: 'Indian Note', title: '₹500 786786 fancy', serialRef: '786786', grade: 'UNC', sellingPrice: 2500, storageLocation: 'LOCKER-7', notes: 'SECRET-NOTE' } }).itemId;
+  okCall(ownerToken, 'purchases.save', { purchase: { itemId: pubItem, qty: 3, unitCost: 1111, status: 'Received' } });
+  okCall(ownerToken, 'files.upload', { itemId: pubItem, kind: 'image', name: 'front.png', mimeType: 'image/png', base64: PNG });
+  okCall(ownerToken, 'files.upload', { itemId: pubItem, kind: 'document', name: 'invoice.pdf', mimeType: 'application/pdf', base64: PDF });
+  pubLink = okCall(ownerToken, 'publicLinks.create', { title: 'Fancy notes for sale', scopeType: 'items', scopeIds: [pubItem, dItem], showPrice: true, showImages: true, showStock: true });
+  return /\?pub=[a-f0-9]{64}$/.test(pubLink.link) && pubLink.itemCount === 2 && pubLink.state === 'active';
+});
+t('Anyone (no sign-in) sees only safe fields: no cost, notes, storage, documents or Drive IDs', () => {
+  const v = okCall(null, 'public.view', { token: pubLink.token });
+  const it = v.items.find((x) => x.itemId === pubItem);
+  const raw = JSON.stringify(v);
+  ['LOCKER-7', 'SECRET-NOTE', '1111', 'avgCost', 'driveFileId', 'invoice.pdf', 'profit', 'storageLocation', '"notes"'].forEach((x) => ok(!raw.includes(x), 'leaked ' + x));
+  eq([it.title, it.serialRef, it.price, it.stock, it.available, it.images.length], ['₹500 786786 fancy', '786786', 2500, 3, true, 1]);
+  return v.seller.name === 'Sharma Coins & Notes' && v.seller.whatsapp === '919876543210';
+});
+t('Public image = preview only, and only for images of items on the link', () => {
+  const v = okCall(null, 'public.view', { token: pubLink.token });
+  const img = okCall(null, 'public.image', { token: pubLink.token, fileId: v.items.find((x) => x.itemId === pubItem).images[0].fileId });
+  ok(img.mimeType && img.base64);
+  const docId = ctx.dbAll_('Files').find((f) => f.itemId === pubItem && f.kind === 'document').fileId;
+  const otherImg = okCall(ownerToken, 'files.upload', { itemId: 'INN-001', kind: 'image', name: 'x.png', mimeType: 'image/png', base64: PNG });
+  return errCode(call(null, 'public.image', { token: pubLink.token, fileId: docId })) === 'FORBIDDEN' &&
+    errCode(call(null, 'public.image', { token: pubLink.token, fileId: otherImg.fileId })) === 'FORBIDDEN';
+});
+t('Price / stock / images hidden when the link does not allow them', () => {
+  const l2 = okCall(ownerToken, 'publicLinks.create', { title: 'No prices', scopeType: 'item', scopeIds: [pubItem], showPrice: false, showImages: false, showStock: false });
+  const it = okCall(null, 'public.view', { token: l2.token }).items[0];
+  return it.price === undefined && it.stock === undefined && it.images.length === 0 &&
+    errCode(call(null, 'public.image', { token: l2.token, fileId: 'F-anything' })) === 'FORBIDDEN';
+});
+t('Collection-scoped link follows the collection (dynamic), deleted items disappear', () => {
+  const c = okCall(ownerToken, 'collections.save', { name: 'For sale', itemIds: [pubItem] });
+  const l3 = okCall(ownerToken, 'publicLinks.create', { title: 'Collection', scopeType: 'collection', scopeIds: [c.collectionId] });
+  ok(okCall(null, 'public.view', { token: l3.token }).items.length === 1);
+  const tmp = okCall(ownerToken, 'items.create', { item: { category: 'Indian Note', title: 'joins later', collectionId: c.collectionId } }).itemId;
+  ok(okCall(null, 'public.view', { token: l3.token }).items.length === 2);
+  okCall(ownerToken, 'items.bulkDelete', { itemIds: [tmp] });
+  return okCall(null, 'public.view', { token: l3.token }).items.length === 1;
+});
+t('Revoked, expired, unknown and malformed tokens all fail the same way', () => {
+  const l4 = okCall(ownerToken, 'publicLinks.create', { title: 'temp', scopeType: 'item', scopeIds: [pubItem] });
+  okCall(ownerToken, 'publicLinks.revoke', { linkId: l4.linkId });
+  const l5 = okCall(ownerToken, 'publicLinks.create', { title: 'exp', scopeType: 'item', scopeIds: [pubItem], expiresAt: new Date(ctx.nowMs_() + 3600e3).toISOString() });
+  advance(2 * 3600e3);
+  const codes = [l4.token, l5.token, 'f'.repeat(64), 'abc', '../x', null].map((tk) => errCode(call(null, 'public.view', { token: tk })));
+  advance(-2 * 3600e3);
+  return codes.every((c) => c === 'FORBIDDEN');
+});
+t('Public views are logged and counted for the owner', () => {
+  const l = okCall(ownerToken, 'publicLinks.list').find((x) => x.linkId === pubLink.linkId);
+  return l.views === 2 && ctx.dbAll_('AccessLog').some((r) => r.action === 'public.view' && r.email === 'anonymous');
+});
+t('Public endpoints are rate-limited per link', () => {
+  state.cache.clear();
+  let code = 'OK';
+  for (let i = 0; i < 605 && code === 'OK'; i++) code = errCode(call(null, 'public.image', { token: pubLink.token, fileId: 'F-x' })) === 'RATE_LIMIT' ? 'RATE_LIMIT' : 'OK';
+  state.cache.clear();
+  return code === 'RATE_LIMIT';
+});
+t('A public token is NOT an email share: it does not grant shared.* access to signed-in users', () => {
+  okCall(ownerToken, 'users.invite', { email: CAROL, name: 'Carol' });
+  carolToken = otpLogin(CAROL);
+  return !okCall(carolToken, 'shared.list').some((i) => i.itemId === pubItem) && errCode(call(carolToken, 'shared.openLink', { token: pubLink.token })) === 'FORBIDDEN';
+});
+t('Shared / invited users cannot use any v1.1 owner action', () => ['invoices.create', 'invoices.pdf', 'invoices.list', 'items.bulkDelete', 'items.bulkDeleteCheck', 'publicLinks.create', 'publicLinks.list', 'publicLinks.revoke']
+  .every((a) => errCode(call(carolToken, a, { itemIds: [pubItem], type: 'sale', refId: 'x', scopeType: 'item', scopeIds: [pubItem] })) === 'FORBIDDEN'));
+t('Anonymous visitors cannot use owner v1.1 actions either', () => ['invoices.pdf', 'items.bulkDelete', 'publicLinks.list'].every((a) => errCode(call(null, a, {})) === 'UNAUTHENTICATED'));
+t('Public links are backed up and restore only as a security table (opt-in)', () => ctx.RESTORE_SECURITY_TABLES.includes('PublicLinks') && ctx.RESTORE_DATA_TABLES.includes('Invoices'));
+
 /* ======================================================================= */
 group('Web app shell');
 t('doGet serves the SPA, refuses framing, includes CSS/JS', () => {

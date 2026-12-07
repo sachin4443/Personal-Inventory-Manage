@@ -66,6 +66,15 @@ Click **Deploy** and copy the **Web app URL** (`https://script.google.com/macros
 
 After any code change: **Deploy → Manage deployments → Edit → Version: New version → Deploy** (the URL stays the same).
 
+**Public catalogue links (v1.1)** let people open a view-only catalogue without signing in. They only work if *Who has access* is **Anyone**. With *Anyone with Google account*, a visitor must sign in to Google first; they still see only the catalogue.
+
+### Upgrading from 1.0 to 1.1
+1. Copy every file in `apps-script/` into the project, replacing the old ones, or run `clasp push`. Two files are new: `Invoices.js` and `PublicLinks.js`.
+2. Choose **Deploy → Manage deployments → ✏ → Version: New version → Deploy**. Do **not** create a new deployment, or the URL (and the Android app's URL) would change.
+3. Open the app. On the first request it adds the new sheet columns (`discountType`, `discountValue` and `discount` on Purchases and Sales) and the new sheets (`Invoices` and `PublicLinks`). Nothing existing is changed or recalculated. Rows without a discount give exactly the same figures as before.
+4. Go to **Settings & Security → Business details** and enter the shop name, address, phone, GSTIN (optional) and **WhatsApp number with country code** (e.g. `919876543210`).
+5. Optional: run `runSelfTest` again.
+
 ## 4. Verify on your real Google account (required)
 
 1. In the editor run **`runSelfTest`**. It creates a temporary item, image and test user (`you+inventory-selftest@…`, no email is sent), then checks: private by default, owner-only functions, all six share permissions, expiry, instant revocation, deactivation, token spoofing and Drive privacy. Then it cleans up. The log must end with **`ALL PASSED`**.
@@ -103,6 +112,11 @@ The server verifies every Google ID token (issuer, audience = your client ID, ex
 | See who accessed what | Access Log |
 | Backups / restore | Backup & Restore |
 | Emergency: kill every session | Settings → Sign out all sessions, or run `signOutEveryone` in the editor |
+| Discount on a purchase / sale | The Discount fields in the purchase / sale form (none, %, or ₹ fixed) |
+| Invoice / purchase voucher PDF | 🧾 Invoice button on a sale or purchase row, or the **Invoices** page |
+| Send an invoice, document or item on WhatsApp | **Share / WhatsApp** (invoice), **↗** (document), **WhatsApp** (item page) |
+| Delete many items | Inventory → tick items (or *Select all shown*) → **Delete selected…** |
+| Public catalogue for selling | Inventory → select → **Public link for selected…**, item page → **Public link…**, or Sharing → **+ New public link** |
 
 ## Quotas to know (free Gmail account)
 
@@ -124,4 +138,4 @@ node run-tests.js
 node ui-test.js
 ```
 
-`run-tests.js` executes the real Apps Script code against an in-memory emulation of Google services (142 checks). `ui-test.js` drives the real HTML frontend in Chromium as the owner and as an invited user (19 checks, screenshots in `tests/output/`). They complement — not replace — `runSelfTest` on your real account.
+`run-tests.js` executes the real Apps Script code against an in-memory emulation of Google services (177 checks). `ui-test.js` drives the real HTML frontend in Chromium as the owner and as an invited user (29 checks, screenshots in `tests/output/`). They complement — not replace — `runSelfTest` on your real account.

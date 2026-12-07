@@ -10,7 +10,7 @@
  * when explicitly requested, and signs everybody out afterwards.
  */
 
-var BACKUP_TABLES_ = ['Config', 'Users', 'Items', 'Purchases', 'Sales', 'Collections', 'Albums', 'Files', 'Shares', 'Lists', 'BackupLog'];
+var BACKUP_TABLES_ = ['Config', 'Users', 'Items', 'Purchases', 'Sales', 'Collections', 'Albums', 'Files', 'Shares', 'Lists', 'BackupLog', 'Invoices', 'PublicLinks'];
 
 function runBackup_(by, type) {
   var stamp = Utilities.formatDate(new Date(nowMs_()), APP.TZ, 'yyyy-MM-dd_HHmmss');
@@ -24,7 +24,7 @@ function runBackup_(by, type) {
     log.spreadsheetFileId = copy.getId();
 
     var meta = { app: APP.NAME, version: APP.VERSION, createdAt: log.ts, tables: {} };
-    ['Config', 'Items', 'Purchases', 'Sales', 'Collections', 'Albums', 'Lists'].forEach(function (t) {
+    ['Config', 'Items', 'Purchases', 'Sales', 'Collections', 'Albums', 'Lists', 'Invoices'].forEach(function (t) {
       meta.tables[t] = dbAll_(t).map(function (r) { return plain_(r); });
     });
     log.metadataFileId = folder.createFile(Utilities.newBlob(JSON.stringify(meta), 'application/json', name + '_metadata.json')).getId();

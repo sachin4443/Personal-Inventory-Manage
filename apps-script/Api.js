@@ -41,6 +41,9 @@ function routes_() {
   'auth.inviteInfo':    { auth: 'public', fn: pub_(inviteInfo_) },
   'auth.googleAccount': { auth: 'public', fn: pub_(loginWithGoogleAccount_) },
   'auth.googleIdToken': { auth: 'public', fn: pub_(loginWithGoogleIdToken_) },
+  // v1.1: public catalogue links — anonymous, view-only, limited to what the owner published
+  'public.view':        { auth: 'public', fn: pub_(publicView_) },
+  'public.image':       { auth: 'public', fn: pub_(publicImage_) },
 
   // ---- any signed-in user (item-level permission checks inside) ----
   'auth.me':            { auth: 'user', fn: me_ },
@@ -59,12 +62,18 @@ function routes_() {
   'items.create':       { auth: 'owner', fn: createItem_ },
   'items.update':       { auth: 'owner', fn: updateItem_ },
   'items.delete':       { auth: 'owner', fn: deleteItem_ },
+  'items.bulkDeleteCheck': { auth: 'owner', fn: bulkDeleteCheck_ },
+  'items.bulkDelete':   { auth: 'owner', fn: bulkDeleteItems_ },
   'purchases.list':     { auth: 'owner', fn: listPurchases_ },
   'purchases.save':     { auth: 'owner', fn: savePurchase_ },
   'purchases.delete':   { auth: 'owner', fn: deletePurchase_ },
   'sales.list':         { auth: 'owner', fn: listSales_ },
   'sales.save':         { auth: 'owner', fn: saveSale_ },
   'sales.delete':       { auth: 'owner', fn: deleteSale_ },
+  'invoices.list':      { auth: 'owner', fn: listInvoices_ },
+  'invoices.create':    { auth: 'owner', fn: createInvoice_ },
+  'invoices.cancel':    { auth: 'owner', fn: cancelInvoice_ },
+  'invoices.pdf':       { auth: 'owner', fn: invoicePdf_ },
   'collections.list':   { auth: 'owner', fn: function () { return listCollections_(); } },
   'collections.save':   { auth: 'owner', fn: saveCollection_ },
   'collections.delete': { auth: 'owner', fn: deleteCollection_ },
@@ -84,6 +93,9 @@ function routes_() {
   'shares.create':      { auth: 'owner', fn: createShare_ },
   'shares.update':      { auth: 'owner', fn: updateShare_ },
   'shares.revoke':      { auth: 'owner', fn: revokeShare_ },
+  'publicLinks.list':   { auth: 'owner', fn: listPublicLinks_ },
+  'publicLinks.create': { auth: 'owner', fn: createPublicLink_ },
+  'publicLinks.revoke': { auth: 'owner', fn: revokePublicLink_ },
   'import.upload':      { auth: 'owner', fn: importUpload_ },
   'import.analyze':     { auth: 'owner', fn: importAnalyze_ },
   'import.preview':     { auth: 'owner', fn: importPreview_ },
@@ -115,6 +127,7 @@ function apiCall(req) {
     var routes = routes_();
     if (!Object.prototype.hasOwnProperty.call(routes, action)) throw appError_('NOT_FOUND', 'Unknown action.');
     var route = routes[action];
+    ensureSchema_(); // v1.1: one-time automatic sheet upgrade after deploying a new version
     var args = (req.args && typeof req.args === 'object' && !Array.isArray(req.args)) ? req.args : {};
     if (JSON.stringify(args).length > MAX_REQUEST_CHARS_) throw appError_('VALIDATION', 'Request too large.');
 

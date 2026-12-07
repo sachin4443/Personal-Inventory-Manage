@@ -28,7 +28,7 @@ function computeStock_() {
   liveItems_().forEach(function (it) { m[it.itemId] = { bought: 0, sold: 0, onOrder: 0, cost: 0 }; });
   livePurchases_().forEach(function (p) {
     var r = m[p.itemId]; if (!r) return;
-    if (p.status === 'Received') { r.bought += p.qty; r.cost += p.qty * p.unitCost + p.shipping; }
+    if (p.status === 'Received') { r.bought += p.qty; r.cost += purchaseLanded_(p); }
     if (p.status === 'Ordered' || p.status === 'In Transit') r.onOrder += p.qty;
   });
   liveSales_().forEach(function (s) { var r = m[s.itemId]; if (r && saleCounts_(s)) r.sold += s.qty; });
@@ -45,14 +45,43 @@ function computeStock_() {
 }
 
 function saleMetrics_(s, stock) {
-  var amount = s.qty * s.unitPrice;
+  var subtotal = s.qty * s.unitPrice;
+  var amount = subtotal - discountOf_(s); // v1.1: net of discount (identical to before when there is no discount)
   var avg = stock[s.itemId] ? stock[s.itemId].avgCost : 0;
   var cogs = s.qty * avg;
   var profit = saleCounts_(s) ? amount + s.shipCharged - s.shipCost - s.fee - cogs : 0;
-  return { amount: round2_(amount), cogs: round2_(cogs), profit: round2_(profit) };
+  return { subtotal: round2_(subtotal), amount: round2_(amount), cogs: round2_(cogs), profit: round2_(profit),
+    payable: round2_(amount + s.shipCharged) };
 }
 
 function round2_(n) { return Math.round(n * 100) / 100; }
+
+/* ---------------- Discount (v1.1) ---------------- */
+
+/**
+ * Validates a discount for a line whose subtotal is `subtotal`.
+ * type '' = none, 'percent' = 0–100 %, 'amount' = fixed money amount (≤ subtotal).
+ * Returns {discountType, discountValue, discount} where discount is the money amount.
+ */
+function cleanDiscount_(input, subtotal) {
+  var type = String(input.discountType || '');
+  if (type === '%') type = 'percent';
+  if (type === '₹' || type === 'fixed') type = 'amount';
+  oneOf_(type, DISCOUNT_TYPES, 'Discount type');
+  var value = type ? num_(input.discountValue, 'Discount', { min: 0, allowEmpty: true }) : 0;
+  value = Number(value) || 0;
+  if (type === 'percent' && value > 100) throw appError_('VALIDATION', 'Discount cannot be more than 100%.');
+  var amount = type === 'percent' ? round2_(subtotal * value / 100) : type === 'amount' ? round2_(value) : 0;
+  if (amount > subtotal + 0.001) throw appError_('VALIDATION', 'Discount cannot be more than the subtotal (' + round2_(subtotal) + ').');
+  if (!value) type = '';
+  return { discountType: type, discountValue: value, discount: amount };
+}
+
+/** Discount amount of a stored row (rows from before v1.1 have none). */
+function discountOf_(r) { return Number(r.discount) || 0; }
+
+/** Purchase: what the purchase really cost = qty × unit cost − discount + shipping. */
+function purchaseLanded_(p) { return p.qty * p.unitCost - discountOf_(p) + p.shipping; }
 
 /* ---------------- Items ---------------- */
 
@@ -169,12 +198,81 @@ function deleteItem_(ctx, args) {
   return { ok: true };
 }
 
+/* ---------------- Bulk removal (v1.1) ---------------- */
+
+/** Purchases / sales (not deleted) that reference each item. */
+function itemLinks_(ids) {
+  var links = {};
+  ids.forEach(function (id) { links[id] = { purchases: 0, sales: 0 }; });
+  livePurchases_().forEach(function (p) { if (links[p.itemId]) links[p.itemId].purchases++; });
+  liveSales_().forEach(function (x) { if (links[x.itemId]) links[x.itemId].sales++; });
+  return links;
+}
+
+function cleanIdList_(list) {
+  if (!Array.isArray(list) || !list.length) throw appError_('VALIDATION', 'Select at least one item.');
+  if (list.length > 500) throw appError_('VALIDATION', 'Select at most 500 items at a time.');
+  var seen = {};
+  return list.map(function (x) { return idStr_(x, 'Item ID'); }).filter(function (id) { if (seen[id]) return false; seen[id] = true; return true; });
+}
+
+/** Dry run for the confirmation dialog: which items can be removed and which are linked to records. */
+function bulkDeleteCheck_(ctx, args) {
+  var ids = cleanIdList_(args.itemIds);
+  var links = itemLinks_(ids);
+  var out = { deletable: [], linked: [], notFound: [] };
+  ids.forEach(function (id) {
+    var it = getLiveItem_(id);
+    if (!it) { out.notFound.push(id); return; }
+    var l = links[id];
+    var row = { itemId: id, title: it.title || it.denomination, purchases: l.purchases, sales: l.sales };
+    if (l.purchases || l.sales) out.linked.push(row); else out.deletable.push(row);
+  });
+  return out;
+}
+
+/**
+ * Removes many items at once (owner only). Items linked to purchases or sales are kept
+ * unless includeLinked is true — then they are removed too, but their purchase/sale rows
+ * stay in the database and reports. Removal is a soft delete (deleted = TRUE in the sheet).
+ */
+function bulkDeleteItems_(ctx, args) {
+  var ids = cleanIdList_(args.itemIds);
+  var includeLinked = bool_(args.includeLinked);
+  var res = withLock_(function () {
+    var links = itemLinks_(ids);
+    var r = { deleted: [], skippedLinked: [], notFound: [] };
+    var now = nowIso_();
+    var toDelete = [];
+    ids.forEach(function (id) {
+      if (!getLiveItem_(id)) { r.notFound.push(id); return; }
+      var l = links[id];
+      if ((l.purchases || l.sales) && !includeLinked) { r.skippedLinked.push({ itemId: id, purchases: l.purchases, sales: l.sales }); return; }
+      toDelete.push(id);
+    });
+    if (toDelete.length) {
+      dbUpdateWhere_('Items', function (it) { return toDelete.indexOf(it.itemId) !== -1 && !it.deleted; },
+        function () { return { deleted: true, updatedAt: now, updatedBy: ctx.email }; });
+    }
+    r.deleted = toDelete;
+    return r;
+  });
+  logAccess_(ctx, 'item.bulkDelete', res.deleted.length + ' items', 'ok',
+    'deleted: ' + res.deleted.join(',') + (res.skippedLinked.length ? ' | kept (linked): ' + res.skippedLinked.map(function (x) { return x.itemId; }).join(',') : ''));
+  return res;
+}
+
 /* ---------------- Purchases ---------------- */
 
 function purchaseView_(p) {
   var o = plain_(p);
   o.itemCost = round2_(p.qty * p.unitCost);
-  o.landedCost = round2_(p.qty * p.unitCost + p.shipping);
+  o.subtotal = o.itemCost;
+  o.discount = round2_(discountOf_(p));
+  o.discountType = p.discountType || '';
+  o.discountValue = Number(p.discountValue) || 0;
+  o.landedCost = round2_(purchaseLanded_(p));
+  o.payable = o.landedCost;
   var it = dbGet_('Items', p.itemId);
   o.itemTitle = it ? it.title : 'ID not found';
   o.category = it ? it.category : '';
@@ -186,13 +284,16 @@ function cleanPurchase_(input, lists) {
   if (!getLiveItem_(itemId)) throw appError_('VALIDATION', 'Item ID ' + itemId + ' not found.');
   var status = str_(input.status || 'Received', 30);
   oneOf_(status, lists.purchaseStatus, 'Status');
-  return {
+  var o = {
     date: dateStr_(input.date || todayStr_(), 'Date'), invoiceNo: str_(input.invoiceNo, 80), seller: str_(input.seller, 120),
     itemId: itemId, platform: str_(input.platform, 80),
     qty: num_(input.qty, 'Qty', { min: 1, int: true }), unitCost: num_(input.unitCost, 'Unit cost', { min: 0 }),
     shipping: num_(input.shipping, 'Shipping', { min: 0 }), paymentMode: str_(input.paymentMode, 40),
     trackingNo: str_(input.trackingNo, 80), status: status, notes: str_(input.notes, 1000)
   };
+  var d = cleanDiscount_(input, Number(o.qty) * Number(o.unitCost || 0));
+  o.discountType = d.discountType; o.discountValue = d.discountValue; o.discount = d.discount;
+  return o;
 }
 
 function listPurchases_(ctx, args) {
@@ -236,6 +337,8 @@ function saleView_(s, stock) {
   var o = plain_(s);
   var m = saleMetrics_(s, stock || computeStock_());
   o.amount = m.amount; o.cogs = m.cogs; o.profit = m.profit;
+  o.subtotal = m.subtotal; o.payable = m.payable;
+  o.discount = round2_(discountOf_(s)); o.discountType = s.discountType || ''; o.discountValue = Number(s.discountValue) || 0;
   var it = dbGet_('Items', s.itemId);
   o.itemTitle = it ? it.title : 'ID not found';
   o.category = it ? it.category : '';
@@ -249,7 +352,7 @@ function cleanSale_(input, lists) {
   oneOf_(orderStatus, lists.saleStatus, 'Order status');
   var paymentStatus = str_(input.paymentStatus || 'Pending', 30);
   oneOf_(paymentStatus, lists.paymentStatus, 'Payment status');
-  return {
+  var o = {
     date: dateStr_(input.date || todayStr_(), 'Date'), orderNo: str_(input.orderNo, 80), buyer: str_(input.buyer, 120),
     itemId: itemId, channel: str_(input.channel, 60),
     qty: num_(input.qty, 'Qty', { min: 1, int: true }), unitPrice: num_(input.unitPrice, 'Selling price', { min: 0 }),
@@ -257,6 +360,9 @@ function cleanSale_(input, lists) {
     fee: num_(input.fee, 'Fee', { min: 0 }), paymentStatus: paymentStatus, orderStatus: orderStatus,
     trackingNo: str_(input.trackingNo, 80), notes: str_(input.notes, 1000)
   };
+  var d = cleanDiscount_(input, Number(o.qty) * Number(o.unitPrice || 0));
+  o.discountType = d.discountType; o.discountValue = d.discountValue; o.discount = d.discount;
+  return o;
 }
 
 function listSales_(ctx, args) {
@@ -419,6 +525,18 @@ function updateSettings_(ctx, args) {
       setSetting_('googleClientId', cid);
     }
     if (s.currency !== undefined) setSetting_('currency', str_(s.currency, 5, 'Currency') || '₹');
+    // v1.1: invoice header + WhatsApp number for public catalogue enquiries
+    if (s.businessName !== undefined) setSetting_('businessName', str_(s.businessName, 120, 'Business name'));
+    if (s.businessAddress !== undefined) setSetting_('businessAddress', str_(s.businessAddress, 400, 'Address'));
+    if (s.businessPhone !== undefined) setSetting_('businessPhone', str_(s.businessPhone, 40, 'Phone'));
+    if (s.businessEmail !== undefined) setSetting_('businessEmail', str_(s.businessEmail, 120, 'Business email'));
+    if (s.taxId !== undefined) setSetting_('taxId', str_(s.taxId, 40, 'GSTIN / Tax ID'));
+    if (s.invoiceTerms !== undefined) setSetting_('invoiceTerms', str_(s.invoiceTerms, 500, 'Invoice terms'));
+    if (s.whatsappNumber !== undefined) {
+      var wa = str_(s.whatsappNumber, 20, 'WhatsApp number').replace(/[\s()-]/g, '');
+      if (wa && !/^\+?[0-9]{8,15}$/.test(wa)) throw appError_('VALIDATION', 'WhatsApp number: digits with country code, e.g. 919876543210.');
+      setSetting_('whatsappNumber', wa.replace(/^\+/, ''));
+    }
     if (args.lists) {
       var lists = {};
       Object.keys(DEFAULT_LISTS).forEach(function (k) {

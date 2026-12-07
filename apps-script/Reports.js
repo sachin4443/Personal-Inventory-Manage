@@ -9,7 +9,7 @@ function dashboard_(ctx) {
   var lists = getLists_();
   var purchases = livePurchases_(), sales = liveSales_();
   var spend = 0, revenue = 0, profit = 0, pending = 0;
-  purchases.forEach(function (p) { if (p.status !== 'Cancelled' && p.status !== 'Returned') spend += p.qty * p.unitCost + p.shipping; });
+  purchases.forEach(function (p) { if (p.status !== 'Cancelled' && p.status !== 'Returned') spend += purchaseLanded_(p); });
   sales.forEach(function (s) {
     var m = saleMetrics_(s, stock);
     if (saleCounts_(s)) revenue += m.amount;
@@ -62,10 +62,10 @@ function reportData_(type, args) {
       return { columns: ['itemId', 'category', 'title', 'stock', 'onOrder', 'status'],
         rows: listItems_(null, {}).filter(function (i) { return i.status === 'Low Stock' || i.status === 'Sold Out'; }) };
     case 'sales':
-      return { columns: ['date', 'orderNo', 'buyer', 'itemId', 'itemTitle', 'category', 'channel', 'qty', 'unitPrice', 'amount', 'shipCharged', 'shipCost', 'fee', 'cogs', 'profit', 'paymentStatus', 'orderStatus'],
+      return { columns: ['date', 'orderNo', 'buyer', 'itemId', 'itemTitle', 'category', 'channel', 'qty', 'unitPrice', 'subtotal', 'discount', 'amount', 'shipCharged', 'payable', 'shipCost', 'fee', 'cogs', 'profit', 'paymentStatus', 'orderStatus'],
         rows: listSales_(null, args) };
     case 'purchases':
-      return { columns: ['date', 'invoiceNo', 'seller', 'itemId', 'itemTitle', 'category', 'platform', 'qty', 'unitCost', 'itemCost', 'shipping', 'landedCost', 'paymentMode', 'status'],
+      return { columns: ['date', 'invoiceNo', 'seller', 'itemId', 'itemTitle', 'category', 'platform', 'qty', 'unitCost', 'itemCost', 'discount', 'shipping', 'landedCost', 'paymentMode', 'status'],
         rows: listPurchases_(null, args) };
     case 'monthly':
       var months = {};
@@ -79,7 +79,7 @@ function reportData_(type, args) {
       livePurchases_().forEach(function (p) {
         var k = String(p.date).slice(0, 7); if (!k) return;
         var m = months[k] || (months[k] = { month: k, orders: 0, units: 0, revenue: 0, profit: 0, spend: 0 });
-        if (p.status !== 'Cancelled' && p.status !== 'Returned') m.spend += p.qty * p.unitCost + p.shipping;
+        if (p.status !== 'Cancelled' && p.status !== 'Returned') m.spend += purchaseLanded_(p);
       });
       return { columns: ['month', 'orders', 'units', 'revenue', 'profit', 'spend'],
         rows: Object.keys(months).sort().map(function (k) { var m = months[k]; ['revenue', 'profit', 'spend'].forEach(function (f) { m[f] = round2_(m[f]); }); return m; }) };
@@ -88,6 +88,9 @@ function reportData_(type, args) {
     case 'sharing':
       return { columns: ['granteeEmail', 'scopeType', 'scopeIds', 'itemCount', 'viewDetails', 'viewImages', 'downloadImages', 'viewDocs', 'downloadDocs', 'edit', 'expiresAt', 'state', 'createdAt'],
         rows: listShares_(null, { includeInactive: true }).map(function (s) { s.scopeIds = (s.scopeIds || []).join(' '); return s; }) };
+    case 'invoices':
+      return { columns: ['invoiceNo', 'type', 'issueDate', 'txDate', 'party', 'itemId', 'itemTitle', 'qty', 'unitPrice', 'subtotal', 'discount', 'charges', 'total', 'status'],
+        rows: listInvoices_(null, { from: args.from, to: args.to }) };
     case 'access':
       var rows = dbAll_('AccessLog').filter(function (l) {
         return (!args.from || l.ts >= args.from) && (!args.to || l.ts.slice(0, 10) <= args.to) && (!args.email || l.email === args.email) &&

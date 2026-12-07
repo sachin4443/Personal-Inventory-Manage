@@ -60,4 +60,17 @@ class ChunkAssemblerTest {
     fun rejectsUnknownKind() {
         ChunkAssembler().add(ChunkAssembler.FileChunk("i", "exec", "n", "m", 0, 1, ""))
     }
+
+    @Test fun shareKeepsTextAndTarget() {
+        val r = ChunkAssembler().add(ChunkAssembler.FileChunk("s1", "share", "INV.pdf", "application/pdf", 0, 1, "QUJD", "Total 2,250", "whatsapp"))
+        assertEquals(listOf("share", "Total 2,250", "whatsapp"), listOf(r!!.kind, r.text, r.target))
+        assertArrayEquals("ABC".toByteArray(), r.bytes)
+    }
+
+    @Test fun shareTargets() {
+        assertEquals(listOf("com.whatsapp", "com.whatsapp.w4b"), ShareTargets.packagesFor("whatsapp"))
+        assertEquals(emptyList<String>(), ShareTargets.packagesFor("any"))
+        assertEquals(emptyList<String>(), ShareTargets.packagesFor("com.evil"))
+        assertEquals("any", ShareTargets.clean(null))
+    }
 }

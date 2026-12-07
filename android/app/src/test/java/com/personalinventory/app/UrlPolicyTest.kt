@@ -53,4 +53,11 @@ class UrlPolicyTest {
         assertEquals("$base?invite=$tok", p.urlForIntent("$base?invite=$tok"))
         assertNull(p.urlForIntent("https://example.com/"))
     }
+
+    @Test fun publicCatalogueLinksOpenInApp() {
+        assertEquals("$base?pub=$tok", p.extractAppLink("Catalogue: $base?pub=$tok"))
+        assertEquals("$base?pub=$tok", p.urlForIntent("$base?pub=${tok.uppercase()}"))
+        assertNull(p.extractAppLink("$base?pub=abc"))
+        assertEquals(UrlPolicy.Decision.OPEN_EXTERNALLY, p.decideMainFrame("https://wa.me/919876543210?text=hi"))
+    }
 }

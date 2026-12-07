@@ -5,7 +5,7 @@ It uses the same Apps Script backend, Google Sheet and Drive folders. The backen
 
 | | |
 |---|---|
-| Ready-to-install debug APK | **`dist/PersonalInventory-1.0.1-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
+| Ready-to-install debug APK | **`dist/PersonalInventory-1.1.0-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
 | Package | `com.personalinventory.app`, version 1.0.1 (code 2) |
 | Android versions | 8.0 (API 26) to 16 (API 36) |
 | Web app it connects to | `WEB_APP_URL` in `android/gradle.properties` |
@@ -56,11 +56,11 @@ Other protections in the app:
 | Check | Result |
 |---|---|
 | `./gradlew assembleDebug` | ✓ APK built |
-| JVM unit tests (`./gradlew testDebugUnitTest`): URL policy, invite-link parsing, MIME/accept mapping, file-name sanitising, chunk re-assembly, bridge message parsing | ✓ 18 / 18 |
+| JVM unit tests (`./gradlew testDebugUnitTest`): URL policy, invite/public-link parsing, MIME/accept mapping, file-name sanitising, chunk re-assembly, bridge message parsing, share targets | ✓ 22 / 22 |
 | Launch tests (Robolectric, simulated Android 15): app start, rotation, invite deep link, PDF viewer with a bad file. Added after 1.0.0 crashed on launch. The simulator has no real WebView, so these cover start-up up to the WebView set-up. | ✓ 3 / 3 |
 | Android Lint (`./gradlew lintDebug`) | ✓ 0 errors. The remaining warnings are newer-library notices and style hints. |
 | Signed release (`assembleRelease` with a test keystore) | ✓ R8-minified, 1.9 MB, signature verified |
-| **Bridge end-to-end** (`node tests/android-bridge-test.js`). Chromium (the same Blink engine as Android WebView) with an Android WebView user agent and phone screen. Uses the exact Apps Script frame layout (top page, cross-origin sandbox iframe, `/blank`, `document.write`), the **real unmodified web app and backend**, and a fake native side. | ✓ 21 / 21 |
+| **Bridge end-to-end** (`node tests/android-bridge-test.js`). Chromium (the same Blink engine as Android WebView) with an Android WebView user agent and phone screen. Uses the exact Apps Script frame layout (top page, cross-origin sandbox iframe, `/blank`, `document.write`), the **real unmodified web app and backend**, and a fake native side. | ✓ 24 / 24 |
 | Negative control: the same test with the bridge disabled | ✗ All bridge-dependent checks fail. This proves the test really detects the WebView gaps. |
 | Read-only check on the **live deployment** (bridge injected, no OTP sent, nothing written) | ✓ Bridge active in both `…-script.googleusercontent.com` frames. Hooks survive Apps Script's `document.write`. App reports ready. Login form shown with the Google buttons hidden. No JS errors. |
 
@@ -81,8 +81,12 @@ The end-to-end test covers:
 - invited user opening the `?invite=` link, signing in with OTP, seeing only the shared item, and getting a PDF view-only (no download button)
 - the server refusing owner APIs to the invited user
 - Back navigation and the mobile menu
+- **v1.1:**
+  - sharing a document to WhatsApp, byte-exact through the native share
+  - a sale with a ₹ discount and its invoice PDF sent to WhatsApp, to other apps and to the native viewer
+  - item details shared as text
 
-The existing web-app suites still pass: backend 142/142, browser 19/19.
+The web-app suites pass: backend 177/177, browser 29/29. Both include the v1.1 features.
 
 **Not possible here:** running the APK on a phone or emulator. This build machine has no hardware virtualisation. Please run the checklist in section 5 on a real device once. The parts only a device can show are:
 
@@ -96,12 +100,12 @@ The existing web-app suites still pass: backend 142/142, browser 19/19.
 
 ## 3. Install the debug APK
 
-1. Copy `dist/PersonalInventory-1.0.1-debug.apk` to the phone, or download it from the GitHub branch.
+1. Copy `dist/PersonalInventory-1.1.0-debug.apk` to the phone, or download it from the GitHub branch.
 2. Open it. Allow "Install unknown apps" for your file manager or browser when Android asks.
 3. Or install from a computer with USB debugging:
 
 ```bash
-adb install -r dist/PersonalInventory-1.0.1-debug.apk
+adb install -r dist/PersonalInventory-1.1.0-debug.apk
 ```
 
 The debug APK is signed with a debug key. Use it for testing and personal installs; use a release build (next section) for long-term use or Play Store.
@@ -188,11 +192,16 @@ Updating an existing deployment (**Manage deployments → Edit → New version**
 15. **Back button.** Opens a dialog, which Back closes. The menu: Back closes it. An item page: Back goes to Inventory, then to the Dashboard, then "Press back again to exit".
 16. **Offline.** Turn on airplane mode, then open the app. You get an error screen with **Retry**. Turn airplane mode off, tap Retry, and the app loads.
 17. **Rotation.** Rotate the phone on any screen. Nothing reloads.
+18. **Discount and invoice (v1.1).** Record a sale with a 10% discount. The form shows Subtotal − Discount = Buyer pays. Tap **🧾 Invoice** → **View PDF**, then **Download PDF**.
+19. **WhatsApp (v1.1).** On the invoice, tap **Share / WhatsApp** → **WhatsApp**. WhatsApp opens with the PDF attached and the details as text. Also try **↗** on a document and **WhatsApp** on an item page.
+20. **Bulk delete (v1.1).** Inventory → tick two test items plus one with a purchase → **Delete selected…**. A warning lists the linked item. Only the two are deleted.
+21. **Public link (v1.1).** Select items → **Public link for selected…** → **Share / WhatsApp**. Open the link on another phone that is not signed in. The catalogue shows photos, price and **Enquire on WhatsApp**, and no cost or notes. Revoke it on the Sharing page; the link then stops working.
 
 ---
 
 ## 6. Version history
 
+- **1.1.0**: Native share for the v1.1 web app. Invoices, documents and item details go straight to WhatsApp (or WhatsApp Business), or to any app through the Android share sheet. Public catalogue links (`?pub=`) open in the app. It works with the 1.0 web app too: the share feature just stays unused until the web app is updated. Install it over 1.0.1; it uses the same signing key.
 - **1.0.1**: Fixes a crash immediately on opening. The file chooser read the app's package name while the screen was still being constructed (`FileChooser.kt`), which throws on every launch. A launch test now guards against this. Install it over 1.0.0; it uses the same signing key.
 - **1.0.0**: First build. It crashed on launch.
 
@@ -225,8 +234,8 @@ android/
     PdfViewerActivity.kt native PDF viewer (view-only mode = FLAG_SECURE)
     ZoomRecyclerView.kt  pinch-zoom for the viewer
     TokenStore.kt        Keystore-encrypted session token
-    UrlPolicy.kt, MimeUtil.kt, ChunkAssembler.kt, BridgeMessage.kt, AppFileProvider.kt
+    UrlPolicy.kt, MimeUtil.kt, ChunkAssembler.kt, BridgeMessage.kt, AppFileProvider.kt, ShareTargets.kt
   app/src/test/…          JVM unit tests
 tests/android-bridge-test.js   end-to-end bridge verification against the real web app
-dist/PersonalInventory-1.0.1-debug.apk
+dist/PersonalInventory-1.1.0-debug.apk
 ```

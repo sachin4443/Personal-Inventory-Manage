@@ -36,6 +36,26 @@ On **every** protected call `apiCall` re-validates the session (expiry 8–12 h,
 - Invite tokens are stored only as HMACs, are single use and expire (default 7 days).
 - Share tokens only *point to* a share. Access still requires the bound grantee to be signed in, so a forwarded link is useless to anyone else.
 
+## Public catalogue links (v1.1)
+A public link is a deliberate exception to the rule above. It is for selling: **anyone who has the link can view it without signing in**. It is designed so that a leaked link exposes nothing beyond what you chose to show.
+
+- **Token.** 256-bit, unguessable, `?pub=<64 hex>`. Unknown, malformed, revoked and expired tokens all get the same "not available" answer.
+- **Scope.** One item, selected items, a collection or an album. Collection and album links follow later changes. Deleted items disappear from the link.
+- **Fields.** The server returns only a whitelist: `PUBLIC_ITEM_FIELDS` (ID, category, country, denomination, year, title, serial/ref, grade). Optionally it also returns the selling price, availability and **image previews** (≤1000 px renditions streamed by the server).
+- **Never returned:** purchase cost, average cost, profit, sales, buyers, notes, storage location, documents, original files, Drive IDs or links, and anything about other items.
+- **Image requests are checked.** Each request must be an image of an item covered by that link.
+- **Revocation and expiry.** You can revoke a link instantly (Sharing page) and give it an expiry date.
+- **Rate limits.** Each link is limited to 600 requests per hour, and all public traffic together to 5000 per hour.
+- **Logging.** Every view and every denied attempt is logged (`public.view`, `public.image`). The owner sees a view count per link.
+- **Owner-only.** Only the owner can create or revoke links (`publicLinks.*`), and the server checks this.
+- **Email shares are unchanged.** A public token never grants `shared.*` access.
+
+## Invoices, bulk delete and share (v1.1)
+- **Owner-only.** Invoices (`invoices.*`) and bulk delete (`items.bulkDelete*`) are owner-only on the server.
+- **Invoices are snapshots.** Each invoice is stored with a permanent number. Editing a sale does not change an issued invoice; re-issuing cancels the old number and gives a new one. Invoice PDFs are generated on demand and are not stored in Drive.
+- **Bulk delete** is a soft delete under the script lock. Items that have purchases or sales are skipped unless you explicitly include them. Every bulk delete is logged.
+- **Sharing on Android.** The app writes the file to its private cache (`cache/share`, cleaned on start and after an hour). It hands the file over through its FileProvider with a one-time read grant, using Android's share sheet or WhatsApp. Files a shared user may only *view* never get a share button.
+
 ## Integrity
 - `LockService` script lock around every write. Data is re-read after acquiring the lock. Import commits are re-validated on the server.
 - Formula injection: text starting with `= + - @` is written as a literal (apostrophe prefix) to Sheets and CSV exports.

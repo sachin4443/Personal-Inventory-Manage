@@ -37,6 +37,7 @@ function initDatabase_(databaseFolder) {
     ss.getSheetByName(n).setTabColor('#999999');
   });
   dbResetMemo_();
+  props.setProperty(PROP.SCHEMA_VERSION, String(APP.SCHEMA_VERSION));
   return { spreadsheetId: ss.getId(), url: ss.getUrl(), created: created, sheets: report };
 }
 
@@ -85,4 +86,23 @@ function seedDatabase_(ownerEmail) {
     dbInsert_('Users', { email: ownerEmail, name: 'Owner', role: 'owner', status: 'active', inviteTokenHash: '', inviteExpiresAt: '',
       invitedAt: '', invitedBy: '', activatedAt: nowIso_(), lastLoginAt: '', sessionEpoch: 0, notes: 'Primary owner account', updatedAt: nowIso_() });
   }
+}
+
+/**
+ * v1.1: automatic, idempotent schema upgrade. Runs once on the first API call after a new
+ * version is deployed (adds missing sheets/columns only; never changes existing data),
+ * so the owner does not have to run setupApp again.
+ */
+function ensureSchema_() {
+  if (!prop_(PROP.DB_ID)) return;
+  if (Number(prop_(PROP.SCHEMA_VERSION) || 1) >= APP.SCHEMA_VERSION) return;
+  withLock_(function () {
+    if (Number(prop_(PROP.SCHEMA_VERSION) || 1) >= APP.SCHEMA_VERSION) return;
+    var ss = db_();
+    var report = {};
+    Object.keys(SCHEMA).forEach(function (n) { report[n] = ensureSheet_(ss, n); });
+    PropertiesService.getScriptProperties().setProperty(PROP.SCHEMA_VERSION, String(APP.SCHEMA_VERSION));
+    console.log('Schema upgraded to v' + APP.SCHEMA_VERSION + ': ' + JSON.stringify(report));
+  });
+  dbResetMemo_();
 }

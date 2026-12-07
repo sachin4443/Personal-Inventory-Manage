@@ -11,9 +11,12 @@ class ChunkAssembler(
     private val maxPending: Int = 4,
 ) {
     data class FileChunk(val id: String, val kind: String, val name: String, val mime: String,
-                         val seq: Int, val total: Int, val data: String)
+                         val seq: Int, val total: Int, val data: String,
+                         val text: String = "", val target: String = "")
 
-    data class CompleteFile(val kind: String, val name: String, val mime: String, val bytes: ByteArray)
+    /** kind = download | view | share; text/target are used only for "share". */
+    data class CompleteFile(val kind: String, val name: String, val mime: String, val bytes: ByteArray,
+                            val text: String = "", val target: String = "")
 
     class TooLargeException : Exception("File is too large")
 
@@ -30,7 +33,7 @@ class ChunkAssembler(
     fun add(c: FileChunk): CompleteFile? {
         require(c.id.isNotBlank() && c.id.length <= 64) { "bad id" }
         require(c.total in 1..200 && c.seq in 0 until c.total) { "bad chunk index" }
-        require(c.kind == "download" || c.kind == "view") { "bad kind" }
+        require(c.kind in KINDS) { "bad kind" }
         val p = pending.getOrPut(c.id) {
             while (pending.size >= maxPending) pending.remove(pending.keys.first())
             Pending(c)
@@ -47,8 +50,10 @@ class ChunkAssembler(
         val b64 = StringBuilder(p.chars.toInt()).apply { p.parts.forEach { append(it) } }.toString()
         val bytes = Base64.getDecoder().decode(b64)
         if (bytes.size > maxBytes) throw TooLargeException()
-        return CompleteFile(p.chunk.kind, p.chunk.name, p.chunk.mime, bytes)
+        return CompleteFile(p.chunk.kind, p.chunk.name, p.chunk.mime, bytes, p.chunk.text, p.chunk.target)
     }
 
     @Synchronized fun clear() = pending.clear()
+
+    companion object { val KINDS = setOf("download", "view", "share") }
 }

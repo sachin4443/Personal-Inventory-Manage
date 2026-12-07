@@ -10,7 +10,8 @@
 
 var APP = {
   NAME: 'Personal Inventory',
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
+  SCHEMA_VERSION: 2,   // bump when SCHEMA changes; the first API call after deploy migrates the sheets
   TZ: 'Asia/Kolkata',
 
   // Session lifetimes
@@ -61,7 +62,8 @@ var PROP = {
   EXPORTS: 'EXPORTS_FOLDER_ID',
   OWNER: 'OWNER_EMAIL',
   SECRET: 'APP_SECRET',
-  GLOBAL_EPOCH: 'GLOBAL_SESSION_EPOCH'
+  GLOBAL_EPOCH: 'GLOBAL_SESSION_EPOCH',
+  SCHEMA_VERSION: 'SCHEMA_VERSION'
 };
 
 /**
@@ -97,14 +99,33 @@ var SCHEMA = {
     cols: [['purchaseId', 's'], ['date', 's'], ['invoiceNo', 's'], ['seller', 's'], ['itemId', 's'],
       ['platform', 's'], ['qty', 'n'], ['unitCost', 'n'], ['shipping', 'n'], ['paymentMode', 's'],
       ['trackingNo', 's'], ['status', 's'], ['notes', 's'], ['createdAt', 's'], ['updatedAt', 's'],
-      ['updatedBy', 's'], ['deleted', 'b']]
+      ['updatedBy', 's'], ['deleted', 'b'],
+      // v1.1: discount ('' | 'percent' | 'amount'), the entered value, and the resulting amount
+      ['discountType', 's'], ['discountValue', 'n'], ['discount', 'n']]
   },
   Sales: {
     key: 'saleId',
     cols: [['saleId', 's'], ['date', 's'], ['orderNo', 's'], ['buyer', 's'], ['itemId', 's'], ['channel', 's'],
       ['qty', 'n'], ['unitPrice', 'n'], ['shipCharged', 'n'], ['shipCost', 'n'], ['fee', 'n'],
       ['paymentStatus', 's'], ['orderStatus', 's'], ['trackingNo', 's'], ['notes', 's'], ['createdAt', 's'],
-      ['updatedAt', 's'], ['updatedBy', 's'], ['deleted', 'b']]
+      ['updatedAt', 's'], ['updatedBy', 's'], ['deleted', 'b'],
+      ['discountType', 's'], ['discountValue', 'n'], ['discount', 'n']]
+  },
+  // v1.1: issued invoices. Each row is a snapshot of the transaction at issue time, so the PDF never changes later.
+  Invoices: {
+    key: 'invoiceId',
+    cols: [['invoiceId', 's'], ['invoiceNo', 's'], ['type', 's'], ['refId', 's'], ['issueDate', 's'], ['txDate', 's'],
+      ['party', 's'], ['reference', 's'], ['itemId', 's'], ['itemTitle', 's'], ['itemDetails', 's'], ['qty', 'n'],
+      ['unitPrice', 'n'], ['subtotal', 'n'], ['discountType', 's'], ['discountValue', 'n'], ['discount', 'n'],
+      ['charges', 'n'], ['total', 'n'], ['paymentInfo', 's'], ['notes', 's'], ['status', 's'], ['createdAt', 's'],
+      ['createdBy', 's'], ['cancelledAt', 's']]
+  },
+  // v1.1: public catalogue links (anyone with the link may VIEW the selected items' safe fields).
+  PublicLinks: {
+    key: 'linkId',
+    cols: [['linkId', 's'], ['token', 's'], ['title', 's'], ['message', 's'], ['scopeType', 's'], ['scopeIds', 'j'],
+      ['showPrice', 'b'], ['showImages', 'b'], ['showStock', 'b'], ['expiresAt', 's'], ['revoked', 'b'],
+      ['revokedAt', 's'], ['createdAt', 's'], ['createdBy', 's']]
   },
   Collections: {
     key: 'collectionId',
@@ -144,8 +165,8 @@ var SCHEMA = {
 };
 
 /** Tables restored by default. Security tables are opt-in; Sessions never. */
-var RESTORE_DATA_TABLES = ['Items', 'Purchases', 'Sales', 'Collections', 'Albums', 'Files', 'Lists', 'Config'];
-var RESTORE_SECURITY_TABLES = ['Users', 'Shares'];
+var RESTORE_DATA_TABLES = ['Items', 'Purchases', 'Sales', 'Collections', 'Albums', 'Files', 'Lists', 'Config', 'Invoices'];
+var RESTORE_SECURITY_TABLES = ['Users', 'Shares', 'PublicLinks'];
 
 /** Default dropdown lists — taken from the owner's Currency_Coin_Inventory.xlsx "Lists" sheet. */
 var DEFAULT_LISTS = {
@@ -171,7 +192,15 @@ var DEFAULT_SETTINGS = {
   backupRetention: APP.BACKUP_RETENTION,
   backupHour: APP.BACKUP_HOUR,
   googleClientId: '',
-  currency: '₹'
+  currency: '₹',
+  // v1.1: printed on invoices / used by public catalogue links
+  businessName: '',
+  businessAddress: '',
+  businessPhone: '',
+  businessEmail: '',
+  taxId: '',
+  invoiceTerms: 'Thank you for your business.',
+  whatsappNumber: ''
 };
 
 /** Fields an explicitly authorised shared editor may change. Cost/price/location/notes never. */
@@ -181,3 +210,7 @@ var SHARED_EDITABLE_FIELDS = ['country', 'denomination', 'yearSeries', 'title', 
 var SHARED_VISIBLE_FIELDS = ['itemId', 'category', 'country', 'denomination', 'yearSeries', 'title', 'serialRef', 'grade', 'sellingPrice'];
 
 var PERM_KEYS = ['viewDetails', 'viewImages', 'downloadImages', 'viewDocs', 'downloadDocs', 'edit'];
+
+/** v1.1: fields a PUBLIC catalogue link may show (when the link allows it). Never cost, notes, storage, documents or Drive IDs. */
+var PUBLIC_ITEM_FIELDS = ['itemId', 'category', 'country', 'denomination', 'yearSeries', 'title', 'serialRef', 'grade'];
+var DISCOUNT_TYPES = ['', 'percent', 'amount'];

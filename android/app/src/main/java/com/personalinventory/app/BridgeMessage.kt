@@ -11,6 +11,8 @@ sealed class BridgeMessage {
     data class BackResult(val id: Int, val handled: Boolean) : BridgeMessage()
     data class Error(val message: String) : BridgeMessage()
     data class File(val chunk: ChunkAssembler.FileChunk) : BridgeMessage()
+    /** v1.1: share text (no file) to WhatsApp or any app. */
+    data class ShareText(val text: String, val target: String) : BridgeMessage()
 
     companion object {
         private val TOKEN = Regex("^[a-f0-9]{40,128}$")
@@ -28,11 +30,13 @@ sealed class BridgeMessage {
                 "copy" -> Copy(o.optString("text").take(5000))
                 "back-result" -> BackResult(o.optInt("id", -1), o.optBoolean("handled", false))
                 "error" -> Error(o.optString("message").take(300))
+                "shareText" -> o.optString("text").take(5000).let { if (it.isBlank()) null else ShareText(it, ShareTargets.clean(o.optString("target"))) }
                 "file" -> try {
                     File(ChunkAssembler.FileChunk(
                         id = o.getString("id"), kind = o.getString("kind"),
                         name = o.optString("name", "download"), mime = o.optString("mime", "application/octet-stream"),
-                        seq = o.getInt("seq"), total = o.getInt("total"), data = o.getString("data")))
+                        seq = o.getInt("seq"), total = o.getInt("total"), data = o.getString("data"),
+                        text = o.optString("text").take(5000), target = ShareTargets.clean(o.optString("target"))))
                 } catch (_: Exception) { null }
                 else -> null
             }

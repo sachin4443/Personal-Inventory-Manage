@@ -15,7 +15,7 @@ class UrlPolicy(private val deploymentId: String) {
 
     private val appPath = Regex("^/macros(/u/\\d+)?/s/" + Regex.escape(deploymentId) + "/(exec|dev)(/.*)?$")
     private val tokenLink = Regex("https://script\\.google\\.com/macros(?:/u/\\d+)?/s/" + Regex.escape(deploymentId) +
-        "/exec\\?(?:[^\\s#]*&)?(invite|share)=([0-9a-fA-F]{64})(?![0-9a-fA-F])")
+        "/exec\\?(?:[^\\s#]*&)?(invite|share|pub)=([0-9a-fA-F]{64})(?![0-9a-fA-F])")
 
     fun isAppUrl(url: String?): Boolean {
         val u = parse(url) ?: return false
@@ -39,7 +39,7 @@ class UrlPolicy(private val deploymentId: String) {
     }
 
     /**
-     * Finds an invite/share link of THIS deployment in arbitrary text (deep link, shared text)
+     * Finds an invite/share/public-catalogue link of THIS deployment in arbitrary text (deep link, shared text)
      * and returns a clean URL to load, or null.
      */
     fun extractAppLink(text: String?): String? {

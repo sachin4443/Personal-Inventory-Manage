@@ -247,6 +247,137 @@ function expect(c, m) { if (!c) throw new Error(m || 'expectation failed'); }
     await owner.click('button:has-text("Check Drive privacy")');
     await owner.waitForSelector('text=all private');
   });
+
+  console.log('\n▶ v1.1: discounts, invoices, WhatsApp share, bulk delete, public links (browser)');
+  failShots = [owner];
+  await owner.context().route('https://wa.me/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'wa' }));
+  const ownerApi = (action, args) => owner.evaluate(([a, b]) => new Promise((res) => google.script.run.withSuccessHandler(res)
+    .apiCall({ token: sessionStorage.getItem('pi_session'), action: a, args: b })), [action, args]);
+  await step('Settings: business details + WhatsApp number', async () => {
+    await navTo(owner, 'Settings & Security');
+    await owner.waitForSelector('input[name=businessName]');
+    await owner.fill('input[name=businessName]', 'Sharma Coins & Notes');
+    await owner.fill('input[name=whatsappNumber]', '+91 98765 43210');
+    await owner.fill('textarea[name=businessAddress]', 'Jaipur, Rajasthan');
+    await owner.click('button:has-text("Save settings")');
+    await owner.waitForSelector('.toast:has-text("Saved")');
+    const r = await ownerApi('settings.get', {});
+    expect(r.data.settings.whatsappNumber === '919876543210' && r.data.settings.businessName === 'Sharma Coins & Notes', JSON.stringify(r.data.settings));
+  });
+  await step('Sale with 10% discount: live Subtotal − Discount = Payable', async () => {
+    await navTo(owner, 'Inventory');
+    await owner.fill('input[name=q]', 'INN-001');
+    await owner.waitForFunction(() => document.querySelectorAll('#app tbody tr').length === 1);
+    await owner.click('td:text-is("INN-001")');
+    await owner.waitForSelector('h1:has-text("INN-001")');
+    await owner.click('button:has-text("+ Sale")');
+    await owner.fill('.modal input[name=qty]', '1');
+    await owner.fill('.modal input[name=unitPrice]', '2500');
+    await owner.fill('.modal input[name=buyer]', 'Ravi');
+    await owner.selectOption('.modal select[name=discountType]', 'percent');
+    await owner.fill('.modal input[name=discountValue]', '10');
+    await owner.waitForFunction(() => /Buyer pays ₹2,250/.test(document.querySelector('.modal .calc').textContent));
+    await shot(owner, '10-sale-discount');
+    await owner.click('.modal-foot button:has-text("Save")');
+    await owner.waitForSelector('td:has-text("₹250 (10%)")');
+  });
+  await step('Invoice: issue → view / download PDF', async () => {
+    await navTo(owner, 'Sales');
+    await owner.click('tr:has(td:text-is("Ravi")) button:has-text("Invoice")');
+    await owner.waitForSelector('.modal h2:has-text("INV-")');
+    const t = await owner.textContent('.modal');
+    expect(/Subtotal₹2,500/.test(t) && /Discount−₹250 \(10%\)/.test(t) && /Total payable₹2,250/.test(t), t);
+    await shot(owner, '11-invoice');
+    const [dl] = await Promise.all([owner.waitForEvent('download'), owner.click('.modal-foot button:has-text("Download PDF")')]);
+    expect(/^INV-\d{4}-0001\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    await owner.click('.modal-foot button:has-text("View PDF")');
+    await owner.waitForSelector('.modal .viewer iframe');
+    await owner.click('.modal-head button');
+  });
+  await step('Share invoice → WhatsApp (browser: PDF download + wa.me with the details)', async () => {
+    await owner.click('tr:has(td:text-is("Ravi")) button:has-text("Invoice")');
+    await owner.click('.modal-foot button:has-text("Share / WhatsApp")');
+    await owner.waitForSelector('.modal .share-text');
+    expect((await owner.textContent('.modal .share-text')).includes('Total payable: ₹2,250'));
+    await owner.evaluate(() => { try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); } catch (e) { /* */ } });
+    const [popup, dl] = await Promise.all([owner.context().waitForEvent('page'), owner.waitForEvent('download'), owner.click('.modal-foot button:has-text("WhatsApp")')]);
+    expect(popup.url().startsWith('https://wa.me/?text=') && decodeURIComponent(popup.url()).includes('Total payable'), popup.url());
+    expect(/\.pdf$/.test(dl.suggestedFilename()));
+    await popup.close();
+  });
+  await step('Share invoice in the Android app → native share gets text + PDF', async () => {
+    await owner.evaluate(() => { window.__shared = null; window.PIAndroidShare = function (o) { window.__shared = o; }; });
+    await owner.click('tr:has(td:text-is("Ravi")) button:has-text("Invoice")');
+    await owner.click('.modal-foot button:has-text("Share / WhatsApp")');
+    await owner.waitForSelector('.modal .share-text');
+    await owner.click('.modal-foot button:has-text("WhatsApp")');
+    const sh = await owner.evaluate(() => window.__shared);
+    expect(sh && sh.target === 'whatsapp' && /^INV-.*\.pdf$/.test(sh.file.name) && sh.file.mime === 'application/pdf' && sh.file.base64.length > 100 && /Invoice INV-/.test(sh.text), JSON.stringify(sh).slice(0, 200));
+    await owner.evaluate(() => { delete window.PIAndroidShare; });
+  });
+  await step('Invoices page lists the invoice', async () => {
+    await navTo(owner, 'Invoices');
+    await owner.waitForSelector('td:has-text("INV-")');
+    expect((await owner.textContent('table')).includes('Ravi'));
+  });
+  await step('Bulk delete: select all + linked-item warning; linked item kept', async () => {
+    for (const t of ['BULKUI one', 'BULKUI two']) await ownerApi('items.create', { item: { category: 'Foreign Note', title: t } });
+    await navTo(owner, 'Inventory');
+    await owner.fill('input[name=q]', 'BULKUI');
+    await owner.waitForFunction(() => document.querySelectorAll('#app tbody tr').length === 2);
+    await owner.check('label:has-text("Select all shown") input');
+    await owner.fill('input[name=q]', 'INN-001');
+    await owner.check('tr:has(td:text-is("INN-001")) input[type=checkbox]');
+    await owner.waitForSelector('text=3 selected');
+    await owner.click('button:has-text("Delete selected…")');
+    await owner.waitForSelector('.modal .warn-box');
+    const t = await owner.textContent('.modal');
+    expect(t.includes('2 item(s)') && t.includes('1 selected item(s) have purchases or sales') && t.includes('INN-001'), t);
+    await shot(owner, '12-bulk-delete');
+    await owner.click('.modal-foot button:has-text("Delete")');
+    await owner.waitForSelector('.toast:has-text("Deleted 2 item(s) · kept 1 linked")');
+    await owner.fill('input[name=q]', '');
+    await owner.waitForSelector('td:text-is("INN-001")');
+    expect(!(await owner.$('td:has-text("BULKUI")')));
+  });
+  let pubUrl;
+  await step('Public link for selected items (commerce catalogue)', async () => {
+    await owner.fill('input[name=q]', 'INN-001');
+    await owner.check('tr:has(td:text-is("INN-001")) input[type=checkbox]');
+    await owner.click('button:has-text("Public link for selected…")');
+    await owner.fill('.modal input[name=title]', 'Notes for sale');
+    await owner.click('.modal-foot button:has-text("Create public link")');
+    await owner.waitForSelector('.modal pre');
+    pubUrl = await owner.textContent('.modal pre');
+    expect(/\?pub=[a-f0-9]{64}$/.test(pubUrl), pubUrl);
+    await shot(owner, '14-public-link-ready');
+    await owner.click('.modal-foot button:has-text("Cancel")');
+  });
+  const visitor = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  failShots = [owner, visitor];
+  await visitor.context().route('https://wa.me/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'wa' }));
+  await step('Anyone with the link (not signed in) sees the catalogue — no private data', async () => {
+    await visitor.goto(base + '?' + pubUrl.split('?')[1]);
+    await visitor.waitForSelector('.tile .thumb img');
+    const t = await visitor.textContent('#app');
+    expect(t.includes('Notes for sale') && t.includes('Sharma Coins & Notes') && t.includes('₹2,500') && t.includes('Enquire on WhatsApp'), t);
+    expect(!t.includes('OWNER-ONLY-NOTE') && !t.includes('1,500') && !t.includes('Ravi'), 'leak: ' + t);
+    expect(await visitor.evaluate(() => !sessionStorage.getItem('pi_session')), 'no session for visitors');
+    expect(await visitor.isHidden('#sidenav') && await visitor.isHidden('#topbar'));
+    await shot(visitor, '13-public-catalogue');
+    const [popup] = await Promise.all([visitor.context().waitForEvent('page'), visitor.click('.tile button:has-text("Enquire on WhatsApp")')]);
+    expect(popup.url().startsWith('https://wa.me/919876543210?text=') && decodeURIComponent(popup.url()).includes('INN-001'), popup.url());
+    await popup.close();
+  });
+  await step('Owner revokes the public link → visitor loses access', async () => {
+    await navTo(owner, 'Sharing');
+    await owner.waitForSelector('td:has-text("Notes for sale")');
+    await owner.click('tr:has(td:has-text("Notes for sale")) button:has-text("Revoke")');
+    await owner.click('.modal-foot button:has-text("Revoke")');
+    await owner.waitForSelector('.toast:has-text("Revoked")');
+    await visitor.reload();
+    await visitor.waitForSelector('h1:has-text("Link not available")');
+  });
   await step('Mobile layout renders', async () => {
     const m = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     await m.goto(base); await m.waitForSelector('input[name=email]'); await shot(m, '09-mobile-login');
