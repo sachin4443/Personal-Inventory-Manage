@@ -1,0 +1,335 @@
+# Seetaram Hisab - install or update on Windows Server with IIS.
+#
+#  What it does (safe to run again to update):
+#   1. Installs Node.js LTS if it is missing.
+#   2. Copies the app to C:\SeetaramHisab\app and installs its packages.
+#   3. First run only: asks for the PostgreSQL password and the Gmail sender, writes C:\SeetaramHisab\config.env
+#      (this file stays on the server - it is never put in git).
+#   4. Creates the database "SitaramHisabKhata" and its tables (if they do not exist yet).
+#   5. Runs the app in the background (Windows scheduled task "SeetaramHisab", starts with Windows, restarts on crash).
+#   6. Creates the IIS site for the domain (URL Rewrite + ARR reverse proxy to the app).
+#   7. Gets a free SSL certificate with win-acme and turns on HTTP -> HTTPS redirect.
+#
+# Run it through install-server.bat (it asks for administrator rights).
+
+param(
+  [string]$Domain = 'seetaramhisab.panditbazar.com',
+  [string]$InstallDir = 'C:\SeetaramHisab',
+  [int]$Port = 5310,
+  [string]$WacsDir = 'C:\Users\Administrator\Downloads\win-acme.v2.2.9.1701.x64.pluggable',
+  [string]$SiteName = 'SeetaramHisab',
+  [switch]$SkipSsl,
+  [switch]$ForceSsl,
+  [switch]$Reconfigure
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Step($t) { Write-Host ''; Write-Host "==> $t" -ForegroundColor Cyan }
+function Ok($t) { Write-Host "    OK  $t" -ForegroundColor Green }
+function Warn($t) { Write-Host "    !!  $t" -ForegroundColor Yellow }
+function Fail($t) { Write-Host ''; Write-Host "    ERROR: $t" -ForegroundColor Red; Write-Host ''; exit 1 }
+function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
+function Download($url, $out) {
+  Write-Host "    downloading $url"
+  Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
+}
+function Plain($secure) {
+  $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+}
+function Write-Utf8($path, $text) { [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false))) }
+
+$id = [Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  Fail 'Please run install-server.bat as Administrator (right-click > Run as administrator).'
+}
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$Source = Join-Path $RepoRoot 'server'
+$App = Join-Path $InstallDir 'app'
+$Data = Join-Path $InstallDir 'data'
+$IisDir = Join-Path $InstallDir 'iis'
+$ConfigFile = Join-Path $InstallDir 'config.env'
+$TaskName = 'SeetaramHisab'
+if (-not (Test-Path (Join-Path $Source 'src\index.js'))) { Fail "App files not found in $Source. Run this from the downloaded project folder." }
+
+Write-Host ''
+Write-Host '  Seetaram Hisab - server setup' -ForegroundColor Magenta
+Write-Host "  Domain : https://$Domain"
+Write-Host "  Folder : $InstallDir"
+
+# ------------------------------------------------------------------ 1. Node.js
+Step 'Node.js'
+Refresh-Path
+$node = Get-Command node -ErrorAction SilentlyContinue
+$needNode = $true
+if ($node) {
+  $ver = (& node -v) -replace '^v', ''
+  if ([int]($ver.Split('.')[0]) -ge 20) { $needNode = $false; Ok "Node.js $ver found" } else { Warn "Node.js $ver is too old, installing a newer one" }
+}
+if ($needNode) {
+  $msiUrl = 'https://nodejs.org/dist/v22.12.0/node-v22.12.0-x64.msi'
+  try {
+    $idx = Invoke-RestMethod -Uri 'https://nodejs.org/dist/index.json' -UseBasicParsing
+    $lts = $idx | Where-Object { $_.lts -and $_.version -like 'v22.*' } | Select-Object -First 1
+    if ($lts) { $msiUrl = "https://nodejs.org/dist/$($lts.version)/node-$($lts.version)-x64.msi" }
+  } catch { Warn 'Could not read the Node.js version list, using v22.12.0' }
+  $msi = Join-Path $env:TEMP 'node-lts-x64.msi'
+  Download $msiUrl $msi
+  $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
+  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { Fail "Node.js setup failed (code $($p.ExitCode))." }
+  Refresh-Path
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'Node.js was installed but is not on PATH. Close this window and run install-server.bat again.' }
+  Ok "Node.js $(& node -v) installed"
+}
+$NodeExe = (Get-Command node).Source
+$NpmCmd = Join-Path (Split-Path $NodeExe) 'npm.cmd'
+
+# ------------------------------------------------------------------ 2. stop old copy, copy files
+Step 'Copying app files'
+foreach ($d in @($InstallDir, $App, $Data, (Join-Path $Data 'logs'), $IisDir)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+
+function Stop-App {
+  $t = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if ($t) { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue }
+  $pidFile = Join-Path $Data 'server.pid'
+  if (Test-Path $pidFile) { $old = Get-Content $pidFile -ErrorAction SilentlyContinue; if ($old) { Stop-Process -Id ([int]$old) -Force -ErrorAction SilentlyContinue } }
+  Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='cmd.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and ($_.CommandLine -like "*$App*" -or $_.CommandLine -like "*run-server.cmd*") } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Sleep -Seconds 2
+}
+Stop-App
+
+& robocopy $Source $App /MIR /XD node_modules data test /XF config.env *.log /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { Fail "Copying files failed (robocopy code $LASTEXITCODE)." }
+Ok "Copied to $App"
+
+$apk = Get-ChildItem -Path (Join-Path $RepoRoot 'dist') -Filter 'SeetaramHisab*.apk' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($apk) { Copy-Item $apk.FullName (Join-Path $Data 'SeetaramHisab.apk') -Force; Ok "Android app $($apk.Name) is downloadable at https://$Domain/download/android" }
+
+Step 'Installing packages (npm ci)'
+Push-Location $App
+& $NpmCmd ci --omit=dev --no-audit --no-fund --loglevel=error
+$code = $LASTEXITCODE
+Pop-Location
+if ($code -ne 0) { Fail 'npm ci failed. Check the internet connection and try again.' }
+Ok 'Packages installed'
+
+# ------------------------------------------------------------------ 3. config.env
+Step 'Settings (config.env)'
+if ((Test-Path $ConfigFile) -and -not $Reconfigure) {
+  Ok "Keeping existing $ConfigFile (run with -Reconfigure to enter the settings again)"
+  $existing = Get-Content $ConfigFile -Raw
+  $m = [regex]::Match($existing, '(?m)^PORT=(\d+)'); if ($m.Success) { $Port = [int]$m.Groups[1].Value }
+  $m = [regex]::Match($existing, '(?m)^SMTP_USER=(.+)$'); $AdminMail = if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
+} else {
+  # pick a free port (other apps may already use 5310)
+  while (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $Port++ }
+  Write-Host '    PostgreSQL connection (press Enter to accept the value in [brackets])'
+  $dbHost = Read-Host '    Host [localhost]'; if (-not $dbHost) { $dbHost = 'localhost' }
+  $dbPort = Read-Host '    Port [5432]'; if (-not $dbPort) { $dbPort = '5432' }
+  $dbName = Read-Host '    Database name [SitaramHisabKhata]'; if (-not $dbName) { $dbName = 'SitaramHisabKhata' }
+  $dbUser = Read-Host '    User [postgres]'; if (-not $dbUser) { $dbUser = 'postgres' }
+  $dbPass = Plain (Read-Host '    Password' -AsSecureString)
+  Write-Host ''
+  Write-Host '    Email for sign-in codes and reminders (Gmail). Press Enter to skip - you can fill it later in Admin > Email.'
+  $AdminMail = (Read-Host '    Gmail address').Trim()
+  $smtpPass = ''
+  if ($AdminMail) { $smtpPass = (Plain (Read-Host '    Gmail app password (16 letters)' -AsSecureString)) -replace '\s', '' }
+  $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $secret = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+  $lines = @(
+    '# Seetaram Hisab settings - written by install-server.bat. Keep this file private; it is not in git.',
+    "PUBLIC_URL=https://$Domain",
+    "PORT=$Port",
+    'HOST=127.0.0.1',
+    "DB_HOST=$dbHost", "DB_PORT=$dbPort", "DB_NAME=$dbName", "DB_USER=$dbUser", "DB_PASSWORD=$dbPass",
+    "DATA_DIR=$Data",
+    "SECRET_KEY=$secret"
+  )
+  if ($AdminMail) { $lines += @('SMTP_HOST=smtp.gmail.com', 'SMTP_PORT=587', 'SMTP_SECURE=false', "SMTP_USER=$AdminMail", "SMTP_PASS=$smtpPass", "SMTP_FROM=$AdminMail", 'SMTP_FROM_NAME=Seetaram Hisab') }
+  Write-Utf8 $ConfigFile (($lines -join "`r`n") + "`r`n")
+  & icacls $ConfigFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
+  Ok "Saved $ConfigFile (readable only by Administrators and SYSTEM)"
+}
+$env:SH_CONFIG = $ConfigFile
+
+# ------------------------------------------------------------------ 4. database
+Step 'Database'
+Push-Location $App
+& $NodeExe src\cli.js check-db
+$code = $LASTEXITCODE
+Pop-Location
+if ($code -ne 0) { Fail "Could not set up the database. Fix the DB settings and run again with:  install-server.bat -Reconfigure" }
+
+# ------------------------------------------------------------------ 5. background service
+Step 'Starting the app'
+$runner = Join-Path $InstallDir 'run-server.cmd'
+$log = Join-Path $Data 'logs\server.log'
+Write-Utf8 $runner (@(
+  '@echo off',
+  'rem Keeps Seetaram Hisab running. Started by the scheduled task "SeetaramHisab".',
+  "set SH_CONFIG=$ConfigFile",
+  "set NODE_ENV=production",
+  "cd /d `"$App`"",
+  ':loop',
+  "for %%F in (`"$log`") do if %%~zF GTR 10485760 move /y `"$log`" `"$log.old`" >nul",
+  "`"$NodeExe`" src\index.js >> `"$log`" 2>&1",
+  'timeout /t 5 /nobreak >nul',
+  'goto loop'
+) -join "`r`n")
+
+$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$runner`""
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+Start-ScheduledTask -TaskName $TaskName
+
+$up = $false
+for ($i = 0; $i -lt 30; $i++) {
+  Start-Sleep -Seconds 2
+  try { $r = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -UseBasicParsing -TimeoutSec 3; if ($r.ok) { $up = $true; break } } catch { }
+}
+if (-not $up) {
+  Write-Host '    Last lines of the log:'; Get-Content $log -Tail 15 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      $_" }
+  Fail "The app did not start on port $Port. See $log"
+}
+Ok "App is running on http://127.0.0.1:$Port (task '$TaskName', starts with Windows)"
+
+# ------------------------------------------------------------------ 6. IIS site + reverse proxy
+Step 'IIS'
+$feature = Get-WindowsFeature -Name Web-Server -ErrorAction SilentlyContinue
+if ($feature -and -not $feature.Installed) { Install-WindowsFeature -Name Web-Server -IncludeManagementTools | Out-Null; Ok 'IIS installed' }
+Import-Module WebAdministration
+
+if (-not (Test-Path "$env:windir\System32\inetsrv\rewrite.dll")) {
+  $msi = Join-Path $env:TEMP 'rewrite_amd64.msi'
+  Download 'https://download.microsoft.com/download/1/2/8/128E2E22-C1B9-44A4-BE2A-5859ED1D4592/rewrite_amd64_en-US.msi' $msi
+  Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait | Out-Null
+  Ok 'URL Rewrite installed'
+} else { Ok 'URL Rewrite found' }
+
+if (-not (Test-Path "$env:ProgramFiles\IIS\Application Request Routing\requestRouter.dll")) {
+  $msi = Join-Path $env:TEMP 'requestRouter_amd64.msi'
+  Download 'https://download.microsoft.com/download/E/9/8/E9849D6A-020E-47E4-9FD0-A023E99B54EB/requestRouter_amd64.msi' $msi
+  Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait | Out-Null
+  Ok 'Application Request Routing installed'
+} else { Ok 'Application Request Routing found' }
+
+$ps = 'MACHINE/WEBROOT/APPHOST'
+Set-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/proxy' -Name 'enabled' -Value 'True'
+Set-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/proxy' -Name 'preserveHostHeader' -Value 'True'
+Set-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/proxy' -Name 'reverseRewriteHostInResponseHeaders' -Value 'False'
+$sv = Get-WebConfigurationProperty -PSPath $ps -Filter "system.webServer/rewrite/allowedServerVariables/add[@name='HTTP_X_FORWARDED_PROTO']" -Name 'name' -ErrorAction SilentlyContinue
+if (-not $sv) { Add-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/rewrite/allowedServerVariables' -Name '.' -Value @{ name = 'HTTP_X_FORWARDED_PROTO' } }
+Ok 'Reverse proxy enabled'
+
+function Write-WebConfig([bool]$https) {
+  $redirect = ''
+  if ($https) {
+    $redirect = @'
+        <rule name="HTTPS redirect" stopProcessing="true">
+          <match url="(.*)" />
+          <conditions><add input="{HTTPS}" pattern="off" ignoreCase="true" /></conditions>
+          <action type="Redirect" url="https://{HTTP_HOST}{UNENCODED_URL}" redirectType="Permanent" appendQueryString="false" />
+        </rule>
+'@
+  }
+  $proto = if ($https) { 'https' } else { 'http' }
+  $xml = @"
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Seetaram Hisab: IIS forwards every request to the Node.js app. Written by install-server.bat. -->
+<configuration>
+  <system.webServer>
+    <rewrite>
+      <rules>
+        <clear />
+        <rule name="ACME challenge (SSL renewals)" stopProcessing="true">
+          <match url="^\.well-known/acme-challenge/.*" />
+          <action type="None" />
+        </rule>
+$redirect        <rule name="Seetaram Hisab app" stopProcessing="true">
+          <match url="(.*)" />
+          <serverVariables><set name="HTTP_X_FORWARDED_PROTO" value="$proto" /></serverVariables>
+          <action type="Rewrite" url="http://127.0.0.1:$Port{UNENCODED_URL}" appendQueryString="false" />
+        </rule>
+      </rules>
+    </rewrite>
+    <security>
+      <requestFiltering allowDoubleEscaping="true">
+        <requestLimits maxAllowedContentLength="52428800" />
+      </requestFiltering>
+    </security>
+    <httpErrors existingResponse="PassThrough" />
+    <urlCompression doStaticCompression="false" doDynamicCompression="false" />
+  </system.webServer>
+</configuration>
+"@
+  Write-Utf8 (Join-Path $IisDir 'web.config') $xml
+}
+
+$hasCert = [bool](Get-WebBinding -Protocol https -ErrorAction SilentlyContinue | Where-Object { $_.bindingInformation -like "*:443:$Domain" })
+Write-WebConfig $hasCert
+
+if (-not (Test-Path "IIS:\AppPools\$SiteName")) { New-WebAppPool -Name $SiteName | Out-Null }
+Set-ItemProperty "IIS:\AppPools\$SiteName" -Name managedRuntimeVersion -Value ''
+$site = Get-Website | Where-Object { $_.Name -eq $SiteName }
+if (-not $site) {
+  $site = Get-Website | Where-Object { ($_.bindings.Collection | ForEach-Object { $_.bindingInformation }) -like "*:$Domain" } | Select-Object -First 1
+  if ($site) { Warn "Using the existing IIS site '$($site.Name)' that already has $Domain"; Set-ItemProperty "IIS:\Sites\$($site.Name)" -Name physicalPath -Value $IisDir; $SiteName = $site.Name }
+  else { $site = New-Website -Name $SiteName -PhysicalPath $IisDir -HostHeader $Domain -Port 80 -ApplicationPool $SiteName; Ok "IIS site '$SiteName' created" }
+} else { Set-ItemProperty "IIS:\Sites\$SiteName" -Name physicalPath -Value $IisDir; Ok "IIS site '$SiteName' updated" }
+Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationPool -Value $SiteName
+if (-not (Get-WebBinding -Name $SiteName -Protocol http -HostHeader $Domain -ErrorAction SilentlyContinue)) { New-WebBinding -Name $SiteName -Protocol http -Port 80 -HostHeader $Domain }
+Start-Website -Name $SiteName -ErrorAction SilentlyContinue
+$SiteId = (Get-Website -Name $SiteName).id
+
+foreach ($p in 80, 443) {
+  if (-not (Get-NetFirewallRule -DisplayName "Seetaram Hisab $p" -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName "Seetaram Hisab $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Allow | Out-Null
+  }
+}
+try {
+  $r = Invoke-WebRequest -Uri 'http://127.0.0.1/api/health' -Headers @{ Host = $Domain } -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0
+  Ok "IIS forwards to the app (HTTP $($r.StatusCode))"
+} catch {
+  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 301) { Ok 'IIS answers (redirects to HTTPS)' } else { Warn "IIS test request failed: $($_.Exception.Message)" }
+}
+
+# ------------------------------------------------------------------ 7. SSL with win-acme
+Step 'SSL certificate (win-acme)'
+if ($SkipSsl) { Warn 'Skipped (-SkipSsl)' }
+elseif ($hasCert -and -not $ForceSsl) { Ok "HTTPS is already set up for $Domain (win-acme renews it automatically)" }
+else {
+  $wacs = Get-ChildItem -Path $WacsDir -Filter 'wacs.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $wacs) {
+    Warn "wacs.exe not found in $WacsDir. Unzip win-acme there (or pass -WacsDir) and run install-server.bat again."
+  } else {
+    if (-not $AdminMail) { $AdminMail = (Read-Host '    Email for SSL expiry notices').Trim() }
+    $wargs = @('--source', 'iis', '--siteid', "$SiteId", '--host', $Domain, '--installation', 'iis', '--installationsiteid', "$SiteId", '--store', 'certificatestore', '--accepttos', '--closeonfinish')
+    if ($AdminMail) { $wargs += @('--emailaddress', $AdminMail) }
+    Push-Location $wacs.DirectoryName
+    & $wacs.FullName @wargs
+    Pop-Location
+    $hasCert = [bool](Get-WebBinding -Protocol https -ErrorAction SilentlyContinue | Where-Object { $_.bindingInformation -like "*:443:$Domain" })
+    if ($hasCert) { Ok 'Certificate installed' } else { Warn "No HTTPS binding yet. Check that $Domain points to this server (DNS) and port 80 is open, then run again." }
+  }
+}
+if ($hasCert) { Write-WebConfig $true; Ok 'HTTP now redirects to HTTPS' }
+
+# ------------------------------------------------------------------ done
+Step 'Done'
+$url = if ($hasCert) { "https://$Domain" } else { "http://$Domain" }
+Write-Host ''
+Write-Host "  Open $url" -ForegroundColor Green
+Write-Host '  The first person to register becomes the admin (Admin menu: logo, name, theme, email).'
+Write-Host "  Logs      : $log"
+Write-Host "  Settings  : $ConfigFile"
+Write-Host "  Backups   : $Data\backups (made every night)"
+Write-Host '  To update : get the new files, then run install-server.bat again.'
+Write-Host ''
