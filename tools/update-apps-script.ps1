@@ -20,21 +20,30 @@ if (-not (Get-Command clasp -ErrorAction SilentlyContinue)) {
   if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
 }
 
-# 2. Apps Script API must be ON for your account (one time)
-Write-Host "`nOne time: turn ON 'Google Apps Script API' on the page that opens now, then come back." -ForegroundColor Yellow
-Start-Process "https://script.google.com/home/usersettings"
-Read-Host "Press Enter when it is ON"
+# 2 + 3. First run only: Apps Script API ON, then login (choose the SAME Google account that owns the app)
+if (-not (Test-Path "$env:USERPROFILE\.clasprc.json")) {
+  Write-Host "`nOne time: turn ON 'Google Apps Script API' on the page that opens now, then come back." -ForegroundColor Yellow
+  Start-Process "https://script.google.com/home/usersettings"
+  Read-Host "Press Enter when it is ON"
+  clasp login; if ($LASTEXITCODE -ne 0) { throw "clasp login failed" }
+}
 
-# 3. Login (opens the browser; choose the SAME Google account that owns the app)
-if (-not (Test-Path "$env:USERPROFILE\.clasprc.json")) { clasp login; if ($LASTEXITCODE -ne 0) { throw "clasp login failed" } }
-
-# 4. Which project / deployment
-Write-Host "`nIn the Apps Script editor: Project Settings (gear icon) -> copy 'Script ID'." -ForegroundColor Yellow
-$scriptId = (Read-Host "Paste Script ID").Trim()
+# 4. Which project / deployment (remembered on this PC in %USERPROFILE%\.seetaram-update.json; not secret)
+$cfgFile = "$env:USERPROFILE\.seetaram-update.json"
+$cfg = $null
+if (Test-Path $cfgFile) { $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json }
+if ($cfg -and $cfg.scriptId -and $cfg.url) {
+  Write-Host "Using saved project $($cfg.scriptId)  (delete $cfgFile to change it)"
+  $scriptId = $cfg.scriptId; $url = $cfg.url
+} else {
+  Write-Host "`nIn the Apps Script editor: Project Settings (gear icon) -> copy 'Script ID'." -ForegroundColor Yellow
+  $scriptId = (Read-Host "Paste Script ID").Trim()
+  $url = (Read-Host "Paste your web-app URL (https://script.google.com/macros/s/.../exec)").Trim()
+}
 if ($scriptId -notmatch '^[A-Za-z0-9_-]{20,}$') { throw "That does not look like a Script ID." }
-$url = (Read-Host "Paste your web-app URL (https://script.google.com/macros/s/.../exec)").Trim()
 if ($url -notmatch '/macros/s/([A-Za-z0-9_-]+)/exec') { throw "That does not look like a web-app /exec URL." }
 $deploymentId = $Matches[1]
+@{ scriptId = $scriptId; url = $url } | ConvertTo-Json | Set-Content -Encoding UTF8 $cfgFile
 
 @{ scriptId = $scriptId; rootDir = "apps-script" } | ConvertTo-Json | Set-Content -Encoding UTF8 "$root\.clasp.json"
 
