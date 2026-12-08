@@ -131,6 +131,24 @@ module.exports = function authRoutes(cfg) {
     return startSession(req, res, user, 'otp');
   }));
 
+  /* ---------------- Shop customers: quick sign-up without an email code ----------------
+     Only for customer accounts (no business, they see only their own orders). Signing in again later needs a PIN
+     (set under Sign-in & security) or an email code, so typing someone's email never opens their account. */
+  r.post('/customer/register', h(async (req, res) => {
+    limit(req, 'creg-ip:' + req.ip, 10, 60 * 60e3, 'Too many new accounts from this network. Please try again later.');
+    const email = v.email(req.body.email);
+    const name = v.str(req.body.name, { field: 'Your name', max: 80, required: true });
+    const phone = v.str(req.body.phone, { field: 'Mobile number', max: 20, required: true });
+    if (!/^[+\d][\d\s-]{6,18}$/.test(phone)) throw bad('Enter a valid mobile number.');
+    const user = await db.tx(async (c) => {
+      if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email already has an account. Sign in with your PIN or an email code.');
+      if (Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw forbidden('The site is not set up yet.');
+      return c.one(`INSERT INTO users(email, name, phone, is_admin, account_type) VALUES ($1,$2,$3,false,'customer') RETURNING *`, [email, name, phone]);
+    });
+    await activity.log({ ...req, user }, 'auth.register', email, 'shop customer, no email code', null);
+    return startSession(req, res, user, 'signup');
+  }));
+
   /* ---------------- PIN ---------------- */
 
   r.post('/pin/login', h(async (req, res) => {

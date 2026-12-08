@@ -11,7 +11,7 @@ The domain is `seetaramhisab.panditbazar.com`, served from 103.14.120.208. The D
 | Node.js | If Node.js 20 or newer is missing, it installs Node.js 22 LTS silently. |
 | App files | It copies `server\` to `C:\SeetaramHisab\app` and runs `npm ci --omit=dev`. |
 | Settings | On the first run it asks for the DB and Gmail details. It writes `C:\SeetaramHisab\config.env`, which only Administrators and SYSTEM can read. It also creates a random `SECRET_KEY` and picks a free port, normally 5310. |
-| Database | `node src\cli.js check-db` creates the `SitaramHisabKhata` database if needed, then creates or updates its tables. New versions add their changes (for example `002_shop.sql`: item details, active flags, online orders and analytics) automatically; existing data is kept. |
+| Database | `node src\cli.js check-db` creates the `SitaramHisabKhata` database if needed, then creates or updates its tables. New versions add their changes (for example `002_shop.sql`: item details, active flags, online orders and analytics; `003_invoice.sql`: order approval, delivery charge and GST type on bills) automatically; existing data is kept. |
 | Background app | The scheduled task **SeetaramHisab** runs as SYSTEM, starts with Windows and restarts the app if it stops. Logs go to `C:\SeetaramHisab\data\logs\server.log`. |
 | IIS | It installs URL Rewrite and ARR if missing and turns on the ARR proxy. It creates the site **SeetaramHisab** for the domain, with folder `C:\SeetaramHisab\iis` and an app pool with no managed code. |
 | `web.config` | Every request is forwarded to `http://127.0.0.1:<port>`. `/.well-known/acme-challenge/` is not forwarded, so SSL renewals work. |

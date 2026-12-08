@@ -57,7 +57,7 @@ export function ProfilePage() {
 }
 
 /* ---------------- Sign-in & security ---------------- */
-function PinSheet({ hasPin, onClose, onDone }) {
+export function PinSheet({ hasPin, onClose, onDone }) {
   const [cur, setCur] = useState('');
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');

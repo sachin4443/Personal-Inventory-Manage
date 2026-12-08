@@ -90,10 +90,14 @@ const W = 390; const H = 844;
 
   // a shop customer orders, and a few visits are counted
   const cust = new Client2(srv.base);
-  await cust.post('/api/auth/otp/send', { email: 'mohan@example.com', purpose: 'register', name: 'Mohan Lal', phone: '9876500000', accountType: 'customer' });
-  const code = () => /(\d{6})/.exec(srv.mailer.outbox.filter((m) => m.to === 'mohan@example.com').pop().text)[1];
-  await cust.post('/api/auth/otp/verify', { email: 'mohan@example.com', purpose: 'register', code: code() });
+  await cust.post('/api/auth/customer/register', { email: 'mohan@example.com', name: 'Mohan Lal', phone: '9876500000' });
   await cust.post('/api/shop/seetaram/orders', { lines: [{ itemId: by('IND-000001').id, qty: 1 }, { itemId: by('INBC-000001').id, qty: 2 }], name: 'Mohan Lal', phone: '9876500000', address: '12, MI Road, Jaipur 302001', note: 'Please pack well' });
+  // the owner makes order 1's invoice (GST 18% + delivery) and publishes it; order 2 waits
+  await owner.post('/api/orders/1/invoice', { lines: [{ itemId: by('IND-000001').id, qty: 1, rate: 350 }, { itemId: by('INBC-000001').id, qty: 2, rate: 75 }], taxType: 'gst', taxPercent: 18, delivery: 80 });
+  await owner.post('/api/orders/1/invoice/publish', {});
+  const cust2 = new Client2(srv.base);
+  await cust2.post('/api/auth/customer/register', { email: 'sunita@example.com', name: 'Sunita Verma', phone: '9811000222' });
+  await cust2.post('/api/shop/seetaram/orders', { lines: [{ itemId: by('IND-000002').id, qty: 1 }, { itemId: by('INC-000001').id, qty: 3 }], name: 'Sunita Verma', phone: '9811000222', address: '45, Civil Lines, Ajmer 305001' });
   for (const [ref, p] of [['https://www.facebook.com/', '/shop/seetaram'], ['https://instagram.com/', `/shop/seetaram/p/${by('IND-000002').id}`], ['', '/shop/seetaram'], ['https://google.com/', '/login']]) {
     await new Client2(srv.base).post('/api/track', { path: p, ref });
   }
@@ -171,7 +175,22 @@ const W = 390; const H = 844;
   await snap('reports', '/reports');
   await snap('business-shop', '/settings/business', async (pg) => { await pg.getByText('Shop is open').scrollIntoViewIfNeeded(); });
   await snap('orders', '/orders');
-  await snap('order-detail', '/orders/1');
+  await snap('order-detail', '/orders/1', async (pg) => { await pg.getByText('Invoice INV-').first().scrollIntoViewIfNeeded(); });
+  await snap('order-new', '/orders/2', async (pg) => {
+    await pg.getByText('Add GST', { exact: true }).click();
+    await pg.getByText('Delivery charge', { exact: true }).click();
+    await pg.getByRole('button', { name: '₹80' }).click();
+    await pg.getByText('Add GST', { exact: true }).scrollIntoViewIfNeeded();
+  });
+  await snap('order-new-top', '/orders/2');
+  // the invoice PDF itself, as a picture
+  {
+    const od = (await owner.get('/api/orders/1')).data;
+    const r = await owner.get(`/api/txns/${od.invoice.id}/pdf`, { raw: true });
+    const pf = path.join(tmp, 'inv.pdf'); fs.writeFileSync(pf, r.buf);
+    require('child_process').execFileSync('pdftoppm', ['-r', '110', '-jpeg', '-f', '1', '-l', '1', '-singlefile', pf, path.join(tmp, 'inv')]);
+    shots['invoice-pdf'] = fs.readFileSync(path.join(tmp, 'inv.jpg')).toString('base64');
+  }
   await snap('notifications', '/notifications');
   await snap('analytics', '/admin/analytics');
   await snap('data', '/settings/data', async (pg) => { await pg.getByText('Import & export').scrollIntoViewIfNeeded(); });
@@ -181,11 +200,19 @@ const W = 390; const H = 844;
   const visitor = await browser.newContext(ctxOpts);
   await p2(visitor, 'shop', '/shop/seetaram');
   await p2(visitor, 'product', `/shop/seetaram/p/${by('IND-000002').id}`);
+  await p2(visitor, 'more-products', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
+    await pg.waitForSelector('text=More from');
+    await pg.getByRole('button', { name: /^Select 1\/4 Anna/ }).click();
+    await pg.getByRole('button', { name: /^Select 1 Rupee · India · 1985/ }).click();
+    await pg.getByText('Select many products').scrollIntoViewIfNeeded();
+  });
   await p2(visitor, 'cart-login', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
     await pg.getByRole('button', { name: 'Buy now' }).click();
-    await pg.waitForSelector('text=Sign in to order');
-    await pg.getByLabel('Email').fill('newbuyer@gmail.com');
-    await pg.getByText('Sign in to order').scrollIntoViewIfNeeded();
+    await pg.waitForSelector('text=New customer');
+    await pg.getByLabel('Your name *').fill('Rakesh Gupta');
+    await pg.getByLabel('Mobile number *').fill('9829012345');
+    await pg.getByLabel('Email *').fill('rakesh@gmail.com');
+    await pg.getByText('Your details').scrollIntoViewIfNeeded();
   });
   const custCtx = await browser.newContext(ctxOpts);
   await custCtx.addCookies([{ name: 'sh_session', value: cust.cookie.split('=')[1], url: srv.base }]);
@@ -194,7 +221,10 @@ const W = 390; const H = 844;
     await pg.waitForSelector('text=Delivery details');
     await pg.getByText('Delivery details').scrollIntoViewIfNeeded();
   });
-  await p2(custCtx, 'customer-home', '/');
+  await p2(custCtx, 'customer-home', '/my-orders', async (pg) => { await pg.waitForSelector('text=Invoice INV-'); });
+  const cust2Ctx = await browser.newContext(ctxOpts);
+  await cust2Ctx.addCookies([{ name: 'sh_session', value: cust2.cookie.split('=')[1], url: srv.base }]);
+  await p2(cust2Ctx, 'customer-waiting', '/my-orders', async (pg) => { await pg.waitForSelector('text=Waiting for'); });
 
   /* ---------- HTML → PDF ---------- */
   const img = (n, cap) => (shots[n] ? `<figure><img src="data:image/jpeg;base64,${shots[n]}"><figcaption>${cap || ''}</figcaption></figure>` : '');

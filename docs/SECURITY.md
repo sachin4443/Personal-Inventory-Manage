@@ -45,7 +45,8 @@
 
 - The public shop API (`/api/shop/:slug`) shows only items that are **active** and **in the shop**, and only the sale price, stock, details and photos. Cost price, location and notes are never sent. The owner can close the shop, which turns off the shop and product links.
 - The shop link uses a random slug unless the owner chooses one.
-- Customers register with an email code like everyone else, as a **customer account** with no business and no access to any business data. Customer registration works even when new business registrations are closed.
+- Customers can sign up **without an email code** (name, mobile, email) as a **customer account**: no business and no access to any business data. Signing up with an email that already has an account is refused, so nobody can open another person's account by typing their email. To sign in again later a customer uses a PIN (set after signing up) or an email code. New sign-ups are limited to 10 an hour per network.
+- An order shows no invoice to the customer until the business publishes it; the invoice PDF route checks this.
 - A customer sees only their own orders and invoices. Order totals and stock are checked on the server; prices sent by the browser are ignored.
 - Analytics stores a random visitor id cookie (`sh_vid`), the path, the referring site's host, and the device type. No IP address, name or email is stored for visitors. Known bots are not counted, and tracking is rate-limited.
 

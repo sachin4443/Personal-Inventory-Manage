@@ -131,7 +131,7 @@ function footer(doc, text) {
 }
 
 /** Sale invoice or purchase voucher. */
-async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8' }) {
+async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8', draft = false }) {
   const isSale = txn.type === 'sale';
   const title = isSale ? (txn.tax > 0 ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL';
   const doc = newDoc(`${title} ${txn.number}`);
@@ -157,10 +157,13 @@ async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8' }) {
   // Totals block
   const rows = [['Subtotal', money(txn.subtotal, cur)]];
   if (txn.discount > 0) rows.push([`Discount${txn.discount_type === 'percent' ? ` (${txn.discount_value}%)` : ''}`, '- ' + money(txn.discount, cur)]);
-  if (txn.tax > 0) rows.push([`Tax (${txn.tax_percent}%)`, money(txn.tax, cur)]);
+  for (const r of taxRows(txn)) rows.push([r[0], money(r[1], cur)]);
+  if (Number(txn.delivery) > 0) rows.push(['Delivery charges', money(txn.delivery, cur)]);
   rows.push(['TOTAL', money(txn.total, cur)]);
-  rows.push(['Paid', money(txn.paid, cur)]);
-  if (txn.total - txn.paid > 0.004) rows.push(['Balance due', money(txn.total - txn.paid, cur)]);
+  if (!draft) {
+    rows.push(['Paid', money(txn.paid, cur)]);
+    if (txn.total - txn.paid > 0.004) rows.push(['Balance due', money(txn.total - txn.paid, cur)]);
+  }
   if (doc.y + rows.length * 18 + 80 > doc.page.height - doc.page.margins.bottom) doc.addPage();
   let y = doc.y + 8;
   const tx = x0 + w * 0.52; const tw = w * 0.48;
@@ -179,8 +182,29 @@ async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8' }) {
   if (isSale && biz.invoice_terms) { doc.font('R').fontSize(8.5).fillColor('#6B7280').text(biz.invoice_terms, x0, doc.y + 6, { width: w, align: 'center' }); }
   doc.font('R').fontSize(8.5).fillColor('#374151').text(`For ${biz.name}`, x0 + w * 0.6, doc.y + 30, { width: w * 0.4, align: 'right' });
   doc.text('Authorised signatory', x0 + w * 0.6, doc.y + 22, { width: w * 0.4, align: 'right' });
-  footer(doc, `${brand} · ${txn.number}`);
+  if (draft) {
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i++) {
+      doc.switchToPage(i);
+      doc.save().rotate(-30, { origin: [doc.page.width / 2, doc.page.height / 2] });
+      doc.font('B').fontSize(70).fillColor('#E8740C').opacity(0.12).text('PREVIEW', 0, doc.page.height / 2 - 40, { width: doc.page.width, align: 'center', lineBreak: false });
+      doc.restore().opacity(1);
+    }
+  }
+  footer(doc, `${brand} · ${txn.number}${draft ? ' · preview, not sent' : ''}`);
   return toBuffer(doc);
+}
+
+/** Tax lines of a bill: "Tax 5%", or GST split into CGST + SGST, or IGST. */
+function taxRows(txn) {
+  const tax = Number(txn.tax); const pct = Number(txn.tax_percent);
+  if (!(tax > 0)) return [];
+  if (txn.tax_type === 'gst') {
+    const half = Math.round(tax * 50) / 100;
+    return [[`CGST (${pct / 2}%)`, half], [`SGST (${pct / 2}%)`, Math.round((tax - half) * 100) / 100]];
+  }
+  if (txn.tax_type === 'igst') return [[`IGST (${pct}%)`, tax]];
+  return [[`Tax (${pct}%)`, tax]];
 }
 
 /** Generic report: title, period, table and a totals row. */
@@ -207,4 +231,4 @@ async function reportPdf({ biz, brand, logoPath, primary = '#1F4FD8', title, sub
   return toBuffer(doc);
 }
 
-module.exports = { invoicePdf, reportPdf, amountInWords, money, qtyFmt, dateFmt };
+module.exports = { invoicePdf, taxRows, reportPdf, amountInWords, money, qtyFmt, dateFmt };

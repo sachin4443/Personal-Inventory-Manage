@@ -133,34 +133,70 @@ exports.SECTIONS = [
   {
     title: 'Online shop: customer kaise order karta hai',
     html: (img) => `
-      <div class="pics">${img('shop', '1. Shop')}${img('cart-login', '2. Cart → email se login / register')}${img('checkout', '3. Address → Place order')}</div>
+      ${two(img, 'more-products', 'Product ke neeche baaki products – kai ek saath select', `
+        <h3>Product page</h3>
+        <ul>
+          <li>Link kholte hi upar wahi <b>product</b>: photos (ungli se <b>swipe</b> karke agli photo), price, details, <b>Add to cart</b> / <b>Buy now</b>.</li>
+          <li>Details par left / right <b>swipe</b> = agla / pichhla product. "Previous / Next" button bhi hain.</li>
+          <li>Neeche <b>More from shop</b>: pehle ek swipe wali patti, phir saare products search aur category ke saath.</li>
+          <li>Har product par <b>gol (+) button</b> dabakar <b>kai products select</b> karein. Neeche nili patti: <b>Add</b> (cart mein) ya <b>Buy all</b> (seedha cart).</li>
+        </ul>`)}
+      <div class="pics">${img('shop', '1. Shop')}${img('cart-login', '2. Naya customer: naam, mobile, email – bas')}${img('checkout', '3. Address → Place order')}</div>
       <ol>
-        <li>Customer shop ya product link kholta hai, <b>Add to cart</b> / <b>Buy now</b> dabata hai.</li>
-        <li>Cart mein quantity badal sakta hai. Phir <b>email</b> daalta hai. Naya ho to naam aur mobile maanga jaata hai (<b>register</b>), email par code aata hai.</li>
-        <li><b>Name, mobile, poora address</b> bhar kar <b>Place order</b>.</li>
-        <li>Turant <b>invoice</b> banta hai (aapke invoice number se, jaise INV-0005) aur customer ko <b>email par invoice PDF</b> jaata hai.</li>
-        <li>Aapke paas <b>notification</b> (app ki ghanti 🔔) aur <b>email</b> aata hai.</li>
-        <li>UPI ID set hai to customer ko <b>Pay by UPI</b> button milta hai.</li>
+        <li>Cart mein quantity badal sakte hain.</li>
+        <li><b>Bina account order nahi hota.</b> Naya customer sirf <b>naam, mobile aur email</b> bharta hai → <b>Continue</b>. <b>Koi OTP / code nahi.</b></li>
+        <li>Purana customer <b>"I have an account"</b> → email + <b>PIN</b> (ya email par code).</li>
+        <li>Address bhar kar <b>Place order</b>. Order <b>"Waiting for confirmation"</b> mein jaata hai – <b>abhi invoice nahi banta</b>.</li>
+        <li>Customer ko "order mil gaya, confirm hone ka intezaar" ka email aata hai. Aapko <b>notification</b> 🔔 aur <b>email</b> aata hai.</li>
+        <li>Order ke baad customer ko <b>"Set a PIN"</b> dikhta hai – PIN se woh baad mein app ya website par dobara login kar sakta hai.</li>
       </ol>
-      <div class="box">Stock apne aap kam hota hai. Bill <b>Bills</b> mein "online order" ke naam se aata hai aur customer <b>Khata</b> mein (online badge ke saath) jud jaata hai. Customer account mein koi business nahi banta – woh sirf apne orders dekhta hai.</div>`
+      <div class="box">Order aate hi stock kam <b>nahi</b> hota. Stock tab kam hota hai jab aap invoice banate hain.</div>`
   },
   {
-    title: 'Online orders sambhalna',
+    title: 'Order approve karna aur invoice banana',
     html: (img) => `
       ${two(img, 'orders', 'More → Online orders', `
         <ul>
-          <li>More → <b>Online orders</b>. Upar shop link (Copy / WhatsApp / Open), pichhle 30 din ke <b>shop visitors</b> aur <b>orders</b>, sabse zyada dekhe gaye products.</li>
-          <li>Status ke hisaab se filter: New, Confirmed, Shipped, Delivered, Cancelled.</li>
+          <li>More → <b>Online orders</b>. Naye order par <b>"New – needs invoice"</b> likha hota hai. Upar <b>Needs invoice</b> filter.</li>
+          <li>Home par bhi "new online order" ka hara box aata hai.</li>
         </ul>`)}
-      ${two(img, 'order-detail', 'Order page', `
+      ${two(img, 'order-new', 'Invoice banana – GST aur delivery charge', `
+        <ol>
+          <li>Order kholiye – <b>"Waiting for your confirmation"</b>.</li>
+          <li>Items check kariye: <b>Qty</b> aur <b>Rate</b> badal sakte hain, 🗑 se hata sakte hain, <b>Add another item</b> se jod sakte hain.</li>
+          <li><b>Add GST</b> chalu karein → <b>CGST + SGST</b> (same state) / <b>IGST</b> (doosra state) / <b>Tax</b> → <b>3 / 5 / 12 / 18 / 28%</b> ya apna %.</li>
+          <li><b>Delivery charge</b> chalu karein → ₹50 / 80 / 100 / 150 ya apni raqam.</li>
+          <li>Chahein to <b>Discount</b> (₹ ya %) aur invoice par note.</li>
+          <li>Neeche total turant dikhta hai.</li>
+          <li><b>Preview</b> – PDF dikhta hai ("PREVIEW" likha hua). Galat ho to wapas badliye aur phir Preview.</li>
+          <li>Sab theek ho to <b>Generate invoice</b>.</li>
+        </ol>`)}
+      ${two(img, 'order-detail', 'Invoice publish ho gaya', `
+        <h3>Publish</h3>
         <ul>
-          <li>Customer ko <b>Call</b> ya <b>WhatsApp</b>.</li>
-          <li><b>Confirm → Shipped → Delivered</b>: har badlaav par customer ko email + notification jaata hai.</li>
-          <li><b>Sale bill</b> par tap karke payment record karein (paisa aane par).</li>
-          <li><b>Cancel order</b>: bill hat jaata hai aur stock wapas aa jaata hai.</li>
+          <li>Generate ke baad: <b>"Invoice ready – not sent yet"</b>. Customer ko abhi kuch nahi dikhta.</li>
+          <li><b>Publish to customer</b> dabate hi: customer ke account (<b>My orders</b>) mein invoice dikhta hai, <b>email par PDF</b> jaata hai, order <b>Confirmed</b> ho jaata hai.</li>
+          <li><b>Share / PDF</b>: WhatsApp par bhejein, Share, View, <b>Download</b>.</li>
+          <li><b>Edit</b>: invoice badliye → Save → <b>dobara Publish</b> (tab tak customer ko purana nahi, kuch nahi dikhta).</li>
+          <li><b>Delete invoice</b>: bill hat jaata hai, stock wapas, order phir "needs invoice". (Sirf manager / owner.)</li>
+          <li><b>Payment</b>: paisa aane par bill par payment record karein.</li>
+          <li>Publish ke baad <b>Shipped → Delivered</b>. Har badlaav par customer ko email + notification.</li>
+          <li><b>Reject / cancel order</b>: stock wapas, customer ko email.</li>
         </ul>`)}
-      ${two(img, 'customer-home', 'Customer ka "My orders"', `
-        <p>Customer jab login karta hai to use <b>My orders</b> dikhte hain: status, invoice PDF, aur UPI se pay karne ka button.</p>`)}`
+      ${two(img, 'invoice-pdf', 'Invoice PDF – CGST / SGST aur delivery ke saath', `
+        <p>Invoice mein aapka logo, business details, customer ka naam-address, items, <b>CGST + SGST</b> (ya IGST), <b>Delivery charges</b>, total aur total shabdon mein aata hai.</p>
+        <p>Yeh bill <b>Bills</b> mein bhi dikhta hai aur customer ke <b>Khata</b> mein baaki raqam judti hai.</p>
+        <div class="box">Normal bill (Bills → +) mein bhi ab "Show tax as" (Tax / CGST + SGST / IGST) aur <b>Delivery charge</b> hai.</div>`)}`
+  },
+  {
+    title: 'Customer ka "My orders"',
+    html: (img) => `
+      <div class="pics">${img('customer-waiting', 'Invoice se pehle: waiting for confirmation')}${img('customer-home', 'Publish ke baad: invoice, download, pay')}</div>
+      <ul>
+        <li>Invoice publish hone tak customer ko <b>"Waiting for confirmation"</b> aur items ka total dikhta hai – invoice nahi.</li>
+        <li>Publish ke baad: GST, delivery ke saath poora hisaab, <b>Invoice</b> (dekhna), <b>Download</b>, <b>Pay</b> (UPI) aur order ki steps (Placed → Invoice → Shipped → Delivered).</li>
+        <li>Customer app ya website par <b>email + PIN</b> se login karke apne orders dekh sakta hai.</li>
+      </ul>`
   },
   {
     title: 'Shop settings (link, UPI, message)',

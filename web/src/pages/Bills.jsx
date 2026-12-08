@@ -61,7 +61,7 @@ export function BillForm() {
   const parties = useLoad(() => get('/parties?active=1'), []);
   const [party, setParty] = useState(null); // {id,name} | {newName} | null
   const [lines, setLines] = useState([]);
-  const [d, setD] = useState({ date: today(), discountType: 'amount', discountValue: '', taxPercent: '', paidFull: true, paid: '', paymentMode: 'cash', notes: '' });
+  const [d, setD] = useState({ date: today(), discountType: 'amount', discountValue: '', taxPercent: '', taxType: 'tax', delivery: '', paidFull: true, paid: '', paymentMode: 'cash', notes: '' });
   const [pickItem, setPickItem] = useState(false);
   const [pickParty, setPickParty] = useState(false);
   const [more, setMore] = useState(false);
@@ -74,8 +74,8 @@ export function BillForm() {
       const t = existing.data;
       setParty(t.party_id ? { id: t.party_id, name: t.party_name } : null);
       setLines(t.lines.map((l) => ({ key: Math.random(), itemId: l.item_id, name: l.item_name, unit: l.unit, qty: l.qty, rate: l.rate })));
-      setD({ date: t.date, discountType: t.discount_type, discountValue: t.discount_value || '', taxPercent: t.tax_percent || '', paidFull: t.paid >= t.total, paid: t.paid, paymentMode: t.payment_mode, notes: t.notes });
-      setMore(!!(t.discount || t.tax || t.notes));
+      setD({ date: t.date, discountType: t.discount_type, discountValue: t.discount_value || '', taxPercent: t.tax_percent || '', taxType: t.tax_type || 'tax', delivery: Number(t.delivery) || '', paidFull: t.paid >= t.total, paid: t.paid, paymentMode: t.payment_mode, notes: t.notes });
+      setMore(!!(t.discount || t.tax || t.notes || Number(t.delivery)));
     }
   }, [existing.data]);
   useEffect(() => {
@@ -101,7 +101,8 @@ export function BillForm() {
   const subtotal = lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0);
   const discount = d.discountType === 'percent' ? subtotal * (Number(d.discountValue) || 0) / 100 : Number(d.discountValue) || 0;
   const tax = (subtotal - discount) * (Number(d.taxPercent) || 0) / 100;
-  const total = Math.round((subtotal - discount + tax) * 100) / 100;
+  const delivery = Number(d.delivery) || 0;
+  const total = Math.round((subtotal - discount + tax + delivery) * 100) / 100;
   const paid = d.paidFull ? total : Number(d.paid) || 0;
 
   async function save(allowNegative) {
@@ -109,7 +110,7 @@ export function BillForm() {
     setBusy(true);
     try {
       const body = {
-        type, date: d.date, discountType: d.discountType, discountValue: Number(d.discountValue) || 0, taxPercent: Number(d.taxPercent) || 0,
+        type, date: d.date, discountType: d.discountType, discountValue: Number(d.discountValue) || 0, taxPercent: Number(d.taxPercent) || 0, taxType: d.taxType, delivery,
         paid, paymentMode: d.paidFull || paid > 0 ? d.paymentMode : 'credit', notes: d.notes, allowNegative: !!allowNegative,
         partyId: party && party.id ? party.id : null, partyName: party && party.newName ? party.newName : undefined,
         lines: lines.map((l) => ({ itemId: l.itemId, itemName: l.itemId ? undefined : l.name, qty: Number(l.qty), rate: Number(l.rate) || 0, salePrice: l.salePrice ? Number(l.salePrice) : undefined }))
@@ -161,7 +162,7 @@ export function BillForm() {
         <button className="btn secondary block" onClick={() => setPickItem(true)}><Plus size={18} />Add item</button>
 
         <div className="card pad mt">
-          <button className="btn ghost small" style={{ padding: 0 }} onClick={() => setMore(!more)}>{more ? '− Hide' : '+ Discount, tax & notes'}</button>
+          <button className="btn ghost small" style={{ padding: 0 }} onClick={() => setMore(!more)}>{more ? '− Hide' : '+ Discount, tax, delivery & notes'}</button>
           {more && (
             <div className="mt">
               <div className="row2">
@@ -173,13 +174,20 @@ export function BillForm() {
                 </div>
                 <Input label="Tax / GST %" type="number" inputMode="decimal" min="0" max="100" step="0.01" value={d.taxPercent} onChange={(e) => setD({ ...d, taxPercent: e.target.value })} />
               </div>
+              <div className="row2">
+                <div className="field"><label htmlFor="bill-taxtype">Show tax as</label>
+                  <select id="bill-taxtype" className="input" value={d.taxType} onChange={(e) => setD({ ...d, taxType: e.target.value })}><option value="tax">Tax</option><option value="gst">CGST + SGST</option><option value="igst">IGST</option></select>
+                </div>
+                <Input label="Delivery charge" type="number" inputMode="decimal" min="0" step="0.01" value={d.delivery} onChange={(e) => setD({ ...d, delivery: e.target.value })} />
+              </div>
               <Input label="Notes" as="textarea" value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} maxLength={1000} />
             </div>
           )}
           <dl className="kv mt">
             <dt>Subtotal</dt><dd>{money(subtotal)}</dd>
             {discount > 0 && <><dt>Discount</dt><dd className="t-red">− {money(discount)}</dd></>}
-            {tax > 0 && <><dt>Tax</dt><dd>{money(tax)}</dd></>}
+            {tax > 0 && <><dt>{d.taxType === 'gst' ? 'CGST + SGST' : d.taxType === 'igst' ? 'IGST' : 'Tax'}</dt><dd>{money(tax)}</dd></>}
+            {delivery > 0 && <><dt>Delivery</dt><dd>{money(delivery)}</dd></>}
           </dl>
         </div>
 
@@ -255,7 +263,10 @@ export function BillDetail() {
               <dl className="kv mt">
                 <dt>Subtotal</dt><dd>{money(x.subtotal)}</dd>
                 {x.discount > 0 && <><dt>Discount{x.discount_type === 'percent' ? ` (${x.discount_value}%)` : ''}</dt><dd className="t-red">− {money(x.discount)}</dd></>}
-                {x.tax > 0 && <><dt>Tax ({x.tax_percent}%)</dt><dd>{money(x.tax)}</dd></>}
+                {x.tax > 0 && (x.tax_type === 'gst'
+                  ? <><dt>CGST ({x.tax_percent / 2}%)</dt><dd>{money(Math.round(x.tax * 50) / 100)}</dd><dt>SGST ({x.tax_percent / 2}%)</dt><dd>{money(x.tax - Math.round(x.tax * 50) / 100)}</dd></>
+                  : <><dt>{x.tax_type === 'igst' ? 'IGST' : 'Tax'} ({x.tax_percent}%)</dt><dd>{money(x.tax)}</dd></>)}
+                {Number(x.delivery) > 0 && <><dt>Delivery charges</dt><dd>{money(x.delivery)}</dd></>}
                 <dt className="bold" style={{ color: 'var(--text)' }}>Total</dt><dd style={{ fontSize: 18 }}>{money(x.total)}</dd>
                 <dt>{isSale ? 'Received' : 'Paid'}</dt><dd className="t-green">{money(x.paid)}</dd>
                 {x.due > 0.004 && <><dt>Balance due</dt><dd className="t-red">{money(x.due)}</dd></>}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { useApp } from './store';
 import { post } from './api';
 import { closeTopSheet, Spinner } from './ui';
@@ -73,7 +74,14 @@ function CustomerHome() {
 }
 
 function MyOrdersPage() {
-  return <div className="shop"><header className="shop-top"><a href="/more" className="icon-btn light" aria-label="Back">←</a><span className="shop-name">My purchases</span></header><div className="shop-body narrow"><MyOrders /></div></div>;
+  const { me } = useApp();
+  const { id } = useParams();
+  return (
+    <div className="shop">
+      <header className="shop-top"><Link to={me?.business ? '/more' : '/'} className="icon-btn light" aria-label="Back"><ArrowLeft size={20} /></Link><span className="shop-name">My orders</span></header>
+      <div className="shop-body narrow"><MyOrders focus={id} /></div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -99,6 +107,8 @@ export default function App() {
       <Routes>
         <Route path="/settings/profile" element={<ProfilePage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/my-orders" element={<MyOrdersPage />} />
+        <Route path="/my-orders/:id" element={<MyOrdersPage />} />
         <Route path="*" element={<CustomerHome />} />
       </Routes>
     );
@@ -108,6 +118,7 @@ export default function App() {
       <Route path="/orders" element={<OrdersPage />} />
       <Route path="/orders/:id" element={<OrderDetail />} />
       <Route path="/my-orders" element={<MyOrdersPage />} />
+      <Route path="/my-orders/:id" element={<MyOrdersPage />} />
       <Route path="/" element={<Dashboard />} />
       <Route path="/items" element={<ItemsPage />} />
       <Route path="/items/new" element={<ItemForm />} />

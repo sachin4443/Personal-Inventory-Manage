@@ -124,7 +124,7 @@ test('active / inactive items and parties', async () => {
   assert.equal((await owner.get('/api/parties?active=0')).data.length, 1);
 });
 
-test('online shop: product page, link preview, order, invoice email, notifications, cancel', async () => {
+test('online shop: quick sign-up, order waits for approval, invoice preview / make / publish / delete, cancel', async () => {
   const fd = new FormData(); fd.append('file', new Blob([PNG]), 'IND-000001.jpg'); fd.append('ownerType', 'item'); fd.append('ownerId', String(ids.note)); fd.append('kind', 'photo');
   const ph = await owner.post('/api/files', fd);
   assert.equal(ph.ok, true);
@@ -152,51 +152,99 @@ test('online shop: product page, link preview, order, invoice email, notificatio
 
   assert.equal((await anon.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 1 }] })).status, 401);
 
-  // customer registers without a business
-  const s = await customer.post('/api/auth/otp/send', { email: 'buyer@example.com', purpose: 'register', name: 'Mohan', accountType: 'customer' });
-  assert.equal(s.ok, true, JSON.stringify(s));
-  const v = await customer.post('/api/auth/otp/verify', { email: 'buyer@example.com', purpose: 'register', code: lastCode(srv.mailer, 'buyer@example.com') });
+  // customer signs up without an email code, and gets no business
+  const v = await customer.post('/api/auth/customer/register', { email: 'buyer@example.com', name: 'Mohan', phone: '9876500000' });
+  assert.equal(v.ok, true, JSON.stringify(v));
   assert.equal(v.data.user.account_type, 'customer');
   assert.equal(v.data.business, null);
   assert.equal((await customer.get('/api/items')).status, 404, 'a customer has no business data');
+  // the same email again does not open that account
+  const again = await new Client2(srv.base).post('/api/auth/customer/register', { email: 'buyer@example.com', name: 'X', phone: '9000000000' });
+  assert.equal(again.status, 409);
+  assert.equal((await new Client2(srv.base).post('/api/auth/customer/register', { email: 'owner2@example.com', name: 'X' })).status, 400, 'mobile needed');
+  assert.equal((await customer.post('/api/auth/pin', { pin: '4826' })).ok, true, 'customer can set a PIN later');
+  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'buyer@example.com', pin: '4826' })).ok, true);
 
   const tooMany = await customer.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 2 }], name: 'Mohan', phone: '9876500000', address: 'Jaipur' });
   assert.equal(tooMany.status, 400);
   assert.match(tooMany.error.message, /Only 1/);
-  const before = srv.mailer.outbox.length;
+  let before = srv.mailer.outbox.length;
   const o = await customer.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 1 }], name: 'Mohan', phone: '9876500000', address: 'MI Road, Jaipur', note: 'Call first' });
   assert.equal(o.ok, true, JSON.stringify(o));
   assert.equal(o.data.number, 'ORD-0001');
+  assert.equal(o.data.status, 'new');
   assert.equal(o.data.total, 350);
-  assert.equal(o.data.emailed, true);
-  const mails = srv.mailer.outbox.slice(before);
+  let mails = srv.mailer.outbox.slice(before);
   const toBuyer = mails.find((m) => m.to === 'buyer@example.com');
-  assert.ok(toBuyer && toBuyer.attachments[0].content.subarray(0, 5).toString() === '%PDF-', 'invoice PDF attached');
-  assert.ok(mails.find((m) => /shop-owner@example.com/.test(m.to) && /New order/.test(m.subject)));
+  assert.ok(toBuyer && /Waiting for confirmation/.test(toBuyer.html) && !(toBuyer.attachments || []).length, 'no invoice before approval');
+  assert.ok(mails.find((m) => /shop-owner@example.com/.test(m.to) && /please confirm/.test(m.subject)));
 
-  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 0, 'stock went down');
-  const n = await owner.get('/api/notifications');
-  assert.match(n.data.list[0].title, /New order ORD-0001/);
+  // nothing is billed yet
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 1, 'stock not taken before the invoice');
+  assert.equal((await owner.get('/api/txns?type=sale')).data.length, 0);
+  assert.match((await owner.get('/api/notifications')).data.list[0].title, /New order ORD-0001/);
   const orders = (await owner.get('/api/orders')).data;
   assert.equal(orders.length, 1);
   assert.match(orders[0].items, /10 Rupees.* × 1/);
-  const sale = (await owner.get('/api/txns?type=sale')).data[0];
-  assert.equal(sale.payment_mode, 'online order');
-  assert.equal(sale.due, 350);
+  const oid = orders[0].id;
+  let mine = await customer.get('/api/shop/my/orders');
+  assert.equal(mine.data[0].status, 'new');
+  assert.equal(mine.data[0].invoice, null);
+  assert.equal((await customer.get(`/api/shop/my/orders/${oid}/pdf`)).status, 404, 'no invoice for the customer yet');
+  assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'shipped' })).status, 400, 'publish first');
+
+  // the business makes the invoice: GST 18% (CGST + SGST) and delivery 50
+  const form = { lines: [{ itemId: ids.note, qty: 1, rate: 350 }], taxType: 'gst', taxPercent: 18, delivery: 50 };
+  const pv = await owner.post(`/api/orders/${oid}/invoice/preview`, form, { raw: true });
+  assert.equal(pv.buf.subarray(0, 5).toString(), '%PDF-');
+  assert.equal((await owner.get('/api/txns?type=sale')).data.length, 0, 'preview saves nothing');
+  const g = await owner.post(`/api/orders/${oid}/invoice`, form);
+  assert.equal(g.ok, true, JSON.stringify(g));
+  assert.equal(g.data.total, 463); // 350 + 63 + 50
+  let od = (await owner.get(`/api/orders/${oid}`)).data;
+  assert.equal(od.invoice.delivery, 50);
+  assert.deepEqual(od.invoice.taxes.map((x) => x[0]), ['CGST (9%)', 'SGST (9%)']);
+  assert.equal(od.published_at, null);
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 0, 'stock goes down with the invoice');
+  assert.equal((await customer.get(`/api/shop/my/orders/${oid}/pdf`)).status, 404, 'still hidden until published');
+  // fix it: IGST 12%, no delivery
+  const g2 = await owner.post(`/api/orders/${oid}/invoice`, { ...form, taxType: 'igst', taxPercent: 12, delivery: 0 });
+  assert.equal(g2.data.total, 392);
+  assert.equal((await owner.get('/api/txns?type=sale')).data.length, 1, 'remake updates the same bill');
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 0);
+
+  before = srv.mailer.outbox.length;
+  const pub = await owner.post(`/api/orders/${oid}/invoice/publish`, {});
+  assert.equal(pub.data.status, 'confirmed');
+  assert.equal(pub.data.emailed, true);
+  mails = srv.mailer.outbox.slice(before);
+  const invMail = mails.find((m) => m.to === 'buyer@example.com');
+  assert.ok(invMail && invMail.attachments[0].content.subarray(0, 5).toString() === '%PDF-', 'invoice PDF emailed on publish');
+  mine = await customer.get('/api/shop/my/orders');
+  assert.equal(mine.data[0].invoice.total, 392);
+  assert.equal(mine.data[0].invoice.taxes[0][0], 'IGST (12%)');
+  const inv = await customer.get(`/api/shop/my/orders/${oid}/pdf`, { raw: true });
+  assert.equal(inv.buf.subarray(0, 5).toString(), '%PDF-');
+  assert.equal((await new Client2(srv.base).get(`/api/shop/my/orders/${oid}/pdf`)).status, 401);
+  assert.match((await customer.get('/api/notifications')).data.list[0].title, /Invoice/);
   const party = (await owner.get('/api/parties?q=mohan')).data[0];
   assert.equal(party.online, true);
-  assert.equal(party.balance, 350);
+  assert.equal(party.balance, 392);
 
-  const mine = await customer.get('/api/shop/my/orders');
-  assert.equal(mine.data.length, 1);
-  assert.equal(mine.data[0].lines[0].qty, 1);
-  const inv = await customer.get(`/api/shop/my/orders/${mine.data[0].id}/pdf`, { raw: true });
-  assert.equal(inv.buf.subarray(0, 5).toString(), '%PDF-');
-  assert.equal((await new Client2(srv.base).get(`/api/shop/my/orders/${mine.data[0].id}/pdf`)).status, 401);
+  // delete the invoice: stock back, order waits again
+  assert.equal((await owner.del(`/api/orders/${oid}/invoice`)).ok, true);
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 1);
+  assert.equal((await owner.get('/api/txns?type=sale')).data.length, 0);
+  od = (await owner.get(`/api/orders/${oid}`)).data;
+  assert.equal(od.status, 'new');
+  assert.equal(od.invoice, null);
+  assert.equal((await customer.get(`/api/shop/my/orders/${oid}/pdf`)).status, 404);
 
-  assert.equal((await owner.put(`/api/orders/${orders[0].id}/status`, { status: 'shipped' })).ok, true);
+  await owner.post(`/api/orders/${oid}/invoice`, form);
+  await owner.post(`/api/orders/${oid}/invoice/publish`, { email: false });
+  assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'shipped' })).ok, true);
   assert.match((await customer.get('/api/notifications')).data.list[0].title, /shipped/);
-  assert.equal((await owner.put(`/api/orders/${orders[0].id}/status`, { status: 'cancelled' })).ok, true);
+  assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'cancelled' })).ok, true);
   assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 1, 'cancel puts stock back');
   assert.equal((await owner.get('/api/txns?type=sale')).data.length, 0, 'cancel removes the bill');
 

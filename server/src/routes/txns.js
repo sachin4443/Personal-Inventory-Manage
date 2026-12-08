@@ -12,7 +12,7 @@ const { nextNumber } = require('../services/business');
 const { ensureParty } = require('./parties');
 const { createItem } = require('./items');
 
-function totals(lines, b) {
+function totals(lines, b, old) {
   const subtotal = v.round2(lines.reduce((s, l) => s + l.amount, 0));
   const discountType = v.oneOf(b.discountType, ['amount', 'percent'], { field: 'Discount type', def: 'amount' });
   const discountValue = v.round2(v.num(b.discountValue, { field: 'Discount', min: 0 }));
@@ -21,10 +21,13 @@ function totals(lines, b) {
   if (discount > subtotal) throw bad('Discount cannot be more than the subtotal.');
   const taxPercent = v.round2(v.num(b.taxPercent, { field: 'Tax %', min: 0, max: 100 }));
   const tax = v.round2((subtotal - discount) * taxPercent / 100);
-  const total = v.round2(subtotal - discount + tax);
+  // a bill edited from a screen that does not send these keeps its delivery charge and tax type
+  const taxType = v.oneOf(b.taxType === undefined && old ? old.tax_type : b.taxType, ['tax', 'gst', 'igst'], { field: 'Tax type', def: 'tax' });
+  const delivery = v.round2(v.num(b.delivery === undefined && old ? old.delivery : b.delivery, { field: 'Delivery charge', min: 0, max: 1e9 }));
+  const total = v.round2(subtotal - discount + tax + delivery);
   let paid = b.paid === undefined || b.paid === null || b.paid === '' ? total : v.round2(v.num(b.paid, { field: 'Paid amount', min: 0 }));
   if (paid > total + 0.001) throw bad('Paid amount cannot be more than the total.');
-  return { subtotal, discount_type: discountType, discount_value: discountValue, discount, tax_percent: taxPercent, tax, total, paid };
+  return { subtotal, discount_type: discountType, discount_value: discountValue, discount, tax_percent: taxPercent, tax, tax_type: taxType, delivery, total, paid };
 }
 
 async function resolveLines(c, req, type, rawLines) {
@@ -106,7 +109,7 @@ module.exports = function txnRoutes() {
         await c.q('DELETE FROM txn_lines WHERE txn_id = $1', [existingId]);
       }
       const lines = await resolveLines(c, req, txType, b.lines);
-      const t = totals(lines, b);
+      const t = totals(lines, b, old);
       const date = v.date(b.date || new Date().toISOString().slice(0, 10));
       let partyId = v.optId(b.partyId, 'party');
       let partyName = '';
@@ -123,14 +126,14 @@ module.exports = function txnRoutes() {
       const notes = v.str(b.notes, { field: 'Notes', max: 1000 });
       let txId = existingId;
       if (existingId) {
-        await c.q(`UPDATE txns SET date=$3, party_id=$4, party_name=$5, subtotal=$6, discount_type=$7, discount_value=$8, discount=$9, tax_percent=$10, tax=$11, total=$12, paid=$13, payment_mode=$14, notes=$15, updated_at=now()
-          WHERE business_id=$1 AND id=$2`, [req.biz.id, existingId, date, partyId, partyName, t.subtotal, t.discount_type, t.discount_value, t.discount, t.tax_percent, t.tax, t.total, t.paid, mode, notes]);
+        await c.q(`UPDATE txns SET date=$3, party_id=$4, party_name=$5, subtotal=$6, discount_type=$7, discount_value=$8, discount=$9, tax_percent=$10, tax=$11, total=$12, paid=$13, payment_mode=$14, notes=$15, tax_type=$16, delivery=$17, updated_at=now()
+          WHERE business_id=$1 AND id=$2`, [req.biz.id, existingId, date, partyId, partyName, t.subtotal, t.discount_type, t.discount_value, t.discount, t.tax_percent, t.tax, t.total, t.paid, mode, notes, t.tax_type, t.delivery]);
       } else {
         const n = await nextNumber(c, req.biz.id, txType);
         const number = (txType === 'sale' ? req.biz.invoice_prefix : req.biz.purchase_prefix) + String(n).padStart(4, '0');
-        txId = (await c.one(`INSERT INTO txns(business_id, type, number, date, party_id, party_name, subtotal, discount_type, discount_value, discount, tax_percent, tax, total, paid, payment_mode, notes, created_by)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
-        [req.biz.id, txType, number, date, partyId, partyName, t.subtotal, t.discount_type, t.discount_value, t.discount, t.tax_percent, t.tax, t.total, t.paid, mode, notes, req.user.id])).id;
+        txId = (await c.one(`INSERT INTO txns(business_id, type, number, date, party_id, party_name, subtotal, discount_type, discount_value, discount, tax_percent, tax, total, paid, payment_mode, notes, created_by, tax_type, delivery)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+        [req.biz.id, txType, number, date, partyId, partyName, t.subtotal, t.discount_type, t.discount_value, t.discount, t.tax_percent, t.tax, t.total, t.paid, mode, notes, req.user.id, t.tax_type, t.delivery])).id;
       }
       for (const l of lines) {
         await c.q('INSERT INTO txn_lines(txn_id, item_id, item_name, qty, rate, cost, amount, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',

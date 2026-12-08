@@ -47,10 +47,13 @@ export const post = (u, b) => api('POST', u, b === undefined ? {} : b);
 export const put = (u, b) => api('PUT', u, b);
 export const del = (u, b) => api('DELETE', u, b);
 
-/** Downloads a binary (PDF, CSV) as a Blob with its file name. */
-export async function getBlob(url) {
+/** Downloads a binary (PDF, CSV) as a Blob with its file name. With a body it POSTs JSON (for example an invoice preview). */
+export async function getBlob(url, body) {
   let res;
-  try { res = await fetch('/api' + url, { credentials: 'same-origin', headers: headers() }); }
+  try {
+    res = await fetch('/api' + url, body === undefined ? { credentials: 'same-origin', headers: headers() }
+      : { method: 'POST', credentials: 'same-origin', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+  }
   catch (e) { throw new ApiError('Could not reach the server. Please try again.', 'NETWORK', 0); }
   if ((res.headers.get('content-type') || '').includes('application/json')) await handle(res);
   if (!res.ok) throw new ApiError(`Download failed (${res.status}).`, 'HTTP', res.status);

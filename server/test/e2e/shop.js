@@ -80,7 +80,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   if (note.photo_count !== 2) errors.push('photos by file name: expected 2, got ' + note.photo_count);
   const slug = (await owner.get('/api/business')).data.shop_slug;
 
-  // 4. customer: product page → cart → register → order
+  // 4. customer: product page (more products below, multi-select) → cart → quick sign-up → order
   const cctx = await browser.newContext({ viewport: { width: 400, height: 860 } });
   const cp = await cctx.newPage(); watch(cp);
   await cp.goto(`${srv.base}/shop/${slug}/p/${note.id}`);
@@ -88,41 +88,64 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   const og = await cp.$eval('meta[property="og:image"]', (m) => m.content);
   if (!/\/api\/shop\/.+\/photo\/\d+\?full=1/.test(og)) errors.push('og:image missing: ' + og);
   await shot(cp, '06-product');
+  await cp.waitForSelector('text=More from');
+  await cp.getByRole('button', { name: /^Select 1 Rupee/ }).click();
+  await cp.waitForSelector('text=1 selected');
+  await cp.getByText('More from').scrollIntoViewIfNeeded();
+  await shot(cp, '06b-more-products');
   await cp.getByRole('button', { name: 'Buy now' }).click();
   await cp.waitForSelector('text=Your cart');
-  await cp.getByLabel('Email').fill('buyer@example.com');
-  await cp.getByRole('button', { name: 'Continue' }).click();
+  await cp.goto(`${srv.base}/shop/${slug}/p/${note.id}`);
+  await cp.getByRole('button', { name: /^Select 1 Rupee/ }).click();
+  await cp.getByRole('button', { name: 'Buy all' }).click();
+  await cp.waitForSelector('text=Your cart');
   await cp.getByLabel('Your name *').fill('Mohan Lal');
-  await cp.getByLabel('Mobile number').fill('9876500000');
-  await cp.getByRole('button', { name: /Register/ }).click();
-  await cp.waitForSelector('text=Enter the code');
-  const m = srv.mailer.outbox.filter((x) => x.to === 'buyer@example.com').pop();
-  await cp.keyboard.type(/(\d{6})/.exec(m.text)[1]);
+  await cp.getByLabel('Mobile number *').fill('9876500000');
+  await cp.getByLabel('Email *').fill('buyer@example.com');
+  await shot(cp, '07a-signup');
+  await cp.getByRole('button', { name: 'Continue' }).click();
   await cp.waitForSelector('text=Delivery details');
   await cp.getByLabel('Full address with PIN code *').fill('MI Road, Jaipur 302001');
   await shot(cp, '07-checkout');
   await cp.getByRole('button', { name: /Place order/ }).click();
   await cp.waitForSelector('text=Order ORD-0001 placed');
   await shot(cp, '08-done');
-  await cp.goto(srv.base + '/');
-  await cp.waitForSelector('text=My orders');
-  await shot(cp, '09-customer-home');
-  await cp.goto(`${srv.base}/shop/${slug}`);
-  await cp.waitForSelector('text=2 Annas');
-  await shot(cp, '10-shop');
+  await cp.getByRole('link', { name: 'My orders' }).click();
+  await cp.waitForSelector('text=Waiting for Sita Coins to confirm');
+  await shot(cp, '09-customer-waiting');
 
-  // 5. the owner sees and confirms the order
+  // 5. the owner makes the invoice (GST + delivery), previews, publishes
   await page.goto(srv.base + '/');
   await page.waitForSelector('text=1 new online order');
   await shot(page, '11-dashboard');
   await page.goto(srv.base + '/orders/1');
-  await page.waitForSelector('text=MI Road');
-  await page.getByRole('button', { name: 'Confirm' }).click();
-  await page.waitForTimeout(700);
+  await page.waitForSelector('text=Waiting for your confirmation');
+  await page.getByText('Add GST', { exact: true }).click();
+  await page.getByText('Delivery charge', { exact: true }).click();
+  await page.getByRole('button', { name: '₹80' }).click();
+  await shot(page, '12a-invoice-editor');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.waitForSelector('text=Invoice preview');
+  await page.waitForSelector('button:has-text("Download")');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Generate invoice' }).click();
+  await page.waitForSelector('text=ready – not sent yet');
+  await shot(page, '12b-invoice-ready');
+  await page.getByRole('button', { name: 'Publish to customer' }).click();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await page.waitForSelector('text=published');
   await shot(page, '12-order');
+  const od = (await owner.get('/api/orders/1')).data;
+  // 350 + 40 = 390; GST 18% = 70.2; delivery 80 → 540.2
+  if (Math.abs(od.invoice.total - 540.2) > 0.001) errors.push('invoice total ' + od.invoice.total);
+
+  await cp.reload();
+  await cp.waitForSelector('text=Invoice INV-');
+  await shot(cp, '13-customer-invoice');
   await page.goto(srv.base + '/admin/analytics');
   await page.waitForSelector('text=Registrations');
-  await shot(page, '13-analytics');
+  await shot(page, '14-analytics');
 
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'OK: shop flow works without errors');
   if (errors.length) process.exitCode = 1;

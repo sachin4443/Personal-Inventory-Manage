@@ -43,8 +43,10 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - The file is checked first, with a preview and the errors by row. Existing rows are skipped or updated.
 - **Online shop**
   - Each business gets a shop link. Sharing a product on WhatsApp sends its photo and the product link.
-  - Customers add to cart, register with an email code, and order. The invoice is made at once and emailed to the customer as a PDF.
-  - The business gets a notification and an email. Orders are confirmed, shipped, delivered or cancelled under **More → Online orders**.
+  - The product page shows the product on top and the rest of the shop below; customers swipe through photos and products and can select many products to order together.
+  - Customers sign up with just name, mobile and email (no code), and can set a PIN later to sign in again.
+  - An order waits for the business. Under **More → Online orders** the business makes the invoice (GST as CGST + SGST, IGST or tax, delivery charge, discount), previews it, generates it and publishes it. Only then does the customer see it in **My orders** and get the PDF by email.
+  - Invoices can be edited (and published again), shared, downloaded or deleted. Orders are then shipped, delivered or cancelled.
   - Link previews show the product photo, name and price.
 - **Bills**
   - Purchases and sales with many items each. Stock updates automatically.

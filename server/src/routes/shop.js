@@ -2,8 +2,8 @@
 /**
  * Online shop.
  *  - Anyone can see a business's shop and product pages: /api/shop/:slug, /api/shop/:slug/items/:id (active items marked "show in shop").
- *  - A signed-in customer can order: the order becomes a sale bill (stock goes down), the business gets a notification + email,
- *    and the customer gets an email with the invoice PDF.
+ *  - A signed-in customer can order. The order waits for the business: it makes the invoice (GST, delivery charge),
+ *    previews it and publishes it. Only then does the customer see the invoice and get it by email.
  *  - The business manages orders under /api/orders.
  */
 const express = require('express');
@@ -21,7 +21,7 @@ const branding = require('../services/branding');
 const mailer = require('../services/mailer');
 const pdf = require('../services/pdf');
 const { nextNumber } = require('../services/business');
-const { getTxn, applyStock } = require('./txns');
+const { getTxn, applyStock, totals } = require('./txns');
 
 const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.stock, i.unit, c.name AS category, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
@@ -37,20 +37,25 @@ const shopInfo = (b, cfg) => ({ slug: b.shop_slug, name: b.name, address: b.addr
   note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}` });
 const shopItem = (i) => ({ ...i, price: i.sale_price, inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined });
 
-const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.created_at, o.updated_at, o.txn_id, o.party_id,
-  t.number AS invoice_number, t.paid, t.total - t.paid AS due`;
+const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.items_total, o.created_at, o.updated_at, o.txn_id, o.party_id,
+  o.invoiced_at, o.published_at, t.number AS invoice_number, t.paid, t.total - t.paid AS due`;
+const ITEMS_TEXT = `(SELECT string_agg((x->>'item_name') || ' × ' || rtrim(rtrim(x->>'qty', '0'), '.'), ', ') FROM jsonb_array_elements(o.lines) x)`;
 
-async function orderLines(txnId) {
-  if (!txnId) return [];
-  return db.many(`SELECT l.item_id, l.item_name, l.qty, l.rate, l.amount, i.code,
-    (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = l.item_id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo
-    FROM txn_lines l LEFT JOIN items i ON i.id = l.item_id WHERE l.txn_id = $1 ORDER BY l.position`, [txnId]);
+/** Order lines with the first photo of each item (and the item's code). */
+async function withPhotos(lines) {
+  const ids = [...new Set(lines.map((l) => l.item_id).filter(Boolean))];
+  const info = new Map();
+  if (ids.length) {
+    for (const r of await db.many(`SELECT i.id, i.code, i.unit, i.stock, (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo
+      FROM items i WHERE i.id = ANY($1::bigint[])`, [ids])) info.set(Number(r.id), r);
+  }
+  return lines.map((l) => { const i = info.get(Number(l.item_id)) || {}; return { ...l, qty: Number(l.qty), rate: Number(l.rate), amount: Number(l.amount), code: i.code || l.code || '', unit: i.unit || '', stock: i.stock === undefined ? null : Number(i.stock), photo: i.photo || null }; });
 }
 
-async function invoiceFor(biz, txnId) {
-  const txn = await getTxn(biz.id, txnId);
+async function invoiceFor(biz, txnId, opts = {}) {
+  const txn = opts.txn || await getTxn(biz.id, txnId);
   const s = await settings.all();
-  return { txn, buf: await pdf.invoicePdf({ biz, txn, brand: s.branding.appName, logoPath: await branding.brandPath('icon-192.png'), primary: s.theme.primary }) };
+  return { txn, buf: await pdf.invoicePdf({ biz, txn, brand: s.branding.appName, logoPath: await branding.brandPath('icon-192.png'), primary: s.theme.primary, draft: !!opts.draft }) };
 }
 
 async function notifyStaff(bizId, title, body, link) {
@@ -59,25 +64,50 @@ async function notifyStaff(bizId, title, body, link) {
   return staff;
 }
 
-const STATUS_TEXT = { new: 'received', confirmed: 'confirmed', shipped: 'shipped', delivered: 'delivered', cancelled: 'cancelled' };
+const STATUS_TEXT = { new: 'waiting for confirmation', confirmed: 'confirmed', shipped: 'shipped', delivered: 'delivered', cancelled: 'cancelled' };
+const pdfName = (n) => `${String(n).replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`;
+const button = (href, text) => `<p><a href="${mailer.esc(href)}" style="display:inline-block;background:#1F4FD8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">${mailer.esc(text)}</a></p>`;
+const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
 module.exports = function shopRoutes(cfg) {
   const r = express.Router();
 
-  /* ---- customer: my orders (all shops) ---- */
+  /* ---- customer: my orders (all shops). The invoice shows only once the business publishes it. ---- */
+  async function customerView(o) {
+    const out = { id: o.id, number: o.number, status: o.status, name: o.name, phone: o.phone, address: o.address, note: o.note, created_at: o.created_at,
+      shop: o.shop, shop_slug: o.shop_slug, currency: o.currency, upi_id: o.upi_id, shop_phone: o.shop_phone, shop_whatsapp: o.shop_whatsapp,
+      items_total: Number(o.items_total), total: Number(o.items_total), invoice: null };
+    if (o.published_at && o.txn_id) {
+      const t = await getTxn(o.business_id, o.txn_id);
+      out.lines = await withPhotos(t.lines.map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.qty, rate: l.rate, amount: l.amount })));
+      out.total = Number(t.total);
+      out.invoice = { number: t.number, date: t.date, subtotal: Number(t.subtotal), discount: Number(t.discount), taxes: pdf.taxRows(t), delivery: Number(t.delivery),
+        total: Number(t.total), paid: Number(t.paid), due: Number(t.due), published_at: o.published_at };
+    } else {
+      out.lines = await withPhotos(o.lines || []);
+    }
+    return out;
+  }
+  const MY_ORDER = `SELECT o.*, b.name AS shop, b.shop_slug, b.currency, b.upi_id, b.phone AS shop_phone, b.whatsapp AS shop_whatsapp FROM orders o JOIN businesses b ON b.id = o.business_id`;
   r.get('/my/orders', requireAuth, h(async (req) => {
-    const rows = await db.many(`SELECT ${ORDER_COLS}, b.name AS shop, b.shop_slug, b.currency, b.upi_id FROM orders o JOIN businesses b ON b.id = o.business_id
-      LEFT JOIN txns t ON t.id = o.txn_id WHERE o.user_id = $1 ORDER BY o.id DESC LIMIT 200`, [req.user.id]);
-    for (const o of rows) o.lines = await orderLines(o.txn_id);
-    return rows;
+    const rows = await db.many(`${MY_ORDER} WHERE o.user_id = $1 ORDER BY o.id DESC LIMIT 200`, [req.user.id]);
+    const out = [];
+    for (const o of rows) out.push(await customerView(o));
+    return out;
+  }));
+  r.get('/my/orders/:id', requireAuth, h(async (req) => {
+    const o = await db.one(`${MY_ORDER} WHERE o.id = $1 AND o.user_id = $2`, [v.id(req.params.id), req.user.id]);
+    if (!o) throw notFound('Order not found.');
+    return customerView(o);
   }));
   r.get('/my/orders/:id/pdf', requireAuth, h(async (req, res) => {
     const o = await db.one('SELECT * FROM orders WHERE id = $1 AND user_id = $2', [v.id(req.params.id), req.user.id]);
-    if (!o || !o.txn_id) throw notFound('Invoice not found.');
+    if (!o) throw notFound('Order not found.');
+    if (!o.txn_id || !o.published_at) throw notFound('The invoice is not ready yet. You will get an email when the shop confirms your order.');
     const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [o.business_id]);
     const { txn, buf } = await invoiceFor(biz, o.txn_id);
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${txn.number.replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf"`);
+    res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${pdfName(txn.number)}"`);
     res.end(buf);
   }));
 
@@ -116,7 +146,7 @@ module.exports = function shopRoutes(cfg) {
     await new Promise((resolve, reject) => { const s = fs.createReadStream(p); s.on('error', reject); s.on('end', resolve); s.pipe(res); });
   }));
 
-  /* ---- place an order ---- */
+  /* ---- place an order: it waits for the business to confirm it and make the invoice ---- */
   r.post('/:slug/orders', requireAuth, h(async (req) => {
     limit(req, 'order:' + req.user.id, 20, 60 * 60e3, 'Too many orders in a short time. Please try again later.');
     const b = await shopBySlug(req.params.slug);
@@ -129,18 +159,18 @@ module.exports = function shopRoutes(cfg) {
     if (!/^[+\d][\d\s-]{6,18}$/.test(phone)) throw bad('Enter a valid mobile number.');
     const address = v.str(body.address, { field: 'Address', max: 500, required: true });
     const note = v.str(body.note, { field: 'Note', max: 500 });
-    const out = await db.tx(async (c) => {
+    const order = await db.tx(async (c) => {
       const per = new Map();
       for (const l of raw) {
         const id = v.id(l.itemId, 'item'); const qty = v.num(l.qty, { field: 'Quantity', min: 1, max: 10000, int: true, required: true });
         per.set(id, (per.get(id) || 0) + qty);
       }
-      const lines = []; let pos = 0;
+      const lines = [];
       for (const [id, qty] of per) {
-        const it = await c.one('SELECT id, name, sale_price, cost_price, stock, unit FROM items WHERE business_id = $1 AND id = $2 AND active AND in_shop FOR UPDATE', [b.id, id]);
+        const it = await c.one('SELECT id, code, name, sale_price, stock FROM items WHERE business_id = $1 AND id = $2 AND active AND in_shop', [b.id, id]);
         if (!it) throw bad('A product in your cart is no longer available. Please remove it.', { code: 'UNAVAILABLE', itemId: id });
         if (Number(it.stock) < qty) throw bad(Number(it.stock) > 0 ? `Only ${Number(it.stock)} of "${it.name}" left.` : `"${it.name}" is sold out.`, { code: 'STOCK', itemId: id, stock: Number(it.stock) });
-        lines.push({ item_id: it.id, item_name: it.name, qty, rate: Number(it.sale_price), cost: Number(it.cost_price), amount: v.round2(qty * Number(it.sale_price)), position: pos++ });
+        lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty, rate: Number(it.sale_price), amount: v.round2(qty * Number(it.sale_price)) });
       }
       const total = v.round2(lines.reduce((s, l) => s + l.amount, 0));
       // customer party for this business, linked to the account
@@ -149,48 +179,36 @@ module.exports = function shopRoutes(cfg) {
       if (party) await c.q(`UPDATE parties SET user_id = $2, phone = CASE WHEN phone = '' THEN $3 ELSE phone END, address = CASE WHEN address = '' THEN $4 ELSE address END, active = true, updated_at = now() WHERE id = $1`, [party.id, req.user.id, phone, address]);
       else party = await c.one(`INSERT INTO parties(business_id, type, name, phone, email, address, user_id, notes) VALUES ($1,'customer',$2,$3,$4,$5,$6,'Online shop customer') RETURNING id`, [b.id, name, phone, req.user.email, address, req.user.id]);
       const orderNo = 'ORD-' + String(await nextNumber(c, b.id, 'order')).padStart(4, '0');
-      const invNo = b.invoice_prefix + String(await nextNumber(c, b.id, 'sale')).padStart(4, '0');
-      const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-      const txn = await c.one(`INSERT INTO txns(business_id, type, number, date, party_id, party_name, subtotal, total, paid, payment_mode, notes, created_by)
-        VALUES ($1,'sale',$2,$3,$4,$5,$6,$6,0,'online order',$7,$8) RETURNING id`, [b.id, invNo, today, party.id, name, total, `Online order ${orderNo}${note ? ' — ' + note : ''}\nDeliver to: ${address} · ${phone}`, req.user.id]);
-      for (const l of lines) {
-        await c.q('INSERT INTO txn_lines(txn_id, item_id, item_name, qty, rate, cost, amount, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [txn.id, l.item_id, l.item_name, l.qty, l.rate, l.cost, l.amount, l.position]);
-      }
-      await applyStock(c, b.id, 'sale', lines, 1);
-      const order = await c.one(`INSERT INTO orders(business_id, number, user_id, party_id, txn_id, name, phone, email, address, note, total)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, [b.id, orderNo, req.user.id, party.id, txn.id, name, phone, req.user.email, address, note, total]);
-      return { order, lines, invNo };
+      return c.one(`INSERT INTO orders(business_id, number, user_id, party_id, name, phone, email, address, note, total, items_total, lines)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING *`, [b.id, orderNo, req.user.id, party.id, name, phone, req.user.email, address, note, total, JSON.stringify(lines)]);
     });
-    const { order } = out;
     await db.q(`UPDATE users SET name = CASE WHEN name = '' THEN $2 ELSE name END, phone = CASE WHEN phone = '' THEN $3 ELSE phone END WHERE id = $1`, [req.user.id, name, phone]);
     await activity.log({ ...req, biz: b }, 'order.create', order.number, `${order.total} by ${req.user.email}`);
     const money = (n) => pdf.money(n, b.currency);
-    const itemsText = out.lines.map((l) => `${l.item_name} × ${l.qty}`).join(', ');
-    const staff = await notifyStaff(b.id, `🛒 New order ${order.number}`, `${name} (${phone}) · ${money(order.total)} · ${itemsText}`.slice(0, 500), `/orders/${order.id}`);
+    const lines = order.lines;
+    const itemsText = lines.map((l) => `${l.item_name} × ${l.qty}`).join(', ');
+    const staff = await notifyStaff(b.id, `🛒 New order ${order.number} – please confirm`, `${name} (${phone}) · ${money(order.total)} · ${itemsText}`.slice(0, 500), `/orders/${order.id}`);
     // emails (an email failure never cancels the order)
     let emailed = false;
     try {
-      const { txn, buf } = await invoiceFor(b, order.txn_id);
-      const rows = out.lines.map((l) => `<tr><td style="padding:6px 0">${mailer.esc(l.item_name)} × ${l.qty}</td><td align="right">${mailer.esc(money(l.amount))}</td></tr>`).join('');
-      const upi = b.upi_id ? `<p>Pay by UPI: <b>${mailer.esc(b.upi_id)}</b> (amount ${mailer.esc(money(order.total))}, note ${mailer.esc(order.number)}).</p>` : '';
-      const html = await mailer.layout(`Order ${order.number} received`, `<p>Namaste ${mailer.esc(name)}, thank you for your order at <b>${mailer.esc(b.name)}</b>.</p>
-        <table width="100%" style="border-collapse:collapse;font-size:14px">${rows}<tr><td style="border-top:1px solid #e3e7ee;padding-top:8px"><b>Total</b></td><td align="right" style="border-top:1px solid #e3e7ee;padding-top:8px"><b>${mailer.esc(money(order.total))}</b></td></tr></table>
-        <p>Invoice <b>${mailer.esc(txn.number)}</b> is attached. Delivery to: ${mailer.esc(address)}</p>${upi}
-        <p><a href="${mailer.esc(cfg.publicUrl)}/orders" style="display:inline-block;background:#1F4FD8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">See my orders</a></p>
+      const rows = lines.map((l) => `<tr><td style="padding:6px 0">${mailer.esc(l.item_name)} × ${l.qty}</td><td align="right">${mailer.esc(money(l.amount))}</td></tr>`).join('');
+      const table = `<table width="100%" style="border-collapse:collapse;font-size:14px">${rows}<tr><td style="border-top:1px solid #e3e7ee;padding-top:8px"><b>Items total</b></td><td align="right" style="border-top:1px solid #e3e7ee;padding-top:8px"><b>${mailer.esc(money(order.total))}</b></td></tr></table>`;
+      const html = await mailer.layout(`Order ${order.number} received`, `<p>Namaste ${mailer.esc(name)}, thank you for your order at <b>${mailer.esc(b.name)}</b>.</p>${table}
+        <p><b>Waiting for confirmation.</b> ${mailer.esc(b.name)} will check the order and send you the invoice (with GST and delivery charges, if any). You will get an email then.</p>
+        <p>Delivery to: ${mailer.esc(address)}</p>${button(cfg.publicUrl + '/my-orders', 'See my orders')}
         <p style="color:#6b7280;font-size:13px">${mailer.esc(b.name)}${b.phone ? ' · ' + mailer.esc(b.phone) : ''}</p>`);
-      await mailer.send({ to: req.user.email, subject: `Order ${order.number} – ${b.name}`, html, text: `Order ${order.number} received. Total ${money(order.total)}. Invoice ${txn.number} attached.`,
-        attachments: [{ filename: `${txn.number.replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`, content: buf, contentType: 'application/pdf' }] });
+      await mailer.send({ to: req.user.email, subject: `Order ${order.number} received – ${b.name}`, html, text: `Order ${order.number} received (${money(order.total)}). Waiting for confirmation; the invoice will follow.` });
       emailed = true;
       const to = [...new Set([b.email, ...staff.map((s) => s.email)].filter(Boolean))];
       if (to.length) {
-        const shtml = await mailer.layout(`New order ${order.number}`, `<p><b>${mailer.esc(name)}</b> (${mailer.esc(phone)}, ${mailer.esc(req.user.email)}) placed an order.</p>
-          <table width="100%" style="border-collapse:collapse;font-size:14px">${rows}</table><p><b>Total ${mailer.esc(money(order.total))}</b> · Invoice ${mailer.esc(txn.number)}</p>
-          <p>Address: ${mailer.esc(address)}${note ? '<br>Note: ' + mailer.esc(note) : ''}</p>
-          <p><a href="${mailer.esc(cfg.publicUrl)}/orders/${order.id}" style="display:inline-block;background:#1F4FD8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open the order</a></p>`);
-        await mailer.send({ to: to.join(', '), subject: `🛒 New order ${order.number} – ${money(order.total)}`, html: shtml, text: `New order ${order.number} from ${name} (${phone}). Total ${money(order.total)}.` });
+        const shtml = await mailer.layout(`New order ${order.number}`, `<p><b>${mailer.esc(name)}</b> (${mailer.esc(phone)}, ${mailer.esc(req.user.email)}) placed an order. It is <b>waiting for your confirmation</b>.</p>
+          ${table}<p>Address: ${mailer.esc(address)}${note ? '<br>Note: ' + mailer.esc(note) : ''}</p>
+          <p>Open the order, make the invoice (GST, delivery charge), check the preview and publish it. The customer sees the invoice only after you publish it.</p>
+          ${button(cfg.publicUrl + '/orders/' + order.id, 'Open the order')}`);
+        await mailer.send({ to: to.join(', '), subject: `🛒 New order ${order.number} – ${money(order.total)} – please confirm`, html: shtml, text: `New order ${order.number} from ${name} (${phone}). Items total ${money(order.total)}. Please confirm it and make the invoice.` });
       }
     } catch (e) { console.error('[order] email failed:', e.message); }
-    return { id: order.id, number: order.number, invoice: out.invNo, total: order.total, emailed, upi: b.upi_id, currency: b.currency, shop: b.name };
+    return { id: order.id, number: order.number, status: order.status, total: Number(order.total), emailed, shop: b.name, currency: b.currency };
   }));
 
   return r;
@@ -200,10 +218,37 @@ module.exports = function shopRoutes(cfg) {
 module.exports.orderRoutes = function orderRoutes(cfg) {
   const r = express.Router();
 
+  async function loadOrder(req, id, c = db) {
+    const o = await c.one(`SELECT * FROM orders WHERE business_id = $1 AND id = $2${c === db ? '' : ' FOR UPDATE'}`, [req.biz.id, id]);
+    if (!o) throw notFound('Order not found.');
+    return o;
+  }
+
+  /** Invoice form → bill lines and totals (nothing saved). */
+  async function invoiceDraft(c, req, o, body, oldTxn) {
+    const raw = Array.isArray(body.lines) ? body.lines : [];
+    if (!raw.length) throw bad('Add at least one item to the invoice.');
+    if (raw.length > 200) throw bad('Too many lines (max 200).');
+    const lines = [];
+    for (const [i, l] of raw.entries()) {
+      const itemId = v.id(l.itemId, 'item');
+      const qty = v.round3(v.num(l.qty, { field: `Line ${i + 1} quantity`, min: 0.001, required: true }));
+      const rate = v.round2(v.num(l.rate, { field: `Line ${i + 1} rate`, min: 0, required: true }));
+      const it = await c.one('SELECT id, name, code, unit, cost_price FROM items WHERE business_id = $1 AND id = $2', [req.biz.id, itemId]);
+      if (!it) throw bad(`Line ${i + 1}: this item no longer exists.`);
+      lines.push({ item_id: Number(it.id), item_name: it.name, code: it.code, unit: it.unit, qty, rate, cost: Number(it.cost_price), amount: v.round2(qty * rate), position: i });
+    }
+    const paid = oldTxn ? Math.min(Number(oldTxn.paid), 1e15) : 0;
+    const t = totals(lines, { ...body, paid: 0 });
+    t.paid = Math.min(paid, t.total);
+    const notes = body.notes === undefined ? `Online order ${o.number}${o.note ? ' — ' + o.note : ''}\nDeliver to: ${o.address} · ${o.phone}` : v.str(body.notes, { field: 'Notes', max: 1000 });
+    return { lines, t, notes };
+  }
+
   r.get('/', requireBiz('viewer'), h((req) => {
     const where = ['o.business_id = $1']; const p = [req.biz.id];
     if (req.query.status) { p.push(v.oneOf(req.query.status, Object.keys(STATUS_TEXT))); where.push(`o.status = $${p.length}`); }
-    return db.many(`SELECT ${ORDER_COLS}, (SELECT string_agg(l.item_name || ' × ' || rtrim(rtrim(l.qty::text, '0'), '.'), ', ' ORDER BY l.position) FROM txn_lines l WHERE l.txn_id = o.txn_id) AS items
+    return db.many(`SELECT ${ORDER_COLS}, ${ITEMS_TEXT} AS items
       FROM orders o LEFT JOIN txns t ON t.id = o.txn_id WHERE ${where.join(' AND ')} ORDER BY o.id DESC LIMIT 1000`, p);
   }));
 
@@ -226,17 +271,114 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
   r.get('/:id', requireBiz('viewer'), h(async (req) => {
     const o = await db.one(`SELECT ${ORDER_COLS} FROM orders o LEFT JOIN txns t ON t.id = o.txn_id WHERE o.business_id = $1 AND o.id = $2`, [req.biz.id, v.id(req.params.id)]);
     if (!o) throw notFound('Order not found.');
-    o.lines = await orderLines(o.txn_id);
+    const raw = await db.one('SELECT lines FROM orders WHERE id = $1', [o.id]);
+    o.ordered = await withPhotos(raw.lines || []);
+    o.invoice = o.txn_id ? await getTxn(req.biz.id, o.txn_id) : null;
+    o.lines = o.invoice ? await withPhotos(o.invoice.lines.map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.qty, rate: l.rate, amount: l.amount }))) : o.ordered;
+    if (o.invoice) o.invoice.taxes = pdf.taxRows(o.invoice);
     return o;
+  }));
+
+  /** PDF of the invoice form as it is now (nothing saved), marked PREVIEW. */
+  r.post('/:id/invoice/preview', requireBiz('staff'), h(async (req, res) => {
+    const o = await loadOrder(req, v.id(req.params.id));
+    const old = o.txn_id ? await db.one('SELECT * FROM txns WHERE id = $1', [o.txn_id]) : null;
+    const { lines, t, notes } = await invoiceDraft(db, req, o, req.body || {}, old);
+    const party = o.party_id ? await db.one('SELECT gstin FROM parties WHERE id = $1', [o.party_id]) : null;
+    const txn = { type: 'sale', number: old ? old.number : `${req.biz.invoice_prefix}(new)`, date: old ? old.date : istToday(), payment_mode: 'online order',
+      party_name: o.name, party_address: o.address, party_phone: o.phone, party_gstin: party ? party.gstin : '', lines, notes, ...t };
+    const { buf } = await invoiceFor(req.biz, null, { txn, draft: true });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${pdfName(o.number + '-preview')}"`);
+    res.end(buf);
+  }));
+
+  /** Make (or remake) the invoice: a sale bill, stock goes down. It stays hidden from the customer until it is published. */
+  r.post('/:id/invoice', requireBiz('staff'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const body = req.body || {};
+    const o = await db.tx(async (c) => {
+      const o = await loadOrder(req, id, c);
+      if (o.status === 'cancelled') throw bad('This order was cancelled.');
+      const old = o.txn_id ? await c.one('SELECT * FROM txns WHERE id = $1 FOR UPDATE', [o.txn_id]) : null;
+      if (old && req.role === 'staff') throw forbidden('Only a manager or the owner can change an invoice that was already made.');
+      const { lines, t, notes } = await invoiceDraft(c, req, o, body, old);
+      let txnId;
+      if (old) {
+        const oldLines = await c.many('SELECT item_id, qty FROM txn_lines WHERE txn_id = $1', [old.id]);
+        await applyStock(c, req.biz.id, 'sale', oldLines, -1, { allowNegative: true });
+        await c.q('DELETE FROM txn_lines WHERE txn_id = $1', [old.id]);
+        await c.q(`UPDATE txns SET subtotal=$2, discount_type=$3, discount_value=$4, discount=$5, tax_percent=$6, tax=$7, tax_type=$8, delivery=$9, total=$10, paid=$11, notes=$12, party_name=$13, updated_at=now() WHERE id=$1`,
+          [old.id, t.subtotal, t.discount_type, t.discount_value, t.discount, t.tax_percent, t.tax, t.tax_type, t.delivery, t.total, t.paid, notes, o.name]);
+        txnId = old.id;
+      } else {
+        const number = req.biz.invoice_prefix + String(await nextNumber(c, req.biz.id, 'sale')).padStart(4, '0');
+        txnId = (await c.one(`INSERT INTO txns(business_id, type, number, date, party_id, party_name, subtotal, discount_type, discount_value, discount, tax_percent, tax, tax_type, delivery, total, paid, payment_mode, notes, created_by)
+          VALUES ($1,'sale',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,'online order',$15,$16) RETURNING id`,
+        [req.biz.id, number, istToday(), o.party_id, o.name, t.subtotal, t.discount_type, t.discount_value, t.discount, t.tax_percent, t.tax, t.tax_type, t.delivery, t.total, notes, req.user.id])).id;
+      }
+      for (const l of lines) {
+        await c.q('INSERT INTO txn_lines(txn_id, item_id, item_name, qty, rate, cost, amount, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [txnId, l.item_id, l.item_name, l.qty, l.rate, l.cost, l.amount, l.position]);
+      }
+      await applyStock(c, req.biz.id, 'sale', lines, 1, { allowNegative: v.bool(body.allowNegative) });
+      return c.one(`UPDATE orders SET txn_id = $2, total = $3, invoiced_at = now(), published_at = NULL, updated_at = now() WHERE id = $1 RETURNING *`, [id, txnId, t.total]);
+    });
+    await activity.log(req, 'order.invoice', o.number, String(o.total));
+    return { id: o.id, txn_id: o.txn_id, total: Number(o.total), published: false };
+  }));
+
+  /** Show the invoice to the customer (My orders), email it as a PDF and confirm the order. */
+  r.post('/:id/invoice/publish', requireBiz('staff'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const o0 = await loadOrder(req, id);
+    if (o0.status === 'cancelled') throw bad('This order was cancelled.');
+    if (!o0.txn_id) throw bad('Make the invoice first.');
+    const o = await db.one(`UPDATE orders SET published_at = now(), status = CASE WHEN status = 'new' THEN 'confirmed' ELSE status END, updated_at = now() WHERE id = $1 RETURNING *`, [id]);
+    await activity.log(req, 'order.publish', o.number, String(o.total));
+    let emailed = false;
+    const { txn, buf } = await invoiceFor(req.biz, o.txn_id);
+    const money = (n) => pdf.money(n, req.biz.currency);
+    if (o.user_id) {
+      await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1,NULL,$2,$3,$4)',
+        [o.user_id, `Invoice ${txn.number} for order ${o.number}`, `${req.biz.name} confirmed your order · ${money(txn.total)}`, `/my-orders/${o.id}`]);
+    }
+    if (o.email && v.bool(req.body && req.body.email, true)) {
+      try {
+        const upi = req.biz.upi_id ? `<p>Pay by UPI: <b>${mailer.esc(req.biz.upi_id)}</b> (amount ${mailer.esc(money(txn.total - txn.paid))}, note ${mailer.esc(o.number)}).</p>` : '';
+        const html = await mailer.layout(`Order ${o.number} confirmed`, `<p>Namaste ${mailer.esc(o.name)}, <b>${mailer.esc(req.biz.name)}</b> has confirmed your order <b>${mailer.esc(o.number)}</b>.</p>
+          <p>Invoice <b>${mailer.esc(txn.number)}</b> is attached. Total: <b>${mailer.esc(money(txn.total))}</b>.</p>${upi}
+          ${button(cfg.publicUrl + '/my-orders/' + o.id, 'See my order')}`);
+        await mailer.send({ to: o.email, subject: `Invoice ${txn.number} – order ${o.number} – ${req.biz.name}`, html, text: `Your order ${o.number} is confirmed. Invoice ${txn.number}, total ${money(txn.total)}, attached.`,
+          attachments: [{ filename: pdfName(txn.number), content: buf, contentType: 'application/pdf' }] });
+        emailed = true;
+      } catch (e) { console.error('[order] invoice email failed:', e.message); }
+    }
+    return { ok: true, status: o.status, published_at: o.published_at, emailed };
+  }));
+
+  /** Delete the invoice: the bill goes, stock comes back, the order waits for a new invoice. */
+  r.delete('/:id/invoice', requireBiz('manager'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const o = await db.tx(async (c) => {
+      const o = await loadOrder(req, id, c);
+      if (!o.txn_id) throw bad('This order has no invoice.');
+      const lines = await c.many('SELECT item_id, qty FROM txn_lines WHERE txn_id = $1', [o.txn_id]);
+      await applyStock(c, req.biz.id, 'sale', lines, -1, { allowNegative: true });
+      await c.q('DELETE FROM txns WHERE business_id = $1 AND id = $2', [req.biz.id, o.txn_id]);
+      return c.one(`UPDATE orders SET txn_id = NULL, total = items_total, invoiced_at = NULL, published_at = NULL,
+        status = CASE WHEN status = 'cancelled' THEN status ELSE 'new' END, updated_at = now() WHERE id = $1 RETURNING *`, [id]);
+    });
+    await activity.log(req, 'order.invoice.delete', o.number, '');
+    return { ok: true };
   }));
 
   r.put('/:id/status', requireBiz('staff'), h(async (req) => {
     const id = v.id(req.params.id);
-    const status = v.oneOf(req.body.status, Object.keys(STATUS_TEXT), { field: 'Status' });
-    const o = await db.one('SELECT * FROM orders WHERE business_id = $1 AND id = $2', [req.biz.id, id]);
-    if (!o) throw notFound('Order not found.');
+    const status = v.oneOf(req.body.status, ['confirmed', 'shipped', 'delivered', 'cancelled'], { field: 'Status' });
+    const o = await loadOrder(req, id);
     if (o.status === 'cancelled') throw bad('This order was cancelled and cannot be changed.');
-    if (status === o.status) return { ok: true };
+    if (status === o.status) return { ok: true, status };
+    if (status !== 'cancelled' && !o.published_at) throw bad('Make the invoice and publish it first. Publishing confirms the order.');
     if (status === 'cancelled') {
       if (req.role === 'staff') throw forbidden('Only a manager or the owner can cancel an order.');
       await db.tx(async (c) => {
@@ -245,7 +387,7 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
           await applyStock(c, req.biz.id, 'sale', lines, -1, { allowNegative: true });
           await c.q('DELETE FROM txns WHERE business_id = $1 AND id = $2', [req.biz.id, o.txn_id]);
         }
-        await c.q(`UPDATE orders SET status = 'cancelled', txn_id = NULL, total = total, updated_at = now() WHERE id = $1`, [id]);
+        await c.q(`UPDATE orders SET status = 'cancelled', txn_id = NULL, published_at = NULL, updated_at = now() WHERE id = $1`, [id]);
       });
     } else {
       await db.q('UPDATE orders SET status = $2, updated_at = now() WHERE id = $1', [id, status]);
@@ -255,11 +397,11 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
       if (o.email && v.bool(req.body.notify, true)) {
         try {
           const html = await mailer.layout(`Order ${o.number} ${STATUS_TEXT[status]}`, `<p>Namaste ${mailer.esc(o.name)}, your order <b>${mailer.esc(o.number)}</b> at <b>${mailer.esc(req.biz.name)}</b> is now <b>${STATUS_TEXT[status]}</b>.</p>
-            <p><a href="${mailer.esc(cfg.publicUrl)}/orders" style="display:inline-block;background:#1F4FD8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">See my orders</a></p>`);
+            ${button(cfg.publicUrl + '/my-orders/' + o.id, 'See my order')}`);
           await mailer.send({ to: o.email, subject: `Order ${o.number} ${STATUS_TEXT[status]} – ${req.biz.name}`, html, text: `Your order ${o.number} is now ${STATUS_TEXT[status]}.` });
         } catch (e) { /* email is optional */ }
       }
-      await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1,NULL,$2,$3,$4)', [o.user_id, `Order ${o.number} ${STATUS_TEXT[status]}`, req.biz.name, '/orders']);
+      await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1,NULL,$2,$3,$4)', [o.user_id, `Order ${o.number} ${STATUS_TEXT[status]}`, req.biz.name, `/my-orders/${o.id}`]);
     }
     return { ok: true, status };
   }));
