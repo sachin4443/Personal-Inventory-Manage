@@ -68,6 +68,11 @@ After any code change: **Deploy → Manage deployments → Edit → Version: New
 
 **Public catalogue links (v1.1)** let people open a view-only catalogue without signing in. They only work if *Who has access* is **Anyone**. With *Anyone with Google account*, a visitor must sign in to Google first; they still see only the catalogue.
 
+### One-click update from Windows (recommended)
+Download the repository ZIP (branch `claude/sleepy-cray-ht1ie1`), unzip it, and double-click **`tools\update-apps-script.bat`**. It installs Google's `clasp` tool if needed and asks you to log in with the owner account. Paste the Script ID and your `/exec` URL when asked. It then uploads every file in `apps-script/` and puts a **new version on the same deployment**, so the URL does not change. It needs Node.js (nodejs.org) and **Google Apps Script API: ON** at script.google.com/home/usersettings; the script opens that page for you.
+
+> If the live app still shows **"Personal Inventory"** and has no **Invoices** menu, the deployment still serves old code. Pasting files is not enough: you must also choose Deploy → Manage deployments → ✏ → **Version: New version** → Deploy.
+
 ### Upgrading to 1.2 (phone design for the Android app)
 1. Copy every file in `apps-script/` into the project (or `clasp push`). **One file is new: `Mobile.html`** (HTML file, name `Mobile`). `Index.html`, `Client.html`, `Styles.html`, `Inventory.js`, `Api.js` and `Config.js` changed.
 2. **Deploy → Manage deployments → ✏ → Version: New version → Deploy** (same URL).
