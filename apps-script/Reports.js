@@ -118,13 +118,17 @@ function csvCell_(v) {
 /** Exports a report as CSV text (downloaded by the browser) or as a private Google Sheet in Exports. */
 function exportReport_(ctx, args) {
   var type = String(args.type || '');
-  var format = oneOf_(String(args.format || 'csv'), ['csv', 'sheet', 'json'], 'Format');
+  var format = oneOf_(String(args.format || 'csv'), ['csv', 'sheet', 'json', 'pdf'], 'Format');
   var data = reportData_(type, args);
   var stamp = Utilities.formatDate(new Date(nowMs_()), APP.TZ, 'yyyy-MM-dd_HHmm');
   var result;
   if (format === 'csv') {
     var lines = [data.columns.join(',')].concat(data.rows.map(function (r) { return data.columns.map(function (c) { return csvCell_(r[c]); }).join(','); }));
     result = { name: type + '_' + stamp + '.csv', mimeType: 'text/csv', base64: Utilities.base64Encode('﻿' + lines.join('\r\n'), Utilities.Charset.UTF_8) };
+  } else if (format === 'pdf') {
+    var pdf = Utilities.newBlob(reportPdfHtml_(type, data, args), 'text/html', type + '.html').getAs('application/pdf');
+    result = { name: (REPORT_PDF_[type] ? REPORT_PDF_[type].title : type).replace(/[^A-Za-z0-9]+/g, '_') + '_' + stamp + '.pdf', mimeType: 'application/pdf',
+      base64: Utilities.base64Encode(pdf.getBytes()) };
   } else if (format === 'json') {
     result = { name: type + '_' + stamp + '.json', mimeType: 'application/json', base64: Utilities.base64Encode(JSON.stringify(data, null, 1), Utilities.Charset.UTF_8) };
   } else {
@@ -140,4 +144,73 @@ function exportReport_(ctx, args) {
   }
   logAccess_(ctx, 'report.export', type + '.' + format, 'ok');
   return result;
+}
+
+/* ---------------- v1.3: report / inventory PDF ---------------- */
+
+var REPORT_PDF_ = {
+  stock: { title: 'Inventory - Stock & Valuation', cols: ['itemId', 'title', 'category', 'grade', 'stock', 'avgCost', 'stockValue', 'sellingPrice', 'status'] },
+  lowStock: { title: 'Low Stock Report', cols: ['itemId', 'title', 'category', 'stock', 'onOrder', 'status'] },
+  sales: { title: 'Sales Report', cols: ['date', 'buyer', 'itemId', 'itemTitle', 'qty', 'unitPrice', 'discount', 'amount', 'profit', 'paymentStatus'] },
+  purchases: { title: 'Purchase Report', cols: ['date', 'seller', 'itemId', 'itemTitle', 'qty', 'unitCost', 'discount', 'landedCost', 'status'] },
+  monthly: { title: 'Monthly Summary', cols: ['month', 'orders', 'units', 'revenue', 'profit', 'spend'] },
+  category: { title: 'Inventory Valuation by Category', cols: ['category', 'items', 'units', 'stockValue', 'unitsSold', 'revenue', 'profit'] },
+  sharing: { title: 'Sharing Report', cols: ['granteeEmail', 'scopeType', 'itemCount', 'expiresAt', 'state'] },
+  invoices: { title: 'Invoices', cols: ['invoiceNo', 'type', 'issueDate', 'party', 'itemTitle', 'qty', 'total', 'status'] },
+  access: { title: 'Access Log', cols: ['ts', 'email', 'action', 'target', 'result'] }
+};
+var PDF_LABELS_ = { itemId: 'Item ID', title: 'Item', itemTitle: 'Item', category: 'Category', grade: 'Grade', stock: 'Stock', avgCost: 'Avg cost',
+  stockValue: 'Stock value', sellingPrice: 'Price', status: 'Status', onOrder: 'On order', date: 'Date', buyer: 'Customer', seller: 'Vendor',
+  qty: 'Qty', unitPrice: 'Rate', unitCost: 'Rate', discount: 'Discount', amount: 'Amount', profit: 'Profit', paymentStatus: 'Payment',
+  landedCost: 'Total', month: 'Month', orders: 'Orders', units: 'Units', revenue: 'Revenue', spend: 'Spend', items: 'Items', unitsSold: 'Sold',
+  granteeEmail: 'Shared with', scopeType: 'What', itemCount: 'Items', expiresAt: 'Expires', state: 'State', invoiceNo: 'Invoice no.',
+  type: 'Type', issueDate: 'Issued', party: 'Party', total: 'Total', ts: 'Time', email: 'Email', action: 'Action', target: 'Target', result: 'Result' };
+var PDF_MONEY_ = ['avgCost', 'stockValue', 'sellingPrice', 'unitPrice', 'unitCost', 'discount', 'amount', 'profit', 'landedCost', 'revenue', 'spend', 'total'];
+var PDF_SUM_ = ['stock', 'stockValue', 'onOrder', 'qty', 'discount', 'amount', 'profit', 'landedCost', 'orders', 'units', 'revenue', 'spend', 'items', 'unitsSold', 'total'];
+
+function reportPdfHtml_(type, data, args) {
+  var s = getSettings_();
+  var e = escHtml_;
+  var spec = REPORT_PDF_[type] || { title: type, cols: data.columns.slice(0, 10) };
+  var cols = spec.cols.filter(function (c) { return data.columns.indexOf(c) !== -1 || c === 'itemCount'; });
+  var cur = s.currency || '₹';
+  var rows = data.rows.slice(0, 3000);
+  var sums = {};
+  var cell = function (c, v) {
+    if (v === null || v === undefined || v === '') return '';
+    if (PDF_MONEY_.indexOf(c) !== -1 && typeof v === 'number') return e(cur) + ' ' + fmtMoney_(v);
+    if (typeof v === 'boolean') return v ? 'Yes' : '';
+    if (c === 'expiresAt' || c === 'ts') return e(String(v).replace('T', ' ').slice(0, 16));
+    return e(String(v));
+  };
+  var right = function (c) { return PDF_MONEY_.indexOf(c) !== -1 || PDF_SUM_.indexOf(c) !== -1; };
+  var th = 'padding:5px 6px;background:#14315F;color:#fff;font-size:10px;border:1px solid #14315F;';
+  var td = 'padding:4px 6px;border:1px solid #d5dbe3;font-size:10px;vertical-align:top;';
+  var body = rows.map(function (r, i) {
+    return '<tr style="background:' + (i % 2 ? '#f6f8fb' : '#fff') + '">' + cols.map(function (c) {
+      var v = r[c];
+      if (PDF_SUM_.indexOf(c) !== -1 && typeof v === 'number') sums[c] = (sums[c] || 0) + v;
+      return '<td style="' + td + (right(c) ? 'text-align:right;' : '') + '">' + cell(c, v) + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+  var hasSums = Object.keys(sums).length > 0 && rows.length > 1;
+  var foot = hasSums ? '<tr style="background:#fdf6e3;font-weight:bold">' + cols.map(function (c, i) {
+    var v = sums[c];
+    var txt = i === 0 ? 'Total' : v === undefined ? '' : PDF_MONEY_.indexOf(c) !== -1 ? e(cur) + ' ' + fmtMoney_(round2_(v)) : String(round2_(v));
+    return '<td style="' + td + (right(c) ? 'text-align:right;' : '') + '">' + txt + '</td>';
+  }).join('') + '</tr>' : '';
+  var range = (args.from || args.to) ? 'Period: ' + e(args.from || '…') + ' to ' + e(args.to || '…') + ' · ' : '';
+  var biz = s.businessName || s.appName;
+  return '<html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1c2430;margin:18px">' +
+    '<table style="width:100%;border-collapse:collapse"><tr><td><div style="font-size:18px;font-weight:bold;color:#14315F">' + e(biz) + '</div>' +
+      (s.businessAddress ? '<div style="color:#555;font-size:10px">' + e(s.businessAddress) + '</div>' : '') + '</td>' +
+      '<td style="text-align:right"><div style="font-size:16px;font-weight:bold">' + e(spec.title) + '</div>' +
+      '<div style="color:#555;font-size:10px">' + range + 'Generated ' + e(Utilities.formatDate(new Date(nowMs_()), APP.TZ, 'dd MMM yyyy, HH:mm')) + ' · ' + data.rows.length + ' row(s)</div></td></tr></table>' +
+    '<div style="height:3px;background:#C9A24A;margin:8px 0 10px"></div>' +
+    (rows.length ? '<table style="width:100%;border-collapse:collapse"><tr>' + cols.map(function (c) {
+      return '<th style="' + th + (right(c) ? 'text-align:right;' : 'text-align:left;') + '">' + e(PDF_LABELS_[c] || c) + '</th>';
+    }).join('') + '</tr>' + body + foot + '</table>' : '<p style="color:#555">No records.</p>') +
+    (data.rows.length > rows.length ? '<p style="color:#b26a00;font-size:10px">Only the first ' + rows.length + ' rows are included; use CSV for everything.</p>' : '') +
+    '<p style="color:#888;font-size:9px;margin-top:14px">' + e(s.appName || APP.NAME) + ' · private report — purchase costs are confidential.</p>' +
+    '</body></html>';
 }

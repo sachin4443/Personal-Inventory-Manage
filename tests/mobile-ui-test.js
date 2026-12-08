@@ -103,7 +103,7 @@ function expect(c, m) { if (!c) throw new Error(m || 'expectation failed'); }
   await step('Login: logo, "Sign in with Email OTP", email field', async () => {
     await m.waitForSelector('.m-login >> text=Sign in with Email OTP');
     expect(await m.$('body.m'), 'phone layout active');
-    expect(await m.$('.m-login svg.logo'), 'logo');
+    expect(await m.$('.m-login img.logo'), 'logo');
     expect(await m.isHidden('#topbar'), 'desktop top bar hidden');
     await shot(m, '01-login');
   });
@@ -249,6 +249,32 @@ function expect(c, m) { if (!c) throw new Error(m || 'expectation failed'); }
     await m.click('.m-sel-act:has-text("Delete")');
     await m.waitForSelector('.modal');
     await m.click('.modal-head button');
+  });
+  await step('v1.3 Inventory PDF from Items → share sheet with the PDF', async () => {
+    await tab(m, 'Items');
+    await m.click('.m-bar-btn[aria-label="Export PDF"]');
+    await m.waitForSelector('.modal:has-text("Inventory PDF")');
+    expect(/Inventory_Stock_Valuation_.*\.pdf/.test(await m.textContent('.modal')), await m.textContent('.modal'));
+    expect(await m.$('.modal .btn-wa'), 'WhatsApp option');
+    await shot(m, '14-inventory-pdf');
+    await m.click('.modal-head button');
+  });
+  await step('v1.3 Clear data: counts, dependencies, typed DELETE, only transactions', async () => {
+    await tab(m, 'More');
+    await m.click('.m-row:has-text("Clear data")');
+    await m.waitForSelector('.modal:has-text("Clear data")');
+    const btn = '.modal button:has-text("Delete selected data")';
+    expect(await m.isDisabled(btn), 'disabled before choosing');
+    await m.check('input[name=clear_items]');
+    expect(await m.isDisabled('input[name=clear_purchases]') && await m.isChecked('input[name=clear_purchases]'), 'items pulls in purchases');
+    await m.click('.modal button:has-text("Only transactions (keep items)")');
+    expect(!(await m.isChecked('input[name=clear_items]')) && await m.isChecked('input[name=clear_sales]'), 'preset');
+    await m.fill('.modal input[name=confirm]', 'DELETE');
+    await shot(m, '15-clear-data');
+    await m.click(btn);
+    await m.waitForSelector('.m-hello');
+    const r = await api(m, 'data.clearPreview', {});
+    expect(r.data.counts.sales === 0 && r.data.counts.purchases === 0 && r.data.counts.items === 1, JSON.stringify(r.data.counts));
   });
   await step('Sign out returns to the OTP login', async () => {
     await tab(m, 'More');

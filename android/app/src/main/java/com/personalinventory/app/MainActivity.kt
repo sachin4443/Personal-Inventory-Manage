@@ -289,7 +289,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Seetaram link", text))
+        cm.setPrimaryClip(ClipData.newPlainText("Seetaram Hisab link", text))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.copied)
     }
 

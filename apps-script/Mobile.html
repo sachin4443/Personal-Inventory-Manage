@@ -581,7 +581,8 @@ window.PI_MOBILE = function (C) {
       q.addEventListener('input', render);
       render();
       var selToggle = barBtn('checks', 'Select', function () { selecting = !selecting; selected = {}; selToggle.classList.toggle('on', selecting); render(); });
-      return page('Items', { back: true, right: [selToggle] }, [
+      var pdfBtn = barBtn('download', 'Export PDF', function () { C.inventoryPdf(pdfBtn); });
+      return page('Items', { back: true, right: [pdfBtn, selToggle] }, [
         h('div', { class: 'm-search-row' }, h('div', { class: 'm-in-icon grow' }, icon('search'), q), filterBtn),
         countEl, list, selBar,
         h('button', { class: 'm-fab', type: 'button', 'aria-label': 'Add item', onclick: function () { C.go('itemEdit', null); } }, icon('plus'))
@@ -859,10 +860,12 @@ window.PI_MOBILE = function (C) {
     ['access', 'Access Log', 'Sign-ins and activity', 'clock', 'orange']
   ];
   MV.reports = function () {
-    return page('Reports', { back: true }, h('div', { class: 'm-report-list' }, REPORT_CARDS.map(function (r) {
+    var pdf = h('button', { class: 'm-card m-report', type: 'button', onclick: function () { C.inventoryPdf(pdf); } },
+      h('span', { class: 'm-row-ic red' }, icon('file')), h('span', { class: 'm-row-label' }, h('b', { text: 'Inventory PDF' }), h('small', { text: 'Download or WhatsApp the full stock list' })), icon('download', 'm-chev'));
+    return page('Reports', { back: true }, h('div', { class: 'm-report-list' }, [pdf].concat(REPORT_CARDS.map(function (r) {
       return h('button', { class: 'm-card m-report', type: 'button', onclick: function () { C.go('report', r[0]); } },
         h('span', { class: 'm-row-ic ' + r[4] }, icon(r[3])), h('span', { class: 'm-row-label' }, h('b', { text: r[1] }), h('small', { text: r[2] })), icon('chevron', 'm-chev'));
-    })));
+    }))));
   };
   MV.report = function (type) {
     var card = REPORT_CARDS.filter(function (r) { return r[0] === type; })[0] || REPORT_CARDS[0];
@@ -905,7 +908,8 @@ window.PI_MOBILE = function (C) {
         moreRow('download', 'Backup & Restore', function () { C.go('backup'); }),
         moreRow('importf', 'Import (Excel/CSV)', function () { C.go('import'); }),
         moreRow('clock', 'Access Log', function () { C.go('logs'); }),
-        moreRow('sliders', 'Settings', function () { C.go('settings'); })),
+        moreRow('sliders', 'Settings', function () { C.go('settings'); }),
+        moreRow('trash', 'Clear data', function () { C.clearDataWizard(); }, 'danger')),
       h('div', { class: 'm-card m-list' },
         moreRow('help', 'Help & Support', function () { C.go('help'); }),
         moreRow('info', 'About App', function () { C.go('about'); }),
@@ -970,6 +974,8 @@ window.PI_MOBILE = function (C) {
       tip('Discounts & invoices', 'Choose % or ₹ discount in a purchase or sale. After saving a sale tap "Create invoice" to get a PDF you can download or send.'),
       tip('WhatsApp', 'Invoices, documents and item details have a WhatsApp button. Customers can enquire from a public link on WhatsApp too (set your number in Settings).'),
       tip('Sell with a public link', 'Items → select → Public link. Anyone with the link sees photos, price and availability — never your cost, notes or documents.'),
+      tip('Inventory PDF', 'Items → download icon (top bar), or Reports → Inventory PDF. Any report can also be exported as PDF, CSV or a Google Sheet.'),
+      tip('Clear data', 'More → Clear data. Tick what to remove (items, purchases, sales, invoices, photos, shares, users, logs). A full backup is taken first and you must type DELETE.'),
       tip('Privacy', 'Your data stays in your own Google Sheet and Drive. Shared people only see what you share, and you can revoke access any time.')]);
   };
   MV.about = function () {

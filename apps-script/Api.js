@@ -111,6 +111,8 @@ function routes_() {
   'backup.restoreCommit':  { auth: 'owner', fn: restoreCommit_ },
   'settings.get':       { auth: 'owner', fn: function () { return getSettingsApi_(); } },
   'settings.update':    { auth: 'owner', fn: updateSettings_ },
+  'data.clearPreview':  { auth: 'owner', fn: clearPreview_ },
+  'data.clear':         { auth: 'owner', fn: clearData_ },
   'security.drive':     { auth: 'owner', fn: drivePrivacyReport_ }
   };
   return ROUTES_MEMO_;

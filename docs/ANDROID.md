@@ -5,7 +5,7 @@ It uses the same Apps Script backend, Google Sheet and Drive folders. The backen
 
 | | |
 |---|---|
-| Ready-to-install debug APK | **`dist/Seetaram-1.2.0-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
+| Ready-to-install debug APK | **`dist/SeetaramHisab-1.3.0-debug.apk`** (built output: `android/app/build/outputs/apk/debug/app-debug.apk`) |
 | Package | `com.personalinventory.app`, version 1.0.1 (code 2) |
 | Android versions | 8.0 (API 26) to 16 (API 36) |
 | Web app it connects to | `WEB_APP_URL` in `android/gradle.properties` |
@@ -100,12 +100,12 @@ The web-app suites pass: backend 179/179, browser 29/29. Both include the v1.1 f
 
 ## 3. Install the debug APK
 
-1. Copy `dist/Seetaram-1.2.0-debug.apk` to the phone, or download it from the GitHub branch.
+1. Copy `dist/SeetaramHisab-1.3.0-debug.apk` to the phone, or download it from the GitHub branch.
 2. Open it. Allow "Install unknown apps" for your file manager or browser when Android asks.
 3. Or install from a computer with USB debugging:
 
 ```bash
-adb install -r dist/Seetaram-1.2.0-debug.apk
+adb install -r dist/SeetaramHisab-1.3.0-debug.apk
 ```
 
 The debug APK is signed with a debug key. Use it for testing and personal installs; use a release build (next section) for long-term use or Play Store.
@@ -201,6 +201,7 @@ Updating an existing deployment (**Manage deployments → Edit → New version**
 
 ## 6. Version history
 
+- **1.3.0**: Renamed to **Seetaram Hisab** with the new navy/gold logo (launcher icon, themed icon, splash). Needs web app v1.3 for **Clear data** and **Inventory / report PDF export**.
 - **1.2.0**: The app has the new **phone design** (needs web app v1.2 — copy the new `apps-script/Mobile.html` and redeploy).
   - Blue splash screen with the logo, name and tagline.
   - Email OTP login with six code boxes and a 30-second resend timer.
@@ -251,5 +252,5 @@ android/
     UrlPolicy.kt, MimeUtil.kt, ChunkAssembler.kt, BridgeMessage.kt, AppFileProvider.kt, ShareTargets.kt
   app/src/test/…          JVM unit tests
 tests/android-bridge-test.js   end-to-end bridge verification against the real web app
-dist/Seetaram-1.2.0-debug.apk
+dist/SeetaramHisab-1.3.0-debug.apk
 ```

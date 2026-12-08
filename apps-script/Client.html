@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  var S = { token: null, user: null, settings: { appName: 'Seetaram', currency: '₹' }, lists: null,
+  var S = { token: null, user: null, settings: { appName: 'Seetaram Hisab', currency: '₹' }, lists: null,
     params: {}, route: null, cache: {} };
   var TOKEN_KEY = 'pi_session';
 
@@ -36,7 +36,7 @@
     if (Array.isArray(c)) { c.forEach(function (x) { append(el, x); }); return; }
     el.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
   }
-  /** The app logo (static SVG from Index.html's <template>, cloned — no HTML strings). */
+  /** The app logo (static image from Index.html's <template>, cloned — no HTML strings). */
   function logoEl(cls) {
     var t = $('logoTpl');
     var svg = t && t.content && t.content.firstElementChild ? t.content.firstElementChild.cloneNode(true) : h('span');
@@ -511,6 +511,7 @@
       } });
       return h('div', null,
         h('div', { class: 'row' }, h('h1', { text: 'Inventory', style: 'flex:1' }),
+          h('button', { class: 'btn btn-secondary', text: '📄 Export PDF', onclick: function (e) { inventoryPdf(e.target); } }),
           h('button', { class: 'btn', text: '+ Add item', onclick: function () { itemForm(null, L, cols); } })),
         h('div', { class: 'card row' }, h('div', { style: 'flex:2;min-width:200px' }, q), fCat, fStatus, fCol),
         h('div', { class: 'row', style: 'margin-bottom:10px' }, h('label', { class: 'check' }, allBox, 'Select all shown'), selInfo,
@@ -1189,6 +1190,76 @@
   var REPORTS = [['stock', 'Stock & valuation'], ['lowStock', 'Low stock / sold out'], ['sales', 'Sales & profit'], ['purchases', 'Purchases'],
     ['monthly', 'Monthly summary'], ['category', 'By category'], ['sharing', 'Sharing (who has access to what)'], ['invoices', 'Invoices'], ['access', 'Access log']];
 
+  /** v1.3: whole inventory (stock & valuation) as a PDF → view / WhatsApp / download. */
+  function inventoryPdf(btn) {
+    busy(btn, api('reports.export', { type: 'stock', format: 'pdf' })).then(function (r) {
+      shareSheet({ title: 'Inventory PDF', text: r.name, file: { name: r.name, mime: r.mimeType, base64: r.base64 } });
+    }).catch(fail);
+  }
+
+  /* ---------------- v1.3: clear data (owner) ---------------- */
+  var CLEAR_INFO = [
+    ['items', 'Items / Inventory', 'All coins & notes. Also removes their purchases, sales, invoices and photos/documents.'],
+    ['purchases', 'Purchases', 'All purchase entries (and their purchase vouchers).'],
+    ['sales', 'Sales', 'All sale entries (and their invoices).'],
+    ['invoices', 'Invoices & vouchers', 'All issued invoice / voucher records. Numbering starts again from 0001.'],
+    ['files', 'Photos & documents', 'Item images, bills and documents (moved to Google Drive trash).'],
+    ['groups', 'Collections & albums', 'All collections and albums (items stay).'],
+    ['sharing', 'Shares & public links', 'Every share and public catalogue link (they stop working).'],
+    ['users', 'Invited users', 'Everyone you invited (your owner account stays).'],
+    ['logs', 'Access log', 'Sign-in and activity history.']
+  ];
+  function clearDataWizard() {
+    api('data.clearPreview').then(function (pv) {
+      var c = pv.counts, boxes = {};
+      var notes = {};
+      function deps() {
+        var itemsOn = boxes.items.checked;
+        ['purchases', 'sales', 'invoices', 'files'].forEach(function (k) {
+          if (itemsOn) { boxes[k].checked = true; boxes[k].disabled = true; notes[k].textContent = ' (needed because Items is selected)'; }
+          else { boxes[k].disabled = false; notes[k].textContent = ''; }
+        });
+        if (!boxes.invoices.checked && (boxes.sales.checked || boxes.purchases.checked)) {
+          notes.invoices.textContent = ' (' + ((boxes.sales.checked ? c.saleInvoices : 0) + (boxes.purchases.checked ? c.purchaseInvoices : 0)) + ' linked invoice/voucher(s) are removed with the entries)';
+        }
+        var n = CLEAR_INFO.filter(function (x) { return boxes[x[0]].checked; }).length;
+        go_.disabled = !n || confirmIn.value.trim() !== 'DELETE';
+      }
+      var list = h('div', { class: 'clear-list' }, CLEAR_INFO.map(function (x) {
+        boxes[x[0]] = h('input', { type: 'checkbox', name: 'clear_' + x[0], onchange: deps });
+        notes[x[0]] = h('span', { class: 'small warn-text' });
+        return h('label', { class: 'clear-row' }, boxes[x[0]], h('span', null, h('b', { text: x[1] }), ' ', h('span', { class: 'badge', text: String(c[x[0]] || 0) }), notes[x[0]], h('br'),
+          h('span', { class: 'small muted', text: x[2] })));
+      }));
+      function preset(keys) { CLEAR_INFO.forEach(function (x) { boxes[x[0]].checked = keys.indexOf(x[0]) !== -1; }); deps(); }
+      var backup = h('input', { type: 'checkbox', checked: true });
+      var confirmIn = input('confirm', '', { placeholder: 'Type DELETE', autocomplete: 'off' });
+      confirmIn.addEventListener('input', function () { deps(); });
+      var go_ = h('button', { class: 'btn btn-danger', text: 'Delete selected data', disabled: true, onclick: function (e) {
+        var parts = CLEAR_INFO.filter(function (x) { return boxes[x[0]].checked; }).map(function (x) { return x[0]; });
+        busy(e.target, api('data.clear', { parts: parts, confirm: confirmIn.value.trim(), backupFirst: backup.checked })).then(function (r) {
+          clear($('modalRoot'));
+          S.cache = {}; S.lists = null;
+          var total = Object.keys(r.removed).reduce(function (a, k) { return a + (Number(r.removed[k]) || 0); }, 0);
+          toast('Removed ' + total + ' record(s)' + (r.backup ? ' · backup saved' : ''), 'ok');
+          go(S.user.role === 'owner' ? 'dashboard' : 'shared');
+        }).catch(fail);
+      } });
+      var body = h('div', null,
+        h('p', null, 'Choose what to remove. Your owner account, settings, dropdown lists and backups are never removed.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: 'Everything (fresh start)', onclick: function () { preset(['items', 'purchases', 'sales', 'invoices', 'files', 'groups', 'sharing', 'users', 'logs']); } }),
+          h('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: 'Only transactions (keep items)', onclick: function () { preset(['purchases', 'sales', 'invoices']); } }),
+          h('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: 'Clear choices', onclick: function () { preset([]); } })),
+        list,
+        h('label', { class: 'check' }, backup, 'Take a full backup first (recommended — you can restore it from Backup & Restore)'),
+        h('div', { class: 'notice', text: 'This cannot be undone except by restoring a backup.' }),
+        field('Type DELETE to confirm', confirmIn), h('div', { class: 'modal-foot', style: 'padding:10px 0 0;border:0' }, go_));
+      modal('Clear data', body, [], { wide: true });
+      deps();
+    }).catch(fail);
+  }
+
   function reportView(defaultType, title) {
     var typeSel = select('type', REPORTS.map(function (r) { return { value: r[0], label: r[1] }; }), defaultType);
     var from = input('from', '', { type: 'date' }), to = input('to', '', { type: 'date' });
@@ -1202,16 +1273,18 @@
     }
     function exp(format, btn) {
       busy(btn, api('reports.export', Object.assign({ format: format }, args()))).then(function (r) {
+        if (format === 'pdf') return shareSheet({ title: 'Report PDF', text: r.name, file: { name: r.name, mime: r.mimeType, base64: r.base64 } });
         if (r.sheet) modal('Exported to Google Sheets', h('div', null, h('p', { text: r.name + ' was saved in your private Exports folder.' }), h('a', { href: r.url, target: '_blank', rel: 'noopener', text: 'Open sheet' })), []);
         else downloadB64(r.name, r.mimeType, r.base64);
       }).catch(fail);
     }
     [typeSel, from, to].forEach(function (el) { el.addEventListener('change', run); });
     run();
+    var b0 = h('button', { class: 'btn btn-sm', text: '📄 Export PDF', onclick: function () { exp('pdf', b0); } });
     var b1 = h('button', { class: 'btn btn-secondary btn-sm', text: 'Export CSV', onclick: function () { exp('csv', b1); } });
     var b2 = h('button', { class: 'btn btn-secondary btn-sm', text: 'Export JSON', onclick: function () { exp('json', b2); } });
     var b3 = h('button', { class: 'btn btn-secondary btn-sm', text: 'Export to Google Sheet', onclick: function () { exp('sheet', b3); } });
-    return h('div', null, h('h1', { text: title }), h('div', { class: 'card row' }, field('Report', typeSel), field('From', from), field('To', to), h('div', { class: 'spacer' }), b1, b2, b3), out);
+    return h('div', null, h('h1', { text: title }), h('div', { class: 'card row' }, field('Report', typeSel), field('From', from), field('To', to), h('div', { class: 'spacer' }), b0, b1, b2, b3), out);
   }
   VIEWS.reports = function () { return reportView('stock', 'Reports'); };
   VIEWS.logs = function () { return reportView('access', 'Access & activity log'); };
@@ -1296,7 +1369,10 @@
         h('div', { class: 'card' }, h('h2', { text: 'Google Drive privacy', style: 'margin-top:0' }),
           h('p', { class: 'muted', text: 'Images, documents, backups and the database live in private folders in your Drive. Shared users never get Drive access — files are streamed through the app after a permission check.' }),
           h('div', { class: 'row' }, chk, fix), privacyOut),
-        h('div', { class: 'card danger-zone' }, h('h2', { text: 'Sessions', style: 'margin-top:0' }), out));
+        h('div', { class: 'card danger-zone' }, h('h2', { text: 'Sessions', style: 'margin-top:0' }), out),
+        h('div', { class: 'card danger-zone' }, h('h2', { text: 'Clear data', style: 'margin-top:0' }),
+          h('p', { class: 'muted', text: 'Remove test entries or start fresh: choose items, purchases, sales, invoices, photos, shares, users or logs. A backup is taken first.' }),
+          h('button', { class: 'btn btn-danger', text: 'Clear data…', onclick: function () { clearDataWizard(); } })));
     });
   };
 
@@ -1439,7 +1515,7 @@
     withBlank: withBlank, formData: formData, table: table, readFileB64: readFileB64, b64ToBlob: b64ToBlob, downloadB64: downloadB64,
     copyText: copyText, shareSheet: shareSheet, showPdf: showPdf, discountText: discountText, invoiceDialog: invoiceDialog,
     openInvoice: openInvoice, VIEWS: VIEWS, go: go, lists: lists, itemsCached: itemsCached, bulkDelete: bulkDelete,
-    publicLinkWizard: publicLinkWizard, shareWizard: shareWizard, filesSection: filesSection, logoEl: logoEl, itemShareText: itemShareText,
+    publicLinkWizard: publicLinkWizard, shareWizard: shareWizard, clearDataWizard: clearDataWizard, inventoryPdf: inventoryPdf, filesSection: filesSection, logoEl: logoEl, itemShareText: itemShareText,
     reportView: reportView, signedOut: signedOut, onLoggedIn: onLoggedIn, itemOptions: itemOptions, viewFile: viewFile, openShared: openShared
   };
   var M = typeof window.PI_MOBILE === 'function' ? window.PI_MOBILE(CORE) : null;
@@ -1451,6 +1527,7 @@
   $('menuBtn').addEventListener('click', function () { $('sidenav').classList.toggle('open'); });
 
   function boot(params) {
+    var tl = $('topLogo'); if (tl && !tl.firstChild) tl.appendChild(logoEl());
     S.params = { invite: params.invite || null, share: params.share || null };
     if (params.pub) return window.APP_CONFIGURED ? renderPublic(params.pub) : renderLogin(); // public catalogue: no sign-in, no session used
     S.mobile = !!(M && M.shouldUse(params.ui));

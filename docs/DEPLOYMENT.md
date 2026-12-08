@@ -73,10 +73,19 @@ Download the repository ZIP (branch `claude/sleepy-cray-ht1ie1`), unzip it, and 
 
 > If the live app still shows **"Personal Inventory"** and has no **Invoices** menu, the deployment still serves old code. Pasting files is not enough: you must also choose Deploy → Manage deployments → ✏ → **Version: New version** → Deploy.
 
+### Upgrading to 1.3 (Seetaram Hisab)
+1. Run `tools\update-apps-script.bat` (it uploads every file and deploys a new version), or copy every file in `apps-script/` by hand. **One file is new: `DataReset.js`**. Then **Deploy → Manage deployments → ✏ → Version: New version → Deploy**.
+2. On the first request, schema 4 renames the default app name ("Personal Inventory" or "Seetaram") to **Seetaram Hisab**. A custom name is kept. No data changes.
+3. Install `dist/SeetaramHisab-1.3.0-debug.apk` over the old app (new launcher icon and splash).
+
+New in 1.3:
+- **Clear data** (owner only): More → Clear data in the app, or Settings → Danger zone in a browser. Choose what to remove: items, purchases, sales, invoices, photos/documents, collections, sharing, invited users or the access log. Removing items also removes their purchases, sales, invoices and files. A full backup is taken first by default, and nothing is deleted if it fails. You must type `DELETE`. Drive files go to the Drive trash. Invoice numbering starts again from 0001 after invoices are cleared. Settings, dropdown lists, backups and the owner account are never touched.
+- **PDF export**: Items → download icon, Reports → Inventory PDF, or **Export PDF** on any report. The PDF opens the share sheet (WhatsApp / Download).
+
 ### Upgrading to 1.2 (phone design for the Android app)
 1. Copy every file in `apps-script/` into the project (or `clasp push`). **One file is new: `Mobile.html`** (HTML file, name `Mobile`). `Index.html`, `Client.html`, `Styles.html`, `Inventory.js`, `Api.js` and `Config.js` changed.
 2. **Deploy → Manage deployments → ✏ → Version: New version → Deploy** (same URL).
-3. Install `dist/Seetaram-1.2.0-debug.apk` over the old app. There is no database change in 1.2.
+3. Install the latest APK (now `dist/SeetaramHisab-1.3.0-debug.apk`) over the old app. There is no database change in 1.2.
 
 The phone layout is used automatically inside the Android app. Browsers keep the classic layout; to preview the phone layout in a browser, add `?ui=mobile` to the web-app URL (`?ui=classic` goes back).
 

@@ -53,7 +53,7 @@ t('Lists seeded from the uploaded workbook (categories, grades, low-stock=2)', (
 });
 t('Drive folder tree created and private', () => {
   const names = [...state.files.values()].filter((f) => f.folder).map((f) => f.name);
-  ['Seetaram (Private)', 'Images', 'Documents', 'Backups', 'Imports', 'Exports', 'Database'].forEach((n) => ok(names.includes(n), n));
+  ['Seetaram Hisab (Private)', 'Images', 'Documents', 'Backups', 'Imports', 'Exports', 'Database'].forEach((n) => ok(names.includes(n), n));
   return ctx.verifyDrivePrivacy_().ok;
 });
 t('Database spreadsheet moved into Database folder (not My Drive root)', () => {
@@ -533,8 +533,8 @@ t('Old sheets without discount columns / Invoices / PublicLinks are upgraded on 
   });
   const tok = g.ctx.apiCall({ action: 'auth.googleAccount', args: {} }).data.token;
   const it = g.ctx.apiCall({ token: tok, action: 'items.get', args: { itemId: 'INN-001' } }).data;
-  ok(g.state.props.SCHEMA_VERSION === '3', 'schema version ' + g.state.props.SCHEMA_VERSION);
-  ok(g.ctx.getSettings_().appName === 'Seetaram', 'old default app name renamed: ' + g.ctx.getSettings_().appName);
+  ok(g.state.props.SCHEMA_VERSION === '4', 'schema version ' + g.state.props.SCHEMA_VERSION);
+  ok(g.ctx.getSettings_().appName === 'Seetaram Hisab', 'old default app name renamed: ' + g.ctx.getSettings_().appName);
   ok(ss.getSheetByName('Invoices') && ss.getSheetByName('PublicLinks'), 'new sheets created');
   const hdr = ss.getSheetByName('Purchases').getRange(1, 1, 1, ss.getSheetByName('Purchases').getLastColumn()).getValues()[0];
   ok(['discountType', 'discountValue', 'discount'].every((c) => hdr.includes(c)), 'discount columns added');
@@ -719,16 +719,106 @@ t('A public token is NOT an email share: it does not grant shared.* access to si
 t('Shared / invited users cannot use any v1.1 owner action', () => ['invoices.create', 'invoices.pdf', 'invoices.list', 'items.bulkDelete', 'items.bulkDeleteCheck', 'publicLinks.create', 'publicLinks.list', 'publicLinks.revoke']
   .every((a) => errCode(call(carolToken, a, { itemIds: [pubItem], type: 'sale', refId: 'x', scopeType: 'item', scopeIds: [pubItem] })) === 'FORBIDDEN'));
 t('Anonymous visitors cannot use owner v1.1 actions either', () => ['invoices.pdf', 'items.bulkDelete', 'publicLinks.list'].every((a) => errCode(call(null, a, {})) === 'UNAUTHENTICATED'));
-t('Rename to Seetaram keeps a custom app name the owner chose', () => {
+t('Rename keeps a custom app name the owner chose', () => {
   const g = createGas({ owner: OWNER });
   g.state.activeUser = OWNER; g.ctx.setupApp();
   g.ctx.withLock_(() => g.ctx.setSetting_('appName', 'Sharma Collection'));
   g.state.props.SCHEMA_VERSION = '2';
   g.ctx.apiCall({ action: 'auth.config', args: {} });
-  return g.state.props.SCHEMA_VERSION === '3' && g.ctx.getSettings_().appName === 'Sharma Collection';
+  return g.state.props.SCHEMA_VERSION === '4' && g.ctx.getSettings_().appName === 'Sharma Collection';
 });
-t('New installs are named Seetaram', () => ctx.APP.NAME === 'Seetaram' && ctx.DEFAULT_SETTINGS.appName === 'Seetaram');
+t('v1.3: the v1.2 default name "Seetaram" becomes "Seetaram Hisab"', () => {
+  const g = createGas({ owner: OWNER });
+  g.state.activeUser = OWNER; g.ctx.setupApp();
+  g.ctx.withLock_(() => g.ctx.setSetting_('appName', 'Seetaram'));
+  g.state.props.SCHEMA_VERSION = '3';
+  g.ctx.apiCall({ action: 'auth.config', args: {} });
+  return g.state.props.SCHEMA_VERSION === '4' && g.ctx.getSettings_().appName === 'Seetaram Hisab';
+});
+t('New installs are named Seetaram Hisab', () => ctx.APP.NAME === 'Seetaram Hisab' && ctx.DEFAULT_SETTINGS.appName === 'Seetaram Hisab');
 t('Public links are backed up and restore only as a security table (opt-in)', () => ctx.RESTORE_SECURITY_TABLES.includes('PublicLinks') && ctx.RESTORE_DATA_TABLES.includes('Invoices'));
+
+/* ======================================================================= */
+group('v1.3: inventory PDF & clear data');
+t('Report PDF: inventory with labels, money, totals; HTML in data is escaped', () => {
+  const html = ctx.reportPdfHtml_('stock', ctx.reportData_('stock', {}), {});
+  ok(html.indexOf('Inventory - Stock &amp; Valuation') !== -1 || html.indexOf('Inventory - Stock & Valuation') !== -1, 'title');
+  ok(html.indexOf('>Stock value<') !== -1 && html.indexOf('>Total<') !== -1, 'labels + total row');
+  ok(html.indexOf('PRIVATE-NOTE') === -1, 'private notes never in the PDF');
+  const evil = ctx.reportPdfHtml_('lowStock', { columns: ['itemId', 'title', 'category', 'stock', 'onOrder', 'status'], rows: [{ itemId: 'X', title: '<script>x</script>', stock: 0 }] }, {});
+  return evil.indexOf('<script>x') === -1 && evil.indexOf('&lt;script&gt;') !== -1;
+});
+t('Every report exports as PDF (owner only)', () => {
+  const tok = otpLogin(OWNER);
+  ['stock', 'lowStock', 'sales', 'purchases', 'monthly', 'category', 'invoices', 'sharing', 'access'].forEach((type) => {
+    const r = okCall(tok, 'reports.export', { type, format: 'pdf' });
+    ok(r.mimeType === 'application/pdf' && /\.pdf$/.test(r.name) && r.base64.length > 10, type);
+  });
+  return errCode(call(carolToken, 'reports.export', { type: 'stock', format: 'pdf' })) === 'FORBIDDEN';
+});
+t('Clear data is owner-only (invited users / anonymous refused)', () =>
+  ['data.clear', 'data.clearPreview'].every((a) => errCode(call(carolToken, a, { parts: ['items'], confirm: 'DELETE' })) === 'FORBIDDEN' && errCode(call(null, a, { parts: ['items'], confirm: 'DELETE' })) === 'UNAUTHENTICATED'));
+{
+  // A separate install, so the main data set used by the other groups is untouched.
+  const g = createGas({ owner: OWNER });
+  g.state.activeUser = OWNER; g.ctx.setupApp();
+  const C = (action, args) => { const r = g.ctx.apiCall({ token: gTok, action, args: args || {} }); if (!r.ok) throw new Error(action + ': ' + JSON.stringify(r.error)); return r.data; };
+  const E = (action, args) => { const r = g.ctx.apiCall({ token: gTok, action, args: args || {} }); return r.ok ? 'OK' : r.error.code; };
+  let gTok = g.ctx.apiCall({ action: 'auth.googleAccount', args: {} }).data.token;
+  const a = C('items.create', { item: { category: 'Indian Note', title: 'A', sellingPrice: 10 } });
+  const b = C('items.create', { item: { category: 'Indian Coin', title: 'B', sellingPrice: 20 } });
+  C('purchases.save', { purchase: { itemId: a.itemId, qty: 5, unitCost: 3, status: 'Received' } });
+  const p2 = C('purchases.save', { purchase: { itemId: b.itemId, qty: 5, unitCost: 4, status: 'Received' } });
+  const s1 = C('sales.save', { sale: { itemId: a.itemId, qty: 1, unitPrice: 10, orderStatus: 'Delivered' } });
+  C('invoices.create', { type: 'sale', refId: s1.saleId });
+  C('invoices.create', { type: 'purchase', refId: p2.purchaseId });
+  const img = C('files.upload', { itemId: a.itemId, kind: 'image', name: 'a.png', mimeType: 'image/png', base64: PNG });
+  C('collections.save', { name: 'Col', itemIds: [a.itemId] });
+  C('users.invite', { email: ALICE, name: 'Alice', notify: false });
+  C('publicLinks.create', { title: 'Cat', scopeType: 'items', scopeIds: [a.itemId, b.itemId], showPrice: true });
+  C('settings.update', { settings: { businessName: 'Keep Me Shop' } });
+  t('Clear data: preview shows counts per kind', () => {
+    const c = C('data.clearPreview').counts;
+    eq([c.items, c.purchases, c.sales, c.invoices, c.saleInvoices, c.purchaseInvoices, c.files, c.groups, c.sharing, c.users], [2, 2, 1, 2, 1, 1, 1, 1, 1, 1]);
+    return c.logs > 0;
+  });
+  t('Clear data refuses without typed DELETE or with nothing chosen', () =>
+    E('data.clear', { parts: ['sales'] }) === 'VALIDATION' && E('data.clear', { parts: ['sales'], confirm: 'delete' }) === 'VALIDATION' &&
+    E('data.clear', { parts: [], confirm: 'DELETE' }) === 'VALIDATION' && E('data.clear', { parts: ['bogus'], confirm: 'DELETE' }) === 'VALIDATION' &&
+    C('data.clearPreview').counts.sales === 1);
+  t('Clear "sales" only: sales + sale invoices go, purchases/vouchers/items stay; backup taken first', () => {
+    const r = C('data.clear', { parts: ['sales'], confirm: 'DELETE' });
+    const c = C('data.clearPreview').counts;
+    ok(r.backup && /pre-clear/.test(r.backup.name), 'backup ' + JSON.stringify(r.backup));
+    ok(g.ctx.dbAll_('BackupLog').some((x) => x.type === 'pre-clear' && x.status === 'ok'), 'backup logged');
+    eq([c.sales, c.saleInvoices, c.purchaseInvoices, c.purchases, c.items], [0, 0, 1, 2, 2]);
+    eq(r.removed, { sales: 1, invoices: 1 });
+    return C('items.get', { itemId: a.itemId }).stock === 5; // the sale no longer counts
+  });
+  t('Clear "items" also removes purchases, invoices and files (Drive file trashed); settings & lists kept', () => {
+    const driveId = g.ctx.dbAll_('Files')[0].driveFileId;
+    const r = C('data.clear', { parts: ['items'], confirm: 'DELETE', backupFirst: false });
+    const c = C('data.clearPreview').counts;
+    eq(Object.keys(r.auto).sort(), ['files', 'invoices', 'purchases', 'sales']);
+    ok(r.backup === null, 'no backup when switched off');
+    eq([c.items, c.purchases, c.sales, c.invoices, c.files], [0, 0, 0, 0, 0]);
+    ok(g.state.files.get(driveId).trashed === true, 'drive file in trash');
+    ok(E('files.get', { fileId: img.fileId, mode: 'view' }) !== 'OK', 'file no longer served');
+    ok(C('settings.get').settings.businessName === 'Keep Me Shop', 'settings kept');
+    ok(C('settings.get').lists.category.length > 0, 'lists kept');
+    ok(c.groups === 1 && c.sharing === 1, 'groups and links untouched (not chosen)');
+    // a new item starts numbering again
+    return C('items.create', { item: { category: 'Indian Note', title: 'Fresh' } }).itemId === 'INN-001';
+  });
+  t('Clear users/sharing/groups/logs: invited users removed, owner stays signed in', () => {
+    C('data.clear', { parts: ['users', 'sharing', 'groups', 'logs'], confirm: 'DELETE', backupFirst: false });
+    const c = C('data.clearPreview').counts;
+    eq([c.users, c.sharing, c.groups], [0, 0, 0]);
+    ok(g.ctx.dbAll_('Users').some((u) => u.role === 'owner'), 'owner row kept');
+    ok(g.ctx.dbAll_('AccessLog').some((l) => l.action === 'data.clear'), 'the clear itself is logged');
+    return E('items.list') === 'OK';
+  });
+}
 
 /* ======================================================================= */
 group('Web app shell');

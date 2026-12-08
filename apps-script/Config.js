@@ -9,9 +9,9 @@
  */
 
 var APP = {
-  NAME: 'Seetaram',
-  VERSION: '1.2.0',
-  SCHEMA_VERSION: 3,   // bump when SCHEMA changes; the first API call after deploy migrates the sheets
+  NAME: 'Seetaram Hisab',
+  VERSION: '1.3.0',
+  SCHEMA_VERSION: 4,   // bump when SCHEMA changes; the first API call after deploy migrates the sheets
   TZ: 'Asia/Kolkata',
 
   // Session lifetimes
