@@ -19,7 +19,7 @@
         android:visibility="gone"
         android:max="100" />
 
-    <!-- v1.3 splash: navy, Seetaram Hisab logo (with name), tagline, white wave, spinner -->
+    <!-- Splash: maroon, Seetaram Hisab logo (with name), tagline, white wave, spinner -->
     <FrameLayout
         android:id="@+id/loadingOverlay"
         android:layout_width="match_parent"
@@ -46,8 +46,8 @@
             android:paddingEnd="32dp">
 
             <ImageView
-                android:layout_width="210dp"
-                android:layout_height="210dp"
+                android:layout_width="240dp"
+                android:layout_height="240dp"
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/splash_logo" />
 

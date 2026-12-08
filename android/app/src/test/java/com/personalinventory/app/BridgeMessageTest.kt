@@ -6,13 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeMessageTest {
-    private val tok = "0123456789abcdef".repeat(4)
+    private val secret = "0123456789abcdef".repeat(4)
 
     @Test fun parsesKnownMessages() {
-        assertTrue(BridgeMessage.parse("""{"t":"hello"}""") is BridgeMessage.Hello)
         assertTrue(BridgeMessage.parse("""{"t":"app-ready"}""") is BridgeMessage.AppReady)
-        assertEquals(BridgeMessage.Session(tok), BridgeMessage.parse("""{"t":"session","token":"$tok"}"""))
-        assertEquals(BridgeMessage.Session(null), BridgeMessage.parse("""{"t":"session","token":null}"""))
         assertEquals(BridgeMessage.Copy("x"), BridgeMessage.parse("""{"t":"copy","text":"x"}"""))
         assertEquals(BridgeMessage.BackResult(3, true), BridgeMessage.parse("""{"t":"back-result","id":3,"handled":true}"""))
         val f = BridgeMessage.parse("""{"t":"file","id":"f1","kind":"view","name":"a.pdf","mime":"application/pdf","seq":0,"total":1,"data":"QUJD"}""")
@@ -21,7 +18,7 @@ class BridgeMessageTest {
 
     @Test fun rejectsBadInput() {
         assertNull(BridgeMessage.parse("not json"))
-        assertNull(BridgeMessage.parse("""{"t":"session","token":"<script>"}"""))
+        assertNull(BridgeMessage.parse("""{"t":"hello"}"""))
         assertNull(BridgeMessage.parse("""{"t":"unknown"}"""))
         assertNull(BridgeMessage.parse("""{"t":"file","id":"f1"}"""))
         assertNull(BridgeMessage.parse(null))
@@ -47,5 +44,23 @@ class BridgeMessageTest {
         listOf("red", "#FFF", "#12345678", "rgb(0,0,0)", "#GGGGGG", "").forEach {
             assertNull(it, BridgeMessage.parse("""{"t":"theme","color":"$it"}"""))
         }
+    }
+
+    @Test fun parsesFingerprintRequests() {
+        assertEquals(BridgeMessage.Bio(1, "status"), BridgeMessage.parse("""{"t":"bio","op":"status","id":1}"""))
+        assertEquals(BridgeMessage.Bio(2, "unlock"), BridgeMessage.parse("""{"t":"bio","op":"unlock","id":2}"""))
+        assertEquals(BridgeMessage.Bio(3, "enroll", 7, secret, "a@b.in"),
+            BridgeMessage.parse("""{"t":"bio","op":"enroll","id":3,"data":{"deviceId":7,"secret":"$secret","email":"a@b.in"}}"""))
+        assertNull(BridgeMessage.parse("""{"t":"bio","op":"enroll","id":3,"data":{"deviceId":7,"secret":"short"}}"""))
+        assertNull(BridgeMessage.parse("""{"t":"bio","op":"enroll","id":3,"data":{"deviceId":0,"secret":"$secret"}}"""))
+        assertNull(BridgeMessage.parse("""{"t":"bio","op":"steal","id":1}"""))
+        assertNull(BridgeMessage.parse("""{"t":"bio","op":"status"}"""))
+    }
+
+    @Test fun parsesReminders() {
+        val r = BridgeMessage.parse("""{"t":"reminders","list":[{"id":5,"title":"Collect","body":"Mohan","at":1800000000000},{"id":0,"title":"bad","at":1},{"id":6,"title":"","at":5}]}""")
+        assertEquals(BridgeMessage.Reminders(listOf(ReminderScheduler.Reminder(5, "Collect", "Mohan", 1800000000000))), r)
+        assertEquals(BridgeMessage.Reminders(emptyList()), BridgeMessage.parse("""{"t":"reminders","list":[]}"""))
+        assertNull(BridgeMessage.parse("""{"t":"reminders"}"""))
     }
 }

@@ -1,24 +1,28 @@
 package com.personalinventory.app
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Messages that bridge.js sends to native code. Parsing is unit-tested. */
 sealed class BridgeMessage {
-    object Hello : BridgeMessage()
     object AppReady : BridgeMessage()
-    data class Session(val token: String?) : BridgeMessage()
     data class Copy(val text: String) : BridgeMessage()
     data class BackResult(val id: Int, val handled: Boolean) : BridgeMessage()
     data class Error(val message: String) : BridgeMessage()
     data class File(val chunk: ChunkAssembler.FileChunk) : BridgeMessage()
-    /** v1.1: share text (no file) to WhatsApp or any app. */
+    /** Share text (no file) to WhatsApp or any app. */
     data class ShareText(val text: String, val target: String) : BridgeMessage()
-    /** v1.2: colour of the web page's top bar, so the status bar matches (#RRGGBB only). */
+    /** Colour of the web page's top bar, so the status bar matches (#RRGGBB only). */
     data class Theme(val color: Int, val dark: Boolean) : BridgeMessage()
+    /** Fingerprint sign-in: op = status | enroll | unlock | clear; replied to with the same id. */
+    data class Bio(val id: Int, val op: String, val deviceId: Long = 0, val secret: String = "", val email: String = "") : BridgeMessage()
+    /** Upcoming reminders to show as phone notifications. */
+    data class Reminders(val list: List<ReminderScheduler.Reminder>) : BridgeMessage()
 
     companion object {
-        private val TOKEN = Regex("^[a-f0-9]{40,128}$")
         private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
+        private val SECRET = Regex("^[a-f0-9]{64}$")
+        private val BIO_OPS = setOf("status", "enroll", "unlock", "clear")
 
         /** Parses #RRGGBB to an opaque ARGB int; dark = white status-bar icons are needed. */
         fun theme(hex: String): Theme? {
@@ -29,20 +33,42 @@ sealed class BridgeMessage {
             return Theme((0xFF shl 24) or rgb, luma < 160)
         }
 
+        private fun bio(o: JSONObject): Bio? {
+            val op = o.optString("op")
+            val id = o.optInt("id", -1)
+            if (op !in BIO_OPS || id < 0) return null
+            if (op != "enroll") return Bio(id, op)
+            val d = o.optJSONObject("data") ?: return null
+            val deviceId = d.optLong("deviceId", 0)
+            val secret = d.optString("secret")
+            if (deviceId <= 0 || !SECRET.matches(secret)) return null
+            return Bio(id, op, deviceId, secret, d.optString("email").take(200))
+        }
+
+        private fun reminders(a: JSONArray?): Reminders? {
+            a ?: return null
+            val out = ArrayList<ReminderScheduler.Reminder>()
+            for (i in 0 until minOf(a.length(), 50)) {
+                val o = a.optJSONObject(i) ?: continue
+                val id = o.optLong("id", 0); val at = o.optLong("at", 0)
+                val title = o.optString("title").take(150)
+                if (id <= 0 || at <= 0 || title.isBlank()) continue
+                out += ReminderScheduler.Reminder(id, title, o.optString("body").take(200), at)
+            }
+            return Reminders(out)
+        }
+
         fun parse(raw: String?): BridgeMessage? {
             if (raw == null || raw.length > 1_000_000) return null
             val o = try { JSONObject(raw) } catch (_: Exception) { return null }
             return when (o.optString("t")) {
-                "hello" -> Hello
                 "app-ready" -> AppReady
-                "session" -> {
-                    val tok = if (o.isNull("token")) null else o.optString("token")
-                    if (tok != null && !TOKEN.matches(tok)) null else Session(tok)
-                }
                 "copy" -> Copy(o.optString("text").take(5000))
                 "back-result" -> BackResult(o.optInt("id", -1), o.optBoolean("handled", false))
                 "theme" -> theme(o.optString("color"))
                 "error" -> Error(o.optString("message").take(300))
+                "bio" -> bio(o)
+                "reminders" -> reminders(o.optJSONArray("list"))
                 "shareText" -> o.optString("text").take(5000).let { if (it.isBlank()) null else ShareText(it, ShareTargets.clean(o.optString("target"))) }
                 "file" -> try {
                     File(ChunkAssembler.FileChunk(

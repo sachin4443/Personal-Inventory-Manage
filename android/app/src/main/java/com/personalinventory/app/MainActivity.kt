@@ -1,11 +1,13 @@
 package com.personalinventory.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -31,6 +33,7 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -53,12 +56,12 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Hosts the existing Seetaram (formerly "Personal Inventory") web app (unchanged Apps Script deployment).
+ * Hosts the Seetaram Hisab web app (https://<APP_HOST>, Node.js server on IIS).
  *
- * All data, authentication (email OTP), permissions and sharing rules stay on the
- * server exactly as in the browser. The app adds what a plain WebView lacks:
- * camera/gallery/PDF uploads, file downloads, PDF viewing, clipboard, Back button,
- * persistent sign-in, deep links, loading and error screens. See bridge.js.
+ * All data, sign-in and permissions stay on the server exactly as in the browser (session cookie).
+ * The app adds what a plain WebView lacks: fingerprint sign-in, reminder notifications,
+ * camera/gallery/PDF uploads, saving and sharing files (WhatsApp), PDF viewer, clipboard,
+ * Back button, deep links, splash, loading and error screens. See bridge.js (window.SHNative).
  */
 // WEB_MESSAGE_LISTENER and DOCUMENT_START_SCRIPT are checked in onCreate before any WebView is created.
 @SuppressLint("RequiresFeature")
@@ -68,10 +71,15 @@ class MainActivity : AppCompatActivity() {
     private var webView: WebView? = null
     private var scriptHandler: ScriptHandler? = null
 
-    private val policy = UrlPolicy(BuildConfig.DEPLOYMENT_ID)
+    private val policy = UrlPolicy(BuildConfig.APP_HOST)
     private val fileChooser = FileChooser(this)
     private val assembler = ChunkAssembler()
-    private lateinit var tokenStore: TokenStore
+    private val bioAuth by lazy { BioAuth(this) }
+    private var pendingReminders: List<ReminderScheduler.Reminder>? = null
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        pendingReminders?.let { ReminderScheduler.replaceAll(this, it) }
+        pendingReminders = null
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var appProxy: JavaScriptReplyProxy? = null
@@ -80,7 +88,7 @@ class MainActivity : AppCompatActivity() {
     private var backSeq = 0
     private var pendingBack: Runnable? = null
     private var pendingBackId = -1
-    private var currentUrl: String = BuildConfig.WEB_APP_URL
+    private var currentUrl: String = policy.home
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val fileDispatcher = Dispatchers.Default.limitedParallelism(1)
@@ -93,7 +101,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        tokenStore = TokenStore(this)
         applyInsets()
         fileChooser.cleanUp()
         File(cacheDir, "pdf").deleteRecursively()
@@ -112,7 +119,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         createWebView()
-        load(urlFromIntent(intent) ?: BuildConfig.WEB_APP_URL)
+        load(urlFromIntent(intent) ?: policy.home)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -139,6 +146,7 @@ class MainActivity : AppCompatActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             mediaPlaybackRequiresUserGesture = true
             setSupportZoom(false)
+            userAgentString = "$userAgentString SeetaramApp/${BuildConfig.VERSION_NAME}"
             builtInZoomControls = false
             loadWithOverviewMode = true
             useWideViewPort = true
@@ -147,12 +155,12 @@ class MainActivity : AppCompatActivity() {
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(wv, true) // the app runs in a *.googleusercontent.com frame
+            setAcceptThirdPartyCookies(wv, false)
         }
 
-        val origins = setOf("https://*.googleusercontent.com")
-        WebViewCompat.addWebMessageListener(wv, "PIAndroid", origins) { _, message, sourceOrigin, isMainFrame, replyProxy ->
-            if (isMainFrame || !policy.isSandboxContentHost(sourceOrigin.host) || sourceOrigin.scheme != "https") return@addWebMessageListener
+        val origins = setOf("https://${BuildConfig.APP_HOST}")
+        WebViewCompat.addWebMessageListener(wv, "SHAndroid", origins) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+            if (!isMainFrame || sourceOrigin.scheme != "https" || !sourceOrigin.host.equals(BuildConfig.APP_HOST, true)) return@addWebMessageListener
             onBridgeMessage(message, replyProxy)
         }
         val js = assets.open("bridge.js").bufferedReader().use { it.readText() }
@@ -178,6 +186,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun urlFromIntent(intent: Intent?): String? {
         intent ?: return null
+        intent.getStringExtra(EXTRA_PATH)?.let { p -> return policy.pathUrl(p) }
         return when (intent.action) {
             Intent.ACTION_VIEW -> policy.urlForIntent(intent.dataString)
                 ?: run { toast(R.string.link_not_supported); null }
@@ -192,16 +201,14 @@ class MainActivity : AppCompatActivity() {
     private fun onBridgeMessage(message: WebMessageCompat, proxy: JavaScriptReplyProxy) {
         val msg = BridgeMessage.parse(message.data) ?: return
         when (msg) {
-            BridgeMessage.Hello -> tokenStore.load()?.let { token ->
-                proxy.postMessage(JSONObject().put("t", "restore").put("token", token).toString())
-            }
             BridgeMessage.AppReady -> {
                 appProxy = proxy
                 appReady = true
                 handler.removeCallbacks(hideOverlay)
                 handler.postDelayed(hideOverlay, 150)
             }
-            is BridgeMessage.Session -> if (msg.token != null) tokenStore.save(msg.token) else tokenStore.clear()
+            is BridgeMessage.Bio -> onBio(msg, proxy)
+            is BridgeMessage.Reminders -> onReminders(msg.list)
             is BridgeMessage.Copy -> copyToClipboard(msg.text)
             is BridgeMessage.BackResult -> onBackResult(msg)
             is BridgeMessage.Error -> snack(msg.message)
@@ -216,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val file = withContext(fileDispatcher) { assembler.add(chunk) } ?: return@launch
                 when (file.kind) {
-                    "view" -> openPdfViewOnly(file)
+                    "view" -> openPdf(file)
                     "share" -> shareFile(file)
                     else -> saveDownload(file)
                 }
@@ -246,13 +253,53 @@ class MainActivity : AppCompatActivity() {
         catch (_: ActivityNotFoundException) { toast(R.string.no_app_to_open) }
     }
 
-    /** "View" of a PDF the user may not download: shown in-app only, screenshot-protected, deleted on close. */
-    private suspend fun openPdfViewOnly(file: ChunkAssembler.CompleteFile) {
-        val tmp = withContext(Dispatchers.IO) {
-            val dir = File(cacheDir, "pdf").apply { mkdirs() }
-            File(dir, "view_${System.nanoTime()}.pdf").apply { writeBytes(file.bytes) }
+    /** Opens a PDF (invoice, report) in the in-app viewer, with Share / Open with. */
+    private suspend fun openPdf(file: ChunkAssembler.CompleteFile) {
+        val uri = withContext(Dispatchers.IO) {
+            val dir = File(cacheDir, "share").apply { mkdirs() }
+            dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000) it.delete() }
+            val out = File(dir, MimeUtil.safeFileName(file.name, "application/pdf", "document")).apply { writeBytes(file.bytes) }
+            androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", out)
         }
-        startActivity(PdfViewerActivity.intent(this, Uri.fromFile(tmp), file.name, viewOnly = true))
+        startActivity(PdfViewerActivity.intent(this, uri, file.name, viewOnly = false))
+    }
+
+    // ---------------------------------------------------------------- fingerprint + reminders
+
+    private fun reply(proxy: JavaScriptReplyProxy, id: Int, data: JSONObject?, error: String?) {
+        val m = JSONObject().put("t", "reply").put("id", id).put("ok", error == null)
+        if (data != null) m.put("data", data)
+        if (error != null) m.put("error", error)
+        try { proxy.postMessage(m.toString()) } catch (_: Exception) { /* page went away */ }
+    }
+
+    private fun onBio(m: BridgeMessage.Bio, proxy: JavaScriptReplyProxy) {
+        when (m.op) {
+            "status" -> bioAuth.status().let { st ->
+                reply(proxy, m.id, JSONObject().put("available", st.available).put("enrolled", st.enrolled).put("reason", st.reason), null)
+            }
+            "clear" -> { bioAuth.clear(); reply(proxy, m.id, JSONObject(), null) }
+            "enroll" -> bioAuth.enroll(BioAuth.Credential(m.deviceId, m.secret, m.email)) { r ->
+                r.fold({ reply(proxy, m.id, JSONObject(), null) }, { e -> reply(proxy, m.id, null, e.message ?: "Fingerprint failed") })
+            }
+            "unlock" -> bioAuth.unlock { r ->
+                r.fold({ c -> reply(proxy, m.id, JSONObject().put("deviceId", c.deviceId).put("secret", c.secret).put("email", c.email), null) },
+                    { e -> reply(proxy, m.id, null, e.message ?: "Fingerprint failed") })
+            }
+        }
+    }
+
+    private fun onReminders(list: List<ReminderScheduler.Reminder>) {
+        val needAsk = list.isNotEmpty() && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        val prefs = getSharedPreferences("sh_app", MODE_PRIVATE)
+        if (needAsk && !prefs.getBoolean("asked_notifications", false)) {
+            prefs.edit().putBoolean("asked_notifications", true).apply()
+            pendingReminders = list
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        ReminderScheduler.replaceAll(this, list)
     }
 
     // ---------------------------------------------------------------- v1.1: native share
@@ -330,7 +377,6 @@ class MainActivity : AppCompatActivity() {
             val url = request.url.toString()
             return when (policy.decideMainFrame(url)) {
                 UrlPolicy.Decision.LOAD_IN_APP -> false
-                UrlPolicy.Decision.GOOGLE_SIGN_IN -> { snack(getString(R.string.google_signin_unsupported)); true }
                 UrlPolicy.Decision.OPEN_EXTERNALLY -> { openExternally(url); true }
                 UrlPolicy.Decision.BLOCK -> true
             }
@@ -411,7 +457,6 @@ class MainActivity : AppCompatActivity() {
     private fun handleNewWindowUrl(url: String) {
         when (policy.decideMainFrame(url)) {
             UrlPolicy.Decision.LOAD_IN_APP -> load(url)
-            UrlPolicy.Decision.GOOGLE_SIGN_IN -> snack(getString(R.string.google_signin_unsupported))
             UrlPolicy.Decision.OPEN_EXTERNALLY -> openExternally(url)
             UrlPolicy.Decision.BLOCK -> Unit
         }
@@ -421,8 +466,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun openExternally(url: String) {
         val uri = Uri.parse(url)
-        if (uri.scheme !in setOf("https", "mailto", "tel")) return
-        try { startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)); toast(R.string.opened_externally) }
+        if (uri.scheme !in setOf("https", "mailto", "tel", "whatsapp", "upi")) return
+        try { startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)) }
         catch (_: ActivityNotFoundException) { toast(R.string.no_browser) }
     }
 
@@ -453,7 +498,7 @@ class MainActivity : AppCompatActivity() {
         splashStatusBar()
     }
 
-    /** Status bar during the splash: brand blue with white icons. */
+    /** Status bar during the splash: maroon with white icons. */
     private fun splashStatusBar() = applyTheme(BridgeMessage.Theme(ContextCompat.getColor(this, R.color.splash), dark = true))
 
     /** v1.2: the phone layout reports its top-bar colour; the status bar follows it. */
@@ -467,6 +512,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); webView?.onResume() }
     override fun onPause() { webView?.onPause(); CookieManager.getInstance().flush(); super.onPause() }
+
+    companion object {
+        /** Path inside the app to open, e.g. "/reminders" from a reminder notification. */
+        const val EXTRA_PATH = "sh_path"
+    }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)

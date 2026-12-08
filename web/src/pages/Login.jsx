@@ -47,8 +47,11 @@ export default function Login() {
   });
   const fingerprint = () => run(async () => {
     if (isApp()) {
-      const key = await bio.unlock(); // shows the Android fingerprint prompt
-      done(await post('/auth/device/login', { deviceId: key.deviceId, secret: key.secret }));
+      let key;
+      try { key = await bio.unlock(); } // shows the Android fingerprint prompt
+      catch (e) { if (e.code === 'CANCELLED') return; throw e; }
+      try { done(await post('/auth/device/login', { deviceId: key.deviceId, secret: key.secret })); }
+      catch (e) { if (e.status === 401) { await bio.clear(); setBioState({ available: true, enrolled: false }); } throw e; }
       return;
     }
     const { options, challengeId } = await post('/auth/webauthn/login/options', email ? { email } : {});

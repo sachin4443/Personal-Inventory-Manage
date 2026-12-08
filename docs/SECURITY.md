@@ -1,69 +1,48 @@
-# Security Design
+# Security notes
 
-## Threat model
-A single owner keeps a private inventory. Invited people may see **only** what the owner shares, with exactly the permissions granted. Attackers may be: strangers who find the web-app URL, invited users trying to see more than they were given, or someone who obtained a share/invite link.
+## Secrets
 
-## Identity — never trusted from the browser
-The web app runs as the owner ("Execute as: Me"), so `Session.getActiveUser()` is empty for most visitors and cannot be the only check. Identity is proven by one of:
+- The **database password, Gmail app password and SECRET_KEY live only in `C:\SeetaramHisab\config.env`** on the server.
+  - The installer writes this file and makes it readable only by Administrators and SYSTEM.
+  - It is in `.gitignore` and is never committed.
+- An SMTP password entered in **Admin → Email** is stored in the database encrypted with AES-256-GCM, using a key derived from `SECRET_KEY`. Admin pages never send it back to the browser.
+- If a password was ever shared in a chat or an email, change it:
+  - Create a new Gmail app password and delete the old one.
+  - Change the PostgreSQL password, then run `install-server.bat -Reconfigure`.
 
-| Method | Proof | Notes |
-|---|---|---|
-| Email OTP | 6-digit code mailed to the address | 10 min TTL, single use, 5 attempts → 15 min lockout, 5 sends/hour/email, 60/hour global. Stored as an HMAC. Same response for known and unknown emails. |
-| Google account | `Session.getActiveUser()` filled in **by Google** | Works for the owner and same-domain Workspace users. |
-| Google ID token | Google Identity Services credential | Verified server-side: issuer, `aud` = owner's client ID, expiry, `email_verified`. |
+## Sign-in
 
-Every method then requires the email to be the owner or an **active/invited (unexpired)** user. A successful proof yields a random 244-bit session token; only `HMAC(secret, token)` is stored (Sessions sheet + CacheService).
+- **Email code (OTP).**
+  - The code has 6 digits and is valid for 10 minutes; the admin can change this.
+  - Only a hash of the code is stored.
+  - You get 5 attempts per code, and must wait 30 seconds before asking for a new one.
+  - There are rate limits for each email address and each IP address.
+- **PIN.**
+  - 4–6 digits, stored with scrypt.
+  - Easy PINs such as 1234 or 0000 are refused.
+  - After 5 wrong tries the PIN is locked for 15 minutes.
+- **Fingerprint in the Android app.** A random device secret, stored hashed on the server. On the phone it is protected by a Keystore key that needs a fingerprint. See ANDROID.md.
+- **Fingerprint / passkey in the browser.** WebAuthn: the server keeps only the public key and checks the signature counter.
+- **Sessions.**
+  - A random token in an HttpOnly, SameSite=Lax cookie. The cookie is Secure on HTTPS.
+  - Only a hash of the token is stored.
+  - Sessions expire after 60 days; the admin can change this.
+  - Users can see and end their sessions. Disabling a user ends all of that user's sessions.
+- **CSRF.** Every API call that changes data must send the `X-SH: 1` header. Browsers cannot add this header to cross-site requests without CORS, and the server allows none.
 
-On **every** protected call `apiCall` re-validates the session (expiry 8–12 h, 2 h idle), re-reads the user's status and their `sessionEpoch`, and checks the global epoch. Deactivation, revocation, "sign out everywhere" and restore therefore take effect on the very next request.
+## Data access
 
-## Authorisation
-- One browser entry point: `apiCall({token, action, args})` with a fixed route table. Each route is `public`, `user` or `owner`.
-- Item-level checks happen inside the handlers (`requireItemPerm_`). They use the union of the caller's active, unexpired shares, recomputed from the Shares sheet on each request. Collections and albums resolve dynamically, so removing an item from them removes access.
-- Six independent permissions: `viewDetails, viewImages, downloadImages, viewDocs, downloadDocs, edit`.
-- Shared users never receive: purchase cost, average cost, profit, purchases, sales, storage location, private notes, Drive file IDs or URLs.
-- `edit` lets a shared user change only `country, denomination, yearSeries, title, serialRef, grade`. Any other field is refused and logged. Edits use optimistic version checks and are re-authorised under the lock.
-- Apps Script exposes every top-level function without a trailing `_` to `google.script.run`. The only public functions are `doGet`, `apiCall`, `setupApp`, `showStatus`, `signOutEveryone`, `runSelfTest` and `scheduledBackup`. Each non-API one verifies that Google reports the active user as the owner (`scheduledBackup` alternatively requires a genuine trigger ID). An automated test enforces this list.
+- Every business is separate. Each request is checked against the user's membership and role:
+  - **viewer**: can only look.
+  - **staff**: adds records.
+  - **manager**: also edits and deletes.
+  - **owner**: also settings, backup and team.
+- Uploaded files are checked by their content (magic bytes), not by their name. They are served only to members of the business.
+- Public catalogue links show only the chosen items: name, photos, and price and stock if allowed. The owner can turn a link off.
+- Admin pages are for site admins only. The first user to register becomes the admin.
 
-## Drive & data ownership
-- All data lives in the owner's Sheets/Drive. Folders and files are created **PRIVATE**. The code never calls `setSharing(ANYONE…)`, `addViewer` or `addEditor`.
-- Files are streamed through the script after a permission check: *view* gets a ≤1000 px rendition (images) or inline PDF; *download* gets the original. The owner's OAuth token is used server-side only to fetch renditions and is never returned.
-- Uploads: type allow-list, magic-byte check for images, 10 MB limit.
-- **Settings → Check Drive privacy** (and `runSelfTest`) audits every app folder and file. "Re-apply private sharing" fixes drift.
-- Honest limitation: anything displayed in a browser can be screenshotted. "View only" prevents downloading the original file, not screen capture.
+## Server
 
-## Links & tokens
-- Invite tokens and share tokens: 256-bit hex from two v4 UUIDs (Java `SecureRandom`).
-- Invite tokens are stored only as HMACs, are single use and expire (default 7 days).
-- Share tokens only *point to* a share. Access still requires the bound grantee to be signed in, so a forwarded link is useless to anyone else.
-
-## Public catalogue links (v1.1)
-A public link is a deliberate exception to the rule above. It is for selling: **anyone who has the link can view it without signing in**. It is designed so that a leaked link exposes nothing beyond what you chose to show.
-
-- **Token.** 256-bit, unguessable, `?pub=<64 hex>`. Unknown, malformed, revoked and expired tokens all get the same "not available" answer.
-- **Scope.** One item, selected items, a collection or an album. Collection and album links follow later changes. Deleted items disappear from the link.
-- **Fields.** The server returns only a whitelist: `PUBLIC_ITEM_FIELDS` (ID, category, country, denomination, year, title, serial/ref, grade). Optionally it also returns the selling price, availability and **image previews** (≤1000 px renditions streamed by the server).
-- **Never returned:** purchase cost, average cost, profit, sales, buyers, notes, storage location, documents, original files, Drive IDs or links, and anything about other items.
-- **Image requests are checked.** Each request must be an image of an item covered by that link.
-- **Revocation and expiry.** You can revoke a link instantly (Sharing page) and give it an expiry date.
-- **Rate limits.** Each link is limited to 600 requests per hour, and all public traffic together to 5000 per hour.
-- **Logging.** Every view and every denied attempt is logged (`public.view`, `public.image`). The owner sees a view count per link.
-- **Owner-only.** Only the owner can create or revoke links (`publicLinks.*`), and the server checks this.
-- **Email shares are unchanged.** A public token never grants `shared.*` access.
-
-## Invoices, bulk delete and share (v1.1)
-- **Owner-only.** Invoices (`invoices.*`) and bulk delete (`items.bulkDelete*`) are owner-only on the server.
-- **Invoices are snapshots.** Each invoice is stored with a permanent number. Editing a sale does not change an issued invoice; re-issuing cancels the old number and gives a new one. Invoice PDFs are generated on demand and are not stored in Drive.
-- **Bulk delete** is a soft delete under the script lock. Items that have purchases or sales are skipped unless you explicitly include them. Every bulk delete is logged.
-- **Sharing on Android.** The app writes the file to its private cache (`cache/share`, cleaned on start and after an hour). It hands the file over through its FileProvider with a one-time read grant, using Android's share sheet or WhatsApp. Files a shared user may only *view* never get a share button.
-
-## Integrity
-- `LockService` script lock around every write. Data is re-read after acquiring the lock. Import commits are re-validated on the server.
-- Formula injection: text starting with `= + - @` is written as a literal (apostrophe prefix) to Sheets and CSV exports.
-- Frontend renders all data with `textContent`; no `innerHTML`. A test enforces this.
-- The web app refuses framing by other sites (`XFrameOptionsMode.DEFAULT`).
-- Errors returned to the browser carry a code and a safe message. Stack traces go only to the owner's execution log.
-
-## Logs, backup & restore
-- AccessLog: logins, OTP requests/failures, every write, share changes, file views/downloads, reports, imports, backups and every denial. Trimmed to 50 000 rows.
-- Daily backup: spreadsheet copy + metadata JSON + file-reference JSON (with a missing-file check), retention N.
-- Restore needs a server-issued, single-use, session-bound confirmation token plus typing `RESTORE`. A safety backup is taken first. Sessions are never restored. Users/Shares are restored only if explicitly ticked, so revoked access cannot quietly come back. Everyone is signed out afterwards. Only files inside the private Backups folder can be restored.
+- Node listens on `127.0.0.1` only. The internet reaches it only through IIS, over HTTPS after win-acme.
+- Security headers are set with helmet, including a strict Content-Security-Policy.
+- The app makes nightly backups. Before every restore or "clear data" it makes a safety backup.

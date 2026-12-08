@@ -32,7 +32,7 @@ class LaunchTest {
 
     @Test fun deepLinkLaunchDoesNotCrash() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.WEB_APP_URL + "?invite=" + "a".repeat(64)))
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://" + BuildConfig.APP_HOST + "/p/" + "a".repeat(32)))
             .setClass(ctx, MainActivity::class.java)
         ActivityScenario.launch<MainActivity>(i).use { assertEquals(Lifecycle.State.RESUMED, it.state) }
     }

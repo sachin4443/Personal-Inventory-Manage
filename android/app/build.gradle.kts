@@ -6,12 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// ---- Web app URL (the existing, unchanged Apps Script deployment) ----
-val webAppUrl: String = (project.findProperty("WEB_APP_URL") as String?)?.trim()
-    ?: error("WEB_APP_URL missing in gradle.properties")
-val deploymentMatch = Regex("^https://script\\.google\\.com/macros/s/([A-Za-z0-9_-]{20,})/exec$").find(webAppUrl)
-    ?: error("WEB_APP_URL must look like https://script.google.com/macros/s/<deploymentId>/exec")
-val deploymentId: String = deploymentMatch.groupValues[1]
+// ---- Web app address (the Seetaram Hisab server on IIS) ----
+val appUrl: String = ((project.findProperty("APP_URL") as String?)?.trim() ?: error("APP_URL missing in gradle.properties")).trimEnd('/')
+val appHost: String = Regex("^https://([a-z0-9.-]+)$").find(appUrl)?.groupValues?.get(1)
+    ?: error("APP_URL must look like https://your.domain (https, no path)")
 
 // ---- Optional release signing (android/keystore.properties, never committed) ----
 val keystorePropsFile = rootProject.file("keystore.properties")
@@ -26,12 +24,12 @@ android {
         applicationId = "com.personalinventory.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.0"
+        versionCode = 7
+        versionName = "2.0.0"
 
-        buildConfigField("String", "WEB_APP_URL", "\"$webAppUrl\"")
-        buildConfigField("String", "DEPLOYMENT_ID", "\"$deploymentId\"")
-        manifestPlaceholders["deploymentPath"] = "/macros/s/$deploymentId"
+        buildConfigField("String", "APP_URL", "\"$appUrl\"")
+        buildConfigField("String", "APP_HOST", "\"$appHost\"")
+        manifestPlaceholders["appHost"] = appHost
     }
 
     signingConfigs {
@@ -96,6 +94,7 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.11.0")
     implementation("com.google.android.material:material:1.13.0")
     implementation("androidx.webkit:webkit:1.14.0")
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
     implementation("androidx.exifinterface:exifinterface:1.4.1")

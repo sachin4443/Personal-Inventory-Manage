@@ -5,54 +5,48 @@ import java.net.URI
 /**
  * Decides which URLs may load inside the app. Pure Kotlin (unit-tested).
  *
- * Only the existing Apps Script deployment may be the top-level page. Its sandboxed
- * content frames (*-script.googleusercontent.com) are sub-frames and are always allowed.
- * Everything else (Google Sheets export, help links …) opens in the user's browser.
+ * Only pages of the Seetaram Hisab server (https://<appHost>) load inside the app.
+ * WhatsApp, maps, help pages and every other site open in the phone's own apps.
  */
-class UrlPolicy(private val deploymentId: String) {
+class UrlPolicy(private val appHost: String) {
 
-    enum class Decision { LOAD_IN_APP, OPEN_EXTERNALLY, GOOGLE_SIGN_IN, BLOCK }
+    enum class Decision { LOAD_IN_APP, OPEN_EXTERNALLY, BLOCK }
 
-    private val appPath = Regex("^/macros(/u/\\d+)?/s/" + Regex.escape(deploymentId) + "/(exec|dev)(/.*)?$")
-    private val tokenLink = Regex("https://script\\.google\\.com/macros(?:/u/\\d+)?/s/" + Regex.escape(deploymentId) +
-        "/exec\\?(?:[^\\s#]*&)?(invite|share|pub)=([0-9a-fA-F]{64})(?![0-9a-fA-F])")
+    val home: String get() = "https://$appHost/"
 
     fun isAppUrl(url: String?): Boolean {
         val u = parse(url) ?: return false
-        return u.scheme == "https" && u.host.equals("script.google.com", ignoreCase = true) &&
-            (u.port == -1 || u.port == 443) && appPath.matches(u.rawPath ?: "")
+        return u.scheme.equals("https", true) && u.host.equals(appHost, true) && (u.port == -1 || u.port == 443)
     }
-
-    fun isSandboxContentHost(host: String?): Boolean =
-        host != null && host.lowercase().endsWith("-script.googleusercontent.com")
 
     /** Decision for a top-level (main frame) navigation. */
     fun decideMainFrame(url: String?): Decision {
         val u = parse(url) ?: return Decision.BLOCK
-        val scheme = u.scheme?.lowercase()
-        if (isAppUrl(url)) return Decision.LOAD_IN_APP
-        if (scheme == "https" && u.host?.lowercase() == "accounts.google.com") return Decision.GOOGLE_SIGN_IN
-        return when (scheme) {
-            "https", "mailto", "tel" -> Decision.OPEN_EXTERNALLY
+        if (isAppUrl(url)) {
+            // the APK download link is a file, not a page
+            return if ((u.rawPath ?: "").startsWith("/download/")) Decision.OPEN_EXTERNALLY else Decision.LOAD_IN_APP
+        }
+        return when (u.scheme?.lowercase()) {
+            "https", "mailto", "tel", "whatsapp", "upi" -> Decision.OPEN_EXTERNALLY
             else -> Decision.BLOCK // http, javascript, file, content, intent …
         }
     }
 
-    /**
-     * Finds an invite/share/public-catalogue link of THIS deployment in arbitrary text (deep link, shared text)
-     * and returns a clean URL to load, or null.
-     */
+    /** Finds a link to this server in arbitrary text (deep link, shared text) and returns it, or null. */
     fun extractAppLink(text: String?): String? {
         if (text.isNullOrBlank()) return null
-        val m = tokenLink.find(text) ?: return null
-        return "https://script.google.com/macros/s/$deploymentId/exec?${m.groupValues[1]}=${m.groupValues[2].lowercase()}"
+        val m = Regex("https://" + Regex.escape(appHost) + "(?![A-Za-z0-9-]|\\.[A-Za-z0-9]|:)([/?#][^\\s\"'<>]*)?", RegexOption.IGNORE_CASE).find(text) ?: return null
+        val url = m.value.trimEnd('.', ',', ')', ';')
+        return if (isAppUrl(url)) url else null
     }
 
-    /** The URL to load for an incoming VIEW intent: invite/share link, plain app URL, or null. */
-    fun urlForIntent(data: String?): String? {
-        if (data == null) return null
-        extractAppLink(data)?.let { return it }
-        return if (isAppUrl(data)) "https://script.google.com/macros/s/$deploymentId/exec" else null
+    /** The URL to load for an incoming VIEW / SEND intent, or null. */
+    fun urlForIntent(data: String?): String? = extractAppLink(data)
+
+    /** "/reminders" → "https://host/reminders" (only paths of this app). */
+    fun pathUrl(path: String?): String? {
+        if (path.isNullOrBlank() || !path.startsWith("/") || path.startsWith("//")) return null
+        return "https://$appHost$path"
     }
 
     private fun parse(url: String?): URI? = try {

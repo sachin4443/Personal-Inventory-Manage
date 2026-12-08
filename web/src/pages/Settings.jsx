@@ -89,7 +89,7 @@ export function SecurityPage() {
       const st = await bio.status();
       if (!st.available) throw new Error('This phone has no fingerprint set up. Add one in the phone’s Settings → Security first.');
       const reg = await post('/auth/device/register', { name: 'Android phone' });
-      try { await bio.enroll(reg); } catch (e) { await del('/auth/devices/' + reg.deviceId).catch(() => {}); throw e; }
+      try { await bio.enroll(reg); } catch (e) { await del('/auth/devices/' + reg.deviceId).catch(() => {}); if (e.code === 'CANCELLED') return; throw e; }
       acceptMe(await get('/auth/me'));
       setBioState(await bio.status());
     }, 'Fingerprint turned on for this phone');

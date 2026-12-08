@@ -1,4 +1,0 @@
-SKU,Type,Country,Denomination,Year,Name,Grade,Price,Qty,Cost,Collection
-CSV-1,Foreign Coin,France,1 Franc,1960,"1 Franc, Semeuse",VF,150,3,90,Europe
-CSV-2,Foreign Note,Japan,1000 Yen,2004,"=HYPERLINK(""http://evil.example"",""click"")",UNC,"₹1,200",1,700,Asia
-,Foreign Coin,France,1 Franc,1960,"1 Franc, Semeuse",VF,150,,,Europe

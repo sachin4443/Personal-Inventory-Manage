@@ -1,5 +1,0 @@
-{
-  "scriptId": "PASTE_YOUR_SCRIPT_ID_HERE",
-  "rootDir": "apps-script",
-  "filePushOrder": ["apps-script/Config.js", "apps-script/Db.js", "apps-script/Security.js"]
-}
