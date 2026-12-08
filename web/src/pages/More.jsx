@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil } from 'lucide-react';
+import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, Fab, Avatar, SignOutRow } from '../components';
 import { Spinner, Empty, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
-import { isApp, copyText, share } from '../native';
+import { isApp, copyText, share, viewPdf } from '../native';
 
 function Row({ icon: Icon, c = 'c-blue', title, sub, to, onClick, right }) {
   const nav = useNavigate();
@@ -20,7 +20,7 @@ function Row({ icon: Icon, c = 'c-blue', title, sub, to, onClick, right }) {
 }
 
 export default function MorePage() {
-  const { me, settings, can, switchBusiness } = useApp();
+  const { me, settings, can, switchBusiness, biz } = useApp();
   const toast = useToast();
   const [pickBiz, setPickBiz] = useState(false);
   const u = me?.user || {};
@@ -36,6 +36,13 @@ export default function MorePage() {
             <div className="small"><Building2 size={12} /> {me?.business?.name} · <span className="pill">{me?.role}</span>{me.businesses.length > 1 && <span className="t-muted"> · switch</span>}</div>
           </div>
         </button>
+
+        <div className="section-title"><h2>Online shop</h2></div>
+        <div className="list">
+          <Row icon={ShoppingBag} c="c-green" title="Online orders" sub="Orders from your shop, shop visitors" to="/orders" />
+          {biz?.shop_url && <Row icon={Store} c="c-blue" title="Share my shop" sub={biz.shop_url} onClick={() => share({ text: `${biz.name} – shop online:\n${biz.shop_url}`, target: 'whatsapp' })} right={<Share2 size={18} className="t-muted" />} />}
+          <Row icon={Package} c="c-orange" title="My purchases" sub="Orders I placed in shops" to="/my-orders" />
+        </div>
 
         <div className="section-title"><h2>Business</h2></div>
         <div className="list">
@@ -55,6 +62,7 @@ export default function MorePage() {
           {can('owner') && <Row icon={Database} c="c-orange" title="Backup & data" sub="Backup, restore, import / export, clear" to="/settings/data" />}
           {can('manager') && <Row icon={History} c="c-teal" title="Activity log" to="/activity" />}
           {u.is_admin && <Row icon={Crown} c="c-red" title="Admin" sub="Logo, name, theme, email (SMTP), users" to="/admin" />}
+          <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="How to use everything, step by step" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), 'Seetaram-Hisab-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />
           {!isApp() && <Row icon={Download} c="c-green" title="Android app" sub="Download the APK" onClick={() => { window.location.href = '/download/android'; }} />}
           <SignOutRow />
         </div>

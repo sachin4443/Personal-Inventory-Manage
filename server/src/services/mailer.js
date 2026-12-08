@@ -42,9 +42,9 @@ async function layout(title, bodyHtml) {
   </table></td></tr></table></body></html>`;
 }
 
-async function send({ to, subject, html, text, smtpOverride }) {
+async function send({ to, subject, html, text, smtpOverride, attachments }) {
   if (cfg.mailTransport === 'memory') {
-    outbox.push({ to, subject, html, text, at: new Date() });
+    outbox.push({ to, subject, html, text, attachments, at: new Date() });
     return { messageId: 'memory-' + outbox.length };
   }
   const s = smtpOverride || await smtpConfig();
@@ -56,7 +56,7 @@ async function send({ to, subject, html, text, smtpOverride }) {
   const brand = (await settings.get('branding')).appName;
   const fromAddr = s.from || s.user;
   try {
-    return await transport.sendMail({ from: { name: s.fromName || brand, address: fromAddr }, to, subject, html, text });
+    return await transport.sendMail({ from: { name: s.fromName || brand, address: fromAddr }, to, subject, html, text, attachments });
   } catch (e) {
     console.error('[mail] send failed:', e.message);
     throw new AppError(502, 'MAIL_FAILED', 'The email could not be sent. Please check the SMTP settings. (' + String(e.message).slice(0, 160) + ')');

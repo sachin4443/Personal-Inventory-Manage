@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, IndianRupee, ShoppingCart, Tag, Plus, ReceiptText, BarChart3, AlarmClock, Wallet, BookUser, AlertTriangle, Fingerprint, X, ArrowDownLeft, ArrowUpRight, Upload } from 'lucide-react';
+import { Package, IndianRupee, ShoppingCart, Tag, Plus, ReceiptText, BarChart3, AlarmClock, Wallet, BookUser, AlertTriangle, Fingerprint, X, ArrowDownLeft, ArrowUpRight, Upload, ShoppingBag } from 'lucide-react';
 import { get } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar } from '../components';
@@ -42,6 +42,12 @@ export default function Dashboard() {
         {!d && !error && <Spinner />}
         {d && (
           <>
+            {d.newOrders > 0 && (
+              <button className="card pad flex gap mb" style={{ width: '100%', textAlign: 'left', alignItems: 'center', borderColor: 'var(--green)' }} onClick={() => nav('/orders?status=new')}>
+                <div className="icon-circle c-green"><ShoppingBag size={20} /></div>
+                <div style={{ flex: 1 }}><b>{d.newOrders} new online order{d.newOrders > 1 ? 's' : ''}</b><div className="small t-muted">Tap to see and confirm</div></div>
+              </button>
+            )}
             <div className="grid two four-wide">
               <button className="stat blue" onClick={() => nav('/items')}><div className="icon-circle c-blue" style={{ background: 'transparent' }}><Package size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Total Items</div><div className="val">{d.items}</div></div></button>
               <button className="stat green" onClick={() => nav('/reports/stock')}><div className="icon-circle c-green" style={{ background: 'transparent' }}><IndianRupee size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Stock Value</div><div className="val">{moneyShort(d.stockValue)}</div></div></button>

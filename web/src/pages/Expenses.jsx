@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Wallet, Trash2 } from 'lucide-react';
+import { Wallet, Trash2, FileSpreadsheet } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
-import { Layout, TopBar, Fab } from '../components';
+import { Layout, TopBar, TbBtn, Fab } from '../components';
+import { ImportSheet } from '../importer';
 import { Spinner, Empty, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, Select, useAction } from '../ui';
 import { money, date, today, monthStart } from '../format';
 
@@ -36,6 +37,7 @@ export default function ExpensesPage() {
   const list = useLoad(() => get(`/expenses?from=${from}&to=${to}`), [from, to]);
   const cats = useLoad(() => get('/expenses/categories'), []);
   const [form, setForm] = useState(null);
+  const [imp, setImp] = useState(false);
   const total = useMemo(() => (list.data || []).reduce((s, e) => s + e.amount, 0), [list.data]);
   const byCat = useMemo(() => {
     const m = {};
@@ -48,7 +50,7 @@ export default function ExpensesPage() {
   }
   return (
     <Layout>
-      <TopBar title="Expenses" back="/more" />
+      <TopBar title="Expenses" back="/more" right={can('staff') && <TbBtn icon={FileSpreadsheet} label="Import from Excel" onClick={() => setImp(true)} />} />
       <div className="page narrow">
         <div className="row2">
           <Input label="From" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
@@ -77,6 +79,7 @@ export default function ExpensesPage() {
         ) : !list.loading && <Empty icon={Wallet} color="c-orange" title="No expenses in this period" text="Track rent, salary, transport and other costs. They are subtracted in the profit report." action={can('staff') && <button className="btn" onClick={() => setForm({})}>Add expense</button>} />}
       </div>
       {can('staff') && <Fab label="Add expense" onClick={() => setForm({})} />}
+      {imp && <ImportSheet kind="expenses" onClose={() => setImp(false)} onDone={() => list.reload()} />}
       {form && (
         <ExpenseForm exp={form.id ? form : null} cats={cats.data || ['General']} onClose={() => setForm(null)} onSaved={() => { setForm(null); list.reload(); cats.reload(); }}
           onDelete={form.id && can('manager') ? () => remove(form) : null} />

@@ -7,7 +7,8 @@ import { useApp } from '../store';
 import { Layout, TopBar, Avatar } from '../components';
 import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, Select, Switch, Seg, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
-import { bio, isApp, webauthnSupported, saveFile } from '../native';
+import { bio, isApp, webauthnSupported, saveFile, copyText, share } from '../native';
+import { ImportSheet } from '../importer';
 
 /* ---------------- Profile & appearance ---------------- */
 export function ProfilePage() {
@@ -198,7 +199,7 @@ export function BusinessPage() {
   useEffect(() => {
     if (b.data) {
       const x = b.data;
-      setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0 });
+      setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0, shopEnabled: x.shop_enabled !== false, shopSlug: x.shop_slug || '', shopNote: x.shop_note || '', upiId: x.upi_id || '' });
     }
   }, [b.data]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -225,7 +226,20 @@ export function BusinessPage() {
               <Input label="Invoice footer / terms" as="textarea" value={f.invoiceTerms} onChange={set('invoiceTerms')} maxLength={500} placeholder="e.g. Goods once sold will not be taken back. Thank you!" />
               <Input label="Default low-stock alert for new items" type="number" min="0" value={f.lowStockDefault} onChange={set('lowStockDefault')} />
             </div>
-            {can('owner') && <Btn className="block mt2" busy={busy} disabled={!f.name.trim()} onClick={async () => { if (await run(() => put('/business', f), 'Saved')) { reloadBiz(); refreshMe(); } }}>Save</Btn>}
+            <div className="section-title"><h2>Online shop</h2></div>
+            <div className="card pad">
+              <Switch label="Shop is open" hint="Customers can see your active items with a photo link and order online." checked={f.shopEnabled} onChange={(x) => setF({ ...f, shopEnabled: x })} />
+              <Input label="Shop link" value={f.shopSlug} onChange={(e) => setF({ ...f, shopSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} maxLength={40} hint={`${location.origin}/shop/${f.shopSlug}`} />
+              <Input label="Message on the shop page" as="textarea" value={f.shopNote} onChange={set('shopNote')} maxLength={500} placeholder="e.g. Free delivery above ₹999. Payment by UPI." />
+              <Input label="UPI ID for payments" value={f.upiId} onChange={set('upiId')} maxLength={60} placeholder="name@okbank" hint="Shown to the customer after an order, with a Pay button." />
+              {b.data?.shop_url && (
+                <div className="grid two">
+                  <button type="button" className="btn secondary" onClick={async () => { await copyText(b.data.shop_url); }}>Copy shop link</button>
+                  <button type="button" className="btn wa" onClick={() => share({ text: `${f.name} – shop online:\n${b.data.shop_url}`, target: 'whatsapp' })}>Share on WhatsApp</button>
+                </div>
+              )}
+            </div>
+            {can('owner') && <Btn className="block mt2" busy={busy} disabled={!f.name.trim()} onClick={async () => { if (await run(() => put('/business', f), 'Saved')) { reloadBiz(); refreshMe(); b.reload(); } }}>Save</Btn>}
           </fieldset>
         )}
       </div>
@@ -344,8 +358,12 @@ export function DataPage() {
 
         <div className="section-title"><h2>Import & export</h2></div>
         <div className="list">
-          <button className="row" onClick={() => setImp(true)}><div className="icon-circle c-green"><Upload size={18} /></div><div className="grow"><div className="title">Import items from Excel (CSV)</div><div className="sub">name, code, category, unit, cost_price, sale_price, stock, min_stock</div></div></button>
-          <button className="row" onClick={async () => { try { const f = await getBlob('/data/export/items.csv'); await saveFile(f.blob, f.name); } catch (e) { toast(e, 'err'); } }}><div className="icon-circle c-blue"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">Export items to Excel (CSV)</div></div></button>
+          {[['items', 'Items (stock)', 'Excel template = your NUMISPRO sheet'], ['parties', 'Customers & vendors', 'name, type, phone, email, address, opening_balance'], ['expenses', 'Expenses', 'date, category, amount, mode, note']].map(([k, t, sub]) => (
+            <button key={k} className="row" onClick={() => setImp(k)}><div className="icon-circle c-green"><Upload size={18} /></div><div className="grow"><div className="title">Import {t.toLowerCase()} from Excel / CSV</div><div className="sub">{sub}</div></div></button>
+          ))}
+          {[['items.xlsx', 'Export items to Excel'], ['items.csv', 'Export items to CSV'], ['parties.xlsx', 'Export customers & vendors to Excel'], ['expenses.xlsx', 'Export expenses to Excel']].map(([f0, t]) => (
+            <button key={f0} className="row" onClick={async () => { try { const f = await getBlob('/data/export/' + f0); await saveFile(f.blob, f.name); } catch (e) { toast(e, 'err'); } }}><div className="icon-circle c-blue"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">{t}</div></div></button>
+          ))}
         </div>
 
         <div className="section-title"><h2>Danger zone</h2></div>
@@ -363,7 +381,7 @@ export function DataPage() {
         </Sheet>
       )}
       {clear && <ClearWizard onClose={() => setClear(false)} onDone={() => { setClear(false); backups.reload(); }} />}
-      {imp && <ImportSheet onClose={() => setImp(false)} />}
+      {imp && <ImportSheet kind={imp} onClose={() => setImp(false)} />}
     </Layout>
   );
 }
@@ -398,36 +416,6 @@ function ClearWizard({ onClose, onDone }) {
           </div>
           {(sel.has('sales') || sel.has('purchases')) && !sel.has('items') && <div className="muted-box small mt">Stock of items is corrected back when bills are removed.</div>}
           <Input label="Type DELETE to confirm" value={text} onChange={(e) => setText(e.target.value.toUpperCase())} autoCapitalize="characters" />
-        </>
-      )}
-    </Sheet>
-  );
-}
-
-function ImportSheet({ onClose }) {
-  const ref = useRef(null);
-  const [text, setText] = useState('');
-  const [name, setName] = useState('');
-  const [result, setResult] = useState(null);
-  const [busy, run] = useAction();
-  const sample = 'name,code,category,unit,cost_price,sale_price,stock,min_stock\nBasmati Rice 5kg,RICE5,Grocery,bag,420,499,20,5\n';
-  return (
-    <Sheet title="Import items (CSV)" onClose={onClose} footer={result ? <button className="btn block" onClick={onClose}>Done</button> : <Btn className="block" busy={busy} disabled={!text} onClick={async () => {
-      const r = await run(() => api('POST', '/data/import/items', { csv: text }));
-      if (r) setResult(r);
-    }}><Upload size={18} />Import</Btn>}>
-      {result ? (
-        <div>
-          <div className="ok-box">Created <b>{result.created}</b> items. Skipped {result.skipped}.</div>
-          {result.errors?.length > 0 && <div className="small t-muted mt" style={{ maxHeight: 200, overflow: 'auto' }}>{result.errors.slice(0, 50).map((e) => <div key={e}>{e}</div>)}</div>}
-        </div>
-      ) : (
-        <>
-          <p className="small t-muted" style={{ marginTop: 0 }}>In Excel, use <b>File → Save As → CSV</b>. The first row must have the column names. Items that already exist (same code or name) are skipped.</p>
-          <input ref={ref} type="file" accept=".csv,text/csv,text/plain" hidden onChange={async (e) => { const f = e.target.files[0]; if (f) { setName(f.name); setText(await f.text()); } }} />
-          <button className="btn secondary block" onClick={() => ref.current.click()}><FileSpreadsheet size={18} />{name || 'Choose CSV file'}</button>
-          {text && <div className="small t-muted mt">{text.split(/\r?\n/).filter(Boolean).length - 1} rows found</div>}
-          <button className="btn ghost small mt" onClick={() => saveFile(new Blob([sample], { type: 'text/csv' }), 'items-sample.csv')}><Download size={16} />Download sample file</button>
         </>
       )}
     </Sheet>

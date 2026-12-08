@@ -87,4 +87,4 @@ function csrfGuard(req, res, next) {
   next(forbidden('Request blocked.'));
 }
 
-module.exports = { COOKIE, ROLE_RANK, loadSession, requireAuth, requireAdmin, requireBiz, can, limit, resetLimits, csrfGuard, parseCookies, tokenOf };
+module.exports = { COOKIE, ROLE_RANK, loadSession, requireAuth, requireAdmin, requireBiz, can, limit, hit, resetLimits, csrfGuard, parseCookies, tokenOf };

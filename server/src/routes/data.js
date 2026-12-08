@@ -11,9 +11,11 @@ const { requireBiz } = require('../middleware');
 const activity = require('../services/activity');
 const files = require('../services/files');
 const backup = require('../services/backup');
-const { createItem } = require('./items');
+const multer = require('multer');
+const importer = require('../services/importer');
+const { BALANCE } = require('./parties');
 
-const PARTS = ['items', 'sales', 'purchases', 'payments', 'expenses', 'parties', 'files', 'reminders', 'links', 'activity'];
+const PARTS = ['items', 'sales', 'purchases', 'payments', 'expenses', 'parties', 'files', 'reminders', 'links', 'orders', 'activity'];
 const DEPENDS = { items: ['sales', 'purchases', 'files', 'links'], parties: ['payments'] };
 
 function resolveParts(list) {
@@ -35,6 +37,7 @@ async function counts(B) {
     files: await one('SELECT count(*)::int AS n FROM files WHERE business_id = $1'),
     reminders: await one('SELECT count(*)::int AS n FROM reminders WHERE business_id = $1'),
     links: await one('SELECT count(*)::int AS n FROM public_links WHERE business_id = $1'),
+    orders: await one('SELECT count(*)::int AS n FROM orders WHERE business_id = $1'),
     activity: await one('SELECT count(*)::int AS n FROM activity_log WHERE business_id = $1')
   };
 }
@@ -88,6 +91,7 @@ module.exports = function dataRoutes() {
       }
       if (has('sales')) { await c.q(`DELETE FROM txns WHERE business_id = $1 AND type = 'sale'`, [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'sale'`, [B]); }
       if (has('purchases')) { await c.q(`DELETE FROM txns WHERE business_id = $1 AND type = 'purchase'`, [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'purchase'`, [B]); }
+      if (has('orders')) await c.q('DELETE FROM orders WHERE business_id = $1', [B]);
       if (has('links')) await c.q('DELETE FROM public_links WHERE business_id = $1', [B]);
       if (has('items')) { await c.q('DELETE FROM items WHERE business_id = $1', [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'item'`, [B]); }
       if (has('payments')) await c.q('DELETE FROM payments WHERE business_id = $1', [B]);
@@ -134,53 +138,93 @@ module.exports = function dataRoutes() {
   }));
 
   /* ---------------- import / export ---------------- */
-  r.get('/export/items.csv', requireBiz('viewer'), h(async (req, res) => {
-    const rows = await db.many(`SELECT i.code, i.name, COALESCE(c.name,'') AS category, i.unit, i.cost_price, i.sale_price, i.stock, i.min_stock, i.location, i.description
-      FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 ORDER BY lower(i.name)`, [req.biz.id]);
-    const head = ['code', 'name', 'category', 'unit', 'cost_price', 'sale_price', 'stock', 'min_stock', 'location', 'description'];
-    const esc = (s) => { const t = String(s == null ? '' : s); return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? '"' + t.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"' : t; };
+  const ITEM_EXPORT = ['item_id', 'name', 'category', 'region', 'country', 'denomination', 'year_or_series', 'governor', 'serial_no', 'fancy_type', 'grade',
+    'qty', 'cost_price', 'selling_price', 'location', 'image', 'notes', 'unit', 'min_stock', 'description', 'active'];
+  async function itemRows(bizId) {
+    const rows = await db.many(`SELECT i.code, i.name, COALESCE(c.name,'') AS category, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no,
+        i.fancy_type, i.grade, i.stock, i.cost_price, i.sale_price, i.location, i.image_ref, i.notes, i.unit, i.min_stock, i.description, i.active
+      FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 ORDER BY i.code`, [bizId]);
+    return rows.map((x) => [x.code, x.name, x.category, x.region, x.country, x.denomination, x.year_series, x.governor, x.serial_no, x.fancy_type, x.grade,
+      Number(x.stock), Number(x.cost_price), Number(x.sale_price), x.location, x.image_ref, x.notes, x.unit, Number(x.min_stock), x.description, x.active ? 'yes' : 'no']);
+  }
+  const csvEsc = (s) => { const t = String(s == null ? '' : s); return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? '"' + t.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"' : t; };
+  const sendCsv = (res, name, head, rows) => {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="items.csv"');
-    res.end('﻿' + [head.join(','), ...rows.map((r0) => head.map((k) => esc(r0[k])).join(','))].join('\r\n'));
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.end('﻿' + [head.join(','), ...rows.map((r0) => r0.map(csvEsc).join(','))].join('\r\n'));
+  };
+  async function sendXlsx(res, name, sheets) {
+    const ExcelJS = require('exceljs');
+    const wb = new ExcelJS.Workbook();
+    for (const s of sheets) {
+      const ws = wb.addWorksheet(s.name);
+      ws.addRow(s.head);
+      ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4FD8' } };
+      for (const r0 of s.rows) ws.addRow(r0.map((x) => (typeof x === 'string' && /^[=+\-@]/.test(x) ? "'" + x : x)));
+      ws.columns.forEach((col, i) => { col.width = Math.min(40, Math.max(10, String(s.head[i]).length + 4)); });
+      ws.views = [{ state: 'frozen', ySplit: 1 }];
+      for (const [col, list] of Object.entries(s.lists || {})) {
+        for (let r0 = 2; r0 <= 1000; r0++) ws.getCell(`${col}${r0}`).dataValidation = { type: 'list', allowBlank: true, formulae: [`"${list.join(',')}"`] };
+      }
+    }
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.end(Buffer.from(await wb.xlsx.writeBuffer()));
+  }
+
+  r.get('/export/items.csv', requireBiz('viewer'), h(async (req, res) => sendCsv(res, 'items.csv', ITEM_EXPORT, await itemRows(req.biz.id))));
+  r.get('/export/items.xlsx', requireBiz('viewer'), h(async (req, res) => sendXlsx(res, 'items.xlsx', [{ name: 'Inventory', head: ITEM_EXPORT, rows: await itemRows(req.biz.id) }])));
+  r.get('/export/parties.xlsx', requireBiz('viewer'), h(async (req, res) => {
+    const rows = await db.many(`SELECT p.name, p.type, p.phone, p.email, p.address, p.gstin, ${BALANCE} AS balance, p.notes, p.active FROM parties p WHERE p.business_id = $1 ORDER BY lower(p.name)`, [req.biz.id]);
+    await sendXlsx(res, 'parties.xlsx', [{ name: 'Parties', head: ['name', 'type', 'phone', 'email', 'address', 'gstin', 'balance', 'notes', 'active'],
+      rows: rows.map((x) => [x.name, x.type, x.phone, x.email, x.address, x.gstin, Number(x.balance), x.notes, x.active ? 'yes' : 'no']) }]);
+  }));
+  r.get('/export/expenses.xlsx', requireBiz('viewer'), h(async (req, res) => {
+    const rows = await db.many('SELECT date, category, amount, mode, note FROM expenses WHERE business_id = $1 ORDER BY date DESC, id DESC', [req.biz.id]);
+    await sendXlsx(res, 'expenses.xlsx', [{ name: 'Expenses', head: ['date', 'category', 'amount', 'mode', 'note'], rows: rows.map((x) => [x.date, x.category, Number(x.amount), x.mode, x.note]) }]);
   }));
 
-  r.post('/import/items', requireBiz('manager'), express.text({ type: '*/*', limit: '5mb' }), h(async (req) => {
-    const text = typeof req.body === 'string' ? req.body : String((req.body && req.body.csv) || '');
-    const rows = parseCsv(text);
-    if (rows.length < 2) throw bad('The file has no rows. The first row must be the column names (name, code, category, unit, cost_price, sale_price, stock, min_stock).');
-    const head = rows[0].map((x) => String(x).trim().toLowerCase().replace(/[\s-]+/g, '_'));
-    const col = (names) => head.findIndex((x) => names.includes(x));
-    const ix = {
-      name: col(['name', 'item', 'item_name']), code: col(['code', 'item_code', 'sku', 'id']), category: col(['category']), unit: col(['unit']),
-      cost: col(['cost_price', 'cost', 'purchase_price']), sale: col(['sale_price', 'price', 'selling_price', 'mrp']),
-      stock: col(['stock', 'qty', 'quantity', 'opening_stock']), min: col(['min_stock', 'low_stock', 'reorder_level']), location: col(['location']), description: col(['description', 'details'])
-    };
-    if (ix.name < 0) throw bad('Column "name" was not found in the first row.');
-    const get = (r0, k) => (ix[k] >= 0 ? String(r0[ix[k]] == null ? '' : r0[ix[k]]).trim() : '');
-    const numOr0 = (s) => { const n = Number(String(s).replace(/[₹,\s]/g, '')); return Number.isFinite(n) && n >= 0 ? n : 0; };
-    let created = 0; let skipped = 0; const errors = [];
-    await db.tx(async (c) => {
-      const cats = new Map((await c.many('SELECT id, lower(name) AS n FROM categories WHERE business_id = $1', [req.biz.id])).map((x) => [x.n, x.id]));
-      for (const [i, r0] of rows.slice(1, 5001).entries()) {
-        const name = get(r0, 'name');
-        if (!name) { skipped++; continue; }
-        const code = get(r0, 'code');
-        if (code && await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [req.biz.id, code])) { skipped++; errors.push(`Row ${i + 2}: code ${code} already exists`); continue; }
-        if (!code && await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(name) = lower($2)', [req.biz.id, name])) { skipped++; errors.push(`Row ${i + 2}: "${name}" already exists`); continue; }
-        let catId = null;
-        const cat = get(r0, 'category');
-        if (cat) {
-          catId = cats.get(cat.toLowerCase());
-          if (!catId) { catId = (await c.one('INSERT INTO categories(business_id, name) VALUES ($1,$2) RETURNING id', [req.biz.id, cat.slice(0, 60)])).id; cats.set(cat.toLowerCase(), catId); }
-        }
-        await createItem(c, req.biz.id, req.user.id, { name, code, categoryId: catId, unit: get(r0, 'unit') || 'pcs', costPrice: numOr0(get(r0, 'cost')), salePrice: numOr0(get(r0, 'sale')),
-          openingStock: numOr0(get(r0, 'stock')), minStock: numOr0(get(r0, 'min')), location: get(r0, 'location'), description: get(r0, 'description') });
-        created++;
-      }
-    });
-    await activity.log(req, 'items.import', '', `${created} created, ${skipped} skipped`);
-    return { created, skipped, errors: errors.slice(0, 20) };
+  const TEMPLATES = {
+    parties: { name: 'Parties', head: ['name', 'type', 'phone', 'email', 'address', 'gstin', 'opening_balance', 'notes'],
+      rows: [['Ramesh Kumar', 'customer', '9876543210', 'ramesh@example.com', 'Jaipur', '', 500, 'Sample - delete this row']], lists: { B: ['customer', 'vendor', 'both'] } },
+    expenses: { name: 'Expenses', head: ['date', 'category', 'amount', 'mode', 'note'],
+      rows: [['01-12-2026', 'Rent', 5000, 'cash', 'Sample - delete this row']], lists: { D: ['cash', 'upi', 'bank', 'card'] } }
+  };
+  r.get('/template/:file', requireBiz('viewer'), h(async (req, res) => {
+    const m = /^(items|parties|expenses)\.(xlsx|csv)$/.exec(String(req.params.file));
+    if (!m) throw notFound();
+    const [, kind, ext] = m;
+    if (kind === 'items' && ext === 'xlsx') {
+      res.setHeader('Content-Disposition', 'attachment; filename="Items_Import_Template.xlsx"');
+      res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.end(fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'templates', 'items-template.xlsx')));
+      return;
+    }
+    const t = kind === 'items'
+      ? { name: 'Inventory', head: ITEM_EXPORT.slice(0, 17), rows: [['', 'Sample - 10 Rupees note', 'Banknote', 'Indian', 'India', '10 Rupees', '1986-1990', 'R.N. Malhotra', '78A 000786', '786', 'UNC', 1, 120, 350, 'Album 3', 'IND-000001.jpg', 'delete this row']] }
+      : TEMPLATES[kind];
+    if (ext === 'csv') sendCsv(res, `${kind}_template.csv`, t.head, t.rows);
+    else await sendXlsx(res, `${kind}_template.xlsx`, [t]);
   }));
+
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
+  async function doImport(req, kind) {
+    let buf; let filename = '';
+    if (req.file) { buf = req.file.buffer; filename = req.file.originalname; }
+    else if (typeof req.body === 'string') buf = Buffer.from(req.body, 'utf8');
+    else if (req.body && typeof req.body.csv === 'string') buf = Buffer.from(req.body.csv, 'utf8');
+    if (!buf || !buf.length) throw bad('Choose an Excel (.xlsx) or CSV file.');
+    const table = importer.readTable(kind, buf, filename, parseCsv);
+    const dryRun = v.bool(req.query.dryRun || (req.body && req.body.dryRun));
+    const mode = v.oneOf(req.query.mode || (req.body && req.body.mode), ['skip', 'update'], { field: 'mode', def: 'skip' });
+    const out = await importer.run(kind, req, table, { dryRun, mode });
+    if (!dryRun) await activity.log(req, `${kind}.import`, filename.slice(0, 100), `${out.created} new, ${out.updated} updated, ${out.skipped} skipped`);
+    return out;
+  }
+  const bodyParsers = [upload.single('file'), express.text({ type: ['text/*', 'application/csv'], limit: '15mb' })];
+  r.post('/import/:kind(items|parties|expenses)', (req, res, next) => requireBiz(req.params.kind === 'expenses' ? 'staff' : 'manager')(req, res, next), ...bodyParsers,
+    h((req) => doImport(req, req.params.kind)));
 
   return r;
 };

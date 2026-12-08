@@ -51,3 +51,4 @@ module.exports = function expenseRoutes() {
   }));
   return r;
 };
+module.exports.expenseInput = input;

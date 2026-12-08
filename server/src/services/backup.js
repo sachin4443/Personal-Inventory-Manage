@@ -7,7 +7,7 @@ const files = require('./files');
 const settings = require('./settings');
 
 // Insert order (parents first). txn_lines are selected through txns.
-const TABLES = ['categories', 'parties', 'items', 'txns', 'txn_lines', 'payments', 'expenses', 'stock_adjustments', 'files', 'reminders', 'public_links', 'counters'];
+const TABLES = ['categories', 'parties', 'items', 'txns', 'txn_lines', 'payments', 'expenses', 'stock_adjustments', 'files', 'reminders', 'public_links', 'orders', 'counters'];
 
 async function snapshot(c, bizId) {
   const data = {};
@@ -68,7 +68,10 @@ async function restore(bizId, backupId) {
       const rows = data[t] || [];
       if (!rows.length) continue;
       for (let i = 0; i < rows.length; i += 500) {
-        await c.q(`INSERT INTO ${t} SELECT * FROM jsonb_populate_recordset(NULL::${t}, $1::jsonb)`, [JSON.stringify(rows.slice(i, i + 500))]);
+        // only the columns in the backup, so columns added later (older backups) get their defaults
+        const cols = (await c.many(`SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1`, [t]))
+          .map((x) => x.column_name).filter((col) => Object.prototype.hasOwnProperty.call(rows[0], col)).map((col) => `"${col}"`).join(', ');
+        await c.q(`INSERT INTO ${t} (${cols}) SELECT ${cols} FROM jsonb_populate_recordset(NULL::${t}, $1::jsonb)`, [JSON.stringify(rows.slice(i, i + 500))]);
       }
       if (t !== 'counters') await c.q(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST((SELECT COALESCE(max(id), 1) FROM ${t}), 1))`);
     }

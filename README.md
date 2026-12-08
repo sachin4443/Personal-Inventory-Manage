@@ -22,7 +22,7 @@ Inventory, purchases, sales, khata (customer and vendor balances), expenses and 
    These are saved only on the server in `C:\SeetaramHisab\config.env`. They are never put in git.
 4. Open https://seetaramhisab.panditbazar.com and **register**. The first person who registers becomes the **admin**.
 
-To **update** later, get the new files and run `install-server.bat` again. Your settings and data are kept.
+To **update** later, get the new files and run `install-server.bat` again. Your settings and data are kept, and database changes (new tables and columns) are applied automatically.
 
 The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -34,8 +34,18 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - You can see and sign out your other devices.
 - **Items**
   - Stock, cost and sale price, categories, photos, and low-stock alerts.
-  - Stock adjustments, CSV import and export.
-  - Public catalogue links you can share with customers.
+  - Coin and note details (region, country, denomination, year, governor, serial, fancy number, grade) with automatic codes such as `IND-000001`, following the NUMISPRO template.
+  - Several photos at once, a quick photo upload for items without one, and photos matched to items by file name.
+  - Active / inactive / delete, one at a time or for many items together.
+  - Stock adjustments, and public catalogue links you can share with customers.
+- **Excel / CSV import and export**
+  - Items (the NUMISPRO template), customers & vendors, and expenses.
+  - The file is checked first, with a preview and the errors by row. Existing rows are skipped or updated.
+- **Online shop**
+  - Each business gets a shop link. Sharing a product on WhatsApp sends its photo and the product link.
+  - Customers add to cart, register with an email code, and order. The invoice is made at once and emailed to the customer as a PDF.
+  - The business gets a notification and an email. Orders are confirmed, shipped, delivered or cancelled under **More → Online orders**.
+  - Link previews show the product photo, name and price.
 - **Bills**
   - Purchases and sales with many items each. Stock updates automatically.
   - Discount and tax, part payments, and attached photos or PDFs.
@@ -60,6 +70,8 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - Choose a theme and colours.
   - Set up email (SMTP) and send a test email.
   - Set sign-in rules, and manage users and system info.
+  - **Website analytics**: visitors, visits, page views, registrations, shop orders, where visitors came from and the most viewed products.
+- **User guide**: [docs/Seetaram-Hisab-User-Guide.pdf](docs/Seetaram-Hisab-User-Guide.pdf) (Hinglish), also under **More → User guide** in the app. Rebuild it with `cd server && node ../docs/guide/build-guide.js`.
 
 ## Development
 

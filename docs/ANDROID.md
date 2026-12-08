@@ -24,7 +24,7 @@ The app shows the same web app as the browser, so all data and permission checks
 | **Reminder notifications** | The web app sends the upcoming reminders to the app, which schedules them with AlarmManager. They are scheduled again after the phone restarts. Tapping a notification opens Reminders. On Android 13+ the app asks for notification permission once. |
 | **Invoice/report PDFs** | Opened in the built-in PDF viewer (pinch zoom), with **Share** and **Open with**. |
 | **Save files** | CSV, PDF and backup files go to **Downloads/Seetaram**. |
-| **Share / WhatsApp** | Files and messages open WhatsApp (or WhatsApp Business) directly, or the share sheet. |
+| **Share / WhatsApp** | Files and messages open WhatsApp (or WhatsApp Business) directly, or the share sheet. Sharing a product sends its photo with the name, price and the shop product link as the caption. This works with the existing APK: no new build is needed. |
 | **Photos** | Camera, gallery or files when adding item or bill photos. Images are rotated correctly and resized. |
 | **Back button** | Closes the open window first, then goes back a page. On the home screen, press it twice to exit. |
 | **Status bar** | Its colour follows the theme chosen in Admin. |

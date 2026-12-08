@@ -57,8 +57,8 @@ export function BillForm() {
   const editing = !!id;
   const existing = useLoad(() => (editing ? get('/txns/' + id) : Promise.resolve(null)), [id]);
   const type = editing ? existing.data?.type : (sp.get('type') === 'purchase' ? 'purchase' : 'sale');
-  const items = useLoad(() => get('/items'), []);
-  const parties = useLoad(() => get('/parties'), []);
+  const items = useLoad(() => get('/items?active=1'), []);
+  const parties = useLoad(() => get('/parties?active=1'), []);
   const [party, setParty] = useState(null); // {id,name} | {newName} | null
   const [lines, setLines] = useState([]);
   const [d, setD] = useState({ date: today(), discountType: 'amount', discountValue: '', taxPercent: '', paidFull: true, paid: '', paymentMode: 'cash', notes: '' });

@@ -148,10 +148,15 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
   async function onFiles(list) {
     setPick(false);
     if (!list || !list.length) return;
-    setBusy(true);
+    const arr = Array.from(list).slice(0, 10);
+    if (list.length > 10) toast('Only the first 10 files are uploaded at once.', 'err');
+    setBusy(arr.length > 1 ? `0/${arr.length}` : true);
     try {
-      for (const f of Array.from(list).slice(0, 10)) await uploadFile({ file: f, ownerType, ownerId, kind: /pdf/.test(f.type) ? (kind === 'photo' ? 'doc' : kind) : kind });
-      toast('Uploaded', 'ok');
+      for (const [i, f] of arr.entries()) {
+        await uploadFile({ file: f, ownerType, ownerId, kind: /pdf/.test(f.type) ? (kind === 'photo' ? 'doc' : kind) : kind });
+        if (arr.length > 1) setBusy(`${i + 1}/${arr.length}`);
+      }
+      toast(arr.length > 1 ? `${arr.length} files uploaded` : 'Uploaded', 'ok');
       onChange && onChange();
     } catch (e) { toast(e, 'err'); }
     finally { setBusy(false); }
@@ -177,7 +182,7 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
           </button>
         ))}
         {canEdit && (
-          <button className="g add" onClick={() => setPick(true)} disabled={busy}>{busy ? <span className="spin" /> : <><Plus size={22} />Add</>}</button>
+          <button className="g add" onClick={() => setPick(true)} disabled={busy}>{busy ? <><span className="spin" />{typeof busy === 'string' ? busy : ''}</> : <><Plus size={22} />Add</>}</button>
         )}
       </div>
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
@@ -187,7 +192,7 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
         <Sheet title="Add file" onClose={() => setPick(false)}>
           <div className="grid three">
             <button className="qa" onClick={() => camRef.current.click()}><div className="icon-circle c-blue"><Camera size={22} /></div>Camera</button>
-            <button className="qa" onClick={() => galRef.current.click()}><div className="icon-circle c-green"><ImageIcon size={22} /></div>Gallery</button>
+            <button className="qa" onClick={() => galRef.current.click()}><div className="icon-circle c-green"><ImageIcon size={22} /></div>Gallery<span className="small t-muted">many at once</span></button>
             <button className="qa" onClick={() => docRef.current.click()}><div className="icon-circle c-red"><FileText size={22} /></div>PDF / file</button>
           </div>
         </Sheet>

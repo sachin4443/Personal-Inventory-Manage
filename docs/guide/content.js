@@ -1,0 +1,273 @@
+/* Text of the user guide (Hinglish). Each section gets img(name, caption) to place a screenshot taken by build-guide.js. */
+const two = (img, name, cap, text) => `<div class="two"><div class="text">${text}</div>${img(name, cap)}</div>`;
+
+exports.SECTIONS = [
+  {
+    title: 'Shuruaat: register aur login',
+    html: (img) => two(img, 'register', 'Login / register screen', `
+      <h3>Pehli baar (register)</h3>
+      <ol>
+        <li>Browser mein <b>seetaramhisab.panditbazar.com</b> kholiye, ya Android app kholiye.</li>
+        <li><b>Create account</b> par apna naam, business ka naam aur email daaliye.</li>
+        <li>Email par aaya <b>6 ankon ka code</b> daaliye. Bas — account ban gaya.</li>
+        <li>Sabse pehle register karne wala <b>Admin</b> banta hai (logo, naam, theme, email settings).</li>
+      </ol>
+      <h3>Login ke tareeke</h3>
+      <ul>
+        <li><b>Email code (OTP)</b> – hamesha chalta hai.</li>
+        <li><b>PIN</b> – More → Sign-in &amp; security → PIN set karein.</li>
+        <li><b>Fingerprint</b> – Android app mein More → Sign-in &amp; security → Fingerprint on this phone → Turn on.</li>
+      </ul>
+      <div class="box">Android app: More → <b>Android app</b> se APK download karke install karein. App aur website mein data ek hi hai.</div>`)
+  },
+  {
+    title: 'Home (Dashboard)',
+    html: (img) => two(img, 'home', 'Home', `
+      <p>Home par ek nazar mein poora hisaab:</p>
+      <ul>
+        <li><b>Total items</b>, <b>stock value</b>, is mahine ki <b>sale</b> aur <b>purchase</b>.</li>
+        <li><b>Profit this month</b> (kharche ghata kar).</li>
+        <li><b>To receive / To pay</b> – khata ka bakaya.</li>
+        <li><b>Quick Actions</b> – nayi sale, purchase, item, payment, kharcha, reminder.</li>
+        <li>Online shop se <b>naya order</b> aaye to sabse upar hara box dikhega – us par tap karke order dekhiye.</li>
+      </ul>
+      <p>Neeche menu: <b>Home · Items · Bills · Khata · More</b>.</p>`)
+  },
+  {
+    title: 'Items: add, edit, active / inactive, delete',
+    html: (img) => `
+      ${two(img, 'item-form', 'Add item – coin / note details', `
+        <h3>Naya item (haath se)</h3>
+        <ol>
+          <li>Items → neeche <b>+</b> button.</li>
+          <li>Category chuniye (Banknote, Coin, Set, Other). Pehli baar "Add categories Banknote, Coin, Set, Other" par tap karke chaaron bana lijiye.</li>
+          <li><b>Coin / note details</b> kholiye: Region, Country, Denomination, Year / series, Governor, Serial no., Fancy number, Grade.</li>
+          <li><b>Item name</b> khaali chhod sakte hain – naam details se apne aap banega (jaise "10 Rupees · India · 1986-1990").</li>
+          <li><b>Item code</b> khaali chhodiye – apne aap banega, aapki sheet ke niyam se: Banknote+Indian = <b>IND-000001</b>, Coin+Indian = <b>INC-000001</b>, Foreign note = <b>FOR-…</b>, Foreign coin = <b>FOC-…</b>, British India = <b>INB / INBC</b>, Princely coin = <b>INPC</b>, Set = <b>PIC / FIC</b>, Other = <b>OI / OBI / OPS / OF</b>.</li>
+          <li>Cost price, sale price, opening stock (qty) aur location (Album 3, Page 2) bhariye.</li>
+          <li>Neeche <b>Photos</b> mein ek saath kai photo chuniye (2–5 ya 10 tak), phir <b>Save item</b>.</li>
+        </ol>`)}
+      ${two(img, 'item-detail', 'Item page', `
+        <h3>Item page</h3>
+        <ul>
+          <li>Upar photos – <b>Add</b> se camera / gallery (gallery mein <b>ek saath kai photo</b> select hoti hain).</li>
+          <li>Coin / note details, stock, sale price, cost price.</li>
+          <li><b>Sell</b>, <b>Purchase</b>, <b>Adjust stock</b>, <b>WhatsApp</b>, <b>Copy shop link</b>, <b>Reminder</b>.</li>
+          <li>Upar <b>pencil</b> = edit. Neeche <b>Delete item</b>.</li>
+        </ul>`)}
+      ${two(img, 'item-detail-2', 'Active aur shop switch', `
+        <h3>Active / Inactive</h3>
+        <ul>
+          <li><b>Active</b> switch band = item chhup jaata hai (list, bill aur online shop se), <b>delete nahi hota</b>. Wapas chalu karte hi sab wapas.</li>
+          <li><b>Show in online shop</b> band = item app mein rahega, bas shop mein nahi dikhega.</li>
+          <li>Items list mein upar <b>Active / Inactive / No photo / All</b> se filter karein.</li>
+        </ul>
+        <div class="box">Item bill mein use ho chuka ho to delete karte waqt poochha jaata hai. Behtar hai <b>Inactive</b> kar dein.</div>`)}
+      ${two(img, 'items-select', 'Ek saath kai items select', `
+        <h3>Ek saath kai items</h3>
+        <ol>
+          <li>Items par upar <b>☑ (Select)</b> dabaiye.</li>
+          <li>Items par tap karke chuniye, ya <b>All</b>.</li>
+          <li>Upar ki patti: <b>🔗 link</b>, <b>👁 Activate</b>, <b>🚫 Deactivate</b>, <b>🗑 Delete</b>.</li>
+        </ol>`)}`
+  },
+  {
+    title: 'Excel / CSV se import',
+    html: (img) => `
+      ${two(img, 'import-menu', 'Items → Import / photos', `
+        <p>Items, Khata (customers / vendors) aur Expenses – teeno jagah Excel (.xlsx) ya CSV se import hota hai. <b>Backup &amp; data</b> page par bhi sab import / export hain.</p>
+        <h3>Items import</h3>
+        <ol>
+          <li>Items → upar <b>⬆ (Import / photos)</b> → <b>Import items from Excel / CSV</b>.</li>
+          <li><b>Excel template</b> download karein – yeh wahi <b>NUMISPRO template</b> hai jo aapne diya tha (Inventory sheet, dropdowns, Lists).</li>
+          <li>Inventory sheet bhariye. <b>item_id khaali</b> chhod sakte hain – code apne aap banega. Template ke Lists sheet mein prefix badle to import bhi wahi prefix lega.</li>
+          <li>File chuniye → <b>Check file</b>.</li>
+        </ol>`)}
+      ${two(img, 'import-preview', 'Check file – preview', `
+        <h3>Pehle check, phir import</h3>
+        <ul>
+          <li>Check file ke baad dikhta hai: kitne <b>new</b>, kitne <b>update</b>, kitne <b>skip</b>, aur kis row mein galti hai.</li>
+          <li>Banknote ka serial_no khaali ho to <b>"Check these"</b> mein chetavni aati hai.</li>
+          <li><b>Agar row pehle se hai</b>: <b>Skip it</b> (purana jaisa rahe) ya <b>Update it</b> (price, grade, qty wagairah badle; qty badle to stock adjust entry banti hai).</li>
+          <li>Sab theek ho to <b>Import</b>. Tab tak kuch save nahi hota.</li>
+        </ul>
+        <div class="box">Columns ke naam thode alag hon tab bhi chalta hai (jaise "Item ID", "Selling Price / Unit (₹)", "Storage Location"). Purani "Currency & Coin Inventory" sheet bhi import ho jaati hai. Sirf .xls (purana Excel) nahi chalta – Save As → .xlsx karein.</div>`)}
+      <h3>Khata aur Expenses import</h3>
+      <table><tr><th>Kahan</th><th>Columns</th></tr>
+        <tr><td>Khata → upar 📄 icon</td><td>name, type (customer / vendor / both), phone, email, address, gstin, opening_balance, notes</td></tr>
+        <tr><td>Expenses → upar 📄 icon</td><td>date (DD-MM-YYYY), category, amount, mode, note</td></tr></table>
+      <p>Dono ke Excel aur CSV template wahin se download hote hain.</p>`
+  },
+  {
+    title: 'Photos: ek saath kai photo, aur file naam se photo',
+    html: (img) => two(img, 'photo-match', 'Add many photos at once', `
+      <h3>Ek item mein kai photo</h3>
+      <p>Item page → photos ke paas <b>Add</b> → <b>Gallery</b> → 2, 3, 5… jitni chahiye select karein (ek baar mein 10 tak). Upload hote waqt "2/5" jaisa dikhega.</p>
+      <h3>Jin items mein photo nahi hai</h3>
+      <ul>
+        <li>Items → <b>No photo</b> filter. Har item ke aage <b>📷 Photo</b> button – seedha upload.</li>
+      </ul>
+      <h3>Sab items ki photo ek saath (file naam se)</h3>
+      <ol>
+        <li>Photo ka naam item code jaisa rakhiye: <b>IND-000001.jpg</b>; doosri photo <b>IND-000001_2.jpg</b>. Ya Excel ke <b>image</b> column wala naam.</li>
+        <li>Items → ⬆ → <b>Add many photos at once</b> → <b>Choose photos</b> → saari photos select.</li>
+        <li>List mein dikhta hai kaunsi photo kis item par jaayegi (<b>match</b> / <b>no match</b>).</li>
+        <li><b>Upload</b> dabaiye.</li>
+      </ol>
+      <div class="box">Photos apne aap chhoti (compress) ho kar upload hoti hain, isliye jaldi aur kam data mein.</div>`)
+  },
+  {
+    title: 'WhatsApp par product share (photo + link)',
+    html: (img) => `
+      ${two(img, 'product', 'Customer ko dikhne wala product page', `
+        <ol>
+          <li>Item page → <b>WhatsApp</b>.</li>
+          <li>Android app mein: WhatsApp seedha khulta hai – <b>photo ke saath</b> naam, grade, price aur <b>product ka link</b> caption mein jaata hai.</li>
+          <li>Mobile browser (Chrome) mein: share sheet khulti hai, WhatsApp chuniye – photo + text + link.</li>
+          <li>Computer par: photo download hoti hai aur WhatsApp Web khulta hai.</li>
+        </ol>
+        <p>Link par click karne par customer ko <b>product page</b> dikhta hai: photos, details, price, stock, <b>Add to cart</b> aur <b>Buy now</b>.</p>
+        <div class="box">Sirf link bhejein tab bhi WhatsApp mein <b>photo wala preview</b> aata hai (naam aur price ke saath).</div>
+        <p><b>Copy shop link</b> se sirf link copy hota hai. Poori shop ka link: More → <b>Share my shop</b>.</p>`)}`
+  },
+  {
+    title: 'Online shop: customer kaise order karta hai',
+    html: (img) => `
+      <div class="pics">${img('shop', '1. Shop')}${img('cart-login', '2. Cart → email se login / register')}${img('checkout', '3. Address → Place order')}</div>
+      <ol>
+        <li>Customer shop ya product link kholta hai, <b>Add to cart</b> / <b>Buy now</b> dabata hai.</li>
+        <li>Cart mein quantity badal sakta hai. Phir <b>email</b> daalta hai. Naya ho to naam aur mobile maanga jaata hai (<b>register</b>), email par code aata hai.</li>
+        <li><b>Name, mobile, poora address</b> bhar kar <b>Place order</b>.</li>
+        <li>Turant <b>invoice</b> banta hai (aapke invoice number se, jaise INV-0005) aur customer ko <b>email par invoice PDF</b> jaata hai.</li>
+        <li>Aapke paas <b>notification</b> (app ki ghanti 🔔) aur <b>email</b> aata hai.</li>
+        <li>UPI ID set hai to customer ko <b>Pay by UPI</b> button milta hai.</li>
+      </ol>
+      <div class="box">Stock apne aap kam hota hai. Bill <b>Bills</b> mein "online order" ke naam se aata hai aur customer <b>Khata</b> mein (online badge ke saath) jud jaata hai. Customer account mein koi business nahi banta – woh sirf apne orders dekhta hai.</div>`
+  },
+  {
+    title: 'Online orders sambhalna',
+    html: (img) => `
+      ${two(img, 'orders', 'More → Online orders', `
+        <ul>
+          <li>More → <b>Online orders</b>. Upar shop link (Copy / WhatsApp / Open), pichhle 30 din ke <b>shop visitors</b> aur <b>orders</b>, sabse zyada dekhe gaye products.</li>
+          <li>Status ke hisaab se filter: New, Confirmed, Shipped, Delivered, Cancelled.</li>
+        </ul>`)}
+      ${two(img, 'order-detail', 'Order page', `
+        <ul>
+          <li>Customer ko <b>Call</b> ya <b>WhatsApp</b>.</li>
+          <li><b>Confirm → Shipped → Delivered</b>: har badlaav par customer ko email + notification jaata hai.</li>
+          <li><b>Sale bill</b> par tap karke payment record karein (paisa aane par).</li>
+          <li><b>Cancel order</b>: bill hat jaata hai aur stock wapas aa jaata hai.</li>
+        </ul>`)}
+      ${two(img, 'customer-home', 'Customer ka "My orders"', `
+        <p>Customer jab login karta hai to use <b>My orders</b> dikhte hain: status, invoice PDF, aur UPI se pay karne ka button.</p>`)}`
+  },
+  {
+    title: 'Shop settings (link, UPI, message)',
+    html: (img) => two(img, 'business-shop', 'More → Business details → Online shop', `
+      <ol>
+        <li>More → <b>Business details</b> → neeche <b>Online shop</b>.</li>
+        <li><b>Shop is open</b> – band karne par shop aur product links band.</li>
+        <li><b>Shop link</b> – jaise <code>/shop/seetaram</code> (chhote angrezi akshar, number, "-").</li>
+        <li><b>Message</b> – shop page par dikhta hai (delivery, payment ki jaankari).</li>
+        <li><b>UPI ID</b> – order ke baad customer ko Pay button milta hai.</li>
+        <li>Business ka phone / WhatsApp / address bhi shop par dikhta hai.</li>
+        <li><b>Save</b>.</li>
+      </ol>`)
+  },
+  {
+    title: 'Bills: sale aur purchase',
+    html: (img) => `
+      ${two(img, 'bill-new', 'Nayi sale', `
+        <ol>
+          <li>Bills → <b>+</b> (ya Home → New sale / New purchase).</li>
+          <li>Customer / vendor chuniye ya naya naam likhiye.</li>
+          <li>Items jodiye, qty aur rate. Discount, tax, aur kitna paid hua.</li>
+          <li><b>Save</b> – stock aur khata apne aap update.</li>
+        </ol>`)}
+      ${two(img, 'bill-detail', 'Bill – PDF, WhatsApp, payment', `
+        <ul>
+          <li><b>Invoice PDF</b> – dekhiye, save, ya WhatsApp par bhejiye.</li>
+          <li>Baaki paisa aaye to <b>Add payment</b>.</li>
+          <li>Bill ki photo / PDF bhi jod sakte hain.</li>
+          <li>Edit / delete manager aur owner kar sakte hain (delete par stock wapas).</li>
+        </ul>`)}`
+  },
+  {
+    title: 'Khata (customers aur vendors)',
+    html: (img) => two(img, 'khata', 'Khata', `
+      <ul>
+        <li><b>You will get</b> / <b>You will give</b> – kul bakaya.</li>
+        <li>Naam par tap → poora ledger, <b>Got money</b> / <b>Gave money</b>, WhatsApp reminder, call.</li>
+        <li><b>Active / Inactive / Everyone</b> filter. Edit mein <b>Active</b> switch.</li>
+        <li>Upar ☑ se ek saath kai log: activate, deactivate, delete.</li>
+        <li>Upar 📄 se <b>Excel / CSV import</b>.</li>
+      </ul>`)
+  },
+  {
+    title: 'Kharche, reminders aur reports',
+    html: (img) => `
+      <div class="pics">${img('expenses', 'Expenses')}${img('reminders', 'Reminders')}${img('reports', 'Reports')}</div>
+      <ul>
+        <li><b>Expenses</b> (More → Expenses): rent, packing, courier… Upar 📄 se Excel import.</li>
+        <li><b>Reminders</b>: ek baar ya har din / hafte / mahine. Phone notification, email aur app ki ghanti mein aata hai. Snooze bhi.</li>
+        <li><b>Reports</b>: stock value, low stock, sales, purchases, profit &amp; loss, item-wise sale, khata, kharche, day book – <b>PDF</b> ya <b>Excel / CSV</b>.</li>
+      </ul>`
+  },
+  {
+    title: 'Website analytics (kitne log aaye)',
+    html: (img) => two(img, 'analytics', 'Admin → Website analytics', `
+      <p>More → <b>Admin</b> → <b>Website analytics</b> (sirf admin):</p>
+      <ul>
+        <li><b>Visitors</b> – kitne alag log (phone / browser) aaye. <b>Online now</b> – abhi kitne.</li>
+        <li><b>Visits</b> – har din ka ek visit; <b>page views</b> – kul pages.</li>
+        <li><b>Registrations</b> – kitne naye account bane (customers aur business alag).</li>
+        <li><b>Shop orders</b> – kitne order, kitni raqam.</li>
+        <li>Roz ka graph, kahan se aaye (Facebook, Google, Instagram, WhatsApp…), device, sabse zyada dekhe gaye products.</li>
+        <li>Today / 7 / 30 / 90 din / 1 saal chuniye.</li>
+      </ul>
+      <div class="box">Koi personal data save nahi hota – sirf ek random id. Google aur WhatsApp ke bots gine nahi jaate.</div>`)
+  },
+  {
+    title: 'Team, backup aur admin settings',
+    html: (img) => `
+      ${two(img, 'data', 'More → Backup & data', `
+        <h3>Backup &amp; data (owner)</h3>
+        <ul>
+          <li>Har raat apne aap backup. <b>Backup now</b> se abhi.</li>
+          <li>Backup download / restore (restore se pehle safety backup).</li>
+          <li>Import: items, customers &amp; vendors, expenses. Export: Excel / CSV.</li>
+          <li><b>Clear data</b>: chuna hua data hatana (pehle backup banta hai).</li>
+        </ul>
+        <h3>Team</h3>
+        <p>More → Team → email se invite: <b>manager</b> (sab kuch, settings chhod kar), <b>staff</b> (entry), <b>viewer</b> (sirf dekhna).</p>`)}
+      ${two(img, 'admin', 'Admin', `
+        <h3>Admin</h3>
+        <ul>
+          <li><b>Logo aur naam</b> – naya logo daalte hi icon aur favicon apne aap.</li>
+          <li><b>Theme</b> – rang.</li>
+          <li><b>Email (SMTP)</b> – Gmail aur app password; <b>Test</b> se check.</li>
+          <li><b>Sign-in rules</b>, users, businesses, system info.</li>
+        </ul>`)}`
+  },
+  {
+    title: 'Server par update / publish karna',
+    html: () => `
+      <ol>
+        <li>Server (103.14.120.208) par project folder mein naya code laiye: <code>git pull</code> (branch <code>claude/sleepy-cray-ht1ie1</code>) ya ZIP download karke unzip.</li>
+        <li><b>install-server.bat</b> par right-click → <b>Run as administrator</b>.</li>
+        <li>Yeh apne aap: files copy, <code>npm ci</code>, database update (naye tables – orders, analytics, item fields – khud ban jaate hain), app restart, IIS aur SSL check.</li>
+        <li>Purana data aur settings (<code>C:\\SeetaramHisab\\config.env</code>) waise hi rehte hain.</li>
+        <li>Browser mein site kholiye. Android app ko update ki zaroorat nahi – woh website hi kholta hai.</li>
+      </ol>
+      <div class="box warn">Gmail app password aur database password kabhi git mein ya chat mein na daalein. Agar pehle share hua tha to naya bana lijiye aur <code>install-server.bat -Reconfigure</code> chalaiye.</div>
+      <h3>Dikkat ho to</h3>
+      <table><tr><th>Problem</th><th>Kya karein</th></tr>
+        <tr><td>Email / OTP nahi aata</td><td>Admin → Email (SMTP) → Test. Spam folder dekhein. Gmail app password sahi ho.</td></tr>
+        <tr><td>Excel import mein "No column…"</td><td>Pehli row mein column ke naam hon. Template download karke dekhein.</td></tr>
+        <tr><td>Photo match nahi hui</td><td>File ka naam item code jaisa ho (IND-000001.jpg) ya Excel ke image column jaisa.</td></tr>
+        <tr><td>Product link "not available"</td><td>Item Active ho, "Show in online shop" chalu ho, aur shop open ho.</td></tr>
+        <tr><td>WhatsApp mein photo nahi gayi</td><td>Android app ya mobile Chrome se share karein; computer par photo download ho kar WhatsApp Web khulta hai.</td></tr>
+        <tr><td>502 error</td><td>Server par <code>schtasks /Run /TN SeetaramHisab</code>, log: <code>C:\\SeetaramHisab\\data\\logs\\server.log</code>.</td></tr></table>`
+  }
+];

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2 } from 'lucide-react';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3 } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -180,6 +180,7 @@ export default function AdminPage() {
 
         <div className="section-title"><h2>Manage</h2></div>
         <div className="list">
+          <button className="row" onClick={() => nav('/admin/analytics')}><div className="icon-circle c-green"><BarChart3 size={18} /></div><div className="grow"><div className="title">Website analytics</div><div className="sub">Visitors, visits, registrations, orders</div></div><ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/users')}><div className="icon-circle c-blue"><Users size={18} /></div><div className="grow"><div className="title">Users</div><div className="sub">Disable accounts, make admins</div></div><ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/businesses')}><div className="icon-circle c-purple"><Building2 size={18} /></div><div className="grow"><div className="title">Businesses</div></div><ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/activity')}><div className="icon-circle c-teal"><History size={18} /></div><div className="grow"><div className="title">Admin activity</div></div><ChevronRight size={18} className="t-muted" /></button>
@@ -264,6 +265,68 @@ export function AdminBusinesses() {
               </div>
             ))}
           </div>
+        )}
+      </div>
+    </Layout>
+  );
+}
+
+/* ---------------- Website analytics ---------------- */
+function Bars({ data, k, alt }) {
+  const max = Math.max(1, ...data.map((d) => d[k]));
+  return (
+    <>
+      <div className="bars">{data.map((d) => <div key={d.day} className={'bar ' + (alt ? 'alt' : '')} style={{ height: `${(d[k] / max) * 100}%` }} title={`${d.day}: ${d[k]}`} />)}</div>
+      <div className="bars-x"><span>{data[0]?.day.slice(5)}</span><span>max {max}</span><span>{data[data.length - 1]?.day.slice(5)}</span></div>
+    </>
+  );
+}
+function TopList({ title, rows, label, value }) {
+  return (
+    <div className="card pad mt">
+      <b>{title}</b>
+      {!rows.length ? <div className="small t-muted">No data yet.</div> : rows.map((r, i) => (
+        <div key={i} className="flex small" style={{ justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border)' }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label(r)}</span><b>{value(r)}</b></div>
+      ))}
+    </div>
+  );
+}
+export function AdminAnalytics() {
+  const [days, setDays] = useState('30');
+  const a = useLoad(() => get('/admin/analytics?days=' + days), [days]);
+  const d = a.data;
+  const tile = (c, lbl, val, sub) => <div className={'stat ' + c} style={{ display: 'block' }}><div className="lbl">{lbl}</div><div className="val">{val}</div>{sub && <div className="tiny t-muted">{sub}</div>}</div>;
+  const KIND = { app: 'App pages', shop: 'Shop page', product: 'Product pages', login: 'Login / register', catalogue: 'Catalogue links' };
+  return (
+    <Layout>
+      <TopBar title="Website analytics" back="/admin" />
+      <div className="page">
+        <Seg value={days} onChange={setDays} options={[{ value: '1', label: 'Today' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }, { value: '365', label: '1 year' }]} />
+        <ErrorBox error={a.error} onRetry={a.reload} />
+        {!d ? <Spinner /> : (
+          <>
+            <div className="grid two mt">
+              {tile('blue', 'Visitors (people)', d.visitors, `${d.online} online now`)}
+              {tile('purple', 'Visits', d.visits, `${d.views} page views`)}
+              {tile('green', 'Registrations', d.registrations, `${d.customers} customers · ${d.businesses} business`)}
+              {tile('orange', 'Shop orders', d.orders, `₹${Number(d.order_amount).toLocaleString('en-IN')}`)}
+            </div>
+            <div className="small t-muted mt">All time: {d.total_users} users ({d.total_customers} shop customers) · {d.total_businesses} businesses · {d.total_orders} orders</div>
+            {d.daily.length > 1 && (
+              <>
+                <div className="card pad mt"><b>Visitors per day</b><Bars data={d.daily} k="visitors" /></div>
+                <div className="card pad mt"><b>Registrations per day</b><Bars data={d.daily} k="registrations" alt /></div>
+              </>
+            )}
+            <div className="grid two">
+              <TopList title="Where visitors came from" rows={d.referrers} label={(r) => r.source} value={(r) => r.visitors} />
+              <TopList title="Devices" rows={d.devices} label={(r) => ({ 'android-app': 'Android app', mobile: 'Mobile browser', desktop: 'Computer', tablet: 'Tablet' }[r.device] || r.device)} value={(r) => r.visitors} />
+              <TopList title="Most viewed products" rows={d.products} label={(r) => `${r.code} · ${r.name} (${r.business})`} value={(r) => r.views} />
+              <TopList title="Pages" rows={d.pages} label={(r) => r.path} value={(r) => r.views} />
+              <TopList title="Kind of page" rows={d.kinds} label={(r) => KIND[r.kind] || r.kind} value={(r) => r.views} />
+            </div>
+            <p className="tiny t-muted mt">A visitor is one browser or phone (a random id, no personal data). A visit is a visitor on one day. Search engines and link-preview bots are not counted.</p>
+          </>
         )}
       </div>
     </Layout>

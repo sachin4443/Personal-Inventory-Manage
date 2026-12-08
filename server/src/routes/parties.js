@@ -19,6 +19,7 @@ function partyInput(b, partial) {
   for (const [k, max] of [['phone', 20], ['email', 120], ['address', 300], ['gstin', 20], ['notes', 1000]]) {
     if (!partial || b[k] !== undefined) o[k] = v.str(b[k], { field: k, max });
   }
+  if (!partial || b.active !== undefined) o.active = v.bool(b.active, true);
   if (!partial || b.openingBalance !== undefined) o.opening_balance = v.round2(v.num(b.openingBalance, { field: 'Opening balance' }));
   return o;
 }
@@ -49,7 +50,9 @@ module.exports = function partyRoutes() {
     if (req.query.type === 'customer') where.push(`p.type IN ('customer','both')`);
     if (req.query.type === 'vendor') where.push(`p.type IN ('vendor','both')`);
     if (req.query.q) { p.push('%' + String(req.query.q).toLowerCase() + '%'); where.push(`(lower(p.name) LIKE $${p.length} OR p.phone LIKE $${p.length})`); }
-    return db.many(`SELECT p.id, p.type, p.name, p.phone, p.email, p.address, p.gstin, ${BALANCE} AS balance FROM parties p WHERE ${where.join(' AND ')} ORDER BY lower(p.name) LIMIT 5000`, p);
+    if (req.query.active === '1') where.push('p.active');
+    if (req.query.active === '0') where.push('NOT p.active');
+    return db.many(`SELECT p.id, p.type, p.name, p.phone, p.email, p.address, p.gstin, p.active, (p.user_id IS NOT NULL) AS online, ${BALANCE} AS balance FROM parties p WHERE ${where.join(' AND ')} ORDER BY lower(p.name) LIMIT 5000`, p);
   }));
 
   r.get('/:id', requireBiz('viewer'), h(async (req) => {
@@ -66,8 +69,8 @@ module.exports = function partyRoutes() {
 
   r.post('/', requireBiz('staff'), h(async (req) => {
     const o = partyInput(req.body, false);
-    const row = await db.one(`INSERT INTO parties(business_id, type, name, phone, email, address, gstin, opening_balance, notes)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, [req.biz.id, o.type, o.name, o.phone, o.email, o.address, o.gstin, o.opening_balance, o.notes]);
+    const row = await db.one(`INSERT INTO parties(business_id, type, name, phone, email, address, gstin, opening_balance, notes, active)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [req.biz.id, o.type, o.name, o.phone, o.email, o.address, o.gstin, o.opening_balance, o.notes, o.active]);
     await activity.log(req, 'party.create', String(row.id), o.name);
     return getParty(req.biz.id, row.id);
   }));
@@ -88,6 +91,21 @@ module.exports = function partyRoutes() {
     await db.q('DELETE FROM parties WHERE business_id = $1 AND id = $2', [req.biz.id, id]);
     await activity.log(req, 'party.delete', String(id), p.name);
     return { deleted: true };
+  }));
+
+  r.post('/bulk-active', requireBiz('manager'), h(async (req) => {
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
+    if (!ids.length) throw bad('Select at least one.');
+    const rows = await db.many('UPDATE parties SET active = $3, updated_at = now() WHERE business_id = $1 AND id = ANY($2) RETURNING id', [req.biz.id, ids, v.bool(req.body.active, true)]);
+    await activity.log(req, 'party.active', String(v.bool(req.body.active, true)), `${rows.length}`);
+    return { updated: rows.length };
+  }));
+  r.post('/bulk-delete', requireBiz('manager'), h(async (req) => {
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
+    if (!ids.length) throw bad('Select at least one.');
+    const rows = await db.many('DELETE FROM parties WHERE business_id = $1 AND id = ANY($2) RETURNING id', [req.biz.id, ids]);
+    await activity.log(req, 'party.delete', ids.join(',').slice(0, 200), `${rows.length} deleted`);
+    return { deleted: rows.length };
   }));
 
   /* -------- payments (khata) -------- */
@@ -112,5 +130,6 @@ module.exports = function partyRoutes() {
   return r;
 };
 module.exports.ensureParty = ensureParty;
+module.exports.partyInput = partyInput;
 module.exports.BALANCE = BALANCE;
 module.exports.getParty = getParty;

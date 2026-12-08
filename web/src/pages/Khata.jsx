@@ -1,16 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookUser, Pencil, Phone, MessageCircle, ArrowDownLeft, ArrowUpRight, Tag, ShoppingCart, AlarmClock, Trash2 } from 'lucide-react';
+import { BookUser, Pencil, Phone, MessageCircle, ArrowDownLeft, ArrowUpRight, Tag, ShoppingCart, AlarmClock, Trash2, FileSpreadsheet, CheckSquare, X, Eye, EyeOff, Globe } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, Avatar } from '../components';
-import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, useAction } from '../ui';
+import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, Switch, useAction } from '../ui';
+import { ImportSheet } from '../importer';
 import { money, date, today, relTime } from '../format';
 import { share } from '../native';
 
 export function PartyForm({ party, onClose, onSaved, defaultType = 'customer' }) {
-  const [f, setF] = useState(party ? { name: party.name, type: party.type, phone: party.phone, email: party.email, address: party.address, gstin: party.gstin, openingBalance: party.opening_balance || '', notes: party.notes }
-    : { name: '', type: defaultType, phone: '', email: '', address: '', gstin: '', openingBalance: '', notes: '' });
+  const [f, setF] = useState(party ? { name: party.name, type: party.type, phone: party.phone, email: party.email, address: party.address, gstin: party.gstin, openingBalance: party.opening_balance || '', notes: party.notes, active: party.active !== false }
+    : { name: '', type: defaultType, phone: '', email: '', address: '', gstin: '', openingBalance: '', notes: '', active: true });
   const [busy, run] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
@@ -24,6 +25,7 @@ export function PartyForm({ party, onClose, onSaved, defaultType = 'customer' })
       <Input label="Address" as="textarea" value={f.address} onChange={set('address')} maxLength={300} />
       <div className="row2"><Input label="GSTIN" value={f.gstin} onChange={set('gstin')} maxLength={20} /><Input label="Opening balance" type="number" inputMode="decimal" step="0.01" value={f.openingBalance} onChange={set('openingBalance')} hint="+ they owe you, − you owe them" /></div>
       <Input label="Notes" as="textarea" value={f.notes} onChange={set('notes')} maxLength={1000} />
+      <Switch label="Active" hint="Inactive people are hidden from lists and bills (their khata stays)." checked={f.active} onChange={(x) => setF({ ...f, active: x })} />
     </Sheet>
   );
 }
@@ -35,7 +37,20 @@ export function KhataPage() {
   const f = sp.get('f') || 'all';
   const [q, setQ] = useState('');
   const [form, setForm] = useState(false);
-  const list = useLoad(() => get('/parties'), []);
+  const [imp, setImp] = useState(false);
+  const [sel, setSel] = useState(null);
+  const toast = useToast(); const confirm = useConfirm();
+  const showAll = sp.get('show') || 'active';
+  const list = useLoad(() => get('/parties' + (showAll === 'active' ? '?active=1' : showAll === 'inactive' ? '?active=0' : '')), [showAll]);
+  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  async function bulk(kind) {
+    const ids = [...sel];
+    if (kind === 'delete' && !await confirm({ title: `Delete ${ids.length} customer(s) / vendor(s)?`, message: 'Their payments are deleted. Bills stay, without the name link. Tip: Deactivate hides them instead.', ok: 'Delete', danger: true })) return;
+    try {
+      const r = kind === 'delete' ? await post('/parties/bulk-delete', { ids }) : await post('/parties/bulk-active', { ids, active: kind === 'on' });
+      toast(kind === 'delete' ? `${r.deleted} deleted` : `${r.updated} updated`, 'ok'); setSel(null); list.reload();
+    } catch (e) { toast(e, 'err'); }
+  }
   const rows = useMemo(() => (list.data || []).filter((p) => {
     if (q && !(p.name + ' ' + p.phone).toLowerCase().includes(q.toLowerCase())) return false;
     if (f === 'customer') return p.type !== 'vendor';
@@ -48,30 +63,45 @@ export function KhataPage() {
   const pay = (list.data || []).reduce((s, p) => s + (p.balance < 0 ? -p.balance : 0), 0);
   return (
     <Layout>
-      <TopBar title="Khata" />
+      <TopBar title="Khata" right={<>
+        {can('manager') && <TbBtn icon={FileSpreadsheet} label="Import from Excel" onClick={() => setImp(true)} />}
+        {can('manager') && <TbBtn icon={sel ? X : CheckSquare} label={sel ? 'Cancel selection' : 'Select'} onClick={() => setSel(sel ? null : new Set())} />}
+      </>} />
       <div className="page">
+        {sel && (
+          <div className="selectbar">
+            <b style={{ flex: 1 }}>{sel.size} selected</b>
+            <button className="btn" onClick={() => setSel(new Set(rows.map((p) => p.id)))}>All</button>
+            <button className="btn" disabled={!sel.size} onClick={() => bulk('on')} aria-label="Activate"><Eye size={16} /></button>
+            <button className="btn" disabled={!sel.size} onClick={() => bulk('off')} aria-label="Deactivate"><EyeOff size={16} /></button>
+            <button className="btn" disabled={!sel.size} onClick={() => bulk('delete')} aria-label="Delete"><Trash2 size={16} /></button>
+          </div>
+        )}
         <div className="grid two">
           <button className="stat green" onClick={() => setSp({ f: 'receive' }, { replace: true })}><div className="icon-circle c-green" style={{ background: 'transparent' }}><ArrowDownLeft size={22} /></div><div><div className="lbl">You will get</div><div className="val">{money(receive)}</div></div></button>
           <button className="stat red" onClick={() => setSp({ f: 'pay' }, { replace: true })}><div className="icon-circle c-red" style={{ background: 'transparent' }}><ArrowUpRight size={22} /></div><div><div className="lbl">You will give</div><div className="val">{money(pay)}</div></div></button>
         </div>
         <div className="flex gap mt"><SearchBox value={q} onChange={setQ} placeholder="Search name or mobile" /></div>
         <div className="mt"><Chips value={f} onChange={(v) => setSp({ f: v }, { replace: true })} options={[{ value: 'all', label: 'All' }, { value: 'customer', label: 'Customers' }, { value: 'vendor', label: 'Vendors' }, { value: 'receive', label: 'To receive' }, { value: 'pay', label: 'To pay' }]} /></div>
+        <div className="mt"><Chips value={showAll} onChange={(v) => { sp.set('show', v); setSp(sp, { replace: true }); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'Everyone' }]} /></div>
         <ErrorBox error={list.error} onRetry={list.reload} />
         {list.loading && !list.data ? <Spinner /> : rows.length ? (
           <div className="list">
             {rows.map((p) => (
-              <button key={p.id} className="row" onClick={() => nav('/khata/' + p.id)}>
+              <button key={p.id} className={'row ' + (sel && sel.has(p.id) ? 'selected ' : '') + (p.active === false ? 'inactive' : '')} onClick={() => (sel ? toggle(p.id) : nav('/khata/' + p.id))}>
+                {sel && <input type="checkbox" readOnly checked={sel.has(p.id)} style={{ width: 20, height: 20, accentColor: 'var(--primary)' }} />}
                 <Avatar name={p.name} color={p.type === 'vendor' ? 'c-orange' : 'c-blue'} />
-                <div className="grow"><div className="title">{p.name}</div><div className="sub">{p.phone || (p.type === 'both' ? 'Customer & vendor' : p.type === 'vendor' ? 'Vendor' : 'Customer')}</div></div>
+                <div className="grow"><div className="title">{p.name} {p.online && <span className="badge blue"><Globe size={11} /> online</span>} {p.active === false && <span className="badge">Inactive</span>}</div><div className="sub">{p.phone || (p.type === 'both' ? 'Customer & vendor' : p.type === 'vendor' ? 'Vendor' : 'Customer')}</div></div>
                 <div className="end">
                   {Math.abs(p.balance) > 0.004 ? <><div className={'amt ' + (p.balance > 0 ? 't-green' : 't-red')}>{money(Math.abs(p.balance))}</div><div className="tiny t-muted">{p.balance > 0 ? 'to receive' : 'to pay'}</div></> : <span className="pill">Settled</span>}
                 </div>
               </button>
             ))}
           </div>
-        ) : !list.loading && <Empty icon={BookUser} title="No customers or vendors" text="They are added automatically when you make a sale or purchase, or add one now." action={can('staff') && <button className="btn" onClick={() => setForm(true)}>Add customer / vendor</button>} />}
+        ) : !list.loading && <Empty icon={BookUser} title="No customers or vendors" text="They are added automatically when you make a sale or purchase, or add one now." action={can('staff') && <div className="flex gap" style={{ justifyContent: 'center' }}><button className="btn" onClick={() => setForm(true)}>Add customer / vendor</button>{can('manager') && <button className="btn secondary" onClick={() => setImp(true)}><FileSpreadsheet size={18} />Import Excel</button>}</div>} />}
       </div>
-      {can('staff') && <Fab label="Add party" onClick={() => setForm(true)} />}
+      {can('staff') && !sel && <Fab label="Add party" onClick={() => setForm(true)} />}
+      {imp && <ImportSheet kind="parties" onClose={() => setImp(false)} onDone={() => list.reload()} />}
       {form && <PartyForm onClose={() => setForm(false)} onSaved={(p) => { setForm(false); nav('/khata/' + p.id); }} defaultType={f === 'vendor' || f === 'pay' ? 'vendor' : 'customer'} />}
     </Layout>
   );

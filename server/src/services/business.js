@@ -5,8 +5,9 @@ const DEFAULT_CATEGORIES = ['General'];
 
 /** Creates a business with the user as owner (inside a transaction client c). */
 async function createBusiness(c, userId, name, extra = {}) {
-  const b = await c.one(`INSERT INTO businesses(name, owner_user_id, phone, email) VALUES ($1,$2,$3,$4) RETURNING *`,
-    [name, userId, extra.phone || '', extra.email || '']);
+  const slug = require('crypto').randomBytes(5).toString('hex');
+  const b = await c.one(`INSERT INTO businesses(name, owner_user_id, phone, email, shop_slug) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+    [name, userId, extra.phone || '', extra.email || '', slug]);
   await c.q(`INSERT INTO memberships(business_id, user_id, role) VALUES ($1,$2,'owner')`, [b.id, userId]);
   for (const cat of DEFAULT_CATEGORIES) await c.q('INSERT INTO categories(business_id, name) VALUES ($1,$2) ON CONFLICT DO NOTHING', [b.id, cat]);
   await c.q('UPDATE users SET current_business_id = $1 WHERE id = $2', [b.id, userId]);

@@ -33,7 +33,7 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
     await p('/expenses', { category: 'Rent', amount: 5000 });
     await p('/reminders', { title: 'Collect from Mohan', dueAt: new Date(Date.now() + 86400e3).toISOString(), amount: 498 });
   });
-  const routes = ['/', '/items', '/items/1', '/items/new', '/bills', '/bills/new?type=sale', '/bills/1', '/khata', '/khata/1', '/expenses', '/reminders', '/reminders?new=1&party=1&amount=498&title=Collect', '/reports', '/reports/profit', '/reports/stock', '/reports/daybook', '/more', '/notifications', '/categories', '/links', '/activity', '/settings/profile', '/settings/security', '/settings/business', '/settings/team', '/settings/data', '/admin', '/admin/users', '/admin/businesses', '/admin/activity'];
+  const routes = ['/', '/items', '/items/1', '/items/new', '/bills', '/bills/new?type=sale', '/bills/1', '/khata', '/khata/1', '/expenses', '/reminders', '/reminders?new=1&party=1&amount=498&title=Collect', '/reports', '/reports/profit', '/reports/stock', '/reports/daybook', '/more', '/notifications', '/categories', '/links', '/activity', '/settings/profile', '/settings/security', '/settings/business', '/settings/team', '/settings/data', '/admin', '/admin/users', '/admin/businesses', '/admin/activity', '/admin/analytics', '/orders', '/my-orders', '/items?show=nophoto', '/items?show=inactive'];
   for (const r of routes) {
     await page.goto(srv.base + r);
     await page.waitForTimeout(700);

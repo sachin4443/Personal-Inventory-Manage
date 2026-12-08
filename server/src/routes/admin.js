@@ -145,7 +145,7 @@ module.exports = function adminRoutes(cfg) {
     });
   }));
 
-  r.get('/users', h(() => db.many(`SELECT u.id, u.email, u.name, u.phone, u.is_admin, u.status, u.created_at, u.last_login_at,
+  r.get('/users', h(() => db.many(`SELECT u.id, u.email, u.name, u.phone, u.is_admin, u.account_type, u.status, u.created_at, u.last_login_at,
       (SELECT string_agg(b.name || ' (' || m.role || ')', ', ') FROM memberships m JOIN businesses b ON b.id = m.business_id WHERE m.user_id = u.id) AS businesses
     FROM users u ORDER BY u.id`)));
 
@@ -167,6 +167,7 @@ module.exports = function adminRoutes(cfg) {
       (SELECT count(*)::int FROM txns t WHERE t.business_id = b.id) AS bills
     FROM businesses b JOIN users u ON u.id = b.owner_user_id ORDER BY b.id`)));
 
+  r.get('/analytics', h((req) => require('./analytics').adminAnalytics(req)));
   r.get('/system', h(async () => {
     const dbv = await db.one(`SELECT version() AS version, pg_database_size(current_database()) AS size, current_database() AS name`);
     const last = await db.one('SELECT name, created_at FROM backups ORDER BY id DESC LIMIT 1');

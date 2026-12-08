@@ -182,3 +182,5 @@ module.exports = function txnRoutes() {
   return r;
 };
 module.exports.getTxn = getTxn;
+module.exports.applyStock = applyStock;
+module.exports.totals = totals;

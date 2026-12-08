@@ -41,6 +41,14 @@
 - Public catalogue links show only the chosen items: name, photos, and price and stock if allowed. The owner can turn a link off.
 - Admin pages are for site admins only. The first user to register becomes the admin.
 
+## Online shop and analytics
+
+- The public shop API (`/api/shop/:slug`) shows only items that are **active** and **in the shop**, and only the sale price, stock, details and photos. Cost price, location and notes are never sent. The owner can close the shop, which turns off the shop and product links.
+- The shop link uses a random slug unless the owner chooses one.
+- Customers register with an email code like everyone else, as a **customer account** with no business and no access to any business data. Customer registration works even when new business registrations are closed.
+- A customer sees only their own orders and invoices. Order totals and stock are checked on the server; prices sent by the browser are ignored.
+- Analytics stores a random visitor id cookie (`sh_vid`), the path, the referring site's host, and the device type. No IP address, name or email is stored for visitors. Known bots are not counted, and tracking is rate-limited.
+
 ## Server
 
 - Node listens on `127.0.0.1` only. The internet reaches it only through IIS, over HTTPS after win-acme.

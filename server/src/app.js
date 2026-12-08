@@ -53,6 +53,9 @@ function createApp(cfg) {
   api.use('/links', require('./routes/links')(cfg));
   api.use('/public', require('./routes/links').publicRoutes());
   api.use('/data', require('./routes/data')());
+  api.use('/shop', require('./routes/shop')(cfg));
+  api.use('/orders', require('./routes/shop').orderRoutes(cfg));
+  api.use('/track', require('./routes/analytics')(cfg));
   api.use('/admin', requireAuth, require('./routes/admin')(cfg));
   api.use('/', require('./routes/business')(cfg));
   api.use((req, res, next) => next(new AppError(404, 'NOT_FOUND', 'Unknown API call.')));
@@ -96,7 +99,15 @@ function createApp(cfg) {
     if (!fs.existsSync(indexFile)) { res.status(503).type('text').send('The web app has not been built. Run: npm run build (in web/).'); return; }
     const s = await settings.all();
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const html = fs.readFileSync(indexFile, 'utf8')
+    let html = fs.readFileSync(indexFile, 'utf8');
+    const og = await shopMeta(req.path, s, cfg).catch(() => null);
+    if (og) {
+      const tags = [['og:type', og.type], ['og:site_name', s.branding.appName], ['og:title', og.title], ['og:description', og.description], ['og:url', og.url],
+        ['og:image', og.image], ['og:image:secure_url', og.image && og.image.startsWith('https') ? og.image : null], ['twitter:card', og.image ? 'summary_large_image' : 'summary']]
+        .filter(([, val]) => val).map(([k, val]) => `<meta property="${k}" content="${esc(val)}">`).join('');
+      html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(og.title)}</title><meta name="description" content="${esc(og.description)}">${tags}`);
+    }
+    html = html
       .replace(/__APP_NAME__/g, esc(s.branding.appName))
       .replace(/__THEME_COLOR__/g, esc(s.theme.primary))
       .replace(/__BRAND_V__/g, String(s.branding.logoVersion || 0));
@@ -119,6 +130,25 @@ function createApp(cfg) {
     res.status(status).json({ ok: false, error: { code, message, ...(extra ? { extra } : {}) } });
   });
   return app;
+}
+
+/** Link-preview tags (WhatsApp, Facebook) for shop and product pages: title, price and the first photo. */
+async function shopMeta(p, s, cfg) {
+  const m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15}))?\/?$/.exec(p);
+  if (!m) return null;
+  const b = await db.one('SELECT id, name, currency, shop_slug, shop_note, address FROM businesses WHERE shop_slug = $1 AND shop_enabled', [m[1]]);
+  if (!b) return null;
+  const base = `${cfg.publicUrl}/shop/${b.shop_slug}`;
+  const logo = `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`;
+  if (!m[2]) return { type: 'website', title: b.name, description: b.shop_note || `Shop online at ${b.name}`, url: base, image: logo };
+  const it = await db.one(`SELECT i.id, i.name, i.code, i.sale_price, i.stock, i.grade, i.year_series, i.country, i.description,
+      (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo
+    FROM items i WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, Number(m[2])]);
+  if (!it) return null;
+  const price = `${b.currency || '₹'}${Number(it.sale_price).toLocaleString('en-IN')}`;
+  const bits = [price, it.grade, it.year_series, it.country, Number(it.stock) > 0 ? 'In stock' : 'Sold out'].filter(Boolean).join(' · ');
+  return { type: 'product', title: `${it.name} – ${b.name}`, description: (bits + (it.description ? ' — ' + it.description : '')).slice(0, 300), url: `${base}/p/${it.id}`,
+    image: it.photo ? `${cfg.publicUrl}/api/shop/${b.shop_slug}/photo/${it.photo}?full=1` : logo };
 }
 
 const sendFile = (res, p) => new Promise((resolve, reject) => res.sendFile(p, (err) => (err ? reject(err) : resolve())));

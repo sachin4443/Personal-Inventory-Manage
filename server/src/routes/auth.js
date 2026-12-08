@@ -51,7 +51,7 @@ module.exports = function authRoutes(cfg) {
   }
 
   async function me(userId) {
-    const u = await db.one('SELECT id, email, name, phone, is_admin, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
+    const u = await db.one('SELECT id, email, name, phone, is_admin, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
     const businesses = await biz.membershipsOf(userId);
     const current = businesses.find((b) => b.id === u.current_business_id) || businesses[0] || null;
     const devices = await db.many('SELECT id, kind, name, created_at, last_used_at FROM auth_devices WHERE user_id = $1 ORDER BY id', [userId]);
@@ -77,9 +77,12 @@ module.exports = function authRoutes(cfg) {
       if (user) throw conflict('This email is already registered. Please sign in.');
       const count = Number((await db.one('SELECT count(*)::int AS n FROM users')).n);
       const invited = await db.one('SELECT 1 FROM invites WHERE email = $1 AND accepted_at IS NULL LIMIT 1', [email]);
-      if (count > 0 && !a.registrationOpen && !invited) throw forbidden('New registrations are closed. Ask the admin for an invite.');
+      // shop customers can always register (they get no business); the very first account is always the admin's business
+      const customer = count > 0 && req.body.accountType === 'customer';
+      if (count > 0 && !customer && !a.registrationOpen && !invited) throw forbidden('New registrations are closed. Ask the admin for an invite.');
       payload.name = v.str(req.body.name, { field: 'Name', max: 80, required: true });
-      payload.businessName = v.str(req.body.businessName, { field: 'Business name', max: 120 }) || (invited ? '' : payload.name);
+      payload.accountType = customer ? 'customer' : 'business';
+      payload.businessName = customer ? '' : v.str(req.body.businessName, { field: 'Business name', max: 120 }) || (invited ? '' : payload.name);
       payload.phone = v.str(req.body.phone, { field: 'Phone', max: 20 });
     }
     const last = await db.one(`SELECT created_at FROM otp_codes WHERE email = $1 AND purpose = $2 ORDER BY id DESC LIMIT 1`, [email, purpose]);
@@ -112,10 +115,11 @@ module.exports = function authRoutes(cfg) {
       user = await db.tx(async (c) => {
         if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email is already registered. Please sign in.');
         const first = Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0;
-        const u = await c.one(`INSERT INTO users(email, name, phone, is_admin) VALUES ($1,$2,$3,$4) RETURNING *`,
-          [email, otp.payload.name || '', otp.payload.phone || '', first]);
+        const customer = !first && otp.payload.accountType === 'customer';
+        const u = await c.one(`INSERT INTO users(email, name, phone, is_admin, account_type) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+          [email, otp.payload.name || '', otp.payload.phone || '', first, customer ? 'customer' : 'business']);
         const accepted = await biz.acceptInvites(c, u);
-        if (otp.payload.businessName || !accepted) await biz.createBusiness(c, u.id, otp.payload.businessName || otp.payload.name || 'My Business', { email });
+        if (!customer && (otp.payload.businessName || !accepted)) await biz.createBusiness(c, u.id, otp.payload.businessName || otp.payload.name || 'My Business', { email });
         return u;
       });
       await activity.log({ ...req, user }, 'auth.register', email, user.is_admin ? 'first user: site admin' : '', null);
@@ -303,7 +307,10 @@ module.exports = function authRoutes(cfg) {
 
   r.post('/businesses', requireAuth, h(async (req) => {
     const name = v.str(req.body.name, { field: 'Business name', max: 120, required: true });
-    await db.tx((c) => biz.createBusiness(c, req.user.id, name, { email: req.user.email }));
+    await db.tx(async (c) => {
+      await biz.createBusiness(c, req.user.id, name, { email: req.user.email });
+      await c.q(`UPDATE users SET account_type = 'business' WHERE id = $1`, [req.user.id]);
+    });
     return me(req.user.id);
   }));
 

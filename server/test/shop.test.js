@@ -1,0 +1,227 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ExcelJS = require('exceljs');
+const { startServer, Client2, lastCode, register } = require('./helpers');
+const { readXlsx } = require('../src/lib/xlsx');
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+let srv; let owner; let customer; const ids = {};
+
+test.before(async () => { srv = await startServer(); owner = new Client2(srv.base); customer = new Client2(srv.base); });
+test.after(async () => { await srv.stop(); });
+
+async function upload(client, url, buf, name, extra = {}) {
+  const fd = new FormData();
+  fd.append('file', new Blob([buf]), name);
+  for (const [k, v] of Object.entries(extra)) fd.append(k, v);
+  return client.post(url, fd);
+}
+
+async function inventoryXlsx(rows) {
+  const wb = new ExcelJS.Workbook();
+  const head = ['item_id', 'category', 'region', 'country', 'denomination', 'year_or_series', 'governor', 'serial_no', 'fancy_type', 'grade', 'qty', 'cost_price', 'selling_price', 'location', 'image', 'notes'];
+  const ex = wb.addWorksheet('Example'); ex.addRow(head); ex.addRow(['IND-000009', 'Banknote', 'Indian', 'India', '1 Rupee', '', '', '', '', '', 1, 1, 1, '', '', 'Sample only']);
+  const ws = wb.addWorksheet('Inventory'); ws.addRow(head); rows.forEach((r) => ws.addRow(r));
+  ws.getCell('A20').value = { formula: 'IF(B20="","","X")', result: '' }; // empty formula rows like the template
+  const lists = wb.addWorksheet('Lists'); lists.addRow(['category', 'region', '', '', '', '', '', 'id_key (category|region)', 'id_prefix (edit here)']);
+  lists.addRow(['', '', '', '', '', '', '', 'Banknote|Princely States', 'PSN']);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+test('setup: business owner', async () => {
+  await register(srv, owner, 'shop-owner@example.com', 'Sita', 'Sita Coins');
+  const m = await owner.get('/api/items/meta');
+  assert.ok(m.data.governors.includes('R.N. Malhotra'));
+  assert.equal(m.data.prefixes['Coin|Indian'], 'INC');
+});
+
+test('the real NUMISPRO template can be read and downloaded', async () => {
+  const fs = require('fs');
+  const sheets = readXlsx(fs.readFileSync(require('path').join(__dirname, '..', 'assets', 'templates', 'items-template.xlsx')));
+  assert.deepEqual(sheets.map((s) => s.name), ['Inventory', 'Guide', 'Example', 'Lists']);
+  assert.equal(sheets[2].rows[1][0], 'IND-000001');
+  const t = await owner.get('/api/data/template/items.xlsx', { raw: true });
+  assert.equal(t.status, 200);
+  assert.equal(t.buf.readUInt32LE(0), 0x04034b50);
+  const empty = await upload(owner, '/api/data/import/items?dryRun=1', t.buf, 'items.xlsx');
+  assert.equal(empty.ok, true, JSON.stringify(empty));
+  assert.equal(empty.data.total, 0);
+  for (const k of ['parties', 'expenses']) assert.equal((await owner.get(`/api/data/template/${k}.xlsx`, { raw: true })).status, 200);
+});
+
+test('Excel import: preview, item codes by prefix, warnings, skip/update', async () => {
+  const buf = await inventoryXlsx([
+    ['', 'Banknote', 'Indian', 'India', '10 Rupees', '1986-1990', 'r.n. malhotra', '78A 000786', '786', 'unc', 1, 120, 350, 'Album 3', 'IND-000001.jpg', ''],
+    ['', 'Coin', 'Indian', 'India', '1 Rupee', 1985, '', '', '', 'XF', 5, 15, 40, 'Box 1', '', ''],
+    ['', 'Banknote', 'Foreign', 'Nepal', '10 Rupees', '2002', 'Other / Not applicable', '', 'None', 'UNC', 1, 60, 150, '', '', 'no serial'],
+    ['', 'Banknote', 'Princely States', 'Hyderabad', '1 Rupee', '1945', '', 'A1', '', 'VF', 1, 500, 900, '', '', ''],
+    ['', 'Coin', 'Indian', '', '', '', '', '', '', '', 'abc', '', '', '', '', '']
+  ]);
+  const pre = await upload(owner, '/api/data/import/items?dryRun=1', buf, 'stock.xlsx');
+  assert.equal(pre.ok, true, JSON.stringify(pre));
+  assert.equal(pre.data.sheet, 'Inventory');
+  assert.equal(pre.data.created, 4);
+  assert.equal(pre.data.errors.length, 1);
+  assert.match(pre.data.errors[0].message, /qty|not a number|name/);
+  assert.equal(pre.data.warnings.length, 1);
+  assert.match(pre.data.warnings[0].message, /serial/);
+  assert.equal((await owner.get('/api/items')).data.length, 0, 'dry run saves nothing');
+
+  const imp = await upload(owner, '/api/data/import/items', buf, 'stock.xlsx');
+  assert.equal(imp.data.created, 4);
+  const items = (await owner.get('/api/items?sort=code')).data;
+  const codes = items.map((i) => i.code).sort();
+  assert.deepEqual(codes, ['FOR-000001', 'INC-000001', 'IND-000001', 'PSN-000001']);
+  const note = items.find((i) => i.code === 'IND-000001');
+  assert.equal(note.governor, 'R.N. Malhotra');
+  assert.equal(note.grade, 'UNC');
+  assert.equal(note.stock, 1);
+  assert.equal(note.image_ref, 'IND-000001.jpg');
+  assert.match(note.name, /10 Rupees/);
+  ids.note = note.id; ids.coin = items.find((i) => i.code === 'INC-000001').id;
+
+  const again = await upload(owner, '/api/data/import/items', buf, 'stock.xlsx');
+  assert.equal(again.data.created, 0);
+  assert.equal(again.data.skipped, 5);
+
+  const csv = 'item_id,selling_price,qty\nINC-000001,45,8\n';
+  const upd = await owner.post('/api/data/import/items?mode=update', csv);
+  assert.equal(upd.data.updated, 1, JSON.stringify(upd));
+  const coin = (await owner.get(`/api/items/${ids.coin}`)).data;
+  assert.equal(coin.sale_price, 45);
+  assert.equal(coin.stock, 8);
+  assert.equal(coin.region, 'Indian', 'fields not in the file stay');
+
+  const manual = await owner.post('/api/items', { categoryId: null, denomination: '2 Annas', region: 'British India', yearSeries: '1942' });
+  assert.equal(manual.ok, true, JSON.stringify(manual));
+  assert.match(manual.data.name, /2 Annas/);
+});
+
+test('parties and expenses import (CSV and Excel)', async () => {
+  const p = await owner.post('/api/data/import/parties', 'Name,Type,Mobile,Opening Balance\nRamesh,customer,98765,500\nGupta Traders,supplier,99999,-200\n');
+  assert.equal(p.data.created, 2, JSON.stringify(p));
+  const parties = (await owner.get('/api/parties')).data;
+  assert.equal(parties.find((x) => x.name === 'Gupta Traders').type, 'vendor');
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Expenses');
+  ws.addRow(['Date', 'Category', 'Amount', 'Mode', 'Note']); ws.addRow(['05-12-2026', 'Rent', 5000, 'Cash', 'Dec']); ws.addRow([46000, 'Tea', '₹ 120', '', '']);
+  const e = await upload(owner, '/api/data/import/expenses', Buffer.from(await wb.xlsx.writeBuffer()), 'exp.xlsx');
+  assert.equal(e.data.created, 2, JSON.stringify(e));
+  const list = (await owner.get('/api/expenses')).data;
+  assert.ok(list.find((x) => x.date === '2026-12-05' && x.amount === 5000));
+  const x = await owner.get('/api/data/export/items.xlsx', { raw: true });
+  assert.equal(readXlsx(x.buf)[0].rows.length, 6);
+});
+
+test('active / inactive items and parties', async () => {
+  const r = await owner.post('/api/items/bulk-active', { ids: [ids.coin], active: false });
+  assert.equal(r.data.updated, 1);
+  assert.equal((await owner.get('/api/items?active=0')).data.length, 1);
+  assert.equal((await owner.get('/api/items?active=1')).data.length, 4);
+  assert.equal((await owner.get('/api/items?photo=0')).data.length, 5);
+  const pr = (await owner.get('/api/parties')).data[0];
+  assert.equal((await owner.put(`/api/parties/${pr.id}`, { active: false })).data.active, false);
+  assert.equal((await owner.get('/api/parties?active=0')).data.length, 1);
+});
+
+test('online shop: product page, link preview, order, invoice email, notifications, cancel', async () => {
+  const fd = new FormData(); fd.append('file', new Blob([PNG]), 'IND-000001.jpg'); fd.append('ownerType', 'item'); fd.append('ownerId', String(ids.note)); fd.append('kind', 'photo');
+  const ph = await owner.post('/api/files', fd);
+  assert.equal(ph.ok, true);
+  const biz = (await owner.put('/api/business', { name: 'Sita Coins', upiId: 'sita@okbank', shopNote: 'Rare notes', shopSlug: 'sita-coins' })).data;
+  assert.equal(biz.shop_url, 'http://localhost/shop/sita-coins');
+
+  const anon = new Client2(srv.base);
+  const shop = await anon.get('/api/shop/sita-coins');
+  assert.equal(shop.ok, true);
+  assert.equal(shop.data.shop.upi, 'sita@okbank');
+  assert.ok(!shop.data.items.find((i) => i.id === ids.coin), 'inactive item hidden');
+  assert.equal(shop.data.items.find((i) => i.id === ids.note).cost_price, undefined, 'cost never shown');
+  const item = await anon.get(`/api/shop/sita-coins/items/${ids.note}`);
+  assert.equal(item.data.item.price, 350);
+  assert.equal((await anon.get(`/api/shop/sita-coins/items/${ids.coin}`)).status, 404);
+  assert.equal((await anon.get(`/api/shop/sita-coins/photo/${ph.data.id}?full=1`, { raw: true })).status, 200);
+
+  const page = await anon.get(`/shop/sita-coins/p/${ids.note}`, { raw: true });
+  const html = page.buf.toString();
+  if (page.status === 200) {
+    assert.match(html, /og:title" content="[^"]*10 Rupees/);
+    assert.match(html, new RegExp(`og:image" content="http://localhost/api/shop/sita-coins/photo/${ph.data.id}\\?full=1`));
+    assert.match(html, /₹350/);
+  }
+
+  assert.equal((await anon.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 1 }] })).status, 401);
+
+  // customer registers without a business
+  const s = await customer.post('/api/auth/otp/send', { email: 'buyer@example.com', purpose: 'register', name: 'Mohan', accountType: 'customer' });
+  assert.equal(s.ok, true, JSON.stringify(s));
+  const v = await customer.post('/api/auth/otp/verify', { email: 'buyer@example.com', purpose: 'register', code: lastCode(srv.mailer, 'buyer@example.com') });
+  assert.equal(v.data.user.account_type, 'customer');
+  assert.equal(v.data.business, null);
+  assert.equal((await customer.get('/api/items')).status, 404, 'a customer has no business data');
+
+  const tooMany = await customer.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 2 }], name: 'Mohan', phone: '9876500000', address: 'Jaipur' });
+  assert.equal(tooMany.status, 400);
+  assert.match(tooMany.error.message, /Only 1/);
+  const before = srv.mailer.outbox.length;
+  const o = await customer.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 1 }], name: 'Mohan', phone: '9876500000', address: 'MI Road, Jaipur', note: 'Call first' });
+  assert.equal(o.ok, true, JSON.stringify(o));
+  assert.equal(o.data.number, 'ORD-0001');
+  assert.equal(o.data.total, 350);
+  assert.equal(o.data.emailed, true);
+  const mails = srv.mailer.outbox.slice(before);
+  const toBuyer = mails.find((m) => m.to === 'buyer@example.com');
+  assert.ok(toBuyer && toBuyer.attachments[0].content.subarray(0, 5).toString() === '%PDF-', 'invoice PDF attached');
+  assert.ok(mails.find((m) => /shop-owner@example.com/.test(m.to) && /New order/.test(m.subject)));
+
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 0, 'stock went down');
+  const n = await owner.get('/api/notifications');
+  assert.match(n.data.list[0].title, /New order ORD-0001/);
+  const orders = (await owner.get('/api/orders')).data;
+  assert.equal(orders.length, 1);
+  assert.match(orders[0].items, /10 Rupees.* × 1/);
+  const sale = (await owner.get('/api/txns?type=sale')).data[0];
+  assert.equal(sale.payment_mode, 'online order');
+  assert.equal(sale.due, 350);
+  const party = (await owner.get('/api/parties?q=mohan')).data[0];
+  assert.equal(party.online, true);
+  assert.equal(party.balance, 350);
+
+  const mine = await customer.get('/api/shop/my/orders');
+  assert.equal(mine.data.length, 1);
+  assert.equal(mine.data[0].lines[0].qty, 1);
+  const inv = await customer.get(`/api/shop/my/orders/${mine.data[0].id}/pdf`, { raw: true });
+  assert.equal(inv.buf.subarray(0, 5).toString(), '%PDF-');
+  assert.equal((await new Client2(srv.base).get(`/api/shop/my/orders/${mine.data[0].id}/pdf`)).status, 401);
+
+  assert.equal((await owner.put(`/api/orders/${orders[0].id}/status`, { status: 'shipped' })).ok, true);
+  assert.match((await customer.get('/api/notifications')).data.list[0].title, /shipped/);
+  assert.equal((await owner.put(`/api/orders/${orders[0].id}/status`, { status: 'cancelled' })).ok, true);
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 1, 'cancel puts stock back');
+  assert.equal((await owner.get('/api/txns?type=sale')).data.length, 0, 'cancel removes the bill');
+
+  await owner.put('/api/business', { name: 'Sita Coins', shopEnabled: false });
+  assert.equal((await anon.get('/api/shop/sita-coins')).status, 404);
+  await owner.put('/api/business', { name: 'Sita Coins', shopEnabled: true });
+});
+
+test('visitor tracking and admin analytics', async () => {
+  const anon = new Client2(srv.base);
+  for (const p of ['/shop/sita-coins', `/shop/sita-coins/p/${ids.note}`, '/login']) {
+    assert.equal((await anon.post('/api/track', { path: p, ref: 'https://www.facebook.com/x' })).ok, true);
+  }
+  await anon.post('/api/track', { path: '/' }, { headers: { 'User-Agent': 'WhatsApp/2.23' } });
+  const a = await owner.get('/api/admin/analytics?days=7');
+  assert.equal(a.ok, true, JSON.stringify(a));
+  assert.equal(a.data.views, 3);
+  assert.ok(a.data.visitors >= 1);
+  assert.equal(a.data.registrations, 2);
+  assert.equal(a.data.customers, 1);
+  assert.equal(a.data.orders, 1);
+  assert.equal(a.data.products[0].views, 1);
+  assert.equal(a.data.referrers[0].source, 'facebook.com');
+  assert.equal(a.data.daily.length, 7);
+  const st = await owner.get('/api/orders/stats?days=7');
+  assert.equal(st.data.views, 2);
+  assert.equal((await customer.get('/api/admin/analytics')).status, 403);
+});

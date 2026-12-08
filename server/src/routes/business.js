@@ -20,9 +20,9 @@ module.exports = function businessRoutes(cfg) {
   /* ---------------- dashboard ---------------- */
   r.get('/dashboard', requireBiz('viewer'), h(async (req) => {
     const B = req.biz.id;
-    const [stock, month, prevMonth, dues, low, reminders, recent, chart, exp] = await Promise.all([
+    const [stock, month, prevMonth, dues, low, reminders, recent, chart, exp, orders] = await Promise.all([
       db.one(`SELECT count(*)::int AS items, COALESCE(sum(stock * cost_price),0) AS value, COALESCE(sum(stock * sale_price),0) AS sale_value,
-                count(*) FILTER (WHERE stock <= 0)::int AS out_of_stock FROM items WHERE business_id = $1`, [B]),
+                count(*) FILTER (WHERE stock <= 0)::int AS out_of_stock FROM items WHERE business_id = $1 AND active`, [B]),
       db.one(`SELECT COALESCE(sum(total) FILTER (WHERE type='sale'),0) AS sales, COALESCE(sum(total) FILTER (WHERE type='purchase'),0) AS purchases,
                 count(*) FILTER (WHERE type='sale')::int AS sale_count, count(*) FILTER (WHERE type='purchase')::int AS purchase_count
               FROM txns WHERE business_id = $1 AND date >= date_trunc('month', CURRENT_DATE)`, [B]),
@@ -38,14 +38,15 @@ module.exports = function businessRoutes(cfg) {
                  COALESCE((SELECT sum(total) FROM txns WHERE business_id = $1 AND type='sale' AND date_trunc('month', date) = m),0) AS sales,
                  COALESCE((SELECT sum(total) FROM txns WHERE business_id = $1 AND type='purchase' AND date_trunc('month', date) = m),0) AS purchases
                FROM generate_series(date_trunc('month', CURRENT_DATE) - interval '5 months', date_trunc('month', CURRENT_DATE), interval '1 month') m ORDER BY m`, [B]),
-      db.one(`SELECT COALESCE(sum(amount),0) AS total FROM expenses WHERE business_id = $1 AND date >= date_trunc('month', CURRENT_DATE)`, [B])
+      db.one(`SELECT COALESCE(sum(amount),0) AS total FROM expenses WHERE business_id = $1 AND date >= date_trunc('month', CURRENT_DATE)`, [B]),
+      db.one(`SELECT count(*)::int AS n FROM orders WHERE business_id = $1 AND status = 'new'`, [B])
     ]);
     const profit = v.round2(prevMonth.profit - prevMonth.discount - exp.total);
     return {
       items: stock.items, stockValue: stock.value, saleValue: stock.sale_value, outOfStock: stock.out_of_stock,
       monthSales: month.sales, monthPurchases: month.purchases, saleCount: month.sale_count, purchaseCount: month.purchase_count,
       monthExpenses: exp.total, monthProfit: profit, receivable: dues.receivable, payable: dues.payable,
-      lowStock: low, reminders, recent, chart
+      lowStock: low, reminders, recent, chart, newOrders: orders.n, shopUrl: `${cfg.publicUrl}/shop/${req.biz.shop_slug}`
     };
   }));
 
@@ -60,10 +61,7 @@ module.exports = function businessRoutes(cfg) {
   }));
 
   /* ---------------- business settings ---------------- */
-  r.get('/business', requireBiz('viewer'), h((req) => {
-    const b = { ...req.biz };
-    return b;
-  }));
+  r.get('/business', requireBiz('viewer'), h((req) => ({ ...req.biz, shop_url: `${cfg.publicUrl}/shop/${req.biz.shop_slug}` })));
 
   r.put('/business', requireBiz('owner'), h(async (req) => {
     const b = req.body || {};
@@ -80,10 +78,22 @@ module.exports = function businessRoutes(cfg) {
       invoice_terms: v.str(b.invoiceTerms, { field: 'Invoice footer', max: 500 }),
       low_stock_default: v.round3(v.num(b.lowStockDefault, { field: 'Default low-stock alert', min: 0 }))
     };
+    if (b.shopEnabled !== undefined) o.shop_enabled = v.bool(b.shopEnabled, true);
+    if (b.shopNote !== undefined) o.shop_note = v.str(b.shopNote, { field: 'Shop message', max: 500 });
+    if (b.upiId !== undefined) {
+      o.upi_id = v.str(b.upiId, { field: 'UPI ID', max: 60 });
+      if (o.upi_id && !/^[\w.-]{2,}@[\w.-]{2,}$/.test(o.upi_id)) throw bad('Enter a valid UPI ID, like name@okbank.');
+    }
+    if (b.shopSlug !== undefined) {
+      const slug = v.str(b.shopSlug, { field: 'Shop link', max: 40 }).toLowerCase();
+      if (!/^[a-z0-9][a-z0-9-]{3,39}$/.test(slug)) throw bad('Shop link: use 4–40 small letters, numbers or "-".');
+      if (await db.one('SELECT 1 FROM businesses WHERE shop_slug = $1 AND id <> $2', [slug, req.biz.id])) throw conflict('This shop link is already taken.');
+      o.shop_slug = slug;
+    }
     const keys = Object.keys(o);
     const row = await db.one(`UPDATE businesses SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [req.biz.id, ...keys.map((k) => o[k])]);
     await activity.log(req, 'business.update', '', '');
-    return row;
+    return { ...row, shop_url: `${cfg.publicUrl}/shop/${row.shop_slug}` };
   }));
 
   /* ---------------- team ---------------- */

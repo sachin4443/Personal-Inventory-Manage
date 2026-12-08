@@ -21,7 +21,7 @@ export function ReminderForm({ rem, preset = {}, onClose, onSaved }) {
     party: rem.party_id ? { id: rem.party_id, name: rem.party_name } : null, item: rem.item_id ? { id: rem.item_id, name: rem.item_name } : null
   } : { title: preset.title || '', notes: '', dueAt: defaultDue(), repeat: 'none', amount: preset.amount || '', notifyEmail: true, party: preset.party || null, item: preset.item || null });
   const [pick, setPick] = useState(null);
-  const lists = useLoad(() => (pick === 'party' ? get('/parties') : pick === 'item' ? get('/items') : Promise.resolve(null)), [pick]);
+  const lists = useLoad(() => (pick === 'party' ? get('/parties?active=1') : pick === 'item' ? get('/items?active=1') : Promise.resolve(null)), [pick]);
   const [busy, run] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const quick = (mins, at) => {
