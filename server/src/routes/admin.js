@@ -1,0 +1,187 @@
+'use strict';
+/** Site admin: branding (name, logo), theme, email (SMTP), sign-in rules, users, system info. */
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const multer = require('multer');
+const db = require('../db');
+const v = require('../lib/validate');
+const { h } = require('../lib/http');
+const { bad, notFound } = require('../lib/errors');
+const { requireAdmin } = require('../middleware');
+const { encrypt } = require('../lib/security');
+const settings = require('../services/settings');
+const mailer = require('../services/mailer');
+const files = require('../services/files');
+const activity = require('../services/activity');
+const { BRAND_FILES } = require('../services/branding');
+const { sniff } = require('./files');
+const pkg = require('../../package.json');
+
+function dirSize(p) {
+  let total = 0;
+  try {
+    for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+      const full = path.join(p, e.name);
+      total += e.isDirectory() ? dirSize(full) : fs.statSync(full).size;
+    }
+  } catch (e) { /* ignore */ }
+  return total;
+}
+
+module.exports = function adminRoutes(cfg) {
+  const r = express.Router();
+  r.use(requireAdmin);
+
+  r.get('/settings', h(async () => {
+    const s = await settings.all();
+    const { passEnc, ...smtp } = s.smtp;
+    const envSmtp = !s.smtp.host && !!cfg.smtp.host;
+    return {
+      branding: s.branding, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features,
+      smtp: { ...smtp, hasPassword: !!passEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
+      mailConfigured: await mailer.isConfigured()
+    };
+  }));
+
+  r.put('/branding', h(async (req) => {
+    const b = req.body || {};
+    const out = await settings.set('branding', {
+      appName: v.str(b.appName, { field: 'App name', max: 40, required: true }),
+      shortName: v.str(b.shortName, { field: 'Short name', max: 16 }) || v.str(b.appName, { max: 16 }),
+      tagline: v.str(b.tagline, { field: 'Tagline', max: 80 })
+    });
+    await activity.log(req, 'admin.branding', '', out.appName, null);
+    return out;
+  }));
+
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: BRAND_FILES.length } });
+  r.post('/branding/logo', upload.any(), h(async (req) => {
+    const got = new Map((req.files || []).map((f) => [f.fieldname, f]));
+    for (const need of ['logo.png', 'icon-512.png', 'icon-192.png']) if (!got.has(need)) throw bad('Upload is incomplete. Please choose the logo again.');
+    const dir = files.dir('brand');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const name of BRAND_FILES) {
+      const f = got.get(name) || got.get('icon-192.png');
+      if (!['image/png', 'image/jpeg'].includes(sniff(f.buffer))) throw bad('The logo must be a PNG or JPG image.');
+      fs.writeFileSync(path.join(dir, name), f.buffer);
+    }
+    const cur = await settings.get('branding');
+    const out = await settings.set('branding', { customLogo: true, logoVersion: (Number(cur.logoVersion) || 0) + 1 });
+    await activity.log(req, 'admin.logo', '', 'custom logo uploaded', null);
+    return out;
+  }));
+
+  r.delete('/branding/logo', h(async (req) => {
+    const cur = await settings.get('branding');
+    const out = await settings.set('branding', { customLogo: false, logoVersion: (Number(cur.logoVersion) || 0) + 1 });
+    await activity.log(req, 'admin.logo', '', 'default logo restored', null);
+    return out;
+  }));
+
+  r.put('/theme', h(async (req) => {
+    const b = req.body || {};
+    const preset = settings.THEME_PRESETS[b.preset] ? b.preset : 'custom';
+    const base = settings.THEME_PRESETS[preset] || {};
+    const out = await settings.set('theme', {
+      preset,
+      primary: v.color(b.primary, base.primary || '#1F4FD8'),
+      accent: v.color(b.accent, base.accent || '#F59E0B'),
+      radius: v.num(b.radius, { field: 'Corner radius', min: 0, max: 24, def: 14, int: true }),
+      defaultMode: v.oneOf(b.defaultMode, ['light', 'dark', 'system'], { field: 'Default mode', def: 'light' })
+    });
+    await activity.log(req, 'admin.theme', preset, out.primary, null);
+    return out;
+  }));
+
+  function smtpInput(b, current) {
+    const o = {
+      host: v.str(b.host, { field: 'SMTP host', max: 120 }),
+      port: v.num(b.port, { field: 'Port', min: 1, max: 65535, def: 587, int: true }),
+      secure: v.bool(b.secure, false),
+      user: v.str(b.user, { field: 'Username', max: 120 }),
+      fromName: v.str(b.fromName, { field: 'From name', max: 80 }),
+      from: b.from ? v.email(b.from, 'From address') : ''
+    };
+    if (o.host && !/^[A-Za-z0-9.-]+$/.test(o.host)) throw bad('SMTP host looks wrong (example: smtp.gmail.com).');
+    o.passEnc = b.pass ? encrypt(String(b.pass).replace(/\s+/g, ''), cfg.secretKey) : (b.clearPassword ? '' : current.passEnc);
+    return o;
+  }
+
+  r.put('/smtp', h(async (req) => {
+    const cur = await settings.get('smtp');
+    const o = smtpInput(req.body || {}, cur);
+    await settings.set('smtp', o);
+    await activity.log(req, 'admin.smtp', o.host, o.user, null);
+    const { passEnc, ...rest } = o;
+    return { ...rest, hasPassword: !!passEnc };
+  }));
+
+  r.post('/smtp/test', h(async (req) => {
+    const to = v.email(req.body.to || req.user.email);
+    const html = await mailer.layout('Test email', '<p>Your email (SMTP) settings work. Codes and reminders will be sent from this address.</p>');
+    await mailer.send({ to, subject: 'Test email', html, text: 'Your email (SMTP) settings work.' });
+    return { sent: true, to };
+  }));
+
+  r.put('/auth', h(async (req) => {
+    const b = req.body || {};
+    return settings.set('auth', {
+      registrationOpen: v.bool(b.registrationOpen, true),
+      otpMinutes: v.num(b.otpMinutes, { field: 'Code valid for', min: 3, max: 30, def: 10, int: true }),
+      sessionDays: v.num(b.sessionDays, { field: 'Stay signed in', min: 1, max: 365, def: 60, int: true }),
+      allowPin: v.bool(b.allowPin, true),
+      allowBiometric: v.bool(b.allowBiometric, true)
+    });
+  }));
+
+  r.put('/features', h(async (req) => {
+    const b = req.body || {};
+    return settings.set('features', {
+      reminderEmails: v.bool(b.reminderEmails, true),
+      dailyBackup: v.bool(b.dailyBackup, true),
+      backupKeep: v.num(b.backupKeep, { field: 'Backups to keep', min: 3, max: 90, def: 14, int: true })
+    });
+  }));
+
+  r.get('/users', h(() => db.many(`SELECT u.id, u.email, u.name, u.phone, u.is_admin, u.status, u.created_at, u.last_login_at,
+      (SELECT string_agg(b.name || ' (' || m.role || ')', ', ') FROM memberships m JOIN businesses b ON b.id = m.business_id WHERE m.user_id = u.id) AS businesses
+    FROM users u ORDER BY u.id`)));
+
+  r.put('/users/:id', h(async (req) => {
+    const id = v.id(req.params.id);
+    if (id === req.user.id) throw bad('You cannot change your own admin status here.');
+    const status = req.body.status !== undefined ? v.oneOf(req.body.status, ['active', 'disabled'], { field: 'Status' }) : null;
+    const isAdmin = req.body.isAdmin !== undefined ? v.bool(req.body.isAdmin) : null;
+    const row = await db.one(`UPDATE users SET status = COALESCE($2, status), is_admin = COALESCE($3, is_admin) WHERE id = $1 RETURNING id, status, is_admin`, [id, status, isAdmin]);
+    if (!row) throw notFound();
+    if (row.status === 'disabled') await db.q('DELETE FROM sessions WHERE user_id = $1', [id]);
+    await activity.log(req, 'admin.user', String(id), JSON.stringify({ status, isAdmin }), null);
+    return row;
+  }));
+
+  r.get('/businesses', h(() => db.many(`SELECT b.id, b.name, b.created_at, u.email AS owner,
+      (SELECT count(*)::int FROM memberships m WHERE m.business_id = b.id) AS members,
+      (SELECT count(*)::int FROM items i WHERE i.business_id = b.id) AS items,
+      (SELECT count(*)::int FROM txns t WHERE t.business_id = b.id) AS bills
+    FROM businesses b JOIN users u ON u.id = b.owner_user_id ORDER BY b.id`)));
+
+  r.get('/system', h(async () => {
+    const dbv = await db.one(`SELECT version() AS version, pg_database_size(current_database()) AS size, current_database() AS name`);
+    const last = await db.one('SELECT name, created_at FROM backups ORDER BY id DESC LIMIT 1');
+    const mig = await db.many('SELECT name, applied_at FROM schema_migrations ORDER BY name');
+    return {
+      app: pkg.version, node: process.version, platform: `${os.type()} ${os.release()}`, uptimeSec: Math.round(process.uptime()),
+      database: { name: dbv.name, size: Number(dbv.size), version: String(dbv.version).split(',')[0] },
+      dataDir: cfg.dataDir, dataSize: dirSize(cfg.dataDir), publicUrl: cfg.publicUrl,
+      mailConfigured: await mailer.isConfigured(), lastBackup: last, migrations: mig,
+      memoryMb: Math.round(process.memoryUsage().rss / 1048576)
+    };
+  }));
+
+  r.get('/activity', h(() => db.many(`SELECT a.id, a.action, a.target, a.detail, a.ip, a.created_at, u.email AS user_email
+    FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.business_id IS NULL ORDER BY a.id DESC LIMIT 300`)));
+
+  return r;
+};

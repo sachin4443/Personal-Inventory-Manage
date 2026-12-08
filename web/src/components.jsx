@@ -1,0 +1,294 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
+  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle
+} from 'lucide-react';
+import { useApp } from './store';
+import { fileUrl, getBlob, post, del as apiDel } from './api';
+import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
+import { initials, money, qty } from './format';
+import { isApp, saveFile, share, viewPdf } from './native';
+
+/* ---------------- app frame ---------------- */
+const NAV = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/items', label: 'Items', icon: Package },
+  { to: '/bills', label: 'Bills', icon: ReceiptText },
+  { to: '/khata', label: 'Khata', icon: BookUser },
+  { to: '/more', label: 'More', icon: MoreHorizontal }
+];
+
+export function Layout({ children }) {
+  const { settings, me } = useApp();
+  const v = settings?.branding?.logoVersion || 0;
+  return (
+    <div className="shell with-nav">
+      <aside className="sidebar">
+        <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
+        {NAV.slice(0, 4).map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
+        <NavLink to="/reminders"><AlarmClock size={19} />Reminders</NavLink>
+        <NavLink to="/reports"><BarChart3 size={19} />Reports</NavLink>
+        <NavLink to="/expenses"><Wallet size={19} />Expenses</NavLink>
+        <div className="sep" />
+        <div className="side-label">Settings</div>
+        <NavLink to="/settings/business"><Settings size={19} />Business</NavLink>
+        <NavLink to="/settings/security"><Shield size={19} />Sign-in & security</NavLink>
+        <NavLink to="/settings/team"><Users size={19} />Team</NavLink>
+        <NavLink to="/categories"><Tags size={19} />Categories</NavLink>
+        <NavLink to="/links"><Link2 size={19} />Public links</NavLink>
+        <NavLink to="/settings/data"><Database size={19} />Backup & data</NavLink>
+        <NavLink to="/activity"><History size={19} />Activity</NavLink>
+        {me?.user?.is_admin && <NavLink to="/admin"><Crown size={19} />Admin</NavLink>}
+      </aside>
+      <div className="main">{children}</div>
+      <nav className="bottomnav">
+        {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={22} />{n.label}</NavLink>)}
+      </nav>
+    </div>
+  );
+}
+
+/** Blue top bar. back=true shows ←; right = extra buttons. */
+export function TopBar({ title, back, right, home }) {
+  const nav = useNavigate();
+  const { unread, me } = useApp();
+  return (
+    <header className="topbar">
+      {back ? (
+        <button className="tb-btn" aria-label="Back" onClick={() => (window.history.length > 1 ? nav(-1) : nav(typeof back === 'string' ? back : '/'))}><ArrowLeft size={22} /></button>
+      ) : home ? (
+        <button className="tb-btn" aria-label="Profile" onClick={() => nav('/settings/profile')}><span className="avatar">{initials(me?.user?.name || me?.user?.email)}</span></button>
+      ) : null}
+      <h1>{title}</h1>
+      {right}
+      {home && (
+        <button className="tb-btn" aria-label="Notifications" onClick={() => nav('/notifications')}>
+          <Bell size={22} />{unread > 0 && <span className="badge-dot">{unread > 9 ? '9+' : unread}</span>}
+        </button>
+      )}
+    </header>
+  );
+}
+
+export function TbBtn({ icon: Icon, label, onClick, busy }) {
+  return <button className="tb-btn" aria-label={label} title={label} onClick={onClick} disabled={busy}>{busy ? <span className="spin" /> : <Icon size={21} />}</button>;
+}
+
+export function Fab({ onClick, label = 'Add' }) {
+  return <button className="fab" aria-label={label} onClick={onClick}><Plus size={28} /></button>;
+}
+
+export function SearchBox({ value, onChange, placeholder = 'Search…', autoFocus }) {
+  return (
+    <div className="input-wrap" style={{ flex: 1 }}>
+      <Search size={18} />
+      <input className="input" type="search" value={value} placeholder={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} style={{ paddingRight: value ? 40 : 13 }} />
+      {value && <button className="icon-btn" style={{ position: 'absolute', right: 5, width: 34, height: 34, border: 0 }} onClick={() => onChange('')} aria-label="Clear"><X size={16} /></button>}
+    </div>
+  );
+}
+
+export function Avatar({ name, color = 'c-blue', size = 42 }) {
+  return <div className={'icon-circle ' + color} style={{ width: size, height: size, fontWeight: 800, fontSize: size * 0.38 }}>{initials(name)}</div>;
+}
+
+export function Money({ value, signColor }) {
+  const v = Number(value) || 0;
+  return <span className={signColor ? (v > 0 ? 't-green' : v < 0 ? 't-red' : '') : ''}>{money(v)}</span>;
+}
+
+/* ---------------- images: compress before upload ---------------- */
+export function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { resolve(img); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+    img.onerror = () => reject(new Error('This image could not be read.'));
+    img.src = url;
+  });
+}
+export async function resizeImage(fileOrImg, max, quality = 0.82, type = 'image/jpeg') {
+  const img = fileOrImg instanceof HTMLImageElement ? fileOrImg : await loadImage(fileOrImg);
+  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale)); const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  if (type === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
+  ctx.drawImage(img, 0, 0, w, h);
+  return new Promise((resolve) => c.toBlob((b) => resolve(b), type, quality));
+}
+
+/** Uploads one picked file (photo → compressed + thumbnail; PDF as is). */
+export async function uploadFile({ file, ownerType, ownerId, kind }) {
+  const fd = new FormData();
+  fd.append('ownerType', ownerType); fd.append('ownerId', String(ownerId)); fd.append('kind', kind);
+  if (/^image\//.test(file.type) && !/gif/.test(file.type)) {
+    const img = await loadImage(file);
+    const big = await resizeImage(img, 1600, 0.82);
+    const small = await resizeImage(img, 360, 0.75);
+    const base = (file.name || 'photo').replace(/\.[^.]+$/, '');
+    fd.append('file', big, base + '.jpg');
+    fd.append('thumb', small, base + '_thumb.jpg');
+  } else {
+    if (file.size > 15 * 1024 * 1024) throw new Error('The file is larger than 15 MB.');
+    fd.append('file', file, file.name);
+  }
+  return post('/files', fd);
+}
+
+/** Photos and documents of an item / bill / party with add, view, download, share, delete. */
+export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChange, canEdit = true, label }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState(null);
+  const [pick, setPick] = useState(false);
+  const camRef = useRef(); const galRef = useRef(); const docRef = useRef();
+  async function onFiles(list) {
+    setPick(false);
+    if (!list || !list.length) return;
+    setBusy(true);
+    try {
+      for (const f of Array.from(list).slice(0, 10)) await uploadFile({ file: f, ownerType, ownerId, kind: /pdf/.test(f.type) ? (kind === 'photo' ? 'doc' : kind) : kind });
+      toast('Uploaded', 'ok');
+      onChange && onChange();
+    } catch (e) { toast(e, 'err'); }
+    finally { setBusy(false); }
+  }
+  async function open(f) {
+    if (f.mime === 'application/pdf') {
+      try { const { blob } = await getBlob(`/files/${f.id}`); await viewPdf(blob, f.name); } catch (e) { toast(e, 'err'); }
+    } else setView(f);
+  }
+  async function remove(f) {
+    if (!await confirm({ title: 'Delete file?', message: f.name, ok: 'Delete', danger: true })) return;
+    try { await apiDel(`/files/${f.id}`); setView(null); onChange && onChange(); } catch (e) { toast(e, 'err'); }
+  }
+  async function download(f) { try { const { blob } = await getBlob(`/files/${f.id}`); await saveFile(blob, f.name); } catch (e) { toast(e, 'err'); } }
+  async function shareIt(f) { try { const { blob } = await getBlob(`/files/${f.id}`); await share({ blob, name: f.name, text: f.caption || f.name }); } catch (e) { toast(e, 'err'); } }
+  return (
+    <div>
+      {label && <div className="label mb">{label}</div>}
+      <div className="gallery">
+        {files.map((f) => (
+          <button key={f.id} className="g" onClick={() => open(f)} aria-label={f.name}>
+            {f.mime.startsWith('image/') ? <img src={fileUrl(f.id, true)} alt={f.caption || f.name} loading="lazy" /> : <div className="pdf"><FileText size={28} />{f.name}</div>}
+          </button>
+        ))}
+        {canEdit && (
+          <button className="g add" onClick={() => setPick(true)} disabled={busy}>{busy ? <span className="spin" /> : <><Plus size={22} />Add</>}</button>
+        )}
+      </div>
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
+      <input ref={galRef} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
+      <input ref={docRef} type="file" accept="application/pdf,image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
+      {pick && (
+        <Sheet title="Add file" onClose={() => setPick(false)}>
+          <div className="grid three">
+            <button className="qa" onClick={() => camRef.current.click()}><div className="icon-circle c-blue"><Camera size={22} /></div>Camera</button>
+            <button className="qa" onClick={() => galRef.current.click()}><div className="icon-circle c-green"><ImageIcon size={22} /></div>Gallery</button>
+            <button className="qa" onClick={() => docRef.current.click()}><div className="icon-circle c-red"><FileText size={22} /></div>PDF / file</button>
+          </div>
+        </Sheet>
+      )}
+      {view && (
+        <div className="viewer" role="dialog" aria-label={view.name}>
+          <div className="vbar">
+            <button className="btn small secondary" onClick={() => shareIt(view)}><Share2 size={16} />Share</button>
+            <button className="btn small secondary" onClick={() => download(view)}><Download size={16} />Save</button>
+            {canEdit && <button className="btn small danger" onClick={() => remove(view)}><Trash2 size={16} /></button>}
+            <button className="btn small secondary" onClick={() => setView(null)} aria-label="Close"><X size={16} /></button>
+          </div>
+          <img src={fileUrl(view.id)} alt={view.name} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** PDF ready sheet: View / Download / WhatsApp / Share. */
+export function PdfSheet({ title = 'PDF', loader, text = '', phone = '', onClose }) {
+  const toast = useToast();
+  const [file, setFile] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { let ok = true; loader().then((f) => ok && setFile(f)).catch((e) => ok && setError(e)); return () => { ok = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const act = async (fn) => { try { await fn(); } catch (e) { toast(e, 'err'); } };
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {!file && !error && <Spinner />}
+      {error && <div className="danger-box">{error.message}</div>}
+      {file && (
+        <>
+          <div className="flex gap mb"><div className="icon-circle c-red"><FileText size={22} /></div><div className="grow small bold" style={{ wordBreak: 'break-all' }}>{file.name}</div></div>
+          <div className="grid two">
+            <button className="btn wa" onClick={() => act(async () => { const r = await share({ blob: file.blob, name: file.name, text, target: 'whatsapp', phone }); if (r === 'whatsapp-link') toast('PDF downloaded — attach it in WhatsApp'); })}><MessageCircle size={18} />WhatsApp</button>
+            <button className="btn secondary" onClick={() => act(() => share({ blob: file.blob, name: file.name, text }))}><Share2 size={18} />Share…</button>
+            <button className="btn secondary" onClick={() => act(() => viewPdf(file.blob, file.name))}><Eye size={18} />View</button>
+            <button className="btn secondary" onClick={() => act(async () => { await saveFile(file.blob, file.name); if (!isApp()) toast('Downloaded', 'ok'); })}><Download size={18} />Download</button>
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+/** Searchable item picker. */
+export function ItemPicker({ items, onPick, onClose, allowNew, type }) {
+  const [q, setQ] = useState('');
+  const list = items.filter((i) => !q || (i.name + ' ' + i.code).toLowerCase().includes(q.toLowerCase())).slice(0, 200);
+  return (
+    <Sheet title="Choose item" onClose={onClose}>
+      <SearchBox value={q} onChange={setQ} placeholder="Search items" autoFocus />
+      <div className="picker-list mt">
+        {allowNew && q.trim() && !items.some((i) => i.name.toLowerCase() === q.trim().toLowerCase()) && (
+          <button className="row" onClick={() => onPick({ newName: q.trim() })}><div className="icon-circle c-green"><Plus size={20} /></div><div className="grow"><div className="title">Add “{q.trim()}”</div><div className="sub">New item, created with this purchase</div></div></button>
+        )}
+        {list.map((i) => (
+          <button key={i.id} className="row" onClick={() => onPick(i)}>
+            <div className="thumb" style={{ width: 42, height: 42 }}>{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" /> : <Package size={20} />}</div>
+            <div className="grow"><div className="title">{i.name}</div><div className="sub">{i.code} · Stock {qty(i.stock)} {i.unit}</div></div>
+            <div className="end small bold">{money(type === 'purchase' ? i.cost_price : i.sale_price)}</div>
+          </button>
+        ))}
+        {!list.length && !allowNew && <div className="empty small">No items found</div>}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Searchable customer/vendor picker with quick add. */
+export function PartyPicker({ parties, onPick, onClose, type }) {
+  const [q, setQ] = useState('');
+  const list = parties.filter((p) => !q || (p.name + ' ' + p.phone).toLowerCase().includes(q.toLowerCase())).slice(0, 200);
+  return (
+    <Sheet title={type === 'vendor' ? 'Choose vendor' : 'Choose customer'} onClose={onClose}>
+      <SearchBox value={q} onChange={setQ} placeholder="Search or type a new name" autoFocus />
+      <div className="picker-list mt">
+        {q.trim() && !parties.some((p) => p.name.toLowerCase() === q.trim().toLowerCase()) && (
+          <button className="row" onClick={() => onPick({ newName: q.trim() })}><div className="icon-circle c-green"><Plus size={20} /></div><div className="grow"><div className="title">Add “{q.trim()}”</div></div></button>
+        )}
+        <button className="row" onClick={() => onPick(null)}><div className="icon-circle c-teal"><Wallet size={20} /></div><div className="grow"><div className="title">{type === 'vendor' ? 'Cash purchase' : 'Cash sale'}</div><div className="sub">No customer / vendor</div></div></button>
+        {list.map((p) => (
+          <button key={p.id} className="row" onClick={() => onPick(p)}>
+            <Avatar name={p.name} size={40} />
+            <div className="grow"><div className="title">{p.name}</div><div className="sub">{p.phone || p.type}</div></div>
+            {Math.abs(p.balance) > 0.004 && <div className={'end small bold ' + (p.balance > 0 ? 't-green' : 't-red')}>{money(Math.abs(p.balance))}</div>}
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+export function SignOutRow() {
+  const { logout } = useApp();
+  const confirm = useConfirm();
+  return (
+    <button className="row" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You can sign in again with your email code, PIN or fingerprint.', ok: 'Sign out' })) logout(); }}>
+      <div className="icon-circle c-red"><LogOut size={20} /></div><div className="grow"><div className="title t-red">Sign out</div></div>
+    </button>
+  );
+}
+
+export { Btn };

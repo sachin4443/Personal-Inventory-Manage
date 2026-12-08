@@ -1,0 +1,153 @@
+'use strict';
+/** Dashboard, business settings, invoice PDFs, team members and activity log. */
+const express = require('express');
+const db = require('../db');
+const v = require('../lib/validate');
+const { h } = require('../lib/http');
+const { bad, notFound, forbidden, conflict } = require('../lib/errors');
+const { requireBiz } = require('../middleware');
+const activity = require('../services/activity');
+const settings = require('../services/settings');
+const branding = require('../services/branding');
+const mailer = require('../services/mailer');
+const pdf = require('../services/pdf');
+const { getTxn } = require('./txns');
+const { BALANCE } = require('./parties');
+
+module.exports = function businessRoutes(cfg) {
+  const r = express.Router();
+
+  /* ---------------- dashboard ---------------- */
+  r.get('/dashboard', requireBiz('viewer'), h(async (req) => {
+    const B = req.biz.id;
+    const [stock, month, prevMonth, dues, low, reminders, recent, chart, exp] = await Promise.all([
+      db.one(`SELECT count(*)::int AS items, COALESCE(sum(stock * cost_price),0) AS value, COALESCE(sum(stock * sale_price),0) AS sale_value,
+                count(*) FILTER (WHERE stock <= 0)::int AS out_of_stock FROM items WHERE business_id = $1`, [B]),
+      db.one(`SELECT COALESCE(sum(total) FILTER (WHERE type='sale'),0) AS sales, COALESCE(sum(total) FILTER (WHERE type='purchase'),0) AS purchases,
+                count(*) FILTER (WHERE type='sale')::int AS sale_count, count(*) FILTER (WHERE type='purchase')::int AS purchase_count
+              FROM txns WHERE business_id = $1 AND date >= date_trunc('month', CURRENT_DATE)`, [B]),
+      db.one(`SELECT COALESCE(sum(l.amount),0) - COALESCE(sum(round(l.qty*l.cost,2)),0) AS profit,
+                (SELECT COALESCE(sum(discount),0) FROM txns WHERE business_id = $1 AND type='sale' AND date >= date_trunc('month', CURRENT_DATE)) AS discount
+              FROM txn_lines l JOIN txns t ON t.id = l.txn_id WHERE t.business_id = $1 AND t.type = 'sale' AND t.date >= date_trunc('month', CURRENT_DATE)`, [B]),
+      db.one(`SELECT COALESCE(sum(b) FILTER (WHERE b > 0),0) AS receivable, COALESCE(-sum(b) FILTER (WHERE b < 0),0) AS payable FROM (SELECT ${BALANCE} AS b FROM parties p WHERE p.business_id = $1) x`, [B]),
+      db.many(`SELECT id, name, stock, min_stock, unit FROM items WHERE business_id = $1 AND min_stock > 0 AND stock <= min_stock ORDER BY stock - min_stock LIMIT 6`, [B]),
+      db.many(`SELECT r.id, r.title, r.due_at, r.amount, p.name AS party_name FROM reminders r LEFT JOIN parties p ON p.id = r.party_id
+               WHERE r.business_id = $1 AND r.done_at IS NULL ORDER BY r.due_at LIMIT 5`, [B]),
+      db.many(`SELECT id, type, number, date, party_name, total, total - paid AS due FROM txns WHERE business_id = $1 ORDER BY date DESC, id DESC LIMIT 6`, [B]),
+      db.many(`SELECT to_char(m, 'YYYY-MM') AS month,
+                 COALESCE((SELECT sum(total) FROM txns WHERE business_id = $1 AND type='sale' AND date_trunc('month', date) = m),0) AS sales,
+                 COALESCE((SELECT sum(total) FROM txns WHERE business_id = $1 AND type='purchase' AND date_trunc('month', date) = m),0) AS purchases
+               FROM generate_series(date_trunc('month', CURRENT_DATE) - interval '5 months', date_trunc('month', CURRENT_DATE), interval '1 month') m ORDER BY m`, [B]),
+      db.one(`SELECT COALESCE(sum(amount),0) AS total FROM expenses WHERE business_id = $1 AND date >= date_trunc('month', CURRENT_DATE)`, [B])
+    ]);
+    const profit = v.round2(prevMonth.profit - prevMonth.discount - exp.total);
+    return {
+      items: stock.items, stockValue: stock.value, saleValue: stock.sale_value, outOfStock: stock.out_of_stock,
+      monthSales: month.sales, monthPurchases: month.purchases, saleCount: month.sale_count, purchaseCount: month.purchase_count,
+      monthExpenses: exp.total, monthProfit: profit, receivable: dues.receivable, payable: dues.payable,
+      lowStock: low, reminders, recent, chart
+    };
+  }));
+
+  /* ---------------- invoice / voucher PDF ---------------- */
+  r.get('/txns/:id/pdf', requireBiz('viewer'), h(async (req, res) => {
+    const txn = await getTxn(req.biz.id, v.id(req.params.id));
+    const s = await settings.all();
+    const buf = await pdf.invoicePdf({ biz: req.biz, txn, brand: s.branding.appName, logoPath: await branding.brandPath('icon-192.png'), primary: s.theme.primary });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${txn.number.replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf"`);
+    res.end(buf);
+  }));
+
+  /* ---------------- business settings ---------------- */
+  r.get('/business', requireBiz('viewer'), h((req) => {
+    const b = { ...req.biz };
+    return b;
+  }));
+
+  r.put('/business', requireBiz('owner'), h(async (req) => {
+    const b = req.body || {};
+    const o = {
+      name: v.str(b.name, { field: 'Business name', max: 120, required: true }),
+      address: v.str(b.address, { field: 'Address', max: 300 }),
+      phone: v.str(b.phone, { field: 'Phone', max: 20 }),
+      email: v.str(b.email, { field: 'Email', max: 120 }),
+      gstin: v.str(b.gstin, { field: 'GSTIN', max: 20 }).toUpperCase(),
+      whatsapp: v.str(b.whatsapp, { field: 'WhatsApp number', max: 20 }).replace(/[^\d]/g, ''),
+      currency: v.str(b.currency, { field: 'Currency symbol', max: 4 }) || '₹',
+      invoice_prefix: v.str(b.invoicePrefix, { field: 'Invoice prefix', max: 12 }) || 'INV-',
+      purchase_prefix: v.str(b.purchasePrefix, { field: 'Purchase prefix', max: 12 }) || 'PUR-',
+      invoice_terms: v.str(b.invoiceTerms, { field: 'Invoice footer', max: 500 }),
+      low_stock_default: v.round3(v.num(b.lowStockDefault, { field: 'Default low-stock alert', min: 0 }))
+    };
+    const keys = Object.keys(o);
+    const row = await db.one(`UPDATE businesses SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [req.biz.id, ...keys.map((k) => o[k])]);
+    await activity.log(req, 'business.update', '', '');
+    return row;
+  }));
+
+  /* ---------------- team ---------------- */
+  r.get('/team', requireBiz('viewer'), h(async (req) => ({
+    members: await db.many(`SELECT u.id, u.email, u.name, m.role, m.created_at, u.last_login_at FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.business_id = $1 ORDER BY (m.role='owner') DESC, u.name`, [req.biz.id]),
+    invites: await db.many(`SELECT id, email, role, created_at FROM invites WHERE business_id = $1 AND accepted_at IS NULL ORDER BY id DESC`, [req.biz.id])
+  })));
+
+  r.post('/team/invite', requireBiz('owner'), h(async (req) => {
+    const email = v.email(req.body.email);
+    const role = v.oneOf(req.body.role, ['manager', 'staff', 'viewer'], { field: 'Role', def: 'staff' });
+    const user = await db.one('SELECT id FROM users WHERE email = $1', [email]);
+    if (user && await db.one('SELECT 1 FROM memberships WHERE business_id = $1 AND user_id = $2', [req.biz.id, user.id])) throw conflict('This person is already a member.');
+    if (user) {
+      await db.q(`INSERT INTO memberships(business_id, user_id, role) VALUES ($1,$2,$3)`, [req.biz.id, user.id, role]);
+    } else {
+      await db.q(`INSERT INTO invites(business_id, email, role, created_by) VALUES ($1,$2,$3,$4) ON CONFLICT (business_id, email) DO UPDATE SET role = EXCLUDED.role, accepted_at = NULL`, [req.biz.id, email, role, req.user.id]);
+    }
+    const brand = (await settings.get('branding')).appName;
+    const html = await mailer.layout(`You are invited to ${req.biz.name}`, `<p>${mailer.esc(req.user.name || req.user.email)} added you to <b>${mailer.esc(req.biz.name)}</b> on ${mailer.esc(brand)} as <b>${role}</b>.</p>
+      <p><a href="${mailer.esc(cfg.publicUrl)}" style="display:inline-block;background:#1F4FD8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open ${mailer.esc(brand)}</a></p>
+      <p style="color:#6b7280;font-size:13px">${user ? 'Sign in with this email to see it.' : 'Register with this email address (you will get a code by email).'}</p>`);
+    let emailed = true;
+    try { await mailer.send({ to: email, subject: `Invitation to ${req.biz.name}`, html, text: `You were invited to ${req.biz.name}. Open ${cfg.publicUrl}` }); } catch (e) { emailed = false; }
+    await activity.log(req, 'team.invite', email, role);
+    return { added: !!user, invited: !user, emailed };
+  }));
+
+  r.put('/team/:userId', requireBiz('owner'), h(async (req) => {
+    const uid = v.id(req.params.userId);
+    if (uid === req.user.id) throw bad('You cannot change your own role.');
+    const role = v.oneOf(req.body.role, ['manager', 'staff', 'viewer'], { field: 'Role' });
+    const row = await db.one(`UPDATE memberships SET role = $3 WHERE business_id = $1 AND user_id = $2 AND role <> 'owner' RETURNING user_id`, [req.biz.id, uid, role]);
+    if (!row) throw notFound();
+    await activity.log(req, 'team.role', String(uid), role);
+    return { ok: true };
+  }));
+
+  r.delete('/team/:userId', requireBiz('owner'), h(async (req) => {
+    const uid = v.id(req.params.userId);
+    if (uid === req.user.id) throw bad('You cannot remove yourself.');
+    const row = await db.one(`DELETE FROM memberships WHERE business_id = $1 AND user_id = $2 AND role <> 'owner' RETURNING user_id`, [req.biz.id, uid]);
+    if (!row) throw notFound();
+    await db.q('UPDATE users SET current_business_id = NULL WHERE id = $1 AND current_business_id = $2', [uid, req.biz.id]);
+    await activity.log(req, 'team.remove', String(uid), '');
+    return { ok: true };
+  }));
+
+  r.delete('/team/invites/:id', requireBiz('owner'), h(async (req) => {
+    await db.q('DELETE FROM invites WHERE business_id = $1 AND id = $2', [req.biz.id, v.id(req.params.id)]);
+    return { ok: true };
+  }));
+
+  /* ---------------- activity ---------------- */
+  r.get('/activity', requireBiz('manager'), h((req) => db.many(`SELECT a.id, a.action, a.target, a.detail, a.ip, a.created_at, u.name AS user_name, u.email AS user_email
+    FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.business_id = $1 ORDER BY a.id DESC LIMIT 300`, [req.biz.id])));
+
+  /* ---------------- leave a business ---------------- */
+  r.post('/business/leave', requireBiz('viewer'), h(async (req) => {
+    if (req.role === 'owner') throw forbidden('The owner cannot leave the business.');
+    await db.q('DELETE FROM memberships WHERE business_id = $1 AND user_id = $2', [req.biz.id, req.user.id]);
+    await db.q('UPDATE users SET current_business_id = NULL WHERE id = $1', [req.user.id]);
+    return { ok: true };
+  }));
+
+  return r;
+};

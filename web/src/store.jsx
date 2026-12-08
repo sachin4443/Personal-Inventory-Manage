@@ -1,0 +1,99 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { get, post, setBusiness, setUnauthorizedHandler } from './api';
+import { setCurrency } from './format';
+import { setStatusBar } from './native';
+
+const AppCtx = createContext(null);
+export const useApp = () => useContext(AppCtx);
+
+function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return [31, 79, 216];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function shade(hex, f) {
+  const [r, g, b] = hexToRgb(hex);
+  const c = (x) => Math.max(0, Math.min(255, Math.round(x * f)));
+  return '#' + [c(r), c(g), c(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export function applyTheme(theme, mode) {
+  const root = document.documentElement;
+  const primary = theme?.primary || '#1F4FD8';
+  root.style.setProperty('--primary', primary);
+  root.style.setProperty('--primary-rgb', hexToRgb(primary).join(', '));
+  root.style.setProperty('--primary-dark', shade(primary, 0.78));
+  root.style.setProperty('--accent', theme?.accent || '#F59E0B');
+  root.style.setProperty('--radius', (theme?.radius ?? 14) + 'px');
+  const m = mode === 'system' || !mode ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
+  root.setAttribute('data-theme', m);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', primary);
+  setStatusBar(primary);
+}
+
+export function AppProvider({ children }) {
+  const [settings, setSettings] = useState(null);
+  const [me, setMe] = useState(null); // { user, businesses, business, role, devices }
+  const [ready, setReady] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  const loadSettings = useCallback(async () => {
+    const s = await get('/settings/public');
+    setSettings(s);
+    return s;
+  }, []);
+
+  const acceptMe = useCallback((m) => {
+    if (m && m.user) {
+      setBusiness(m.business ? m.business.id : null);
+      setMe(m);
+      try { localStorage.setItem('sh_last_email', m.user.email); localStorage.setItem('sh_last_name', m.user.name || ''); } catch (e) { /* ignore */ }
+    } else { setBusiness(null); setMe(null); }
+  }, []);
+
+  const refreshMe = useCallback(async () => { const m = await get('/auth/me'); acceptMe(m); return m; }, [acceptMe]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => { setMe(null); setBusiness(null); });
+    (async () => {
+      try { await loadSettings(); } catch (e) { /* offline: show login */ }
+      try { await refreshMe(); } catch (e) { /* signed out */ }
+      setReady(true);
+    })();
+  }, [loadSettings, refreshMe]);
+
+  // theme follows admin theme + user's light/dark choice
+  useEffect(() => {
+    if (!settings) return;
+    const local = (() => { try { return localStorage.getItem('sh_mode'); } catch (e) { return null; } })();
+    const mode = me?.user?.theme_mode && me.user.theme_mode !== 'system' ? me.user.theme_mode : (local || settings.theme.defaultMode || 'light');
+    applyTheme(settings.theme, mode);
+    document.title = settings.branding.appName;
+  }, [settings, me]);
+
+  useEffect(() => { if (me?.business) loadBusinessCurrency(); }, [me?.business?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function loadBusinessCurrency() { try { const b = await get('/business'); setCurrency(b.currency); setBiz(b); } catch (e) { /* ignore */ } }
+  const [biz, setBiz] = useState(null);
+
+  // notifications badge: poll every 60 s while signed in
+  useEffect(() => {
+    if (!me?.user) return undefined;
+    let stop = false;
+    const tick = async () => { try { const n = await get('/notifications'); if (!stop) setUnread(n.unread); } catch (e) { /* ignore */ } };
+    tick();
+    const t = setInterval(tick, 60000);
+    return () => { stop = true; clearInterval(t); };
+  }, [me?.user?.id]);
+
+  const logout = useCallback(async () => { try { await post('/auth/logout'); } catch (e) { /* ignore */ } acceptMe(null); }, [acceptMe]);
+  const switchBusiness = useCallback(async (id) => { const m = await post('/auth/switch-business', { businessId: id }); acceptMe(m); return m; }, [acceptMe]);
+
+  const value = useMemo(() => ({
+    settings, setSettings, loadSettings, me, acceptMe, refreshMe, ready, logout, switchBusiness, unread, setUnread, biz, setBiz, reloadBiz: loadBusinessCurrency,
+    can: (min) => ({ viewer: 1, staff: 2, manager: 3, owner: 4 }[me?.role] || 0) >= ({ viewer: 1, staff: 2, manager: 3, owner: 4 }[min] || 9)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [settings, me, ready, unread, biz]);
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+}

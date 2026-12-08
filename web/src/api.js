@@ -1,0 +1,66 @@
+/** Fetch wrapper for /api: JSON in/out, CSRF header, active business, friendly errors. */
+let businessId = null;
+let onUnauthorized = null;
+
+export function setBusiness(id) { businessId = id || null; }
+export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
+
+export class ApiError extends Error {
+  constructor(message, code, status, extra) { super(message); this.code = code; this.status = status; this.extra = extra; }
+}
+
+function headers(extra) {
+  const h = { 'X-SH': '1', ...extra };
+  if (businessId) h['X-Business'] = String(businessId);
+  return h;
+}
+
+async function handle(res) {
+  const type = res.headers.get('content-type') || '';
+  if (type.includes('application/json')) {
+    const j = await res.json();
+    if (j.ok) return j.data;
+    const e = j.error || {};
+    if (res.status === 401 && onUnauthorized) onUnauthorized();
+    throw new ApiError(e.message || 'Something went wrong.', e.code, res.status, e.extra);
+  }
+  if (!res.ok) throw new ApiError(res.status === 502 || res.status === 503 ? 'The server is not reachable right now. Please try again.' : `Request failed (${res.status}).`, 'HTTP', res.status);
+  return res;
+}
+
+export async function api(method, url, body) {
+  let res;
+  try {
+    res = await fetch('/api' + url, {
+      method, credentials: 'same-origin',
+      headers: headers(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': typeof body === 'string' ? 'text/csv' : 'application/json' } : {}),
+      body: body === undefined ? undefined : body instanceof FormData || typeof body === 'string' ? body : JSON.stringify(body)
+    });
+  } catch (e) {
+    throw new ApiError(navigator.onLine === false ? 'You are offline. Check your internet connection.' : 'Could not reach the server. Please try again.', 'NETWORK', 0);
+  }
+  return handle(res);
+}
+
+export const get = (u) => api('GET', u);
+export const post = (u, b) => api('POST', u, b === undefined ? {} : b);
+export const put = (u, b) => api('PUT', u, b);
+export const del = (u, b) => api('DELETE', u, b);
+
+/** Downloads a binary (PDF, CSV) as a Blob with its file name. */
+export async function getBlob(url) {
+  let res;
+  try { res = await fetch('/api' + url, { credentials: 'same-origin', headers: headers() }); }
+  catch (e) { throw new ApiError('Could not reach the server. Please try again.', 'NETWORK', 0); }
+  if ((res.headers.get('content-type') || '').includes('application/json')) await handle(res);
+  if (!res.ok) throw new ApiError(`Download failed (${res.status}).`, 'HTTP', res.status);
+  const cd = res.headers.get('content-disposition') || '';
+  const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+  const name = m ? decodeURIComponent(m[1]) : 'download';
+  return { blob: await res.blob(), name };
+}
+
+/** URL for <img>/<a> of an uploaded file (cookie-authenticated, business-scoped by query). */
+export function fileUrl(id, thumb) {
+  return `/api/files/${id}${thumb ? '/thumb' : ''}${businessId ? `?b=${businessId}` : ''}`;
+}

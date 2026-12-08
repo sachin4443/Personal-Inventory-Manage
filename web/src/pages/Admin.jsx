@@ -1,0 +1,271 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2 } from 'lucide-react';
+import { get, post, put, del } from '../api';
+import { useApp, applyTheme } from '../store';
+import { Layout, TopBar, loadImage } from '../components';
+import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, Seg, useAction } from '../ui';
+import { dateTime, relTime } from '../format';
+
+function Section({ icon: Icon, c, title, children }) {
+  return (
+    <>
+      <div className="section-title"><h2 className="flex gap" style={{ alignItems: 'center' }}><span className={'icon-circle ' + c} style={{ width: 30, height: 30 }}><Icon size={16} /></span>{title}</h2></div>
+      <div className="card pad">{children}</div>
+    </>
+  );
+}
+
+/** Draws the chosen image into every size the app needs (PNG). */
+async function brandFiles(file) {
+  const img = await loadImage(file);
+  const draw = (w, h, { pad = 0, bg = null } = {}) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, h); }
+    const s = Math.min((w * (1 - pad * 2)) / img.naturalWidth, (h * (1 - pad * 2)) / img.naturalHeight);
+    const dw = img.naturalWidth * s; const dh = img.naturalHeight * s;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  };
+  const full = Math.min(1024, Math.max(img.naturalWidth, img.naturalHeight));
+  const ratio = img.naturalWidth / img.naturalHeight;
+  return {
+    'logo.png': await draw(ratio >= 1 ? full : Math.round(full * ratio), ratio >= 1 ? Math.round(full / ratio) : full),
+    'icon-512.png': await draw(512, 512, { pad: 0.04 }),
+    'icon-192.png': await draw(192, 192, { pad: 0.04 }),
+    'icon-180.png': await draw(180, 180, { pad: 0.06, bg: '#ffffff' }),
+    'icon-maskable-512.png': await draw(512, 512, { pad: 0.16, bg: '#ffffff' }),
+    'favicon-64.png': await draw(64, 64),
+    'favicon-32.png': await draw(32, 32)
+  };
+}
+
+export default function AdminPage() {
+  const nav = useNavigate();
+  const { loadSettings, me } = useApp();
+  const toast = useToast(); const confirm = useConfirm();
+  const s = useLoad(() => get('/admin/settings'), []);
+  const sys = useLoad(() => get('/admin/system'), []);
+  const [brand, setBrand] = useState(null);
+  const [theme, setTheme] = useState(null);
+  const [smtp, setSmtp] = useState(null);
+  const [auth, setAuth] = useState(null);
+  const [feat, setFeat] = useState(null);
+  const [testTo, setTestTo] = useState(me.user.email);
+  const [busy, run] = useAction();
+  const [logoBusy, setLogoBusy] = useState(false);
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    if (!s.data) return;
+    setBrand({ ...s.data.branding });
+    setTheme({ ...s.data.theme });
+    setSmtp({ ...s.data.smtp, pass: '' });
+    setAuth({ ...s.data.auth });
+    setFeat({ ...s.data.features });
+  }, [s.data]);
+
+  const after = async () => { await loadSettings(); s.reload(); };
+  async function uploadLogo(file) {
+    if (!file) return;
+    setLogoBusy(true);
+    try {
+      const out = await brandFiles(file);
+      const fd = new FormData();
+      for (const [name, blob] of Object.entries(out)) fd.append(name, blob, name);
+      await post('/admin/branding/logo', fd);
+      toast('Logo updated everywhere', 'ok');
+      await after();
+    } catch (e) { toast(e, 'err'); } finally { setLogoBusy(false); if (fileRef.current) fileRef.current.value = ''; }
+  }
+  async function resetLogo() {
+    if (!await confirm({ title: 'Use the original logo again?', ok: 'Reset' })) return;
+    if (await run(() => del('/admin/branding/logo'), 'Original logo restored')) after();
+  }
+  const previewTheme = (t) => { setTheme(t); applyTheme(t, document.documentElement.getAttribute('data-theme')); };
+
+  if (s.error) return <Layout><TopBar title="Admin" back="/more" /><div className="page"><ErrorBox error={s.error} onRetry={s.reload} /></div></Layout>;
+  if (!brand) return <Layout><TopBar title="Admin" back="/more" /><Spinner /></Layout>;
+  const presets = s.data.presets;
+  return (
+    <Layout>
+      <TopBar title="Admin" back="/more" />
+      <div className="page narrow">
+        {!s.data.mailConfigured && <div className="warn-box small mb"><b>Email is not set up.</b> Sign-in codes cannot be sent until you fill in the Email (SMTP) section below.</div>}
+
+        <Section icon={ImageIcon} c="c-purple" title="Logo & name">
+          <div className="flex gap" style={{ alignItems: 'center' }}>
+            <img className="logo-preview" src={`/brand/logo.png?v=${s.data.branding.logoVersion || 0}`} alt="Logo" />
+            <div style={{ flex: 1 }}>
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => uploadLogo(e.target.files[0])} />
+              <Btn className="small" busy={logoBusy} onClick={() => fileRef.current.click()}><Upload size={16} />Change logo</Btn>
+              {s.data.branding.customLogo && <button className="btn ghost small mt" onClick={resetLogo}><RotateCcw size={16} />Original logo</button>}
+              <div className="tiny t-muted mt">PNG with transparent background works best. App icon, favicon and invoice logo are made from it.</div>
+            </div>
+          </div>
+          <div className="mt2">
+            <Input label="App name" value={brand.appName} onChange={(e) => setBrand({ ...brand, appName: e.target.value })} maxLength={40} />
+            <div className="row2">
+              <Input label="Short name" value={brand.shortName || ''} onChange={(e) => setBrand({ ...brand, shortName: e.target.value })} maxLength={16} hint="Under the phone icon" />
+              <Input label="Tagline" value={brand.tagline || ''} onChange={(e) => setBrand({ ...brand, tagline: e.target.value })} maxLength={80} />
+            </div>
+            <Btn busy={busy} disabled={!brand.appName.trim()} onClick={async () => { if (await run(() => put('/admin/branding', brand), 'Saved')) after(); }}>Save</Btn>
+          </div>
+        </Section>
+
+        <Section icon={Palette} c="c-orange" title="Theme">
+          <div className="grid two">
+            {Object.entries(presets).map(([k, p]) => (
+              <button key={k} type="button" className={'preset' + (theme.preset === k ? ' on' : '')} onClick={() => previewTheme({ ...theme, preset: k, primary: p.primary, accent: p.accent })}>
+                <span className="sw"><i style={{ background: p.primary }} /><i style={{ background: p.accent }} /></span><span className="small bold">{p.name}</span>
+              </button>
+            ))}
+          </div>
+          <div className="row2 mt">
+            <div className="field"><label>Main colour</label><input type="color" className="input" style={{ padding: 4, height: 44 }} value={theme.primary} onChange={(e) => previewTheme({ ...theme, preset: 'custom', primary: e.target.value })} /></div>
+            <div className="field"><label>Highlight colour</label><input type="color" className="input" style={{ padding: 4, height: 44 }} value={theme.accent} onChange={(e) => previewTheme({ ...theme, preset: 'custom', accent: e.target.value })} /></div>
+          </div>
+          <div className="field"><label>Corner roundness: {theme.radius}px</label><input type="range" min="4" max="22" value={theme.radius} onChange={(e) => previewTheme({ ...theme, radius: Number(e.target.value) })} style={{ width: '100%' }} /></div>
+          <div className="field"><label>Default mode for new users</label>
+            <Seg value={theme.defaultMode} onChange={(m) => setTheme({ ...theme, defaultMode: m })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Auto' }]} />
+          </div>
+          <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/theme', theme), 'Theme saved for everyone')) after(); }}>Save theme</Btn>
+        </Section>
+
+        <Section icon={Mail} c="c-blue" title="Email (SMTP)">
+          {smtp.fromConfigFile && <div className="muted-box small mb">Now using the email from the server’s config file ({smtp.fileUser || smtp.fileHost}). Fill this in to override it.</div>}
+          <div className="flex gap wrap mb">
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.gmail.com', port: 587, secure: false })}>Gmail</button>
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.office365.com', port: 587, secure: false })}>Outlook</button>
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.zoho.in', port: 465, secure: true })}>Zoho</button>
+          </div>
+          <div className="row2">
+            <Input label="SMTP host" value={smtp.host} onChange={(e) => setSmtp({ ...smtp, host: e.target.value.trim() })} placeholder="smtp.gmail.com" />
+            <Input label="Port" type="number" value={smtp.port} onChange={(e) => setSmtp({ ...smtp, port: e.target.value, secure: e.target.value === '465' ? true : smtp.secure })} />
+          </div>
+          <Input label="Username (email)" value={smtp.user} onChange={(e) => setSmtp({ ...smtp, user: e.target.value.trim() })} autoComplete="off" />
+          <Input label={smtp.hasPassword ? 'Password / app password (saved — leave empty to keep)' : 'Password / app password'} type="password" value={smtp.pass} onChange={(e) => setSmtp({ ...smtp, pass: e.target.value })} autoComplete="new-password"
+            hint="For Gmail: Google Account → Security → 2-Step Verification → App passwords. It is stored encrypted." />
+          <div className="row2">
+            <Input label="From name" value={smtp.fromName} onChange={(e) => setSmtp({ ...smtp, fromName: e.target.value })} placeholder={brand.appName} />
+            <Input label="From address" type="email" value={smtp.from} onChange={(e) => setSmtp({ ...smtp, from: e.target.value.trim() })} placeholder="Same as username" />
+          </div>
+          <Switch checked={smtp.secure} onChange={(x) => setSmtp({ ...smtp, secure: x })} label="Use SSL (port 465)" hint="Leave off for port 587 (STARTTLS)." />
+          <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/smtp', smtp), 'Email settings saved')) after(); }}>Save</Btn>
+          <div className="flex gap mt2" style={{ alignItems: 'flex-end' }}>
+            <div style={{ flex: 1 }}><Input label="Send a test email to" type="email" value={testTo} onChange={(e) => setTestTo(e.target.value.trim())} /></div>
+            <Btn className="secondary" busy={busy} onClick={() => run(() => post('/admin/smtp/test', { to: testTo }), 'Test email sent — check the inbox')} style={{ marginBottom: 14 }}><Send size={16} />Test</Btn>
+          </div>
+        </Section>
+
+        <Section icon={ShieldCheck} c="c-green" title="Sign-in rules">
+          <Switch checked={auth.registrationOpen} onChange={(x) => setAuth({ ...auth, registrationOpen: x })} label="Anyone can register" hint="Off: only invited people can register." />
+          <Switch checked={auth.allowPin} onChange={(x) => setAuth({ ...auth, allowPin: x })} label="Allow PIN sign-in" />
+          <Switch checked={auth.allowBiometric} onChange={(x) => setAuth({ ...auth, allowBiometric: x })} label="Allow fingerprint / passkey sign-in" />
+          <div className="row2">
+            <Input label="Email code valid for (minutes)" type="number" min="3" max="30" value={auth.otpMinutes} onChange={(e) => setAuth({ ...auth, otpMinutes: e.target.value })} />
+            <Input label="Stay signed in for (days)" type="number" min="1" max="365" value={auth.sessionDays} onChange={(e) => setAuth({ ...auth, sessionDays: e.target.value })} />
+          </div>
+          <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/auth', auth), 'Saved')) after(); }}>Save</Btn>
+        </Section>
+
+        <Section icon={Sliders} c="c-teal" title="Features">
+          <Switch checked={feat.reminderEmails} onChange={(x) => setFeat({ ...feat, reminderEmails: x })} label="Send reminder emails" />
+          <Switch checked={feat.dailyBackup} onChange={(x) => setFeat({ ...feat, dailyBackup: x })} label="Automatic nightly backup (2:30 AM)" />
+          <Input label="Automatic backups to keep (per business)" type="number" min="3" max="90" value={feat.backupKeep} onChange={(e) => setFeat({ ...feat, backupKeep: e.target.value })} />
+          <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/features', feat), 'Saved')) after(); }}>Save</Btn>
+        </Section>
+
+        <div className="section-title"><h2>Manage</h2></div>
+        <div className="list">
+          <button className="row" onClick={() => nav('/admin/users')}><div className="icon-circle c-blue"><Users size={18} /></div><div className="grow"><div className="title">Users</div><div className="sub">Disable accounts, make admins</div></div><ChevronRight size={18} className="t-muted" /></button>
+          <button className="row" onClick={() => nav('/admin/businesses')}><div className="icon-circle c-purple"><Building2 size={18} /></div><div className="grow"><div className="title">Businesses</div></div><ChevronRight size={18} className="t-muted" /></button>
+          <button className="row" onClick={() => nav('/admin/activity')}><div className="icon-circle c-teal"><History size={18} /></div><div className="grow"><div className="title">Admin activity</div></div><ChevronRight size={18} className="t-muted" /></button>
+          <a className="row" href="/download/android"><div className="icon-circle c-green"><Download size={18} /></div><div className="grow"><div className="title">Android app (APK)</div><div className="sub">Share this link with your staff</div></div></a>
+        </div>
+
+        <Section icon={Server} c="c-red" title="System">
+          {!sys.data ? <Spinner /> : (
+            <div className="kv small">
+              <div><span>App version</span><b>{sys.data.app}</b></div>
+              <div><span>Website</span><b>{sys.data.publicUrl}</b></div>
+              <div><span>Node.js</span><b>{sys.data.node}</b></div>
+              <div><span>Server</span><b>{sys.data.platform}</b></div>
+              <div><span>Database</span><b>{sys.data.database.name} · {(sys.data.database.size / 1048576).toFixed(1)} MB</b></div>
+              <div><span>PostgreSQL</span><b>{sys.data.database.version}</b></div>
+              <div><span>Files</span><b>{(sys.data.dataSize / 1048576).toFixed(1)} MB</b></div>
+              <div><span>Data folder</span><b style={{ wordBreak: 'break-all' }}>{sys.data.dataDir}</b></div>
+              <div><span>Email</span><b className={sys.data.mailConfigured ? 't-green' : 't-red'}>{sys.data.mailConfigured ? 'Configured' : 'Not set up'}</b></div>
+              <div><span>Last backup</span><b>{sys.data.lastBackup ? dateTime(sys.data.lastBackup.created_at) : '—'}</b></div>
+              <div><span>Running for</span><b>{Math.floor(sys.data.uptimeSec / 3600)} h {Math.floor((sys.data.uptimeSec % 3600) / 60)} min · {sys.data.memoryMb} MB RAM</b></div>
+            </div>
+          )}
+        </Section>
+      </div>
+    </Layout>
+  );
+}
+
+export function AdminUsers() {
+  const { me } = useApp();
+  const toast = useToast(); const confirm = useConfirm();
+  const list = useLoad(() => get('/admin/users'), []);
+  async function update(u, patch, msg) {
+    if (!await confirm({ title: msg, message: u.email, ok: 'Yes', danger: patch.status === 'disabled' })) return;
+    try { await put('/admin/users/' + u.id, patch); list.reload(); } catch (e) { toast(e, 'err'); }
+  }
+  return (
+    <Layout>
+      <TopBar title="Users" back="/admin" />
+      <div className="page narrow">
+        <ErrorBox error={list.error} onRetry={list.reload} />
+        {!list.data ? <Spinner /> : (
+          <div className="list">
+            {list.data.map((u) => (
+              <div key={u.id} className="row" style={{ opacity: u.status === 'disabled' ? 0.55 : 1, alignItems: 'flex-start' }}>
+                <div className={'icon-circle ' + (u.is_admin ? 'c-red' : 'c-blue')}>{u.is_admin ? <Crown size={18} /> : <Users size={18} />}</div>
+                <div className="grow">
+                  <div className="title">{u.name || u.email}{u.status === 'disabled' && <span className="pill" style={{ marginLeft: 6 }}>disabled</span>}</div>
+                  <div className="sub">{u.email}{u.phone ? ' · ' + u.phone : ''}</div>
+                  <div className="sub">{u.businesses || 'No business'} · {u.last_login_at ? 'seen ' + relTime(u.last_login_at) : 'never signed in'}</div>
+                  {u.id !== me.user.id && (
+                    <div className="flex gap wrap" style={{ marginTop: 6 }}>
+                      {u.status === 'disabled'
+                        ? <button className="btn small secondary" onClick={() => update(u, { status: 'active' }, 'Enable this account?')}><CheckCircle2 size={14} />Enable</button>
+                        : <button className="btn small secondary t-red" onClick={() => update(u, { status: 'disabled' }, 'Disable this account? They are signed out everywhere.')}><Ban size={14} />Disable</button>}
+                      <button className="btn small ghost" onClick={() => update(u, { isAdmin: !u.is_admin }, u.is_admin ? 'Remove admin rights?' : 'Make this person an admin? They can change all settings.')}>{u.is_admin ? 'Remove admin' : 'Make admin'}</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+}
+
+export function AdminBusinesses() {
+  const list = useLoad(() => get('/admin/businesses'), []);
+  return (
+    <Layout>
+      <TopBar title="Businesses" back="/admin" />
+      <div className="page narrow">
+        <ErrorBox error={list.error} onRetry={list.reload} />
+        {!list.data ? <Spinner /> : (
+          <div className="list">
+            {list.data.map((b) => (
+              <div key={b.id} className="row">
+                <div className="icon-circle c-purple"><Building2 size={18} /></div>
+                <div className="grow"><div className="title">{b.name}</div><div className="sub">{b.owner} · {b.members} members · {b.items} items · {b.bills} bills · since {dateTime(b.created_at).split(',')[0]}</div></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+}

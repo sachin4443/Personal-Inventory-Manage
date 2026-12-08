@@ -1,0 +1,86 @@
+/**
+ * Bridge to the Android app (window.SHNative is injected by the app's bridge.js).
+ * In a normal browser every helper falls back to web features (Web Share, downloads, WebAuthn).
+ */
+const N = () => (typeof window !== 'undefined' ? window.SHNative : null);
+export const isApp = () => !!(N() && N().isApp);
+
+export function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => { const s = String(r.result); resolve(s.slice(s.indexOf(',') + 1)); };
+    r.onerror = () => reject(new Error('Could not read the file.'));
+    r.readAsDataURL(blob);
+  });
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/** Save a file to the phone/computer. */
+export async function saveFile(blob, name) {
+  if (isApp()) { N().saveFile({ name, mime: blob.type, base64: await blobToBase64(blob) }); return 'app'; }
+  downloadBlob(blob, name);
+  return 'download';
+}
+
+/** Open a PDF to look at it. */
+export async function viewPdf(blob, name) {
+  if (isApp()) { N().viewFile({ name, mime: blob.type || 'application/pdf', base64: await blobToBase64(blob) }); return; }
+  const url = URL.createObjectURL(blob);
+  const w = window.open(url, '_blank', 'noopener');
+  if (!w) downloadBlob(blob, name);
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+
+/**
+ * Share text and/or a file. target: 'whatsapp' | 'any'. phone: WhatsApp number (digits) for the browser fallback.
+ * Returns what happened: 'app' | 'webshare' | 'whatsapp-link' | 'copied'.
+ */
+export async function share({ text = '', blob = null, name = 'file', target = 'any', phone = '' }) {
+  if (isApp()) {
+    N().share({ text, target, file: blob ? { name, mime: blob.type, base64: await blobToBase64(blob) } : null });
+    return 'app';
+  }
+  const file = blob ? new File([blob], name, { type: blob.type }) : null;
+  if (navigator.share && (!file || (navigator.canShare && navigator.canShare({ files: [file] })))) {
+    try { await navigator.share(file ? { text, files: [file] } : { text }); return 'webshare'; }
+    catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
+  }
+  if (target === 'whatsapp') {
+    if (blob) downloadBlob(blob, name);
+    const num = String(phone || '').replace(/\D/g, '');
+    window.open(`https://wa.me/${num.length === 10 ? '91' + num : num}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    return 'whatsapp-link';
+  }
+  if (blob) downloadBlob(blob, name);
+  try { await navigator.clipboard.writeText(text); } catch (e) { /* ignore */ }
+  return 'copied';
+}
+
+export async function copyText(text) {
+  if (isApp()) { N().copy(text); return; }
+  await navigator.clipboard.writeText(text);
+}
+
+export function setStatusBar(color) { if (isApp() && N().theme) N().theme(color); }
+
+/* ---------- fingerprint (Android app) ---------- */
+export const bio = {
+  status: () => (isApp() && N().bio ? N().bio.status() : Promise.resolve({ available: false, enrolled: false })),
+  enroll: (data) => N().bio.enroll(data),
+  unlock: () => N().bio.unlock(),
+  clear: () => (isApp() && N().bio ? N().bio.clear() : Promise.resolve())
+};
+
+/** Hands upcoming reminders to the app so the phone shows a notification at the right time. */
+export function scheduleReminders(list) {
+  if (isApp() && N().reminders) N().reminders(list.slice(0, 50).map((r) => ({ id: r.id, title: r.title, body: r.party_name || r.notes || '', at: new Date(r.due_at).getTime() })));
+}
+
+export const webauthnSupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential && window.isSecureContext && !isApp();

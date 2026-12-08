@@ -1,0 +1,333 @@
+'use strict';
+const express = require('express');
+const wa = require('@simplewebauthn/server');
+const db = require('../db');
+const v = require('../lib/validate');
+const { h } = require('../lib/http');
+const { sha256, randomToken, randomCode, safeEqual, hashPin, verifyPin } = require('../lib/security');
+const { bad, unauthorized, forbidden, notFound, tooMany, conflict } = require('../lib/errors');
+const { COOKIE, requireAuth, limit } = require('../middleware');
+const settings = require('../services/settings');
+const mailer = require('../services/mailer');
+const activity = require('../services/activity');
+const biz = require('../services/business');
+
+module.exports = function authRoutes(cfg) {
+  const r = express.Router();
+  const rp = () => { const u = new URL(cfg.publicUrl); return { rpID: u.hostname, origin: u.origin }; };
+  const otpHash = (email, code) => sha256(`${email}:${code}:${cfg.secretKey}`);
+
+  function setCookie(res, token, days) {
+    const parts = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${days * 86400}`];
+    if (cfg.cookieSecure) parts.push('Secure');
+    res.setHeader('Set-Cookie', parts.join('; '));
+  }
+  function clearCookie(res) {
+    res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cfg.cookieSecure ? '; Secure' : ''}`);
+  }
+
+  async function startSession(req, res, user, method) {
+    const a = await settings.get('auth');
+    const days = Math.max(1, Math.min(365, Number(a.sessionDays) || 60));
+    const token = randomToken(32);
+    await db.q(`INSERT INTO sessions(user_id, token_hash, method, device_name, ip, user_agent, expires_at)
+      VALUES ($1,$2,$3,$4,$5,$6, now() + ($7 || ' days')::interval)`, [
+      user.id, sha256(token), method, v.str(req.body && req.body.deviceName, { max: 80 }) || guessDevice(req),
+      String(req.ip || '').slice(0, 64), String(req.headers['user-agent'] || '').slice(0, 300), String(days)]);
+    await db.q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
+    setCookie(res, token, days);
+    await activity.log({ ...req, user }, 'auth.login', method, '', null);
+    return me(user.id);
+  }
+
+  function guessDevice(req) {
+    const ua = String(req.headers['user-agent'] || '');
+    if (/SeetaramApp|; wv\)/.test(ua)) return 'Android app';
+    if (/Android/.test(ua)) return 'Android browser';
+    if (/iPhone|iPad/.test(ua)) return 'iPhone / iPad';
+    if (/Windows/.test(ua)) return 'Windows PC';
+    if (/Mac OS X/.test(ua)) return 'Mac';
+    return 'Browser';
+  }
+
+  async function me(userId) {
+    const u = await db.one('SELECT id, email, name, phone, is_admin, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
+    const businesses = await biz.membershipsOf(userId);
+    const current = businesses.find((b) => b.id === u.current_business_id) || businesses[0] || null;
+    const devices = await db.many('SELECT id, kind, name, created_at, last_used_at FROM auth_devices WHERE user_id = $1 ORDER BY id', [userId]);
+    return { user: u, businesses, business: current, role: current ? current.role : null, devices };
+  }
+
+  async function findUser(email) { return db.one('SELECT * FROM users WHERE email = $1', [email]); }
+
+  /* ---------------- Email OTP: register + sign in ---------------- */
+
+  r.post('/otp/send', h(async (req) => {
+    const email = v.email(req.body.email);
+    const purpose = v.oneOf(req.body.purpose, ['login', 'register'], { field: 'purpose', def: 'login' });
+    limit(req, 'otp-ip:' + req.ip, 30, 15 * 60e3);
+    limit(req, 'otp-mail:' + email, 6, 15 * 60e3, 'Too many codes were sent to this email. Please wait 15 minutes.');
+    const a = await settings.get('auth');
+    const user = await findUser(email);
+    const payload = {};
+    if (purpose === 'login') {
+      if (!user) throw notFound('No account with this email. Please register first.');
+      if (user.status !== 'active') throw forbidden('This account is disabled. Please contact the admin.');
+    } else {
+      if (user) throw conflict('This email is already registered. Please sign in.');
+      const count = Number((await db.one('SELECT count(*)::int AS n FROM users')).n);
+      const invited = await db.one('SELECT 1 FROM invites WHERE email = $1 AND accepted_at IS NULL LIMIT 1', [email]);
+      if (count > 0 && !a.registrationOpen && !invited) throw forbidden('New registrations are closed. Ask the admin for an invite.');
+      payload.name = v.str(req.body.name, { field: 'Name', max: 80, required: true });
+      payload.businessName = v.str(req.body.businessName, { field: 'Business name', max: 120 }) || (invited ? '' : payload.name);
+      payload.phone = v.str(req.body.phone, { field: 'Phone', max: 20 });
+    }
+    const last = await db.one(`SELECT created_at FROM otp_codes WHERE email = $1 AND purpose = $2 ORDER BY id DESC LIMIT 1`, [email, purpose]);
+    if (last && Date.now() - new Date(last.created_at).getTime() < 30e3) throw tooMany('Please wait 30 seconds before asking for a new code.');
+    const code = randomCode(6);
+    const minutes = Math.max(3, Math.min(30, Number(a.otpMinutes) || 10));
+    await db.q(`UPDATE otp_codes SET consumed_at = now() WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL`, [email, purpose]);
+    await db.q(`INSERT INTO otp_codes(email, purpose, code_hash, payload, expires_at) VALUES ($1,$2,$3,$4, now() + ($5 || ' minutes')::interval)`,
+      [email, purpose, otpHash(email, code), payload, String(minutes)]);
+    await mailer.sendOtp(email, code, purpose, minutes);
+    return { sent: true, minutes, resendAfter: 30 };
+  }));
+
+  r.post('/otp/verify', h(async (req, res) => {
+    const email = v.email(req.body.email);
+    const purpose = v.oneOf(req.body.purpose, ['login', 'register'], { field: 'purpose', def: 'login' });
+    const code = String(req.body.code || '').replace(/\D/g, '');
+    if (code.length !== 6) throw bad('Enter the 6-digit code.');
+    limit(req, 'otpv-ip:' + req.ip, 60, 15 * 60e3);
+    const otp = await db.one(`SELECT * FROM otp_codes WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL ORDER BY id DESC LIMIT 1`, [email, purpose]);
+    if (!otp || new Date(otp.expires_at) < new Date()) throw bad('The code has expired. Please ask for a new one.');
+    if (otp.attempts >= 5) throw tooMany('Too many wrong codes. Please ask for a new one.');
+    if (!safeEqual(otp.code_hash, otpHash(email, code))) {
+      await db.q('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1', [otp.id]);
+      throw bad(`Wrong code. ${Math.max(0, 4 - otp.attempts)} attempt(s) left.`);
+    }
+    await db.q('UPDATE otp_codes SET consumed_at = now() WHERE id = $1', [otp.id]);
+    let user;
+    if (purpose === 'register') {
+      user = await db.tx(async (c) => {
+        if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email is already registered. Please sign in.');
+        const first = Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0;
+        const u = await c.one(`INSERT INTO users(email, name, phone, is_admin) VALUES ($1,$2,$3,$4) RETURNING *`,
+          [email, otp.payload.name || '', otp.payload.phone || '', first]);
+        const accepted = await biz.acceptInvites(c, u);
+        if (otp.payload.businessName || !accepted) await biz.createBusiness(c, u.id, otp.payload.businessName || otp.payload.name || 'My Business', { email });
+        return u;
+      });
+      await activity.log({ ...req, user }, 'auth.register', email, user.is_admin ? 'first user: site admin' : '', null);
+    } else {
+      user = await findUser(email);
+      if (!user || user.status !== 'active') throw forbidden('This account cannot sign in.');
+      await db.tx((c) => biz.acceptInvites(c, user));
+    }
+    return startSession(req, res, user, 'otp');
+  }));
+
+  /* ---------------- PIN ---------------- */
+
+  r.post('/pin/login', h(async (req, res) => {
+    const email = v.email(req.body.email);
+    const pin = String(req.body.pin || '');
+    limit(req, 'pin-ip:' + req.ip, 30, 15 * 60e3);
+    const a = await settings.get('auth');
+    if (!a.allowPin) throw forbidden('PIN sign-in is turned off by the admin.');
+    const user = await findUser(email);
+    if (!user || !user.pin_hash || user.status !== 'active') throw bad('PIN sign-in is not set up for this email. Use the email code.');
+    if (user.pin_locked_until && new Date(user.pin_locked_until) > new Date()) throw tooMany('Too many wrong PINs. Try again later or use the email code.');
+    if (!verifyPin(pin, user.pin_hash)) {
+      const failed = user.pin_failed + 1;
+      await db.q(`UPDATE users SET pin_failed = $2, pin_locked_until = CASE WHEN $3 THEN now() + interval '15 minutes' ELSE NULL END WHERE id = $1`, [user.id, failed >= 5 ? 0 : failed, failed >= 5]);
+      await activity.log({ ...req, user }, 'auth.pin.failed', email, '', null);
+      throw bad(failed >= 5 ? 'Too many wrong PINs. PIN sign-in is locked for 15 minutes.' : `Wrong PIN. ${5 - failed} attempt(s) left.`);
+    }
+    await db.q('UPDATE users SET pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [user.id]);
+    return startSession(req, res, user, 'pin');
+  }));
+
+  r.post('/pin', requireAuth, h(async (req) => {
+    const pin = String(req.body.pin || '');
+    if (!/^\d{4,6}$/.test(pin)) throw bad('The PIN must be 4 to 6 digits.');
+    if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) throw bad('This PIN is too easy to guess. Choose another.');
+    const u = await db.one('SELECT pin_hash FROM users WHERE id = $1', [req.user.id]);
+    if (u.pin_hash) {
+      if (!verifyPin(String(req.body.currentPin || ''), u.pin_hash)) throw bad('Enter your current PIN correctly to change it.');
+    }
+    await db.q('UPDATE users SET pin_hash = $2, pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [req.user.id, hashPin(pin)]);
+    await activity.log(req, 'auth.pin.set', '', '', null);
+    return { hasPin: true };
+  }));
+
+  r.delete('/pin', requireAuth, h(async (req) => {
+    await db.q('UPDATE users SET pin_hash = NULL, pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [req.user.id]);
+    await activity.log(req, 'auth.pin.removed', '', '', null);
+    return { hasPin: false };
+  }));
+
+  /* ---------------- Fingerprint in the Android app (device key unlocked by BiometricPrompt) ---------------- */
+
+  r.post('/device/register', requireAuth, h(async (req) => {
+    const a = await settings.get('auth');
+    if (!a.allowBiometric) throw forbidden('Fingerprint sign-in is turned off by the admin.');
+    const name = v.str(req.body.name, { max: 80 }) || 'Android phone';
+    const secret = randomToken(32);
+    const d = await db.one(`INSERT INTO auth_devices(user_id, kind, name, secret_hash) VALUES ($1,'android',$2,$3) RETURNING id`, [req.user.id, name, sha256(secret)]);
+    await activity.log(req, 'auth.device.added', name, '', null);
+    return { deviceId: d.id, secret, email: req.user.email };
+  }));
+
+  r.post('/device/login', h(async (req, res) => {
+    limit(req, 'dev-ip:' + req.ip, 30, 15 * 60e3);
+    const id = v.id(req.body.deviceId, 'device');
+    const secret = String(req.body.secret || '');
+    const d = await db.one(`SELECT d.*, u.status FROM auth_devices d JOIN users u ON u.id = d.user_id WHERE d.id = $1 AND d.kind = 'android'`, [id]);
+    if (!d || !/^[a-f0-9]{64}$/.test(secret) || !safeEqual(d.secret_hash, sha256(secret))) throw unauthorized('This phone is no longer registered for fingerprint sign-in. Sign in with the email code.');
+    if (d.status !== 'active') throw forbidden('This account is disabled.');
+    await db.q('UPDATE auth_devices SET last_used_at = now() WHERE id = $1', [id]);
+    return startSession(req, res, await db.one('SELECT * FROM users WHERE id = $1', [d.user_id]), 'fingerprint');
+  }));
+
+  /* ---------------- Passkey / fingerprint in the browser (WebAuthn) ---------------- */
+
+  async function saveChallenge(userId, purpose, challenge) {
+    await db.q(`DELETE FROM auth_challenges WHERE expires_at < now()`);
+    const row = await db.one(`INSERT INTO auth_challenges(user_id, purpose, challenge, expires_at) VALUES ($1,$2,$3, now() + interval '5 minutes') RETURNING id`, [userId, purpose, challenge]);
+    return row.id;
+  }
+  async function takeChallenge(id, purpose) {
+    const row = await db.one(`DELETE FROM auth_challenges WHERE id = $1 AND purpose = $2 AND expires_at > now() RETURNING *`, [Number(id) || 0, purpose]);
+    if (!row) throw bad('This request has expired. Please try again.');
+    return row;
+  }
+
+  r.post('/webauthn/register/options', requireAuth, h(async (req) => {
+    const a = await settings.get('auth');
+    if (!a.allowBiometric) throw forbidden('Fingerprint sign-in is turned off by the admin.');
+    const { rpID } = rp();
+    const existing = await db.many(`SELECT credential_id, transports FROM auth_devices WHERE user_id = $1 AND kind = 'webauthn'`, [req.user.id]);
+    const brand = (await settings.get('branding')).appName;
+    const options = await wa.generateRegistrationOptions({
+      rpName: brand, rpID, userName: req.user.email, userDisplayName: req.user.name || req.user.email,
+      userID: new TextEncoder().encode('sh-user-' + req.user.id),
+      attestationType: 'none',
+      excludeCredentials: existing.map((e) => ({ id: e.credential_id, transports: e.transports })),
+      authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }
+    });
+    const challengeId = await saveChallenge(req.user.id, 'wa-reg', options.challenge);
+    return { options, challengeId };
+  }));
+
+  r.post('/webauthn/register/verify', requireAuth, h(async (req) => {
+    const ch = await takeChallenge(req.body.challengeId, 'wa-reg');
+    if (ch.user_id !== req.user.id) throw forbidden();
+    const { rpID, origin } = rp();
+    let result;
+    try {
+      result = await wa.verifyRegistrationResponse({ response: req.body.response, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
+    } catch (e) { throw bad('Fingerprint/passkey could not be verified: ' + e.message); }
+    if (!result.verified) throw bad('Fingerprint/passkey could not be verified.');
+    const cred = result.registrationInfo.credential;
+    const name = v.str(req.body.name, { max: 80 }) || 'Passkey (' + guessDevice(req) + ')';
+    await db.q(`INSERT INTO auth_devices(user_id, kind, name, credential_id, public_key, counter, transports) VALUES ($1,'webauthn',$2,$3,$4,$5,$6)`,
+      [req.user.id, name, cred.id, Buffer.from(cred.publicKey).toString('base64'), cred.counter || 0, JSON.stringify(cred.transports || [])]);
+    await activity.log(req, 'auth.passkey.added', name, '', null);
+    return me(req.user.id);
+  }));
+
+  r.post('/webauthn/login/options', h(async (req) => {
+    limit(req, 'wa-ip:' + req.ip, 30, 15 * 60e3);
+    const { rpID } = rp();
+    let allow = [];
+    if (req.body.email) {
+      const email = v.email(req.body.email);
+      allow = await db.many(`SELECT d.credential_id, d.transports FROM auth_devices d JOIN users u ON u.id = d.user_id WHERE u.email = $1 AND d.kind = 'webauthn'`, [email]);
+      if (!allow.length) throw bad('No fingerprint/passkey is set up for this email in this browser. Use the email code.');
+    }
+    const options = await wa.generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: allow.map((x) => ({ id: x.credential_id, transports: x.transports })) });
+    const challengeId = await saveChallenge(null, 'wa-auth', options.challenge);
+    return { options, challengeId };
+  }));
+
+  r.post('/webauthn/login/verify', h(async (req, res) => {
+    const ch = await takeChallenge(req.body.challengeId, 'wa-auth');
+    const resp = req.body.response || {};
+    const d = await db.one(`SELECT d.*, u.status FROM auth_devices d JOIN users u ON u.id = d.user_id WHERE d.credential_id = $1 AND d.kind = 'webauthn'`, [String(resp.id || '')]);
+    if (!d) throw unauthorized('This passkey is not registered. Sign in with the email code.');
+    if (d.status !== 'active') throw forbidden('This account is disabled.');
+    const { rpID, origin } = rp();
+    let result;
+    try {
+      result = await wa.verifyAuthenticationResponse({
+        response: resp, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+        credential: { id: d.credential_id, publicKey: new Uint8Array(Buffer.from(d.public_key, 'base64')), counter: Number(d.counter), transports: d.transports }
+      });
+    } catch (e) { throw unauthorized('Fingerprint/passkey check failed: ' + e.message); }
+    if (!result.verified) throw unauthorized('Fingerprint/passkey check failed.');
+    await db.q('UPDATE auth_devices SET counter = $2, last_used_at = now() WHERE id = $1', [d.id, result.authenticationInfo.newCounter]);
+    return startSession(req, res, await db.one('SELECT * FROM users WHERE id = $1', [d.user_id]), 'passkey');
+  }));
+
+  r.delete('/devices/:id', requireAuth, h(async (req) => {
+    const row = await db.one('DELETE FROM auth_devices WHERE id = $1 AND user_id = $2 RETURNING name', [v.id(req.params.id), req.user.id]);
+    if (!row) throw notFound();
+    await activity.log(req, 'auth.device.removed', row.name, '', null);
+    return me(req.user.id);
+  }));
+
+  /* ---------------- Session, profile ---------------- */
+
+  r.get('/me', h(async (req) => (req.user ? me(req.user.id) : { user: null })));
+
+  r.post('/me', requireAuth, h(async (req) => {
+    const b = req.body || {};
+    await db.q(`UPDATE users SET name = COALESCE($2, name), phone = COALESCE($3, phone), theme_mode = COALESCE($4, theme_mode), email_reminders = COALESCE($5, email_reminders) WHERE id = $1`, [
+      req.user.id,
+      b.name !== undefined ? v.str(b.name, { field: 'Name', max: 80, required: true }) : null,
+      b.phone !== undefined ? v.str(b.phone, { field: 'Phone', max: 20 }) : null,
+      b.themeMode !== undefined ? v.oneOf(b.themeMode, ['light', 'dark', 'system'], { field: 'Theme' }) : null,
+      b.emailReminders !== undefined ? v.bool(b.emailReminders) : null
+    ]);
+    return me(req.user.id);
+  }));
+
+  r.post('/switch-business', requireAuth, h(async (req) => {
+    const id = v.id(req.body.businessId, 'business');
+    const m = await db.one('SELECT 1 FROM memberships WHERE business_id = $1 AND user_id = $2', [id, req.user.id]);
+    if (!m) throw forbidden();
+    await db.q('UPDATE users SET current_business_id = $1 WHERE id = $2', [id, req.user.id]);
+    return me(req.user.id);
+  }));
+
+  r.post('/businesses', requireAuth, h(async (req) => {
+    const name = v.str(req.body.name, { field: 'Business name', max: 120, required: true });
+    await db.tx((c) => biz.createBusiness(c, req.user.id, name, { email: req.user.email }));
+    return me(req.user.id);
+  }));
+
+  r.get('/sessions', requireAuth, h(async (req) => {
+    const rows = await db.many(`SELECT id, method, device_name, ip, user_agent, created_at, last_seen_at FROM sessions WHERE user_id = $1 AND expires_at > now() ORDER BY last_seen_at DESC`, [req.user.id]);
+    return rows.map((s) => ({ ...s, current: s.id === req.session.id }));
+  }));
+
+  r.delete('/sessions/:id', requireAuth, h(async (req) => {
+    await db.q('DELETE FROM sessions WHERE id = $1 AND user_id = $2', [v.id(req.params.id), req.user.id]);
+    return { ok: true };
+  }));
+
+  r.post('/logout', h(async (req, res) => {
+    if (req.session) await db.q('DELETE FROM sessions WHERE id = $1', [req.session.id]);
+    clearCookie(res);
+    return { ok: true };
+  }));
+
+  r.post('/logout-all', requireAuth, h(async (req, res) => {
+    await db.q('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [req.user.id, req.session.id]);
+    await activity.log(req, 'auth.logout.others', '', '', null);
+    return { ok: true };
+  }));
+
+  return r;
+};

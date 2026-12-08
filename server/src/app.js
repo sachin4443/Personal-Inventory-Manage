@@ -1,0 +1,131 @@
+'use strict';
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const helmet = require('helmet');
+const compression = require('compression');
+const db = require('./db');
+const { AppError } = require('./lib/errors');
+const { h } = require('./lib/http');
+const { loadSession, csrfGuard, requireAuth } = require('./middleware');
+const settings = require('./services/settings');
+const branding = require('./services/branding');
+const pkg = require('../package.json');
+
+function createApp(cfg) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback'); // IIS (ARR) on the same machine forwards the client IP
+
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'], fontSrc: ["'self'", 'data:'], connectSrc: ["'self'"],
+        frameSrc: ["'self'", 'blob:'], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
+        frameAncestors: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"]
+      }
+    },
+    crossOriginEmbedderPolicy: false,
+    hsts: cfg.cookieSecure ? { maxAge: 15552000 } : false
+  }));
+  app.use(compression());
+  app.use(express.json({ limit: '2mb' }));
+  app.use(loadSession());
+
+  /* ---------------- API ---------------- */
+  const api = express.Router();
+  api.use(csrfGuard);
+  api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  api.get('/health', h(async () => { await db.one('SELECT 1'); return { status: 'ok', version: pkg.version }; }));
+  api.get('/settings/public', h(async () => ({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg) })));
+  api.use('/auth', require('./routes/auth')(cfg));
+  api.use('/items', require('./routes/items')());
+  api.use('/categories', require('./routes/categories')());
+  api.use('/parties', require('./routes/parties')());
+  api.use('/txns', require('./routes/txns')());
+  api.use('/expenses', require('./routes/expenses')());
+  api.use('/files', require('./routes/files')());
+  api.use('/reminders', require('./routes/reminders')());
+  api.use('/notifications', require('./routes/reminders').notificationRoutes());
+  api.use('/reports', require('./routes/reports')());
+  api.use('/links', require('./routes/links')(cfg));
+  api.use('/public', require('./routes/links').publicRoutes());
+  api.use('/data', require('./routes/data')());
+  api.use('/admin', requireAuth, require('./routes/admin')(cfg));
+  api.use('/', require('./routes/business')(cfg));
+  api.use((req, res, next) => next(new AppError(404, 'NOT_FOUND', 'Unknown API call.')));
+  app.use('/api', api);
+
+  /* ---------------- branding, PWA, Android app ---------------- */
+  app.get('/brand/:name', h(async (req, res) => {
+    const p = await branding.brandPath(req.params.name);
+    if (!p || !fs.existsSync(p)) { res.status(404).end(); return; }
+    res.setHeader('Cache-Control', req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
+    await sendFile(res, p);
+  }));
+  app.get(['/favicon.ico', '/favicon.png'], h(async (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('png'); await sendFile(res, await branding.brandPath('favicon-32.png')); }));
+  app.get('/apple-touch-icon.png', h(async (req, res) => sendFile(res, await branding.brandPath('icon-180.png'))));
+  app.get('/manifest.webmanifest', h(async (req, res) => {
+    const s = await settings.all();
+    const v = s.branding.logoVersion || 0;
+    res.type('application/manifest+json');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.end(JSON.stringify({
+      name: s.branding.appName, short_name: s.branding.shortName || s.branding.appName, description: s.branding.tagline,
+      start_url: '/', scope: '/', display: 'standalone', orientation: 'portrait', background_color: '#ffffff', theme_color: s.theme.primary,
+      icons: [
+        { src: `/brand/icon-192.png?v=${v}`, sizes: '192x192', type: 'image/png' },
+        { src: `/brand/icon-512.png?v=${v}`, sizes: '512x512', type: 'image/png' },
+        { src: `/brand/icon-maskable-512.png?v=${v}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      ]
+    }));
+  }));
+  app.get('/download/android', (req, res) => {
+    const p = apkPath(cfg);
+    if (!p) return res.status(404).type('text').send('The Android app has not been uploaded to this server yet.');
+    res.download(p, 'SeetaramHisab.apk');
+  });
+
+  /* ---------------- React app ---------------- */
+  const indexFile = path.join(cfg.publicDir, 'index.html');
+  app.use('/assets', express.static(path.join(cfg.publicDir, 'assets'), { immutable: true, maxAge: '365d', fallthrough: false }));
+  app.use(express.static(cfg.publicDir, { index: false, maxAge: '1h' }));
+  app.get('*', h(async (req, res) => {
+    if (!fs.existsSync(indexFile)) { res.status(503).type('text').send('The web app has not been built. Run: npm run build (in web/).'); return; }
+    const s = await settings.all();
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const html = fs.readFileSync(indexFile, 'utf8')
+      .replace(/__APP_NAME__/g, esc(s.branding.appName))
+      .replace(/__THEME_COLOR__/g, esc(s.theme.primary))
+      .replace(/__BRAND_V__/g, String(s.branding.logoVersion || 0));
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(html);
+  }));
+
+  /* ---------------- errors ---------------- */
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    let status = 500; let code = 'ERROR'; let message = 'Something went wrong on the server. Please try again.'; let extra;
+    if (err instanceof AppError) { status = err.status; code = err.code; message = err.message; extra = err.extra; }
+    else if (err && err.code === 'LIMIT_FILE_SIZE') { status = 400; code = 'VALIDATION'; message = 'The file is too large (max 15 MB).'; }
+    else if (err && err.type === 'entity.parse.failed') { status = 400; code = 'VALIDATION'; message = 'Bad request.'; }
+    else if (err && err.type === 'entity.too.large') { status = 413; code = 'VALIDATION'; message = 'The request is too large.'; }
+    else if (err && err.code === '23505') { status = 409; code = 'CONFLICT'; message = 'This record already exists.'; }
+    else if (err && err.code === '23503') { status = 409; code = 'CONFLICT'; message = 'This record is linked to other records.'; }
+    else console.error('[error]', req.method, req.originalUrl, err && err.stack ? err.stack : err);
+    if (res.headersSent) return res.end();
+    res.status(status).json({ ok: false, error: { code, message, ...(extra ? { extra } : {}) } });
+  });
+  return app;
+}
+
+const sendFile = (res, p) => new Promise((resolve, reject) => res.sendFile(p, (err) => (err ? reject(err) : resolve())));
+
+function apkPath(cfg) {
+  const candidates = [cfg.apkFile, path.join(cfg.dataDir, 'SeetaramHisab.apk'), path.join(cfg.publicDir, 'downloads', 'SeetaramHisab.apk')].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+module.exports = { createApp };

@@ -1,0 +1,230 @@
+import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { X, Inbox, Check, AlertTriangle } from 'lucide-react';
+
+/* ---------------- toasts ---------------- */
+const ToastCtx = createContext(() => {});
+export const useToast = () => useContext(ToastCtx);
+export function ToastProvider({ children }) {
+  const [list, setList] = useState([]);
+  const push = useCallback((msg, kind = '') => {
+    const id = Math.random();
+    setList((l) => [...l.slice(-2), { id, msg: String(msg && msg.message ? msg.message : msg), kind }]);
+    setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), kind === 'err' ? 5200 : 3200);
+  }, []);
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite">
+        {list.map((t) => (
+          <div key={t.id} className={'toast ' + t.kind}>{t.kind === 'ok' ? <Check size={18} /> : t.kind === 'err' ? <AlertTriangle size={18} /> : null}<span>{t.msg}</span></div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+
+/* ---------------- sheet stack (also closed by Android Back) ---------------- */
+const openSheets = [];
+export function closeTopSheet() {
+  const top = openSheets[openSheets.length - 1];
+  if (top) { top(); return true; }
+  return false;
+}
+
+export function Sheet({ title, onClose, children, footer, wide }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const fn = () => closeRef.current && closeRef.current();
+    openSheets.push(fn);
+    const onKey = (e) => { if (e.key === 'Escape' && openSheets[openSheets.length - 1] === fn) fn(); };
+    document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      const i = openSheets.indexOf(fn); if (i >= 0) openSheets.splice(i, 1);
+      document.removeEventListener('keydown', onKey);
+      if (!openSheets.length) document.body.style.overflow = '';
+    };
+  }, []);
+  return (
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose && onClose(); }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} style={wide ? { maxWidth: 760 } : undefined}>
+        <div className="sheet-head">
+          <h3>{title}</h3>
+          {onClose && <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>}
+        </div>
+        <div className="sheet-body">{children}</div>
+        {footer && <div className="sheet-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- confirm dialog (promise based) ---------------- */
+const ConfirmCtx = createContext(null);
+export const useConfirm = () => useContext(ConfirmCtx);
+export function ConfirmProvider({ children }) {
+  const [state, setState] = useState(null);
+  const ask = useCallback((opts) => new Promise((resolve) => setState({ ...opts, resolve })), []);
+  const done = (v) => { const s = state; setState(null); s && s.resolve(v); };
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      {state && (
+        <Sheet title={state.title || 'Are you sure?'} onClose={() => done(false)}
+          footer={<>
+            <button className="btn secondary" onClick={() => done(false)}>{state.cancel || 'Cancel'}</button>
+            <button className={'btn ' + (state.danger ? 'danger' : '')} onClick={() => done(true)} autoFocus>{state.ok || 'OK'}</button>
+          </>}>
+          <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{state.message}</p>
+        </Sheet>
+      )}
+    </ConfirmCtx.Provider>
+  );
+}
+
+/* ---------------- small pieces ---------------- */
+export function Spinner() { return <div className="loading"><span className="spin" /></div>; }
+
+export function Empty({ icon: Icon = Inbox, title, text, action, color = 'c-blue' }) {
+  return (
+    <div className="empty">
+      <div className={'icon-circle ' + color}><Icon size={28} /></div>
+      {title && <h3>{title}</h3>}
+      {text && <div className="small">{text}</div>}
+      {action && <div className="mt2">{action}</div>}
+    </div>
+  );
+}
+
+export function Btn({ busy, children, className = '', ...rest }) {
+  return <button {...rest} className={'btn ' + className} disabled={busy || rest.disabled}>{busy ? <span className="spin" /> : children}</button>;
+}
+
+export function Field({ label, hint, children, error, htmlFor }) {
+  return (
+    <div className="field">
+      {label && <label htmlFor={htmlFor}>{label}</label>}
+      {children}
+      {error ? <div className="hint t-red">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+    </div>
+  );
+}
+
+export function Input({ label, hint, icon: Icon, suffix, className = '', id, as, ...rest }) {
+  const auto = useId();
+  const fid = id || auto;
+  const el = as === 'textarea'
+    ? <textarea id={fid} className={'input ' + className} {...rest} />
+    : <input id={fid} className={'input ' + className} {...rest} />;
+  return (
+    <Field label={label} hint={hint} htmlFor={fid}>
+      {Icon || suffix ? <div className="input-wrap">{Icon && <Icon size={18} />}{el}{suffix && <span className="suffix">{suffix}</span>}</div> : el}
+    </Field>
+  );
+}
+
+export function Select({ label, hint, options, id, ...rest }) {
+  const auto = useId();
+  const fid = id || auto;
+  return (
+    <Field label={label} hint={hint} htmlFor={fid}>
+      <select id={fid} className="input" {...rest}>
+        {options.map((o) => (typeof o === 'string' ? <option key={o} value={o}>{o}</option> : <option key={String(o.value)} value={o.value}>{o.label}</option>))}
+      </select>
+    </Field>
+  );
+}
+
+export function Switch({ checked, onChange, label, hint }) {
+  return (
+    <label className="flex gap" style={{ padding: '10px 0', cursor: 'pointer' }}>
+      <span className="grow" style={{ flex: 1 }}><div style={{ fontWeight: 600 }}>{label}</div>{hint && <div className="small t-muted">{hint}</div>}</span>
+      <span className="switch"><input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} /><span /></span>
+    </label>
+  );
+}
+
+export function Seg({ value, onChange, options }) {
+  return (
+    <div className="seg" role="tablist">
+      {options.map((o) => <button key={o.value} type="button" role="tab" aria-selected={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>)}
+    </div>
+  );
+}
+
+export function Chips({ value, onChange, options }) {
+  return (
+    <div className="chips">
+      {options.map((o) => <button key={o.value} type="button" className={'chip ' + (value === o.value ? 'on' : '')} onClick={() => onChange(o.value)}>{o.label}</button>)}
+    </div>
+  );
+}
+
+/** Six-box code input. */
+export function OtpInput({ value, onChange, onComplete, autoFocus }) {
+  const refs = useRef([]);
+  const digits = (value + '      ').slice(0, 6).split('');
+  const set = (i, ch) => {
+    const arr = digits.map((d) => (d === ' ' ? '' : d));
+    arr[i] = ch;
+    const v = arr.join('').slice(0, 6);
+    onChange(v);
+    if (v.length === 6 && !arr.includes('')) onComplete && onComplete(v);
+  };
+  return (
+    <div className="otp" onPaste={(e) => {
+      const t = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+      if (t) { e.preventDefault(); onChange(t); if (t.length === 6) onComplete && onComplete(t); refs.current[Math.min(t.length, 5)]?.focus(); }
+    }}>
+      {digits.map((d, i) => (
+        <input key={i} ref={(el) => (refs.current[i] = el)} inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} maxLength={1} aria-label={`Digit ${i + 1}`}
+          autoFocus={autoFocus && i === 0} value={d === ' ' ? '' : d}
+          onChange={(e) => {
+            const ch = e.target.value.replace(/\D/g, '');
+            if (ch.length > 1) { const t = ch.slice(0, 6); onChange(t); if (t.length === 6) onComplete && onComplete(t); return; }
+            set(i, ch); if (ch && i < 5) refs.current[i + 1]?.focus();
+          }}
+          onKeyDown={(e) => { if (e.key === 'Backspace' && !digits[i].trim() && i > 0) refs.current[i - 1]?.focus(); }} />
+      ))}
+    </div>
+  );
+}
+
+/** Uses a promise-returning action with busy state and toast on error. */
+export function useAction() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (fn, okMsg) => {
+    setBusy(true);
+    try { const r = await fn(); if (okMsg) toast(okMsg, 'ok'); return r; }
+    catch (e) { toast(e, 'err'); return undefined; }
+    finally { setBusy(false); }
+  }, [toast]);
+  return [busy, run];
+}
+
+/** Loads data from an async function; reload() refetches. */
+export function useLoad(fn, deps = []) {
+  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const seq = useRef(0);
+  const load = useCallback(async () => {
+    const my = ++seq.current;
+    setState((s) => ({ ...s, loading: true }));
+    try { const data = await fn(); if (my === seq.current) setState({ data, error: null, loading: false }); }
+    catch (error) { if (my === seq.current) setState({ data: null, error, loading: false }); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { load(); }, [load]);
+  return { ...state, reload: load, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
+}
+
+export function ErrorBox({ error, onRetry }) {
+  if (!error) return null;
+  return (
+    <div className="danger-box mt">
+      {error.message || String(error)}
+      {onRetry && <div className="mt"><button className="btn small secondary" onClick={onRetry}>Try again</button></div>}
+    </div>
+  );
+}

@@ -3,3 +3,7 @@ node_modules/
 .clasprc.json
 tests/output/
 *.log
+config.env
+*.env
+server/data/
+web/dist/
