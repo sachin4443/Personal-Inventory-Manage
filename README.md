@@ -60,3 +60,5 @@ Other modules: `Config.js` (schema/settings), `Db.js` (Sheets repository), `Secu
 5. Open the URL, sign in, and import your workbook.
 
 Full steps: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+
+**User guide (Hinglish, with screenshots): [docs/Seetaram-Feature-Guide.pdf](docs/Seetaram-Feature-Guide.pdf)** — every feature step by step, including invoices and WhatsApp sharing.

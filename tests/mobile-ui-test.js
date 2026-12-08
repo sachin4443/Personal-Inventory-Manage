@@ -182,6 +182,9 @@ function expect(c, m) { if (!c) throw new Error(m || 'expectation failed'); }
     await m.click('.modal-foot button:has-text("Create invoice")');
     await m.waitForSelector('.modal:has-text("INV-")');
     await shot(m, '07-invoice');
+    await m.click('.modal-foot button:has-text("Share / WhatsApp")');
+    await m.waitForSelector('.modal .btn-wa:text-is("WhatsApp")');
+    await shot(m, '07b-share-invoice');
     await m.click('.modal-head button');
   });
   await step('Items: card with stock + price, search, kebab action sheet', async () => {
@@ -229,6 +232,7 @@ function expect(c, m) { if (!c) throw new Error(m || 'expectation failed'); }
     await m.waitForSelector('.m-title:text-is("INN-001")');
     await m.click('.m-act:has-text("WhatsApp")');
     await m.waitForSelector('.modal');
+    await shot(m, '13-share-item');
     expect(await m.evaluate(() => window.PIBack()) === true && !(await m.$('.modal')), 'closes sheet');
     expect(await m.evaluate(() => window.PIBack()) === true);
     await m.waitForSelector('.m-title:text-is("Items")');
