@@ -245,7 +245,25 @@ test('team: invite, roles enforced, invited user registers into the business', a
   assert.equal((await staff.post('/api/expenses', { amount: 5 })).status, 403, 'viewer is read-only');
   // a stranger with their own business cannot see ours
   const other = new Client2(srv.base);
-  await register(srv, other, 'other@example.com', 'Other', 'Other Shop');
+  const pend = await register(srv, other, 'other@example.com', 'Other', 'Other Shop');
+  // a new partner gets no business until the site admin approves
+  assert.equal(pend.business, null);
+  assert.equal(pend.partner.status, 'pending');
+  assert.equal(pend.partner.business_name, 'Other Shop');
+  assert.notEqual((await other.get('/api/items')).status, 200);
+  assert.equal((await other.post('/api/auth/businesses', { name: 'Sneaky' })).data.business, null, 'cannot skip the approval');
+  assert.ok(srv.mailer.outbox.some((m) => m.to.includes('owner@example.com') && /partner request/i.test(m.subject)), 'admin is told');
+  const reqs = await owner.get('/api/admin/partners?status=pending');
+  assert.equal(reqs.data.length, 1);
+  assert.equal(reqs.data[0].business_name, 'Sneaky', 'the pending request is updated, not duplicated');
+  assert.equal((await staff.post(`/api/admin/partners/${reqs.data[0].id}/approve`, {})).status, 403, 'only the admin approves');
+  const ap = await owner.post(`/api/admin/partners/${reqs.data[0].id}/approve`, { businessName: 'Other Shop' });
+  assert.equal(ap.data.status, 'approved');
+  assert.equal((await owner.post(`/api/admin/partners/${reqs.data[0].id}/approve`, {})).status, 400, 'twice is refused');
+  const after = (await other.get('/api/auth/me')).data;
+  assert.equal(after.business.name, 'Other Shop');
+  assert.equal(after.role, 'owner');
+  assert.equal(after.user.account_type, 'business');
   assert.equal((await other.get('/api/items')).data.length, 0);
   assert.equal((await other.get(`/api/items/${ids.item1}`)).status, 404);
   other.business = me.business.id;

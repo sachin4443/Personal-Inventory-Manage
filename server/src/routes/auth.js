@@ -11,6 +11,7 @@ const settings = require('../services/settings');
 const mailer = require('../services/mailer');
 const activity = require('../services/activity');
 const biz = require('../services/business');
+const partners = require('../services/partners');
 
 module.exports = function authRoutes(cfg) {
   const r = express.Router();
@@ -51,11 +52,18 @@ module.exports = function authRoutes(cfg) {
   }
 
   async function me(userId) {
-    const u = await db.one('SELECT id, email, name, phone, is_admin, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
+    const u = await db.one('SELECT id, email, name, phone, address, is_admin, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
     const businesses = await biz.membershipsOf(userId);
     const current = businesses.find((b) => b.id === u.current_business_id) || businesses[0] || null;
     const devices = await db.many('SELECT id, kind, name, created_at, last_used_at FROM auth_devices WHERE user_id = $1 ORDER BY id', [userId]);
-    return { user: u, businesses, business: current, role: current ? current.role : null, devices };
+    const partner = await partners.mine(userId);
+    return { user: u, businesses, business: current, role: current ? current.role : null, devices, partner };
+  }
+
+  function checkPin(pin) {
+    if (!/^\d{4,6}$/.test(pin)) throw bad('The PIN must be 4 to 6 digits.');
+    if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) throw bad('This PIN is too easy to guess. Choose another.');
+    return pin;
   }
 
   async function findUser(email) { return db.one('SELECT * FROM users WHERE email = $1', [email]); }
@@ -84,6 +92,8 @@ module.exports = function authRoutes(cfg) {
       payload.accountType = customer ? 'customer' : 'business';
       payload.businessName = customer ? '' : v.str(req.body.businessName, { field: 'Business name', max: 120 }) || (invited ? '' : payload.name);
       payload.phone = v.str(req.body.phone, { field: 'Phone', max: 20 });
+      payload.city = customer ? '' : v.str(req.body.city, { field: 'City', max: 80 });
+      payload.note = customer ? '' : v.str(req.body.note, { field: 'Note', max: 300 });
     }
     const last = await db.one(`SELECT created_at FROM otp_codes WHERE email = $1 AND purpose = $2 ORDER BY id DESC LIMIT 1`, [email, purpose]);
     if (last && Date.now() - new Date(last.created_at).getTime() < 30e3) throw tooMany('Please wait 30 seconds before asking for a new code.');
@@ -119,9 +129,16 @@ module.exports = function authRoutes(cfg) {
         const u = await c.one(`INSERT INTO users(email, name, phone, is_admin, account_type) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
           [email, otp.payload.name || '', otp.payload.phone || '', first, customer ? 'customer' : 'business']);
         const accepted = await biz.acceptInvites(c, u);
-        if (!customer && (otp.payload.businessName || !accepted)) await biz.createBusiness(c, u.id, otp.payload.businessName || otp.payload.name || 'My Business', { email });
+        const wantsBusiness = !customer && (otp.payload.businessName || !accepted);
+        // the very first account (site admin) gets its business at once; every other new business waits for the admin's approval
+        if (wantsBusiness && first) await biz.createBusiness(c, u.id, otp.payload.businessName || otp.payload.name || 'My Business', { email });
+        else if (wantsBusiness) {
+          if (!accepted) await c.q(`UPDATE users SET account_type = 'customer' WHERE id = $1`, [u.id]);
+          u.partnerRequest = await partners.create(c, u.id, { businessName: otp.payload.businessName || otp.payload.name || 'My Business', phone: otp.payload.phone, city: otp.payload.city, note: otp.payload.note });
+        }
         return u;
       });
+      if (user.partnerRequest) await partners.tellAdmins(user, user.partnerRequest);
       await activity.log({ ...req, user }, 'auth.register', email, user.is_admin ? 'first user: site admin' : '', null);
     } else {
       user = await findUser(email);
@@ -140,10 +157,13 @@ module.exports = function authRoutes(cfg) {
     const name = v.str(req.body.name, { field: 'Your name', max: 80, required: true });
     const phone = v.str(req.body.phone, { field: 'Mobile number', max: 20, required: true });
     if (!/^[+\d][\d\s-]{6,18}$/.test(phone)) throw bad('Enter a valid mobile number.');
+    const address = v.str(req.body.address, { field: 'Address', max: 500 });
+    const pin = req.body.pin ? checkPin(String(req.body.pin)) : null;
     const user = await db.tx(async (c) => {
       if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email already has an account. Sign in with your PIN or an email code.');
       if (Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw forbidden('The site is not set up yet.');
-      return c.one(`INSERT INTO users(email, name, phone, is_admin, account_type) VALUES ($1,$2,$3,false,'customer') RETURNING *`, [email, name, phone]);
+      return c.one(`INSERT INTO users(email, name, phone, address, pin_hash, is_admin, account_type) VALUES ($1,$2,$3,$4,$5,false,'customer') RETURNING *`,
+        [email, name, phone, address, pin ? hashPin(pin) : null]);
     });
     await activity.log({ ...req, user }, 'auth.register', email, 'shop customer, no email code', null);
     return startSession(req, res, user, 'signup');
@@ -171,9 +191,7 @@ module.exports = function authRoutes(cfg) {
   }));
 
   r.post('/pin', requireAuth, h(async (req) => {
-    const pin = String(req.body.pin || '');
-    if (!/^\d{4,6}$/.test(pin)) throw bad('The PIN must be 4 to 6 digits.');
-    if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) throw bad('This PIN is too easy to guess. Choose another.');
+    const pin = checkPin(String(req.body.pin || ''));
     const u = await db.one('SELECT pin_hash FROM users WHERE id = $1', [req.user.id]);
     if (u.pin_hash) {
       if (!verifyPin(String(req.body.currentPin || ''), u.pin_hash)) throw bad('Enter your current PIN correctly to change it.');
@@ -305,12 +323,13 @@ module.exports = function authRoutes(cfg) {
 
   r.post('/me', requireAuth, h(async (req) => {
     const b = req.body || {};
-    await db.q(`UPDATE users SET name = COALESCE($2, name), phone = COALESCE($3, phone), theme_mode = COALESCE($4, theme_mode), email_reminders = COALESCE($5, email_reminders) WHERE id = $1`, [
+    await db.q(`UPDATE users SET name = COALESCE($2, name), phone = COALESCE($3, phone), theme_mode = COALESCE($4, theme_mode), email_reminders = COALESCE($5, email_reminders), address = COALESCE($6, address) WHERE id = $1`, [
       req.user.id,
       b.name !== undefined ? v.str(b.name, { field: 'Name', max: 80, required: true }) : null,
       b.phone !== undefined ? v.str(b.phone, { field: 'Phone', max: 20 }) : null,
       b.themeMode !== undefined ? v.oneOf(b.themeMode, ['light', 'dark', 'system'], { field: 'Theme' }) : null,
-      b.emailReminders !== undefined ? v.bool(b.emailReminders) : null
+      b.emailReminders !== undefined ? v.bool(b.emailReminders) : null,
+      b.address !== undefined ? v.str(b.address, { field: 'Address', max: 500 }) : null
     ]);
     return me(req.user.id);
   }));
@@ -325,10 +344,15 @@ module.exports = function authRoutes(cfg) {
 
   r.post('/businesses', requireAuth, h(async (req) => {
     const name = v.str(req.body.name, { field: 'Business name', max: 120, required: true });
-    await db.tx(async (c) => {
+    const extra = { businessName: name, phone: v.str(req.body.phone, { field: 'Phone', max: 20 }), city: v.str(req.body.city, { field: 'City', max: 80 }), note: v.str(req.body.note, { field: 'Note', max: 300 }) };
+    const pending = await db.tx(async (c) => {
+      // a new partner waits for the site admin; admins and existing owners can open more businesses at once
+      if (await partners.needsApproval(c, req.user)) return partners.create(c, req.user.id, extra);
       await biz.createBusiness(c, req.user.id, name, { email: req.user.email });
       await c.q(`UPDATE users SET account_type = 'business' WHERE id = $1`, [req.user.id]);
+      return null;
     });
+    if (pending) { await partners.tellAdmins(req.user, pending); await activity.log(req, 'partner.request', name, '', null); }
     return me(req.user.id);
   }));
 

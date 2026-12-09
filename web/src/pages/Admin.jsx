@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe } from 'lucide-react';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
-import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, Seg, useAction } from '../ui';
+import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, Seg, useAction, Sheet } from '../ui';
 import { dateTime, relTime } from '../format';
 
 function Section({ icon: Icon, c, title, children }) {
@@ -197,6 +197,7 @@ export default function AdminPage() {
 
         <div className="section-title"><h2>Manage</h2></div>
         <div className="list">
+          <button className="row" onClick={() => nav('/admin/partners')}><div className="icon-circle c-orange"><Handshake size={18} /></div><div className="grow"><div className="title">Partner requests</div><div className="sub">Approve new businesses before they get access</div></div>{s.data?.pendingPartners > 0 && <span className="pill orange">{s.data.pendingPartners} waiting</span>}<ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/analytics')}><div className="icon-circle c-green"><BarChart3 size={18} /></div><div className="grow"><div className="title">Website analytics</div><div className="sub">Visitors, visits, registrations, orders</div></div><ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/users')}><div className="icon-circle c-blue"><Users size={18} /></div><div className="grow"><div className="title">Users</div><div className="sub">Disable accounts, make admins</div></div><ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/businesses')}><div className="icon-circle c-purple"><Building2 size={18} /></div><div className="grow"><div className="title">Businesses</div></div><ChevronRight size={18} className="t-muted" /></button>
@@ -285,6 +286,70 @@ export function AdminBusinesses() {
         )}
       </div>
     </Layout>
+  );
+}
+
+/* ---------------- Partner requests: a new business gets access only after approval ---------------- */
+const P_STATUS = { pending: ['Waiting', 'orange'], approved: ['Approved', 'green'], rejected: ['Rejected', 'red'] };
+export function AdminPartners() {
+  const [f, setF] = useState('pending');
+  const list = useLoad(() => get('/admin/partners' + (f ? `?status=${f}` : '')), [f]);
+  const [act, setAct] = useState(null); // { p, kind }
+  return (
+    <Layout>
+      <TopBar title="Partner requests" back="/admin" />
+      <div className="page narrow">
+        <p className="small t-muted" style={{ marginTop: 0 }}>People who register a business get no stock, bills or khata until you approve them here. Till then they can only shop as customers.</p>
+        <div className="mb"><Seg value={f} onChange={setF} options={[{ value: 'pending', label: 'Waiting' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: '', label: 'All' }]} /></div>
+        <ErrorBox error={list.error} onRetry={list.reload} />
+        {!list.data ? <Spinner /> : !list.data.length ? <div className="card pad center t-muted">{f === 'pending' ? 'No requests waiting.' : 'Nothing here.'}</div> : list.data.map((p) => {
+          const [t, c] = P_STATUS[p.status];
+          return (
+            <div key={p.id} className="card pad mb">
+              <div className="flex gap" style={{ alignItems: 'center' }}>
+                <div className="icon-circle c-orange"><Handshake size={18} /></div>
+                <div className="grow" style={{ minWidth: 0 }}><b>{p.business_name}</b><div className="tiny t-muted">{dateTime(p.created_at)}</div></div>
+                <span className={'pill ' + c}>{t}</span>
+              </div>
+              <dl className="kv mt small">
+                <><dt>Name</dt><dd>{p.name || '—'}</dd></>
+                <><dt>Email</dt><dd>{p.email}</dd></>
+                <><dt>Mobile</dt><dd>{p.phone || p.user_phone || '—'}</dd></>
+                {p.city && <><dt>City</dt><dd>{p.city}</dd></>}
+                {p.note && <><dt>Note</dt><dd>{p.note}</dd></>}
+                {p.status === 'rejected' && p.reason && <><dt>Reason</dt><dd>{p.reason}</dd></>}
+                {p.status === 'approved' && <><dt>Business</dt><dd>{p.business || p.business_name}</dd></>}
+              </dl>
+              {p.status === 'pending' && (
+                <div className="grid two mt">
+                  <button className="btn green" onClick={() => setAct({ p, kind: 'approve' })}><CheckCircle2 size={17} />Approve</button>
+                  <button className="btn danger secondary" onClick={() => setAct({ p, kind: 'reject' })}><XCircle size={17} />Reject</button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {act && <PartnerDecision {...act} onClose={() => setAct(null)} onDone={() => { setAct(null); list.reload(); }} />}
+    </Layout>
+  );
+}
+
+function PartnerDecision({ p, kind, onClose, onDone }) {
+  const [name, setName] = useState(p.business_name);
+  const [reason, setReason] = useState('');
+  const [busy, run] = useAction();
+  const approve = kind === 'approve';
+  return (
+    <Sheet title={approve ? 'Approve partner' : 'Reject request'} onClose={onClose} footer={
+      <Btn className={'block' + (approve ? ' green' : ' danger')} busy={busy} disabled={approve && !name.trim()} onClick={async () => {
+        if (await run(() => post(`/admin/partners/${p.id}/${kind}`, approve ? { businessName: name } : { reason }), approve ? 'Approved – the business is open' : 'Rejected')) onDone();
+      }}>{approve ? 'Approve & open the business' : 'Reject'}</Btn>}>
+      <p className="small" style={{ marginTop: 0 }}><b>{p.name}</b> ({p.email})</p>
+      {approve
+        ? <><Input label="Business name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /><p className="small t-muted">They become the owner of this business and get an email. They can add their own staff later.</p></>
+        : <Input label="Reason (sent to them, optional)" as="textarea" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />}
+    </Sheet>
   );
 }
 

@@ -13,6 +13,7 @@ const branding = require('./services/branding');
 const pkg = require('../package.json');
 
 function createApp(cfg) {
+  require('./services/partners').init(cfg);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback'); // IIS (ARR) on the same machine forwards the client IP

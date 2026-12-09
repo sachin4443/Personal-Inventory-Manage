@@ -14,12 +14,11 @@ import RemindersPage from './pages/Reminders';
 import ReportsPage, { ReportView } from './pages/Reports';
 import MorePage, { NotificationsPage, CategoriesPage, LinksPage, ActivityPage } from './pages/More';
 import { ProfilePage, SecurityPage, BusinessPage, TeamPage, DataPage } from './pages/Settings';
-import AdminPage, { AdminUsers, AdminBusinesses, AdminAnalytics } from './pages/Admin';
+import AdminPage, { AdminUsers, AdminBusinesses, AdminAnalytics, AdminPartners } from './pages/Admin';
 import { ShopCart, MyOrders } from './pages/Shop';
+import Account from './pages/Account';
 import { Storefront, StoreHome } from './pages/Store';
-import { isApp } from './native';
 import { OrdersPage, OrderDetail } from './pages/Orders';
-import { SignOutRow } from './components';
 import PublicCatalog from './pages/Public';
 
 /** Android back button: close the top sheet, else go back, else let the app close. */
@@ -51,34 +50,14 @@ function useTrack() {
   }, [loc.pathname]);
 }
 
-/** Home for an account without a business: a shop customer (or a team member whose access ended). */
-function CustomerHome() {
-  const { me, settings } = useApp();
-  return (
-    <div className="shop">
-      <header className="shop-top">
-        <img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" className="shop-logo" />
-        <span className="shop-name">{settings?.branding?.appName}</span>
-        <Link to="/" className="btn small secondary">Shop</Link>
-      </header>
-      <div className="shop-body narrow">
-        <h2>Namaste{me.user.name ? ', ' + me.user.name.split(' ')[0] : ''}</h2>
-        <h3>My orders</h3>
-        <MyOrders />
-        <div className="card pad mt">
-          <b>Selling things yourself?</b>
-          <p className="small t-muted">{me.user.account_type === 'customer' ? 'Create your own business to keep stock, bills and khata.' : 'You are not part of any business. Ask the owner to invite you, or create your own.'}</p>
-          <a className="btn secondary block" href="/settings/profile">Profile / create my business</a>
-        </div>
-        <div className="list mt"><SignOutRow /></div>
-      </div>
-    </div>
-  );
-}
-
 function StoreRoute() {
   const { slug, id } = useParams();
   return <Storefront slug={slug} productId={id} />;
+}
+
+function MyOrdersRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/account/orders/${id}`} replace />;
 }
 
 function MyOrdersPage() {
@@ -110,21 +89,24 @@ export default function App() {
   }
   if (!ready) return <div className="boot"><img src="/brand/logo.png" alt="" width="150" /><Spinner /></div>;
   if (!me?.user) {
-    // the website opens on the shop; the Android app (staff) opens on sign-in
-    if (loc.pathname === '/' && !isApp()) return <StoreHome fallback={<Login />} />;
+    // the website and the Android app open on the shop; Login is at the top of it
+    if (loc.pathname === '/') return <StoreHome fallback={<Login />} />;
     return <Login />;
   }
   if (!me.business) {
+    // customers (and partners waiting for approval): the shop and their own portal
     return (
       <Routes>
-        <Route path="/" element={<StoreHome fallback={<CustomerHome />} />} />
-        <Route path="/account" element={<CustomerHome />} />
+        <Route path="/" element={<StoreHome fallback={<Account />} />} />
+        <Route path="/account" element={<Account />} />
+        <Route path="/account/:tab" element={<Account />} />
+        <Route path="/account/:tab/:id" element={<Account />} />
+        <Route path="/my-orders" element={<Navigate to="/account/orders" replace />} />
+        <Route path="/my-orders/:id" element={<MyOrdersRedirect />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
-        <Route path="/settings/profile" element={<ProfilePage />} />
+        <Route path="/settings/profile" element={<Navigate to="/account/profile" replace />} />
         <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/my-orders" element={<MyOrdersPage />} />
-        <Route path="/my-orders/:id" element={<MyOrdersPage />} />
-        <Route path="*" element={<CustomerHome />} />
+        <Route path="*" element={<Navigate to="/account" replace />} />
       </Routes>
     );
   }
@@ -164,6 +146,7 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin/users" element={<AdminUsers />} />}
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
       {me.user.is_admin && <Route path="/admin/businesses" element={<AdminBusinesses />} />}
+      {me.user.is_admin && <Route path="/admin/partners" element={<AdminPartners />} />}
       {me.user.is_admin && <Route path="/admin/activity" element={<ActivityPage admin />} />}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

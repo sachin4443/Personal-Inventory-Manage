@@ -90,7 +90,7 @@ const W = 390; const H = 844;
 
   // a shop customer orders, and a few visits are counted
   const cust = new Client2(srv.base);
-  await cust.post('/api/auth/customer/register', { email: 'mohan@example.com', name: 'Mohan Lal', phone: '9876500000' });
+  await cust.post('/api/auth/customer/register', { email: 'mohan@example.com', name: 'Mohan Lal', phone: '9876500000', address: '12, MI Road, Jaipur 302001', pin: '4826' });
   await cust.post('/api/shop/seetaram/orders', { lines: [{ itemId: by('IND-000001').id, qty: 1 }, { itemId: by('INBC-000001').id, qty: 2 }], name: 'Mohan Lal', phone: '9876500000', address: '12, MI Road, Jaipur 302001', note: 'Please pack well' });
   // the owner makes order 1's invoice (GST 18% + delivery) and publishes it; order 2 waits
   await owner.post('/api/orders/1/invoice', { lines: [{ itemId: by('IND-000001').id, qty: 1, rate: 350 }, { itemId: by('INBC-000001').id, qty: 2, rate: 75 }], taxType: 'gst', taxPercent: 18, delivery: 80 });
@@ -98,6 +98,9 @@ const W = 390; const H = 844;
   const cust2 = new Client2(srv.base);
   await cust2.post('/api/auth/customer/register', { email: 'sunita@example.com', name: 'Sunita Verma', phone: '9811000222' });
   await cust2.post('/api/shop/seetaram/orders', { lines: [{ itemId: by('IND-000002').id, qty: 1 }, { itemId: by('INC-000001').id, qty: 3 }], name: 'Sunita Verma', phone: '9811000222', address: '45, Civil Lines, Ajmer 305001' });
+  // a dealer asks to become a partner: waits for the admin's approval
+  const dealer = new Client2(srv.base);
+  await register(srv, dealer, 'vikas@example.com', 'Vikas Agarwal', 'Agarwal Coin House');
   for (const [ref, p] of [['https://www.facebook.com/', '/shop/seetaram'], ['https://instagram.com/', `/shop/seetaram/p/${by('IND-000002').id}`], ['', '/shop/seetaram'], ['https://google.com/', '/login']]) {
     await new Client2(srv.base).post('/api/track', { path: p, ref });
   }
@@ -123,7 +126,22 @@ const W = 390; const H = 844;
   };
 
   const anon = await browser.newContext(ctxOpts);
-  await p2(anon, 'register', '/login', async (pg) => { await pg.waitForSelector('text=Sign in'); });
+  await p2(anon, 'login-customer', '/login', async (pg) => {
+    await pg.getByRole('tab', { name: /Customer/ }).click();
+    await pg.getByRole('tab', { name: 'I have an account' }).click();
+    await pg.getByLabel('Email').fill('mohan@example.com');
+  });
+  await p2(anon, 'register', '/login', async (pg) => {
+    await pg.getByRole('tab', { name: /Partner/ }).click();
+    if (await pg.getByText('Already registered?').count()) await pg.getByRole('button', { name: 'Sign in' }).click();
+    await pg.getByPlaceholder('Your email').fill('sitaram@example.com');
+  });
+  await p2(anon, 'partner-register', '/login', async (pg) => {
+    await pg.getByRole('tab', { name: /Partner/ }).click();
+    if (!(await pg.getByText('Register as a partner').count())) await pg.getByRole('button', { name: 'Register' }).click();
+    await pg.getByLabel('Your name').fill('Vikas Agarwal');
+    await pg.getByLabel('Business / shop name').fill('Agarwal Coin House');
+  });
   await snap('home', '/');
   await snap('items', '/items');
   await snap('item-form', '/items/new', async (pg) => {
@@ -196,6 +214,7 @@ const W = 390; const H = 844;
   await snap('data', '/settings/data', async (pg) => { await pg.getByText('Import & export').scrollIntoViewIfNeeded(); });
   await snap('more', '/more');
   await snap('admin', '/admin');
+  await snap('admin-partners', '/admin/partners', async (pg) => { await pg.waitForSelector('text=Agarwal Coin House'); });
 
   const visitor = await browser.newContext(ctxOpts);
   await p2(visitor, 'shop', '/');
@@ -207,11 +226,12 @@ const W = 390; const H = 844;
   });
   await p2(visitor, 'cart-login', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
     await pg.getByRole('button', { name: 'Buy now' }).first().click();
-    await pg.waitForSelector('text=New customer');
+    await pg.waitForSelector('text=Checkout');
     await pg.getByLabel('Your name *').fill('Rakesh Gupta');
     await pg.getByLabel('Mobile number *').fill('9829012345');
     await pg.getByLabel('Email *').fill('rakesh@gmail.com');
-    await pg.getByText('Your details').scrollIntoViewIfNeeded();
+    await pg.getByLabel('Full address with PIN code *').fill('22, Station Road, Kota 324002');
+    await pg.getByText('Checkout', { exact: true }).scrollIntoViewIfNeeded();
   });
   const custCtx = await browser.newContext(ctxOpts);
   await custCtx.addCookies([{ name: 'sh_session', value: cust.cookie.split('=')[1], url: srv.base }]);
@@ -220,10 +240,15 @@ const W = 390; const H = 844;
     await pg.waitForSelector('text=Delivery details');
     await pg.getByText('Delivery details').scrollIntoViewIfNeeded();
   });
-  await p2(custCtx, 'customer-home', '/my-orders', async (pg) => { await pg.waitForSelector('text=Invoice INV-'); });
+  await p2(custCtx, 'customer-home', '/account/orders', async (pg) => { await pg.waitForSelector('text=Invoice INV-'); });
+  await p2(custCtx, 'portal-invoices', '/account/invoices', async (pg) => { await pg.waitForSelector('text=INV-'); });
+  await p2(custCtx, 'portal-profile', '/account/profile', async (pg) => { await pg.waitForSelector('text=My details'); });
+  const dealerCtx = await browser.newContext(ctxOpts);
+  await dealerCtx.addCookies([{ name: 'sh_session', value: dealer.cookie.split('=')[1], url: srv.base }]);
+  await p2(dealerCtx, 'partner-waiting', '/account', async (pg) => { await pg.waitForSelector('text=waiting for approval'); });
   const cust2Ctx = await browser.newContext(ctxOpts);
   await cust2Ctx.addCookies([{ name: 'sh_session', value: cust2.cookie.split('=')[1], url: srv.base }]);
-  await p2(cust2Ctx, 'customer-waiting', '/my-orders', async (pg) => { await pg.waitForSelector('text=Waiting for'); });
+  await p2(cust2Ctx, 'customer-waiting', '/account/orders', async (pg) => { await pg.waitForSelector('text=Waiting for'); });
 
   /* ---------- HTML → PDF ---------- */
   const img = (n, cap) => (shots[n] ? `<figure><img src="data:image/jpeg;base64,${shots[n]}"><figcaption>${cap || ''}</figcaption></figure>` : '');

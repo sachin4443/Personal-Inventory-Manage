@@ -17,6 +17,7 @@ export function ProfilePage() {
   const [f, setF] = useState({ name: u.name || '', phone: u.phone || '' });
   const [busy, run] = useAction();
   const [newBiz, setNewBiz] = useState(null);
+  const toast = useToast();
   const save = async (patch) => { const m = await run(() => post('/auth/me', patch), patch.name !== undefined ? 'Saved' : null); if (m) acceptMe(m); return m; };
   const mode = u.theme_mode || 'system';
   return (
@@ -41,13 +42,17 @@ export function ProfilePage() {
         <div className="section-title"><h2>Businesses</h2></div>
         <div className="list">
           {me.businesses.map((b) => <div key={b.id} className="row"><div className="icon-circle c-purple"><Building2 size={18} /></div><div className="grow"><div className="title">{b.name}</div><div className="sub">{b.role}{b.id === me.business?.id ? ' · current' : ''}</div></div></div>)}
-          <button className="row" onClick={() => setNewBiz('')}><div className="icon-circle c-green"><Plus size={18} /></div><div className="grow"><div className="title">Add another business</div><div className="sub">Separate items, bills and khata</div></div></button>
+          <button className="row" onClick={() => setNewBiz('')}><div className="icon-circle c-green"><Plus size={18} /></div><div className="grow"><div className="title">Add another business</div><div className="sub">{me.partner?.status === 'pending' ? `Waiting for admin approval: ${me.partner.business_name}` : 'Separate items, bills and khata'}</div></div></button>
         </div>
       </div>
       {newBiz !== null && (
         <Sheet title="New business" onClose={() => setNewBiz(null)} footer={<Btn className="block" busy={busy} disabled={!newBiz.trim()} onClick={async () => {
-          const m = await run(() => post('/auth/businesses', { name: newBiz }), 'Business created');
-          if (m) { const created = m.businesses[m.businesses.length - 1]; acceptMe(await post('/auth/switch-business', { businessId: created.id })); setNewBiz(null); }
+          const m = await run(() => post('/auth/businesses', { name: newBiz }));
+          if (!m) return;
+          const created = m.businesses.find((b) => !me.businesses.some((x) => x.id === b.id));
+          if (created) { acceptMe(await post('/auth/switch-business', { businessId: created.id })); toast('Business created', 'ok'); }
+          else { acceptMe(m); toast('Request sent – the admin will approve your new business', 'ok'); }
+          setNewBiz(null);
         }}>Create & switch</Btn>}>
           <Input label="Business / shop name" value={newBiz} onChange={(e) => setNewBiz(e.target.value)} autoFocus maxLength={120} />
         </Sheet>

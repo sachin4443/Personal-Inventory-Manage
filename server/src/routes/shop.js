@@ -196,7 +196,8 @@ module.exports = function shopRoutes(cfg) {
       return c.one(`INSERT INTO orders(business_id, number, user_id, party_id, name, phone, email, address, note, total, items_total, lines)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING *`, [b.id, orderNo, req.user.id, party.id, name, phone, req.user.email, address, note, total, JSON.stringify(lines)]);
     });
-    await db.q(`UPDATE users SET name = CASE WHEN name = '' THEN $2 ELSE name END, phone = CASE WHEN phone = '' THEN $3 ELSE phone END WHERE id = $1`, [req.user.id, name, phone]);
+    // keep the customer's details for the next order
+    await db.q(`UPDATE users SET name = CASE WHEN name = '' THEN $2 ELSE name END, phone = CASE WHEN phone = '' THEN $3 ELSE phone END, address = $4 WHERE id = $1`, [req.user.id, name, phone, address]);
     await activity.log({ ...req, biz: b }, 'order.create', order.number, `${order.total} by ${req.user.email}`);
     const money = (n) => pdf.money(n, b.currency);
     const lines = order.lines;

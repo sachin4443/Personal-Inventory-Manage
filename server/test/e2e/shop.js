@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const S = path.resolve(__dirname, '..', '..');
-const { startServer, Client2, register } = require(S + '/test/helpers');
+const { startServer, Client2, register, lastCode } = require(S + '/test/helpers');
 const { chromium } = require('playwright');
 const ExcelJS = require('exceljs');
 const OUT = process.env.SHOTS || os.tmpdir();
@@ -77,6 +77,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
 
   const items = (await owner.get('/api/items?sort=code')).data;
   const note = items.find((i) => i.code === 'IND-000001');
+  const coin = items.find((i) => Number(i.stock) >= 2) || note;
   if (note.photo_count !== 2) errors.push('photos by file name: expected 2, got ' + note.photo_count);
   const slug = (await owner.get('/api/business')).data.shop_slug;
 
@@ -92,9 +93,16 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.waitForSelector('text=Buy now');
   const og = await cp.$eval('meta[property="og:image"]', (m) => m.content);
   if (!/\/api\/shop\/.+\/photo\/\d+\?full=1/.test(og)) errors.push('og:image missing: ' + og);
-  if (await cp.locator('.pb-stack.n2 .pb-photo').count() !== 2) errors.push('both photos of the note should show together');
+  if (await cp.locator('.pb-slider .pb-slide').count() !== 2) errors.push('the note should have a 2-photo slider');
+  { // the first photo fits whole in the screen
+    const box = await cp.locator('.pb-slide img').first().boundingBox(); const vh = cp.viewportSize().height;
+    if (!box || box.y + box.height > vh) errors.push('the first photo is not fully visible: ' + JSON.stringify(box));
+  }
   await shot(cp, '06-product');
-  await cp.getByRole('button', { name: 'Zoom photo 2' }).click();
+  await cp.getByRole('button', { name: 'Next photo' }).click();
+  await cp.waitForFunction(() => document.querySelector('.pb-zoom')?.textContent.includes('2/2'));
+  await shot(cp, '06a-product-photo2');
+  await cp.getByRole('button', { name: 'Zoom back' }).click();
   await cp.waitForSelector('.lightbox');
   await cp.keyboard.press('Escape');
   // close the product: the whole store is behind it; select many products there
@@ -106,19 +114,19 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await shot(cp, '06b-select');
   await cp.getByRole('button', { name: 'Buy all' }).click();
   await cp.waitForSelector('text=Your cart');
+  // checkout: one form makes the account (by email) and places the order
   await cp.getByLabel('Your name *').fill('Mohan Lal');
   await cp.getByLabel('Mobile number *').fill('9876500000');
   await cp.getByLabel('Email *').fill('buyer@example.com');
-  await shot(cp, '07a-signup');
-  await cp.getByRole('button', { name: 'Continue' }).click();
-  await cp.waitForSelector('text=Delivery details');
   await cp.getByLabel('Full address with PIN code *').fill('MI Road, Jaipur 302001');
+  await cp.getByLabel('Create a PIN (optional)').fill('4826');
   await shot(cp, '07-checkout');
-  await cp.getByRole('button', { name: /Place order/ }).click();
+  await cp.getByRole('button', { name: /Create account & place order/ }).click();
   await cp.waitForSelector('text=Order ORD-0001 placed');
   await shot(cp, '08-done');
   await cp.getByRole('link', { name: 'My orders' }).click();
   await cp.waitForSelector('text=Waiting for Sita Coins to confirm');
+  await cp.waitForSelector('text=Namaste, Mohan');
   await shot(cp, '09-customer-waiting');
 
   // 5. the owner makes the invoice (GST + delivery), previews, publishes
@@ -150,6 +158,61 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.reload();
   await cp.waitForSelector('text=Invoice INV-');
   await shot(cp, '13-customer-invoice');
+  await cp.getByRole('tab', { name: 'Invoices' }).click();
+  await cp.waitForSelector('text=INV-');
+  await shot(cp, '13a-portal-invoices');
+  await cp.getByRole('tab', { name: 'Profile' }).click();
+  if (await cp.getByLabel('Delivery address with PIN code').inputValue() !== 'MI Road, Jaipur 302001') errors.push('address not saved on the account');
+  await shot(cp, '13b-portal-profile');
+  // next order: the checkout is filled from the account
+  await cp.goto(`${srv.base}/shop/${slug}/p/${coin.id}`);
+  await cp.getByRole('button', { name: 'Add to cart' }).first().click();
+  await cp.goto(`${srv.base}/shop/${slug}/cart`);
+  await cp.waitForSelector('text=Delivery details');
+  if (await cp.getByLabel('Full address with PIN code *').inputValue() !== 'MI Road, Jaipur 302001') errors.push('checkout not filled from the account');
+  // sign out, sign in again with the PIN from the login page (Customer tab)
+  await cp.goto(srv.base + '/account/security');
+  await cp.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await cp.waitForSelector('a:has-text("Login")');
+  await cp.goto(srv.base + '/login');
+  await cp.getByRole('tab', { name: /Customer/ }).click();
+  await cp.getByRole('tab', { name: 'I have an account' }).click();
+  await cp.getByLabel('PIN').fill('4826');
+  await shot(cp, '13c-login-customer');
+  await cp.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await cp.waitForSelector('text=My account');
+
+  // 6. a partner registers: no business until the admin approves
+  const pp = await browser.newPage({ viewport: { width: 400, height: 860 } });
+  pp.on('pageerror', (e) => errors.push('partner page error: ' + e.message));
+  await pp.goto(srv.base + '/login');
+  await pp.getByRole('tab', { name: /Partner/ }).click();
+  if (await pp.getByText('Register as a partner').count() === 0) await pp.getByRole('button', { name: 'Register' }).click();
+  await pp.getByLabel('Your name').fill('Ravi Dealer');
+  await pp.getByLabel('Business / shop name').fill('Ravi Coins');
+  await pp.getByLabel('Mobile').fill('9811122233');
+  await pp.getByLabel('Email').fill('ravi@example.com');
+  await shot(pp, '15-partner-register');
+  await pp.getByRole('button', { name: /send request/ }).click();
+  await pp.waitForSelector('text=Enter the 6-digit code');
+  const code = lastCode(srv.mailer, 'ravi@example.com');
+  await pp.locator('input').first().click();
+  await pp.keyboard.type(code);
+  await pp.waitForSelector('text=waiting for approval');
+  await shot(pp, '16-partner-waiting');
+  if (await pp.evaluate(() => fetch('/api/items', { headers: { 'X-SH': '1' } }).then((r) => r.status)) === 200) errors.push('pending partner can read items');
+  await page.goto(srv.base + '/admin');
+  await page.waitForSelector('text=1 waiting');
+  await page.goto(srv.base + '/admin/partners');
+  await page.waitForSelector('text=Ravi Coins');
+  await shot(page, '17-admin-partners');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Approve & open the business' }).click();
+  await page.waitForSelector('text=No requests waiting');
+  await pp.goto(srv.base + '/');
+  await pp.waitForSelector('text=Ravi Coins', { state: 'attached' });
+  if (await pp.evaluate(() => fetch('/api/items', { headers: { 'X-SH': '1' } }).then((r) => r.status)) !== 200) errors.push('approved partner cannot open items');
+  await shot(pp, '18-partner-approved');
   await page.goto(srv.base + '/admin/analytics');
   await page.waitForSelector('text=Registrations');
   await shot(page, '14-analytics');

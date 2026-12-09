@@ -3,22 +3,46 @@ const two = (img, name, cap, text) => `<div class="two"><div class="text">${text
 
 exports.SECTIONS = [
   {
-    title: 'Shuruaat: register aur login',
-    html: (img) => two(img, 'register', 'Login / register screen', `
-      <h3>Pehli baar (register)</h3>
+    title: 'Shuruaat: login – Customer aur Partner',
+    html: (img) => `
+      ${two(img, 'register', 'Login: Customer / Partner-Staff', `
+        <h3>Login page</h3>
+        <ul>
+          <li>Website ya Android app kholte hi <b>shop</b> dikhti hai. Upar <b>Login</b> dabaiye.</li>
+          <li>Login page par do button: <b>Customer</b> (shopping, apne orders) aur <b>Partner / Staff</b> (stock, bills, khata).</li>
+          <li><b>Partner / Staff</b> login: <b>Email code (OTP)</b>, <b>PIN</b> ya <b>Fingerprint</b>.</li>
+          <li>PIN: More → Sign-in &amp; security. Fingerprint: Android app mein wahi se "Turn on".</li>
+          <li>Sabse pehle register karne wala <b>Admin</b> banta hai (bina approval).</li>
+        </ul>`)}
+      ${two(img, 'login-customer', 'Customer login: email + PIN', `
+        <h3>Customer login</h3>
+        <ul>
+          <li><b>I have an account</b> → email + <b>PIN</b>. PIN nahi hai to <b>"Get a code by email"</b>.</li>
+          <li><b>New customer</b> → naam, mobile, email, address (aur chahein to PIN). Koi code nahi.</li>
+        </ul>`)}
+      ${two(img, 'partner-register', 'Naya partner: admin approval ke baad hi business khulta hai', `
+        <h3>Naya partner (business) register</h3>
+        <ol>
+          <li>Partner / Staff → <b>Register</b> → naam, business ka naam, mobile, city, email.</li>
+          <li>Email ka code daaliye. Account ban jaata hai, <b>lekin business abhi nahi khulta</b>.</li>
+          <li>Unhe <b>"Partner request: waiting for approval"</b> dikhta hai. Tab tak woh sirf customer ki tarah shopping kar sakte hain – stock, bills, khata, admin kuch nahi.</li>
+          <li>Aap (Admin) approve karenge tab business khulega – section "Partner requests" dekhiye.</li>
+        </ol>
+        <div class="box">Aapke business mein invite kiya hua <b>staff</b> (More → Team) seedha aapke business mein judta hai – usko approval nahi chahiye.</div>`)}
+      <div class="box">Android app: More → <b>Android app</b> se APK download karke install karein. App aur website mein data ek hi hai.</div>`
+  },
+  {
+    title: 'Partner requests: naye business ko approve karna',
+    html: (img) => `
+      <div class="pics">${img('admin-partners', 'Admin → Partner requests')}${img('partner-waiting', 'Partner ko approval tak yeh dikhta hai')}</div>
       <ol>
-        <li>Browser mein <b>seetaramhisab.panditbazar.com</b> kholiye, ya Android app kholiye.</li>
-        <li><b>Create account</b> par apna naam, business ka naam aur email daaliye.</li>
-        <li>Email par aaya <b>6 ankon ka code</b> daaliye. Bas — account ban gaya.</li>
-        <li>Sabse pehle register karne wala <b>Admin</b> banta hai (logo, naam, theme, email settings).</li>
+        <li>Naya partner register kare to aapko <b>notification 🔔</b> aur <b>email</b> aata hai.</li>
+        <li>More → <b>Admin</b> → <b>Partner requests</b> (kitne waiting hain, wahin dikhta hai).</li>
+        <li>Naam, email, mobile, city aur note dekh kar <b>Approve</b> (business ka naam badal bhi sakte hain) ya <b>Reject</b> (reason likh sakte hain).</li>
+        <li>Approve karte hi unka business khul jaata hai, woh <b>owner</b> bante hain aur unhe email jaata hai. Reject par bhi email jaata hai; woh dobara request bhej sakte hain.</li>
+        <li>Unka data aapke business se bilkul alag rehta hai.</li>
       </ol>
-      <h3>Login ke tareeke</h3>
-      <ul>
-        <li><b>Email code (OTP)</b> – hamesha chalta hai.</li>
-        <li><b>PIN</b> – More → Sign-in &amp; security → PIN set karein.</li>
-        <li><b>Fingerprint</b> – Android app mein More → Sign-in &amp; security → Fingerprint on this phone → Turn on.</li>
-      </ul>
-      <div class="box">Android app: More → <b>Android app</b> se APK download karke install karein. App aur website mein data ek hi hai.</div>`)
+      <div class="box">Customer bhi apne account → Profile → <b>Become a partner</b> se request bhej sakta hai.</div>`
   },
   {
     title: 'Home (Dashboard)',
@@ -141,13 +165,13 @@ exports.SECTIONS = [
           <li>Aapki website (<b>seetaramhisab.panditbazar.com</b>) kholte hi <b>online shop</b> dikhti hai – saare published items, photo, price ke saath.</li>
           <li>Upar <b>search</b>, category, "In stock" aur sort (naye / sasta / mehenga).</li>
           <li>Upar right mein <b>Login</b> – aap (owner/staff) yahin se login karte hain, customer apne orders dekhta hai.</li>
-          <li>Android app pehle ki tarah seedha login / dashboard kholta hai.</li>
+          <li>Android app bhi isi shop se khulta hai (login ho to seedha dashboard).</li>
         </ul>`)}
-      ${two(img, 'product', 'Product link: puri photo, bina scroll', `
+      ${two(img, 'product', 'Product link: ek photo poori, swipe karke agli', `
         <h3>Product link</h3>
         <ul>
           <li>WhatsApp wala link kholne par customer <b>aapki shop par</b> aata hai aur wahi product saamne <b>bada khulta hai</b>.</li>
-          <li>1–2 photo hon to <b>dono poori</b> ek saath dikhti hain – na swipe, na scroll. Photo dabane par full-screen zoom.</li>
+          <li>Ek baar mein <b>ek photo poori</b> dikhti hai (kati nahi, scroll nahi). Ungli se <b>swipe</b> ya ‹ › se agli photo (Front / Back). Photo dabane par full-screen zoom.</li>
           <li>Price, details, <b>Add to cart</b> / <b>Buy now</b>, WhatsApp, share. Neeche "You may also like".</li>
           <li>Peeche (←) dabane par poori shop. Computer par ← → tir se agla / pichhla product.</li>
         </ul>`)}
@@ -157,12 +181,13 @@ exports.SECTIONS = [
           <li>Har product ki photo par <b>gol (+) button</b> dabakar <b>kai products select</b> karein.</li>
           <li>Neeche nili patti: <b>Add</b> (cart mein) ya <b>Buy all</b> (seedha cart).</li>
         </ul>`)}
-      <div class="pics">${img('cart-login', '2. Naya customer: naam, mobile, email – bas')}${img('checkout', '3. Address → Place order')}</div>
+      <div class="pics">${img('cart-login', 'Checkout: account + order ek hi form mein')}${img('checkout', 'Dobara order: details pehle se bhari')}</div>
       <ol>
         <li>Cart mein quantity badal sakte hain.</li>
-        <li><b>Bina account order nahi hota.</b> Naya customer sirf <b>naam, mobile aur email</b> bharta hai → <b>Continue</b>. <b>Koi OTP / code nahi.</b></li>
-        <li>Purana customer <b>"I have an account"</b> → email + <b>PIN</b> (ya email par code).</li>
-        <li>Address bhar kar <b>Place order</b>. Order <b>"Waiting for confirmation"</b> mein jaata hai – <b>abhi invoice nahi banta</b>.</li>
+        <li><b>Checkout</b> par naya customer ek hi form bharta hai: <b>naam, mobile, email, address</b> (aur chahe to PIN) → <b>Create account &amp; place order</b>. Email se account ban jaata hai, <b>koi OTP nahi</b>.</li>
+        <li>Unki details account mein <b>save</b> ho jaati hain – agli baar checkout par naam, mobile, address pehle se bhare milte hain.</li>
+        <li>Purana customer <b>"I have an account"</b> → email + <b>PIN</b> (ya email par code). Cart waisa hi rehta hai.</li>
+        <li>Order <b>"Waiting for confirmation"</b> mein jaata hai – <b>abhi invoice nahi banta</b>.</li>
         <li>Customer ko "order mil gaya, confirm hone ka intezaar" ka email aata hai. Aapko <b>notification</b> 🔔 aur <b>email</b> aata hai.</li>
         <li>Order ke baad customer ko <b>"Set a PIN"</b> dikhta hai – PIN se woh baad mein app ya website par dobara login kar sakta hai.</li>
       </ol>
@@ -205,14 +230,17 @@ exports.SECTIONS = [
         <div class="box">Normal bill (Bills → +) mein bhi ab "Show tax as" (Tax / CGST + SGST / IGST) aur <b>Delivery charge</b> hai.</div>`)}`
   },
   {
-    title: 'Customer ka "My orders"',
+    title: 'Customer portal (My account)',
     html: (img) => `
-      <div class="pics">${img('customer-waiting', 'Invoice se pehle: waiting for confirmation')}${img('customer-home', 'Publish ke baad: invoice, download, pay')}</div>
+      <div class="pics">${img('customer-waiting', 'Orders: invoice se pehle waiting')}${img('customer-home', 'Publish ke baad: invoice, download, pay')}${img('portal-invoices', 'Invoices: saare bill ek jagah')}</div>
       <ul>
-        <li>Invoice publish hone tak customer ko <b>"Waiting for confirmation"</b> aur items ka total dikhta hai – invoice nahi.</li>
-        <li>Publish ke baad: GST, delivery ke saath poora hisaab, <b>Invoice</b> (dekhna), <b>Download</b>, <b>Pay</b> (UPI) aur order ki steps (Placed → Invoice → Shipped → Delivered).</li>
-        <li>Customer app ya website par <b>email + PIN</b> se login karke apne orders dekh sakta hai.</li>
-      </ul>`
+        <li>Customer shop mein upar <b>My account</b> dabata hai. Upar naam, kitne orders, kitne waiting aur kitna dena baaki hai.</li>
+        <li><b>Orders</b>: All / Active / Completed. Publish tak <b>"Waiting for confirmation"</b>; uske baad GST, delivery ke saath poora hisaab, <b>Invoice</b>, <b>Download</b>, <b>Pay</b> (UPI).</li>
+        <li><b>Invoices</b>: saare published invoices – View / Download.</li>
+        <li><b>Profile</b>: naam, mobile, <b>address</b> badal sakte hain (agle order mein yahi aata hai). Yahin <b>Become a partner</b>.</li>
+        <li><b>Security</b>: PIN set / change, doosre phones se sign out, Sign out.</li>
+      </ul>
+      ${img('portal-profile', 'Profile: saved details')}`
   },
   {
     title: 'Shop settings (link, UPI, message)',

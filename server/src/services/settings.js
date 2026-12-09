@@ -52,7 +52,9 @@ async function publicView() {
     branding: s.branding,
     theme: s.theme,
     presets: THEME_PRESETS,
-    auth: { registrationOpen: !!s.auth.registrationOpen, allowPin: !!s.auth.allowPin, allowBiometric: !!s.auth.allowBiometric, otpMinutes: s.auth.otpMinutes }
+    auth: { registrationOpen: !!s.auth.registrationOpen, allowPin: !!s.auth.allowPin, allowBiometric: !!s.auth.allowBiometric, otpMinutes: s.auth.otpMinutes },
+    // no account yet: the first visitor sets up the site (admin + first business)
+    setup: !(await db.one('SELECT 1 FROM users LIMIT 1'))
   };
 }
 

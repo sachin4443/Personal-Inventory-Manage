@@ -42,7 +42,8 @@ module.exports = function adminRoutes(cfg) {
       branding: s.branding, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features, site: s.site,
       shops: await db.many(`SELECT id, name, shop_slug, shop_enabled FROM businesses ORDER BY id`),
       smtp: { ...smtp, hasPassword: !!passEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
-      mailConfigured: await mailer.isConfigured()
+      mailConfigured: await mailer.isConfigured(),
+      pendingPartners: Number((await db.one(`SELECT count(*)::int AS n FROM partner_requests WHERE status = 'pending'`)).n)
     };
   }));
 
@@ -166,6 +167,24 @@ module.exports = function adminRoutes(cfg) {
     if (!row) throw notFound();
     if (row.status === 'disabled') await db.q('DELETE FROM sessions WHERE user_id = $1', [id]);
     await activity.log(req, 'admin.user', String(id), JSON.stringify({ status, isAdmin }), null);
+    return row;
+  }));
+
+  /* ---- partner (business) requests: nobody gets a business until the admin approves ---- */
+  r.get('/partners', h((req) => require('../services/partners').list(v.oneOf(req.query.status, ['', 'pending', 'approved', 'rejected'], { field: 'status', def: '' }))));
+  r.post('/partners/:id/approve', h(async (req) => {
+    const name = v.str(req.body && req.body.businessName, { field: 'Business name', max: 120 });
+    const row = await require('../services/partners').approve(req.user.id, v.id(req.params.id), name);
+    if (!row) throw notFound();
+    if (row.already) throw bad(`This request is already ${row.status}.`);
+    await activity.log(req, 'admin.partner.approve', row.business_name, '', null);
+    return row;
+  }));
+  r.post('/partners/:id/reject', h(async (req) => {
+    const reason = v.str(req.body && req.body.reason, { field: 'Reason', max: 300 });
+    const row = await require('../services/partners').reject(req.user.id, v.id(req.params.id), reason);
+    if (!row) throw bad('This request is not waiting any more.');
+    await activity.log(req, 'admin.partner.reject', row.business_name, reason, null);
     return row;
   }));
 

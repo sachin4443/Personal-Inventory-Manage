@@ -151,7 +151,7 @@ function StoreHeader({ shop, slug, base, count, q, setQ }) {
   const { me, settings } = useApp();
   const account = !me?.user ? <Link to="/login" className="store-login"><LogIn size={17} /><span>Login</span></Link>
     : me.business ? <Link to="/" className="store-login"><LayoutDashboard size={17} /><span>Dashboard</span></Link>
-      : <Link to="/my-orders" className="store-login"><User size={17} /><span>My orders</span></Link>;
+      : <Link to="/account" className="store-login"><User size={17} /><span>My account</span></Link>;
   return (
     <header className="store-top">
       <div className="store-top-in">
@@ -359,35 +359,45 @@ function ProductView({ slug, shop, id, items, cart, base, onClose }) {
 }
 
 /** Every photo shown whole. One or two photos (front and back of a note) are shown together; more get a main photo and all thumbnails. */
+/** One photo at a time, always shown whole (never cut, no page scroll needed); swipe / arrows / dots / thumbnails for the next one. */
 function PhotoBoard({ slug, photos, name, onZoom }) {
-  const [main, setMain] = useState(0);
-  useEffect(() => { setMain(0); }, [photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!photos.length) return <div className="pb-empty"><Package size={64} /><span className="small">No photo yet</span></div>;
-  if (photos.length <= 2) {
-    return (
-      <div className={'pb-stack n' + photos.length}>
-        {photos.map((p, k) => (
-          <button key={p} className="pb-photo" onClick={() => onZoom(k)} aria-label={`Zoom photo ${k + 1}`}>
-            <img src={photoUrl(slug, p, true)} alt={`${name} – ${photos.length === 2 ? (k ? 'back' : 'front') : 'photo'}`} />
-            <span className="pb-zoom"><ZoomIn size={15} /></span>
-          </button>
-        ))}
-      </div>
-    );
-  }
+  const [at, setAt] = useState(0);
+  const track = useRef(null);
+  const n = photos.length;
+  useEffect(() => { setAt(0); if (track.current) track.current.scrollLeft = 0; }, [photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!n) return <div className="pb-empty"><Package size={64} /><span className="small">No photo yet</span></div>;
+  const go = (k) => {
+    const t = track.current; const to = (k + n) % n;
+    if (t) t.scrollTo({ left: to * t.clientWidth, behavior: 'smooth' });
+    setAt(to);
+  };
+  const onScroll = () => { const t = track.current; if (t && t.clientWidth) { const k = Math.round(t.scrollLeft / t.clientWidth); if (k !== at) setAt(k); } };
+  const label = (k) => (n === 2 ? (k ? 'back' : 'front') : `photo ${k + 1}`);
   return (
-    <div className="pb-multi">
-      <button className="pb-photo main" onClick={() => onZoom(main)} aria-label="Zoom photo">
-        <img src={photoUrl(slug, photos[main], true)} alt={`${name} – photo ${main + 1}`} />
-        <span className="pb-zoom"><ZoomIn size={15} /> {main + 1}/{photos.length}</span>
-      </button>
-      <div className="pb-thumbs">
+    <div className="pb-slider-wrap">
+      <div className="pb-slider" ref={track} onScroll={onScroll} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
         {photos.map((p, k) => (
-          <button key={p} className={k === main ? 'on' : ''} onClick={() => setMain(k)} onMouseEnter={() => setMain(k)} aria-label={`Photo ${k + 1}`}>
-            <img src={photoUrl(slug, p)} alt="" />
+          <button key={p} className="pb-slide" onClick={() => onZoom(k)} aria-label={`Zoom ${label(k)}`}>
+            <img src={photoUrl(slug, p, true)} alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} draggable={false} />
           </button>
         ))}
       </div>
+      <span className="pb-zoom"><ZoomIn size={15} />{n > 1 ? ` ${at + 1}/${n}` : ''}</span>
+      {n === 2 && <span className="pb-side">{at ? 'Back' : 'Front'}</span>}
+      {n > 1 && (
+        <>
+          <button className="pb-nav left" onClick={() => go(at - 1)} aria-label="Previous photo"><ChevronLeft size={22} /></button>
+          <button className="pb-nav right" onClick={() => go(at + 1)} aria-label="Next photo"><ChevronRight size={22} /></button>
+          <div className="pb-dots">{photos.map((p, k) => <i key={p} className={k === at ? 'on' : ''} />)}</div>
+          <div className="pb-thumbs">
+            {photos.map((p, k) => (
+              <button key={p} className={k === at ? 'on' : ''} onClick={() => go(k)} aria-label={`Show ${label(k)}`}>
+                <img src={photoUrl(slug, p)} alt="" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -42,14 +42,17 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - Items (the NUMISPRO template), customers & vendors, and expenses.
   - The file is checked first, with a preview and the errors by row. Existing rows are skipped or updated.
 - **Online shop**
-  - The website's home page is the online shop: all published items with search, categories and sort, and a Login button for staff and customers. The Android app still opens on login. **Admin → Website home page** picks which shop is shown, or turns this off.
+  - The website's home page is the online shop: all published items with search, categories and sort, and a Login button with two choices: **Customer** and **Partner / Staff**. The Android app opens on the shop too (signed-in staff go straight to the dashboard). **Admin → Website home page** picks which shop is shown, or turns this off.
   - Each item is **Published** (default) or **Private**; private items never show on the website. Set it per item or for many items at once in Items.
   - Each business gets a shop link. Sharing a product on WhatsApp sends its photo and the product link.
-  - A product link opens the shop with that product on top: one or two photos are shown whole with no swiping or scrolling, tap to zoom. Customers can select many products to order together.
-  - Customers sign up with just name, mobile and email (no code), and can set a PIN later to sign in again.
-  - An order waits for the business. Under **More → Online orders** the business makes the invoice (GST as CGST + SGST, IGST or tax, delivery charge, discount), previews it, generates it and publishes it. Only then does the customer see it in **My orders** and get the PDF by email.
+  - A product link opens the shop with that product on top: one photo at a time, always shown whole (swipe or arrows for the next one), tap to zoom. Customers can select many products to order together.
+  - At checkout a new customer fills one form (name, mobile, email, address, optional PIN): the account is made with that email (no code) and the order is placed. The details are saved and fill the next checkout.
+  - **Customer portal** (My account): orders (all / active / completed), invoices to view or download, saved details, PIN and sign-out.
+  - An order waits for the business. Under **More → Online orders** the business makes the invoice (GST as CGST + SGST, IGST or tax, delivery charge, discount), previews it, generates it and publishes it. Only then does the customer see it in **My account** and get the PDF by email.
   - Invoices can be edited (and published again), shared, downloaded or deleted. Orders are then shipped, delivered or cancelled.
   - Link previews show the product photo, name and price.
+- **Partners**
+  - Anyone who registers a new business (a partner) gets no business access until the site admin approves the request in **Admin → Partner requests** (the admin gets a notification and an email). Until then they can only shop as customers. Staff invited by a business join it at once.
 - **Bills**
   - Purchases and sales with many items each. Stock updates automatically.
   - Discount and tax, part payments, and attached photos or PDFs.

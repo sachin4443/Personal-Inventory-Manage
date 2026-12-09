@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, User, Store, Phone, KeyRound, Fingerprint, ArrowLeft, Delete, ShieldCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Mail, User, Store, Phone, KeyRound, Fingerprint, ArrowLeft, Delete, ShieldCheck, ShoppingBag, Briefcase, MapPin, Clock } from 'lucide-react';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, OtpInput, useToast } from '../ui';
 import { bio, isApp, webauthnSupported } from '../native';
+import { CustomerAuth } from './Shop';
 
 const lastEmail = () => { try { return localStorage.getItem('sh_last_email') || ''; } catch (e) { return ''; } };
 const lastName = () => { try { return localStorage.getItem('sh_last_name') || ''; } catch (e) { return ''; } };
@@ -12,12 +14,16 @@ const lastName = () => { try { return localStorage.getItem('sh_last_name') || ''
 export default function Login() {
   const { settings, acceptMe } = useApp();
   const toast = useToast();
-  const [mode, setMode] = useState(lastEmail() ? 'login' : (settings?.auth?.registrationOpen ? 'register' : 'login'));
+  const setup = !!settings?.setup;
+  const [mode, setMode] = useState(setup ? 'register' : lastEmail() ? 'login' : (settings?.auth?.registrationOpen ? 'register' : 'login'));
   const [step, setStep] = useState('start'); // start | otp | pin
   const [email, setEmail] = useState(lastEmail());
   const [name, setName] = useState('');
   const [bizName, setBizName] = useState('');
   const [phone, setPhone] = useState('');
+  const [city, setCity] = useState('');
+  const [who, setWhoState] = useState(() => { try { return localStorage.getItem('sh_login_who') || (isApp() ? 'partner' : 'customer'); } catch (e) { return 'customer'; } });
+  const setWho = (w) => { setWhoState(w); try { localStorage.setItem('sh_login_who', w); } catch (e) { /* ignore */ } };
   const [code, setCode] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,12 +35,17 @@ export default function Login() {
   useEffect(() => { bio.status().then(setBioState).catch(() => {}); }, []);
   useEffect(() => { if (timer <= 0) return undefined; const t = setTimeout(() => setTimer(timer - 1), 1000); return () => clearTimeout(t); }, [timer]);
 
-  const done = (m) => { acceptMe(m); toast(`Welcome${m.user.name ? ', ' + m.user.name.split(' ')[0] : ''}!`, 'ok'); };
+  const nav = useNavigate();
+  const done = (m) => {
+    acceptMe(m);
+    // a new partner lands on their account page, which shows the approval status
+    if (!m.business && m.partner?.status === 'pending') nav('/account', { replace: true });
+    toast(`Welcome${m.user.name ? ', ' + m.user.name.split(' ')[0] : ''}!`, 'ok'); };
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); } };
 
   const sendCode = () => run(async () => {
     const purpose = mode === 'register' ? 'register' : 'login';
-    const r = await post('/auth/otp/send', { email, purpose, name, businessName: bizName, phone });
+    const r = await post('/auth/otp/send', { email, purpose, name, businessName: bizName, phone, city });
     setStep('otp'); setCode(''); setTimer(r.resendAfter || 30);
     toast(`Code sent to ${email}`, 'ok');
   });
@@ -111,8 +122,17 @@ export default function Login() {
   const showFinger = auth.allowBiometric !== false && ((isApp() && bioState.enrolled) || webauthnSupported());
   return (
     <div className="auth"><div className="auth-card">
-      {!isApp() && <a href="/" className="back-shop"><ArrowLeft size={16} /> Back to the shop</a>}
+      <a href="/" className="back-shop"><ArrowLeft size={16} /> Back to the shop</a>
       {header}
+      {!setup && <div className="who-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={who === 'customer'} className={who === 'customer' ? 'on' : ''} onClick={() => setWho('customer')}>
+          <div className="icon-circle c-green"><ShoppingBag size={18} /></div><div><b>Customer</b><small>Shop & my orders</small></div>
+        </button>
+        <button type="button" role="tab" aria-selected={who === 'partner'} className={who === 'partner' ? 'on' : ''} onClick={() => setWho('partner')}>
+          <div className="icon-circle c-blue"><Briefcase size={18} /></div><div><b>Partner / Staff</b><small>Stock, bills, khata</small></div>
+        </button>
+      </div>}
+      {who === 'customer' && !setup ? <CustomerAuth title="" /> : (<>
       <div className="card">
         {mode === 'login' ? (
           <form onSubmit={(e) => { e.preventDefault(); sendCode(); }}>
@@ -135,20 +155,23 @@ export default function Login() {
           </form>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); sendCode(); }}>
-            <h2 style={{ fontSize: 20, marginBottom: 12 }}>Create your account</h2>
+            <h2 style={{ fontSize: 20, marginBottom: 8 }}>{setup ? 'Create your account' : 'Register as a partner'}</h2>
+            {setup ? <p className="small t-muted" style={{ marginTop: 0 }}>First account on this server: you become the site admin.</p> : <div className="approval-note"><Clock size={16} style={{ flex: 'none', marginTop: 2 }} /><span>A new business opens <b>after the admin approves it</b>. You get an email then. Staff invited by a business join it at once.</span></div>}
             <Input icon={User} label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
             <Input icon={Store} label="Business / shop name" value={bizName} onChange={(e) => setBizName(e.target.value)} placeholder="e.g. Seetaram Traders" maxLength={120} hint="Leave empty if you were invited to someone’s business." />
-            <Input icon={Phone} label="Mobile (optional)" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
+            <Input icon={Phone} label="Mobile" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
+            <Input icon={MapPin} label="City (optional)" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} />
             <Input icon={Mail} label="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} required />
-            <Btn className="block" busy={busy} type="submit" disabled={!email || !name}><ShieldCheck size={18} />Verify email & register</Btn>
+            <Btn className="block" busy={busy} type="submit" disabled={!email || !name}><ShieldCheck size={18} />{setup ? 'Verify email & register' : 'Verify email & send request'}</Btn>
           </form>
         )}
       </div>
       <div className="auth-switch">
         {mode === 'login'
-          ? (auth.registrationOpen !== false && <>New here? <button className="btn ghost small" onClick={() => setMode('register')}>Register</button></>)
+          ? (auth.registrationOpen !== false && <>New partner? <button className="btn ghost small" onClick={() => setMode('register')}>Register</button></>)
           : <>Already registered? <button className="btn ghost small" onClick={() => setMode('login')}>Sign in</button></>}
       </div>
+      </>)}
     </div></div>
   );
 }

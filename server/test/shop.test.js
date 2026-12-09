@@ -174,6 +174,7 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   assert.equal(o.data.number, 'ORD-0001');
   assert.equal(o.data.status, 'new');
   assert.equal(o.data.total, 350);
+  assert.equal((await customer.get('/api/auth/me')).data.user.address, 'MI Road, Jaipur', 'the address is kept for next time');
   let mails = srv.mailer.outbox.slice(before);
   const toBuyer = mails.find((m) => m.to === 'buyer@example.com');
   assert.ok(toBuyer && /Waiting for confirmation/.test(toBuyer.html) && !(toBuyer.attachments || []).length, 'no invoice before approval');
@@ -286,4 +287,25 @@ test('visitor tracking and admin analytics', async () => {
   const st = await owner.get('/api/orders/stats?days=7');
   assert.equal(st.data.views, 2);
   assert.equal((await customer.get('/api/admin/analytics')).status, 403);
+});
+
+test('checkout sign-up with address + PIN; customer asks to become a partner, admin rejects', async () => {
+  // checkout sign-up with address and a PIN in one step
+  const quick = new Client2(srv.base);
+  const q = await quick.post('/api/auth/customer/register', { email: 'quick@example.com', name: 'Geeta', phone: '9876511111', address: 'C-Scheme, Jaipur', pin: '5831' });
+  assert.equal(q.data.user.address, 'C-Scheme, Jaipur');
+  assert.equal(q.data.user.has_pin, true);
+  assert.equal((await new Client2(srv.base).post('/api/auth/customer/register', { email: 'q2@example.com', name: 'G', phone: '9876511112', pin: '1111' })).status, 400, 'weak PIN refused');
+  assert.equal((await quick.post('/api/auth/me', { address: 'Malviya Nagar' })).data.user.address, 'Malviya Nagar');
+  // a customer asking to become a partner waits; the admin can reject
+  const pr = await quick.post('/api/auth/businesses', { name: 'Geeta Store', city: 'Jaipur' });
+  assert.equal(pr.data.business, null);
+  assert.equal(pr.data.partner.status, 'pending');
+  const list = await owner.get('/api/admin/partners');
+  const geeta = list.data.find((x) => x.email === 'quick@example.com');
+  assert.equal((await owner.post(`/api/admin/partners/${geeta.id}/reject`, { reason: 'Not a dealer' })).data.status, 'rejected');
+  const qm = (await quick.get('/api/auth/me')).data;
+  assert.equal(qm.partner.status, 'rejected');
+  assert.equal(qm.partner.reason, 'Not a dealer');
+  assert.equal(qm.business, null);
 });
