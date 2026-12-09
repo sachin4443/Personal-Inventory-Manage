@@ -134,13 +134,17 @@ function createApp(cfg) {
 
 /** Link-preview tags (WhatsApp, Facebook) for shop and product pages: title, price and the first photo. */
 async function shopMeta(p, s, cfg) {
-  const m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15}))?\/?$/.exec(p);
+  let m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15}))?\/?$/.exec(p);
+  if (!m && p === '/') {
+    const slug = await require('./routes/shop').homeShopSlug();
+    if (slug) m = [p, slug, undefined];
+  }
   if (!m) return null;
   const b = await db.one('SELECT id, name, currency, shop_slug, shop_note, address FROM businesses WHERE shop_slug = $1 AND shop_enabled', [m[1]]);
   if (!b) return null;
   const base = `${cfg.publicUrl}/shop/${b.shop_slug}`;
   const logo = `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`;
-  if (!m[2]) return { type: 'website', title: b.name, description: b.shop_note || `Shop online at ${b.name}`, url: base, image: logo };
+  if (!m[2]) return { type: 'website', title: b.name, description: b.shop_note || `Shop online at ${b.name}`, url: p === '/' ? cfg.publicUrl + '/' : base, image: logo };
   const it = await db.one(`SELECT i.id, i.name, i.code, i.sale_price, i.stock, i.grade, i.year_series, i.country, i.description,
       (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo
     FROM items i WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, Number(m[2])]);

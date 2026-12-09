@@ -42,8 +42,10 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - Items (the NUMISPRO template), customers & vendors, and expenses.
   - The file is checked first, with a preview and the errors by row. Existing rows are skipped or updated.
 - **Online shop**
+  - The website's home page is the online shop: all published items with search, categories and sort, and a Login button for staff and customers. The Android app still opens on login. **Admin → Website home page** picks which shop is shown, or turns this off.
+  - Each item is **Published** (default) or **Private**; private items never show on the website. Set it per item or for many items at once in Items.
   - Each business gets a shop link. Sharing a product on WhatsApp sends its photo and the product link.
-  - The product page shows the product on top and the rest of the shop below; customers swipe through photos and products and can select many products to order together.
+  - A product link opens the shop with that product on top: one or two photos are shown whole with no swiping or scrolling, tap to zoom. Customers can select many products to order together.
   - Customers sign up with just name, mobile and email (no code), and can set a PIN later to sign in again.
   - An order waits for the business. Under **More → Online orders** the business makes the invoice (GST as CGST + SGST, IGST or tax, delivery charge, discount), previews it, generates it and publishes it. Only then does the customer see it in **My orders** and get the PDF by email.
   - Invoices can be edited (and published again), shared, downloaded or deleted. Orders are then shipped, delivered or cancelled.

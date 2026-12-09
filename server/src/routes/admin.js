@@ -39,7 +39,8 @@ module.exports = function adminRoutes(cfg) {
     const { passEnc, ...smtp } = s.smtp;
     const envSmtp = !s.smtp.host && !!cfg.smtp.host;
     return {
-      branding: s.branding, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features,
+      branding: s.branding, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features, site: s.site,
+      shops: await db.many(`SELECT id, name, shop_slug, shop_enabled FROM businesses ORDER BY id`),
       smtp: { ...smtp, hasPassword: !!passEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
       mailConfigured: await mailer.isConfigured()
     };
@@ -134,6 +135,13 @@ module.exports = function adminRoutes(cfg) {
       allowPin: v.bool(b.allowPin, true),
       allowBiometric: v.bool(b.allowBiometric, true)
     });
+  }));
+
+  r.put('/site', h(async (req) => {
+    const b = req.body || {};
+    const homeShop = String(b.homeShop || '').trim();
+    if (homeShop && !await db.one('SELECT 1 FROM businesses WHERE shop_slug = $1', [homeShop])) throw bad('Choose a business for the home page.');
+    return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true) });
   }));
 
   r.put('/features', h(async (req) => {

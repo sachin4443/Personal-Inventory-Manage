@@ -248,6 +248,20 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 1, 'cancel puts stock back');
   assert.equal((await owner.get('/api/txns?type=sale')).data.length, 0, 'cancel removes the bill');
 
+  // the website's home page shows the first open shop; private items stay hidden
+  assert.equal((await anon.get('/api/shop')).data.slug, 'sita-coins');
+  assert.equal((await owner.post('/api/items/bulk-shop', { ids: [ids.note], inShop: false })).data.updated, 1);
+  assert.ok(!(await anon.get('/api/shop/sita-coins')).data.items.find((i) => i.id === ids.note), 'private item hidden');
+  assert.equal((await anon.get(`/api/shop/sita-coins/items/${ids.note}`)).status, 404);
+  assert.equal((await owner.get('/api/items?shop=0')).data.length, 1);
+  await owner.post('/api/items/bulk-shop', { ids: [ids.note], inShop: true });
+  const home = await anon.get('/', { raw: true });
+  assert.match(home.buf.toString(), /og:title" content="Sita Coins"/);
+  assert.equal((await owner.put('/api/admin/site', { homeShop: 'nope-shop' })).status, 400);
+  assert.equal((await owner.put('/api/admin/site', { storefront: false })).ok, true);
+  assert.equal((await anon.get('/api/shop')).data.slug, null);
+  await owner.put('/api/admin/site', { storefront: true, homeShop: 'sita-coins' });
+
   await owner.put('/api/business', { name: 'Sita Coins', shopEnabled: false });
   assert.equal((await anon.get('/api/shop/sita-coins')).status, 404);
   await owner.put('/api/business', { name: 'Sita Coins', shopEnabled: true });

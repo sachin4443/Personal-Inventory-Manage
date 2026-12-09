@@ -123,7 +123,7 @@ const W = 390; const H = 844;
   };
 
   const anon = await browser.newContext(ctxOpts);
-  await p2(anon, 'register', '/', async (pg) => { await pg.waitForSelector('text=Sign in'); });
+  await p2(anon, 'register', '/login', async (pg) => { await pg.waitForSelector('text=Sign in'); });
   await snap('home', '/');
   await snap('items', '/items');
   await snap('item-form', '/items/new', async (pg) => {
@@ -137,7 +137,7 @@ const W = 390; const H = 844;
     await pg.getByText('Coin / note details').scrollIntoViewIfNeeded();
   });
   await snap('item-detail', `/items/${by('IND-000001').id}`);
-  await snap('item-detail-2', null, async (pg) => { await pg.getByText('Show in online shop').scrollIntoViewIfNeeded(); });
+  await snap('item-detail-2', null, async (pg) => { await pg.getByText('Published on website').scrollIntoViewIfNeeded(); });
   await snap('import-menu', '/items', async (pg) => { await pg.getByRole('button', { name: 'Import / photos' }).click(); });
   await snap('import-sheet', null, async (pg) => { await pg.getByText('Import items from Excel / CSV').click(); });
   // preview with a file that has one new and one existing row
@@ -198,16 +198,15 @@ const W = 390; const H = 844;
   await snap('admin', '/admin');
 
   const visitor = await browser.newContext(ctxOpts);
-  await p2(visitor, 'shop', '/shop/seetaram');
+  await p2(visitor, 'shop', '/');
   await p2(visitor, 'product', `/shop/seetaram/p/${by('IND-000002').id}`);
-  await p2(visitor, 'more-products', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
-    await pg.waitForSelector('text=More from');
+  await p2(visitor, 'more-products', '/', async (pg) => {
     await pg.getByRole('button', { name: /^Select 1\/4 Anna/ }).click();
     await pg.getByRole('button', { name: /^Select 1 Rupee · India · 1985/ }).click();
-    await pg.getByText('Select many products').scrollIntoViewIfNeeded();
+    await pg.getByRole('button', { name: /^Unselect 1\/4 Anna/ }).scrollIntoViewIfNeeded();
   });
   await p2(visitor, 'cart-login', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
-    await pg.getByRole('button', { name: 'Buy now' }).click();
+    await pg.getByRole('button', { name: 'Buy now' }).first().click();
     await pg.waitForSelector('text=New customer');
     await pg.getByLabel('Your name *').fill('Rakesh Gupta');
     await pg.getByLabel('Mobile number *').fill('9829012345');
@@ -217,7 +216,7 @@ const W = 390; const H = 844;
   const custCtx = await browser.newContext(ctxOpts);
   await custCtx.addCookies([{ name: 'sh_session', value: cust.cookie.split('=')[1], url: srv.base }]);
   await p2(custCtx, 'checkout', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
-    await pg.getByRole('button', { name: 'Buy now' }).click();
+    await pg.getByRole('button', { name: 'Buy now' }).first().click();
     await pg.waitForSelector('text=Delivery details');
     await pg.getByText('Delivery details').scrollIntoViewIfNeeded();
   });

@@ -15,7 +15,9 @@ import ReportsPage, { ReportView } from './pages/Reports';
 import MorePage, { NotificationsPage, CategoriesPage, LinksPage, ActivityPage } from './pages/More';
 import { ProfilePage, SecurityPage, BusinessPage, TeamPage, DataPage } from './pages/Settings';
 import AdminPage, { AdminUsers, AdminBusinesses, AdminAnalytics } from './pages/Admin';
-import { ShopHome, ShopProduct, ShopCart, MyOrders } from './pages/Shop';
+import { ShopCart, MyOrders } from './pages/Shop';
+import { Storefront, StoreHome } from './pages/Store';
+import { isApp } from './native';
 import { OrdersPage, OrderDetail } from './pages/Orders';
 import { SignOutRow } from './components';
 import PublicCatalog from './pages/Public';
@@ -57,6 +59,7 @@ function CustomerHome() {
       <header className="shop-top">
         <img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" className="shop-logo" />
         <span className="shop-name">{settings?.branding?.appName}</span>
+        <Link to="/" className="btn small secondary">Shop</Link>
       </header>
       <div className="shop-body narrow">
         <h2>Namaste{me.user.name ? ', ' + me.user.name.split(' ')[0] : ''}</h2>
@@ -73,12 +76,17 @@ function CustomerHome() {
   );
 }
 
+function StoreRoute() {
+  const { slug, id } = useParams();
+  return <Storefront slug={slug} productId={id} />;
+}
+
 function MyOrdersPage() {
   const { me } = useApp();
   const { id } = useParams();
   return (
     <div className="shop">
-      <header className="shop-top"><Link to={me?.business ? '/more' : '/'} className="icon-btn light" aria-label="Back"><ArrowLeft size={20} /></Link><span className="shop-name">My orders</span></header>
+      <header className="shop-top"><Link to={me?.business ? '/more' : '/account'} className="icon-btn light" aria-label="Back"><ArrowLeft size={20} /></Link><span className="shop-name">My orders</span></header>
       <div className="shop-body narrow"><MyOrders focus={id} /></div>
     </div>
   );
@@ -93,18 +101,25 @@ export default function App() {
   if (loc.pathname.startsWith('/shop/')) {
     return (
       <Routes>
-        <Route path="/shop/:slug" element={<ShopHome />} />
-        <Route path="/shop/:slug/p/:id" element={<ShopProduct />} />
+        <Route path="/shop/:slug" element={<StoreRoute />} />
+        <Route path="/shop/:slug/p/:id" element={<StoreRoute />} />
         <Route path="/shop/:slug/cart" element={<ShopCart />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
   }
   if (!ready) return <div className="boot"><img src="/brand/logo.png" alt="" width="150" /><Spinner /></div>;
-  if (!me?.user) return <Login />;
+  if (!me?.user) {
+    // the website opens on the shop; the Android app (staff) opens on sign-in
+    if (loc.pathname === '/' && !isApp()) return <StoreHome fallback={<Login />} />;
+    return <Login />;
+  }
   if (!me.business) {
     return (
       <Routes>
+        <Route path="/" element={<StoreHome fallback={<CustomerHome />} />} />
+        <Route path="/account" element={<CustomerHome />} />
+        <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="/settings/profile" element={<ProfilePage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/my-orders" element={<MyOrdersPage />} />
@@ -119,6 +134,7 @@ export default function App() {
       <Route path="/orders/:id" element={<OrderDetail />} />
       <Route path="/my-orders" element={<MyOrdersPage />} />
       <Route path="/my-orders/:id" element={<MyOrdersPage />} />
+      <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/" element={<Dashboard />} />
       <Route path="/items" element={<ItemsPage />} />
       <Route path="/items/new" element={<ItemForm />} />

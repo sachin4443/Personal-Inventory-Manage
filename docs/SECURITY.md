@@ -43,7 +43,7 @@
 
 ## Online shop and analytics
 
-- The public shop API (`/api/shop/:slug`) shows only items that are **active** and **in the shop**, and only the sale price, stock, details and photos. Cost price, location and notes are never sent. The owner can close the shop, which turns off the shop and product links.
+- The public shop API (`/api/shop/:slug`) shows only items that are **active** and **published** (private items are never served, not even by direct link), and only the sale price, stock, details and photos. Cost price, location and notes are never sent. The owner can close the shop, which turns off the shop and product links. The website home page shows the shop chosen under Admin → Website home page (only an open shop), and can be switched back to the login page.
 - The shop link uses a random slug unless the owner chooses one.
 - Customers can sign up **without an email code** (name, mobile, email) as a **customer account**: no business and no access to any business data. Signing up with an email that already has an account is refused, so nobody can open another person's account by typing their email. To sign in again later a customer uses a PIN (set after signing up) or an email code. New sign-ups are limited to 10 an hour per network.
 - An order shows no invoice to the customer until the business publishes it; the invoice PDF route checks this.

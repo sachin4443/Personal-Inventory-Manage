@@ -27,6 +27,17 @@ const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.stock, i
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   COALESCE((SELECT json_agg(f.id ORDER BY f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
 
+async function homeShopSlug() {
+  const site = await settings.get('site');
+  if (site.storefront === false) return null;
+  if (site.homeShop) {
+    const b = await db.one('SELECT shop_slug FROM businesses WHERE shop_slug = $1 AND shop_enabled', [site.homeShop]);
+    if (b) return b.shop_slug;
+  }
+  const b = await db.one('SELECT shop_slug FROM businesses WHERE shop_enabled AND shop_slug IS NOT NULL ORDER BY id LIMIT 1');
+  return b ? b.shop_slug : null;
+}
+
 async function shopBySlug(slug) {
   if (!/^[a-z0-9-]{4,40}$/.test(String(slug))) throw notFound('This shop link is not valid.');
   const b = await db.one('SELECT * FROM businesses WHERE shop_slug = $1', [slug]);
@@ -112,6 +123,9 @@ module.exports = function shopRoutes(cfg) {
   }));
 
   /* ---- public shop ---- */
+  // the shop shown on the website's home page: chosen by the admin, else the first business with an open shop
+  r.get('/', h(async () => ({ slug: await homeShopSlug() })));
+
   r.get('/:slug', h(async (req) => {
     limit(req, 'shop:' + req.ip, 240, 60e3);
     const b = await shopBySlug(req.params.slug);
@@ -408,3 +422,4 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
 
   return r;
 };
+module.exports.homeShopSlug = homeShopSlug;

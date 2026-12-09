@@ -16,7 +16,8 @@ const DEFAULTS = {
   theme: { preset: 'royal-blue', primary: '#1F4FD8', accent: '#F59E0B', radius: 14, defaultMode: 'light' },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, allowPin: true, allowBiometric: true },
-  features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 }
+  features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
+  site: { homeShop: '', storefront: true }
 };
 
 let cache = null;

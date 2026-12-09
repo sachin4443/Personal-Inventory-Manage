@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3 } from 'lucide-react';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -53,6 +53,7 @@ export default function AdminPage() {
   const [smtp, setSmtp] = useState(null);
   const [auth, setAuth] = useState(null);
   const [feat, setFeat] = useState(null);
+  const [site, setSite] = useState(null);
   const [testTo, setTestTo] = useState(me.user.email);
   const [busy, run] = useAction();
   const [logoBusy, setLogoBusy] = useState(false);
@@ -65,6 +66,7 @@ export default function AdminPage() {
     setSmtp({ ...s.data.smtp, pass: '' });
     setAuth({ ...s.data.auth });
     setFeat({ ...s.data.features });
+    setSite({ homeShop: '', storefront: true, ...(s.data.site || {}) });
   }, [s.data]);
 
   const after = async () => { await loadSettings(); s.reload(); };
@@ -170,6 +172,21 @@ export default function AdminPage() {
           </div>
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/auth', auth), 'Saved')) after(); }}>Save</Btn>
         </Section>
+
+        {site && (
+          <Section icon={Globe} c="c-blue" title="Website home page">
+            <Switch checked={site.storefront !== false} onChange={(x) => setSite({ ...site, storefront: x })} label="Open the website on the online shop" hint="Visitors see your products first, with a Login button at the top. Off: the website opens on the sign-in page. The Android app always opens on sign-in." />
+            {site.storefront !== false && (
+              <div className="field"><label htmlFor="home-shop">Shop shown on the home page</label>
+                <select id="home-shop" className="input" value={site.homeShop} onChange={(e) => setSite({ ...site, homeShop: e.target.value })}>
+                  <option value="">First business (automatic)</option>
+                  {(s.data.shops || []).map((b) => <option key={b.id} value={b.shop_slug} disabled={!b.shop_enabled}>{b.name}{b.shop_enabled ? '' : ' (shop closed)'}</option>)}
+                </select>
+              </div>
+            )}
+            <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/site', site), 'Saved')) after(); }}>Save</Btn>
+          </Section>
+        )}
 
         <Section icon={Sliders} c="c-teal" title="Features">
           <Switch checked={feat.reminderEmails} onChange={(x) => setFeat({ ...feat, reminderEmails: x })} label="Send reminder emails" />

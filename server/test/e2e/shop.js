@@ -72,7 +72,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await page.getByLabel('Opening stock (qty)').fill('2');
   await shot(page, '04-item-form');
   await page.getByRole('button', { name: 'Save item' }).click();
-  await page.waitForSelector('text=Show in online shop');
+  await page.waitForSelector('text=Published on website');
   await shot(page, '05-item-detail');
 
   const items = (await owner.get('/api/items?sort=code')).data;
@@ -83,20 +83,27 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   // 4. customer: product page (more products below, multi-select) → cart → quick sign-up → order
   const cctx = await browser.newContext({ viewport: { width: 400, height: 860 } });
   const cp = await cctx.newPage(); watch(cp);
+  // the website home page is the shop, with a Login button
+  await cp.goto(srv.base + '/');
+  await cp.waitForSelector('text=Shop now');
+  await cp.waitForSelector('a:has-text("Login")');
+  await shot(cp, '05b-store-home');
   await cp.goto(`${srv.base}/shop/${slug}/p/${note.id}`);
   await cp.waitForSelector('text=Buy now');
   const og = await cp.$eval('meta[property="og:image"]', (m) => m.content);
   if (!/\/api\/shop\/.+\/photo\/\d+\?full=1/.test(og)) errors.push('og:image missing: ' + og);
+  if (await cp.locator('.pb-stack.n2 .pb-photo').count() !== 2) errors.push('both photos of the note should show together');
   await shot(cp, '06-product');
-  await cp.waitForSelector('text=More from');
+  await cp.getByRole('button', { name: 'Zoom photo 2' }).click();
+  await cp.waitForSelector('.lightbox');
+  await cp.keyboard.press('Escape');
+  // close the product: the whole store is behind it; select many products there
+  await cp.getByRole('button', { name: 'Back to all products' }).click();
+  await cp.waitForSelector('text=Shop now');
   await cp.getByRole('button', { name: /^Select 1 Rupee/ }).click();
-  await cp.waitForSelector('text=1 selected');
-  await cp.getByText('More from').scrollIntoViewIfNeeded();
-  await shot(cp, '06b-more-products');
-  await cp.getByRole('button', { name: 'Buy now' }).click();
-  await cp.waitForSelector('text=Your cart');
-  await cp.goto(`${srv.base}/shop/${slug}/p/${note.id}`);
-  await cp.getByRole('button', { name: /^Select 1 Rupee/ }).click();
+  await cp.getByRole('button', { name: /^Select 10 Rupees/ }).click();
+  await cp.waitForSelector('text=2 selected');
+  await shot(cp, '06b-select');
   await cp.getByRole('button', { name: 'Buy all' }).click();
   await cp.waitForSelector('text=Your cart');
   await cp.getByLabel('Your name *').fill('Mohan Lal');

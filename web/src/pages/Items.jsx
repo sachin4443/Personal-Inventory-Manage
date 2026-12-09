@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus } from 'lucide-react';
+import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile } from '../components';
@@ -16,7 +16,7 @@ export function useItemMeta() {
   return m;
 }
 
-const SHOW = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'nophoto', label: 'No photo' }, { value: 'all', label: 'All' }];
+const SHOW = [{ value: 'active', label: 'Active' }, { value: 'published', label: 'Published' }, { value: 'private', label: 'Private' }, { value: 'inactive', label: 'Inactive' }, { value: 'nophoto', label: 'No photo' }, { value: 'all', label: 'All' }];
 
 export function ItemsPage() {
   const nav = useNavigate();
@@ -38,7 +38,7 @@ export function ItemsPage() {
   const [uploading, setUploading] = useState(null);
   const quickRef = useRef(null); const quickFor = useRef(null);
   const cats = useLoad(() => get('/categories'), []);
-  const qs = `sort=${sort}${stock !== 'all' ? '&stock=' + stock : ''}${cat ? '&category=' + cat : ''}${show === 'active' ? '&active=1' : show === 'inactive' ? '&active=0' : show === 'nophoto' ? '&photo=0' : ''}`;
+  const qs = `sort=${sort}${stock !== 'all' ? '&stock=' + stock : ''}${cat ? '&category=' + cat : ''}${show === 'active' ? '&active=1' : show === 'inactive' ? '&active=0' : show === 'nophoto' ? '&photo=0' : show === 'published' ? '&active=1&shop=1' : show === 'private' ? '&shop=0' : ''}`;
   const items = useLoad(() => get('/items?' + qs), [qs]);
   const list = useMemo(() => (items.data || []).filter((i) => !q || [i.name, i.code, i.category, i.serial_no, i.country, i.denomination, i.year_series, i.grade].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q]);
   const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -57,6 +57,9 @@ export function ItemsPage() {
   }
   async function bulkActive(active) {
     try { const r = await post('/items/bulk-active', { ids: [...sel], active }); toast(`${r.updated} item(s) ${active ? 'activated' : 'deactivated'}`, 'ok'); setSel(null); items.reload(); } catch (e) { toast(e, 'err'); }
+  }
+  async function bulkShop(inShop) {
+    try { const r = await post('/items/bulk-shop', { ids: [...sel], inShop }); toast(`${r.updated} item(s) ${inShop ? 'published on the website' : 'made private'}`, 'ok'); setSel(null); items.reload(); } catch (e) { toast(e, 'err'); }
   }
   async function quickUpload(files) {
     const it = quickFor.current;
@@ -82,6 +85,8 @@ export function ItemsPage() {
             <b style={{ flex: 1 }}>{sel.size} selected</b>
             <button className="btn" onClick={() => setSel(new Set(list.map((i) => i.id)))}>All</button>
             <button className="btn" disabled={!sel.size} onClick={() => setLinkSheet(true)} aria-label="Link"><Link2 size={16} /></button>
+            {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkShop(true)} aria-label="Publish on website" title="Publish on website"><Globe size={16} /></button>}
+            {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkShop(false)} aria-label="Make private" title="Make private"><Lock size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkActive(true)} aria-label="Activate" title="Activate"><Eye size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkActive(false)} aria-label="Deactivate" title="Deactivate"><EyeOff size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={bulkDelete} aria-label="Delete"><Trash2 size={16} /></button>}
@@ -105,7 +110,7 @@ export function ItemsPage() {
                   {sel && <input type="checkbox" readOnly checked={sel.has(i.id)} style={{ width: 20, height: 20, accentColor: 'var(--primary)' }} />}
                   <div className="thumb">{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" loading="lazy" /> : <Package size={22} />}</div>
                   <div className="grow">
-                    <div className="title">{i.name} {!i.active && <span className="badge">Inactive</span>}</div>
+                    <div className="title">{i.name} {!i.active && <span className="badge">Inactive</span>}{i.active && !i.in_shop && <span className="badge private"><Lock size={10} /> Private</span>}</div>
                     <div className="sub">{i.code}{i.category ? ' · ' + i.category : ''}{i.grade ? ' · ' + i.grade : ''}{i.serial_no ? ' · #' + i.serial_no : ''}</div>
                     <div className="small"><span className={i.stock <= 0 ? 't-red bold' : i.min_stock > 0 && i.stock <= i.min_stock ? 't-orange bold' : 't-muted'}>Stock {qty(i.stock)} {i.unit}</span> · <b className="t-green">{money(i.sale_price)}</b>{i.photo_count > 1 ? <span className="t-muted"> · {i.photo_count} photos</span> : ''}</div>
                   </div>
@@ -345,7 +350,7 @@ export function ItemForm() {
           <Input label="Description (shown in the shop)" as="textarea" value={f.description} onChange={set('description')} maxLength={2000} />
           <Input label="Private notes" as="textarea" value={f.notes} onChange={set('notes')} maxLength={2000} />
           <Switch label="Active" hint="Inactive items are hidden from lists, bills and the shop, but not deleted." checked={f.active} onChange={(x) => setF({ ...f, active: x })} />
-          <Switch label="Show in online shop" checked={f.inShop} onChange={(x) => setF({ ...f, inShop: x })} />
+          <Switch label="Published on website" hint="On: everyone can see and order it on the website. Off: private (only you see it)." checked={f.inShop} onChange={(x) => setF({ ...f, inShop: x })} />
         </div>
 
         {isNew && (
@@ -432,7 +437,7 @@ export function ItemDetail() {
               {can('staff') && (
                 <div className="mt">
                   <Switch label="Active" hint={i.active ? 'Shown in lists, bills and the shop' : 'Hidden everywhere (not deleted)'} checked={i.active} onChange={(x) => patch({ active: x }, x ? 'Item activated' : 'Item deactivated')} />
-                  <Switch label="Show in online shop" checked={i.in_shop} onChange={(x) => patch({ inShop: x }, x ? 'Shown in the shop' : 'Hidden from the shop')} />
+                  <Switch label="Published on website" hint={i.in_shop ? 'Everyone can see and order it.' : 'Private – only you see it.'} checked={i.in_shop} onChange={(x) => patch({ inShop: x }, x ? 'Published on the website' : 'Now private')} />
                 </div>
               )}
             </div>
@@ -446,7 +451,7 @@ export function ItemDetail() {
                 <button className="qa" onClick={() => nav(`/reminders?new=1&item=${i.id}&title=${encodeURIComponent('Re-order ' + i.name)}`)}><div className="icon-circle c-red"><AlarmClock size={20} /></div>Reminder</button>
               </div>
             )}
-            {productUrl && (!i.active || !i.in_shop) && <div className="muted-box small mt">This item is not in the online shop ({!i.active ? 'inactive' : 'hidden from shop'}), so the link will not open for customers.</div>}
+            {productUrl && (!i.active || !i.in_shop) && <div className="muted-box small mt">This item is not in the online shop ({!i.active ? 'inactive' : 'private'}), so the link will not open for customers.</div>}
             <div className="card pad mt">
               <FileGallery label="Bills & documents" files={i.files.filter((f) => !(f.kind === 'photo' || f.mime.startsWith('image/')))} ownerType="item" ownerId={i.id} kind="doc" onChange={it.reload} canEdit={can('staff')} />
             </div>

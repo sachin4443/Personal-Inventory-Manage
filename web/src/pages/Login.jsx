@@ -111,6 +111,7 @@ export default function Login() {
   const showFinger = auth.allowBiometric !== false && ((isApp() && bioState.enrolled) || webauthnSupported());
   return (
     <div className="auth"><div className="auth-card">
+      {!isApp() && <a href="/" className="back-shop"><ArrowLeft size={16} /> Back to the shop</a>}
       {header}
       <div className="card">
         {mode === 'login' ? (

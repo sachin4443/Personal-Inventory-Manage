@@ -84,6 +84,8 @@ module.exports = function itemRoutes() {
     if (req.query.q) { p.push('%' + String(req.query.q).trim().toLowerCase() + '%'); where.push(`(lower(i.name) LIKE $${p.length} OR lower(i.code) LIKE $${p.length} OR lower(i.description) LIKE $${p.length} OR lower(i.serial_no) LIKE $${p.length} OR lower(i.country) LIKE $${p.length})`); }
     if (req.query.active === '1') where.push('i.active');
     if (req.query.active === '0') where.push('NOT i.active');
+    if (req.query.shop === '0') where.push('NOT i.in_shop');
+    if (req.query.shop === '1') where.push('i.in_shop');
     if (req.query.photo === '0') where.push(`NOT EXISTS (SELECT 1 FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo')`);
     if (req.query.category) { p.push(v.id(req.query.category, 'category')); where.push(`i.category_id = $${p.length}`); }
     if (req.query.stock === 'low') where.push('i.stock <= i.min_stock AND i.min_stock > 0');
@@ -172,6 +174,15 @@ module.exports = function itemRoutes() {
     const active = v.bool(req.body.active, true);
     const rows = await db.many('UPDATE items SET active = $3, updated_at = now() WHERE business_id = $1 AND id = ANY($2) RETURNING id', [req.biz.id, ids, active]);
     await activity.log(req, active ? 'item.activate' : 'item.deactivate', ids.join(',').slice(0, 200), `${rows.length}`);
+    return { updated: rows.length };
+  }));
+  // published on the website (shop) or private
+  r.post('/bulk-shop', requireBiz('manager'), h(async (req) => {
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
+    if (!ids.length) throw bad('Select at least one item.');
+    const inShop = v.bool(req.body.inShop, true);
+    const rows = await db.many('UPDATE items SET in_shop = $3, updated_at = now() WHERE business_id = $1 AND id = ANY($2) RETURNING id', [req.biz.id, ids, inShop]);
+    await activity.log(req, inShop ? 'item.publish' : 'item.private', ids.join(',').slice(0, 200), `${rows.length}`);
     return { updated: rows.length };
   }));
   r.post('/bulk-delete', requireBiz('manager'), h((req) => {

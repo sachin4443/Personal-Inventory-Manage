@@ -59,8 +59,10 @@ exports.SECTIONS = [
         <h3>Active / Inactive</h3>
         <ul>
           <li><b>Active</b> switch band = item chhup jaata hai (list, bill aur online shop se), <b>delete nahi hota</b>. Wapas chalu karte hi sab wapas.</li>
-          <li><b>Show in online shop</b> band = item app mein rahega, bas shop mein nahi dikhega.</li>
-          <li>Items list mein upar <b>Active / Inactive / No photo / All</b> se filter karein.</li>
+          <li><b>Published on website</b> band = item <b>Private</b> – app mein rahega, bas website / shop par nahi dikhega. Naye items by default <b>Published</b> hote hain.</li>
+          <li>Items list mein upar <b>Active / Inactive / Published / Private / No photo / All</b> se filter karein.</li>
+          <li>Kai items ek saath: <b>☑ Select</b> → 🌐 (Publish) ya 🔒 (Private).</li>
+          <li>Website ka home page kaunsi shop dikhaye: Admin → <b>Website home page</b>.</li>
         </ul>
         <div class="box">Item bill mein use ho chuka ho to delete karte waqt poochha jaata hai. Behtar hai <b>Inactive</b> kar dein.</div>`)}
       ${two(img, 'items-select', 'Ek saath kai items select', `
@@ -133,15 +135,29 @@ exports.SECTIONS = [
   {
     title: 'Online shop: customer kaise order karta hai',
     html: (img) => `
-      ${two(img, 'more-products', 'Product ke neeche baaki products – kai ek saath select', `
-        <h3>Product page</h3>
+      ${two(img, 'shop', 'Website ka home page = aapki online shop', `
+        <h3>Website kholte hi shop</h3>
         <ul>
-          <li>Link kholte hi upar wahi <b>product</b>: photos (ungli se <b>swipe</b> karke agli photo), price, details, <b>Add to cart</b> / <b>Buy now</b>.</li>
-          <li>Details par left / right <b>swipe</b> = agla / pichhla product. "Previous / Next" button bhi hain.</li>
-          <li>Neeche <b>More from shop</b>: pehle ek swipe wali patti, phir saare products search aur category ke saath.</li>
-          <li>Har product par <b>gol (+) button</b> dabakar <b>kai products select</b> karein. Neeche nili patti: <b>Add</b> (cart mein) ya <b>Buy all</b> (seedha cart).</li>
+          <li>Aapki website (<b>seetaramhisab.panditbazar.com</b>) kholte hi <b>online shop</b> dikhti hai – saare published items, photo, price ke saath.</li>
+          <li>Upar <b>search</b>, category, "In stock" aur sort (naye / sasta / mehenga).</li>
+          <li>Upar right mein <b>Login</b> – aap (owner/staff) yahin se login karte hain, customer apne orders dekhta hai.</li>
+          <li>Android app pehle ki tarah seedha login / dashboard kholta hai.</li>
         </ul>`)}
-      <div class="pics">${img('shop', '1. Shop')}${img('cart-login', '2. Naya customer: naam, mobile, email – bas')}${img('checkout', '3. Address → Place order')}</div>
+      ${two(img, 'product', 'Product link: puri photo, bina scroll', `
+        <h3>Product link</h3>
+        <ul>
+          <li>WhatsApp wala link kholne par customer <b>aapki shop par</b> aata hai aur wahi product saamne <b>bada khulta hai</b>.</li>
+          <li>1–2 photo hon to <b>dono poori</b> ek saath dikhti hain – na swipe, na scroll. Photo dabane par full-screen zoom.</li>
+          <li>Price, details, <b>Add to cart</b> / <b>Buy now</b>, WhatsApp, share. Neeche "You may also like".</li>
+          <li>Peeche (←) dabane par poori shop. Computer par ← → tir se agla / pichhla product.</li>
+        </ul>`)}
+      ${two(img, 'more-products', 'Kai products select karke ek saath order', `
+        <h3>Kai products ek saath</h3>
+        <ul>
+          <li>Har product ki photo par <b>gol (+) button</b> dabakar <b>kai products select</b> karein.</li>
+          <li>Neeche nili patti: <b>Add</b> (cart mein) ya <b>Buy all</b> (seedha cart).</li>
+        </ul>`)}
+      <div class="pics">${img('cart-login', '2. Naya customer: naam, mobile, email – bas')}${img('checkout', '3. Address → Place order')}</div>
       <ol>
         <li>Cart mein quantity badal sakte hain.</li>
         <li><b>Bina account order nahi hota.</b> Naya customer sirf <b>naam, mobile aur email</b> bharta hai → <b>Continue</b>. <b>Koi OTP / code nahi.</b></li>
@@ -302,7 +318,7 @@ exports.SECTIONS = [
         <tr><td>Email / OTP nahi aata</td><td>Admin → Email (SMTP) → Test. Spam folder dekhein. Gmail app password sahi ho.</td></tr>
         <tr><td>Excel import mein "No column…"</td><td>Pehli row mein column ke naam hon. Template download karke dekhein.</td></tr>
         <tr><td>Photo match nahi hui</td><td>File ka naam item code jaisa ho (IND-000001.jpg) ya Excel ke image column jaisa.</td></tr>
-        <tr><td>Product link "not available"</td><td>Item Active ho, "Show in online shop" chalu ho, aur shop open ho.</td></tr>
+        <tr><td>Product link "not available"</td><td>Item Active ho, "Published on website" chalu ho, aur shop open ho.</td></tr>
         <tr><td>WhatsApp mein photo nahi gayi</td><td>Android app ya mobile Chrome se share karein; computer par photo download ho kar WhatsApp Web khulta hai.</td></tr>
         <tr><td>502 error</td><td>Server par <code>schtasks /Run /TN SeetaramHisab</code>, log: <code>C:\\SeetaramHisab\\data\\logs\\server.log</code>.</td></tr></table>`
   }

@@ -10,32 +10,35 @@ import { PinSheet } from './Settings';
 /* ---------------- cart (kept on this phone / browser, per shop) ---------------- */
 const cartKey = (slug) => `sh_cart_${slug}`;
 function readCart(slug) { try { return JSON.parse(localStorage.getItem(cartKey(slug)) || '[]'); } catch (e) { return []; } }
-function useCart(slug) {
+export function useCart(slug) {
   const [cart, setCart] = useState(() => readCart(slug));
   useEffect(() => {
     const on = (e) => { if (e.key === cartKey(slug)) setCart(readCart(slug)); };
     window.addEventListener('storage', on);
     return () => window.removeEventListener('storage', on);
   }, [slug]);
-  const save = (c) => { setCart(c); try { localStorage.setItem(cartKey(slug), JSON.stringify(c)); } catch (e) { /* ignore */ } };
+  // every change starts from the latest saved cart, so several changes in a row (add all selected) all count
+  const latest = useRef(cart);
+  latest.current = cart;
+  const save = (c) => { latest.current = c; setCart(c); try { localStorage.setItem(cartKey(slug), JSON.stringify(c)); } catch (e) { /* ignore */ } };
   return {
     cart,
     count: cart.reduce((s, l) => s + l.qty, 0),
     add(item, qty = 1) {
-      const c = [...cart]; const ex = c.find((l) => l.id === item.id);
+      const c = latest.current.map((l) => ({ ...l })); const ex = c.find((l) => l.id === item.id);
       const max = Math.max(1, Math.floor(item.stock || 1));
       if (ex) ex.qty = Math.min(max, ex.qty + qty); else c.push({ id: item.id, qty: Math.min(max, qty), name: item.name, price: item.price, photo: item.photos?.[0] || null, code: item.code, stock: item.stock });
       save(c);
     },
-    setQty(id, qty) { save(cart.map((l) => (l.id === id ? { ...l, qty: Math.max(1, Math.min(Math.floor(l.stock || qty), qty)) } : l))); },
-    remove(id) { save(cart.filter((l) => l.id !== id)); },
+    setQty(id, qty) { save(latest.current.map((l) => (l.id === id ? { ...l, qty: Math.max(1, Math.min(Math.floor(l.stock || qty), qty)) } : l))); },
+    remove(id) { save(latest.current.filter((l) => l.id !== id)); },
     clear() { save([]); },
     replace: save
   };
 }
 
-const money = (n, cur = '₹') => cur + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-const photoUrl = (slug, id, full) => `/api/shop/${slug}/photo/${id}${full ? '?full=1' : ''}`;
+export const money = (n, cur = '₹') => cur + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+export const photoUrl = (slug, id, full) => `/api/shop/${slug}/photo/${id}${full ? '?full=1' : ''}`;
 
 function ShopHeader({ shop, slug, count, back }) {
   const { settings } = useApp();
@@ -49,252 +52,8 @@ function ShopHeader({ shop, slug, count, back }) {
   );
 }
 
-function Closed({ error }) {
+export function Closed({ error }) {
   return <div className="auth"><div className="auth-card center"><img className="auth-logo" src="/brand/logo.png" alt="" /><div className="card"><Store size={28} /><p><b>{error?.message || 'This shop is not available.'}</b></p></div></div></div>;
-}
-
-/* ---------------- product cards with multi-select ---------------- */
-function ProductGrid({ items, slug, shop, cart, selected, onToggle }) {
-  const toast = useToast();
-  return (
-    <div className="pub-grid">
-      {items.map((i) => {
-        const on = selected.has(i.id);
-        return (
-          <div key={i.id} className={'pub-card shop-card' + (on ? ' picked' : '') + (i.inStock ? '' : ' soldout')}>
-            <Link to={`/shop/${slug}/p/${i.id}`} className="img">
-              {i.photos.length ? <img src={photoUrl(slug, i.photos[0])} alt={i.name} loading="lazy" /> : <Package size={40} />}
-              {i.photos.length > 1 && <span className="photo-count">{i.photos.length} photos</span>}
-              {!i.inStock && <span className="sold-tag">Sold out</span>}
-            </Link>
-            {i.inStock && (
-              <button type="button" className={'pick' + (on ? ' on' : '')} aria-pressed={on} aria-label={`${on ? 'Unselect' : 'Select'} ${i.name}`} onClick={() => onToggle(i)}>
-                {on ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}
-              </button>
-            )}
-            <div className="body">
-              <Link to={`/shop/${slug}/p/${i.id}`} className="small bold name" style={{ color: 'var(--text)' }}>{i.name}</Link>
-              <span className="tiny t-muted">{[i.grade, i.year_series].filter(Boolean).join(' · ') || i.category || ''}</span>
-              <div className="flex" style={{ alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                <b style={{ color: 'var(--primary)' }}>{money(i.price, shop.currency)}</b>
-                {i.inStock && <button className="btn small ghost cart-mini" aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); toast('Added to cart', 'ok'); }}><ShoppingCart size={15} /></button>}
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Bottom bar: the selected products (add all to the cart / buy), or the cart. */
-function SelectBar({ slug, shop, cart, picked, clear, extra }) {
-  const nav = useNavigate();
-  const toast = useToast();
-  const list = [...picked.values()];
-  const total = list.reduce((s, i) => s + i.price, 0);
-  const addAll = () => { for (const i of list) if (!cart.cart.find((l) => l.id === i.id)) cart.add(i); clear(); };
-  return (
-    <div className="shop-cartbar select-bar">
-      <div className="grow"><b>{list.length} selected</b><div className="small">{money(total, shop.currency)}{extra ? ' ' + extra : ''}</div></div>
-      <button className="btn ghost small" onClick={clear} aria-label="Clear selection"><X size={16} /></button>
-      <button className="btn secondary" onClick={() => { addAll(); toast(`${list.length} added to cart`, 'ok'); }}><ShoppingCart size={17} />Add</button>
-      <button className="btn" onClick={() => { addAll(); nav(`/shop/${slug}/cart`); }}>Buy all</button>
-    </div>
-  );
-}
-function CartBar({ slug, shop, cart }) {
-  const nav = useNavigate();
-  if (!cart.count) return null;
-  return (
-    <div className="shop-cartbar">
-      <div className="grow"><b>{cart.count} item(s) in cart</b><div className="small">{money(cart.cart.reduce((s, l) => s + l.qty * l.price, 0), shop.currency)}</div></div>
-      <button className="btn" onClick={() => nav(`/shop/${slug}/cart`)}><ShoppingCart size={18} />View cart</button>
-    </div>
-  );
-}
-function usePicked() {
-  const [picked, setPicked] = useState(() => new Map());
-  return {
-    picked,
-    has: (id) => picked.has(id),
-    toggle: (i) => setPicked((m) => { const n = new Map(m); if (n.has(i.id)) n.delete(i.id); else n.set(i.id, i); return n; }),
-    clear: () => setPicked(new Map())
-  };
-}
-function filterItems(items, q, cat) {
-  const t = q.trim().toLowerCase();
-  return items.filter((i) => (!cat || i.category === cat) && (!t || [i.name, i.code, i.country, i.denomination, i.year_series, i.grade, i.serial_no].join(' ').toLowerCase().includes(t)));
-}
-function Filters({ q, setQ, cat, setCat, categories }) {
-  return (
-    <>
-      <div className="input-wrap"><Search size={18} /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes, coins, year, grade…" aria-label="Search" /></div>
-      {categories.length > 1 && (
-        <div className="chips mt">
-          {[''].concat(categories).map((c) => <button key={c || 'all'} className={'chip ' + (cat === c ? 'on' : '')} onClick={() => setCat(c)}>{c || 'All'}</button>)}
-        </div>
-      )}
-    </>
-  );
-}
-
-/* ---------------- shop home ---------------- */
-export function ShopHome() {
-  const { slug } = useParams();
-  const cart = useCart(slug);
-  const sel = usePicked();
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState('');
-  const d = useLoad(() => get(`/shop/${slug}`), [slug]);
-  const list = useMemo(() => filterItems(d.data?.items || [], q, cat), [d.data, q, cat]);
-  if (d.error && !d.data) return <Closed error={d.error} />;
-  if (!d.data) return <Spinner />;
-  const { shop } = d.data;
-  return (
-    <div className="shop">
-      <ShopHeader shop={shop} slug={slug} count={cart.count} />
-      <div className="shop-hero">
-        <h1>{shop.name}</h1>
-        {shop.note && <p>{shop.note}</p>}
-        <div className="flex gap wrap" style={{ justifyContent: 'center' }}>
-          {shop.whatsapp && <a className="btn wa small" href={`https://wa.me/${shop.whatsapp}?text=${encodeURIComponent('Namaste, I saw your online shop.')}`} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>}
-          {shop.phone && <a className="btn secondary small" href={`tel:${shop.phone}`}><Phone size={16} />Call</a>}
-        </div>
-        {shop.address && <div className="small" style={{ opacity: 0.85, marginTop: 8 }}><MapPin size={12} /> {shop.address}</div>}
-      </div>
-      <div className="shop-body with-bar">
-        <Filters q={q} setQ={setQ} cat={cat} setCat={setCat} categories={d.data.categories} />
-        <p className="tiny t-muted select-tip"><Plus size={12} /> Tap the round button on a product to select many, then buy them together.</p>
-        <ProductGrid items={list} slug={slug} shop={shop} cart={cart} selected={sel.picked} onToggle={sel.toggle} />
-        {!list.length && <div className="card pad center mt t-muted">No products found.</div>}
-      </div>
-      {sel.picked.size ? <SelectBar slug={slug} shop={shop} cart={cart} picked={sel.picked} clear={sel.clear} /> : <CartBar slug={slug} shop={shop} cart={cart} />}
-    </div>
-  );
-}
-
-/* ---------------- product page: the product on top, the rest of the shop below ---------------- */
-function Gallery({ slug, photos, name }) {
-  const ref = useRef(null);
-  const [at, setAt] = useState(0);
-  useEffect(() => { setAt(0); if (ref.current) ref.current.scrollLeft = 0; }, [photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (k) => { const el = ref.current; if (el) el.scrollTo({ left: k * el.clientWidth, behavior: 'smooth' }); };
-  if (!photos.length) return <div className="shop-photo"><Package size={64} /></div>;
-  return (
-    <div className="gallery-wrap">
-      <div className="gallery" ref={ref} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
-        {photos.map((p, k) => <div key={p} className="slide"><img src={photoUrl(slug, p, true)} alt={`${name} – photo ${k + 1}`} loading={k ? 'lazy' : 'eager'} /></div>)}
-      </div>
-      {photos.length > 1 && (
-        <>
-          <div className="dots">{photos.map((p, k) => <button key={p} className={k === at ? 'on' : ''} onClick={() => go(k)} aria-label={`Photo ${k + 1}`} />)}</div>
-          <span className="photo-count">{at + 1} / {photos.length}</span>
-        </>
-      )}
-    </div>
-  );
-}
-
-export function ShopProduct() {
-  const { slug, id } = useParams();
-  const nav = useNavigate();
-  const toast = useToast();
-  const cart = useCart(slug);
-  const sel = usePicked();
-  const d = useLoad(() => get(`/shop/${slug}/items/${id}`), [slug, id]);
-  const all = useLoad(() => get(`/shop/${slug}`), [slug]);
-  const [qty, setQty] = useState(1);
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState('');
-  const touch = useRef(null);
-  useEffect(() => { setQty(1); window.scrollTo(0, 0); }, [id]);
-  const others = useMemo(() => (all.data?.items || []).filter((x) => String(x.id) !== String(id)), [all.data, id]);
-  const list = useMemo(() => filterItems(others, q, cat), [others, q, cat]);
-  if (d.error && !d.data) return <Closed error={d.error} />;
-  if (!d.data) return <Spinner />;
-  const { shop, item: i } = d.data;
-  const url = `${location.origin}/shop/${slug}/p/${i.id}`;
-  const details = [['Code', i.code], ['Category', i.category], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
-    ['Serial no.', i.serial_no], ['Fancy', i.fancy_type], ['Grade', i.grade]].filter(([, x]) => x);
-  // swipe left / right on the details to move to the next / previous product
-  const seq = all.data?.items || [];
-  const pos = seq.findIndex((x) => String(x.id) === String(i.id));
-  const prev = pos > 0 ? seq[pos - 1] : null; const next = pos >= 0 && pos < seq.length - 1 ? seq[pos + 1] : null;
-  const onTouchStart = (e) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; };
-  const onTouchEnd = (e) => {
-    const s0 = touch.current; touch.current = null; if (!s0) return;
-    const t = e.changedTouches[0]; const dx = t.clientX - s0.x; const dy = t.clientY - s0.y;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) { const to = dx < 0 ? next : prev; if (to) nav(`/shop/${slug}/p/${to.id}`, { replace: true }); }
-  };
-  async function shareIt() {
-    const text = `${i.name} – ${money(i.price, shop.currency)}\n${url}`;
-    if (!isApp() && navigator.share) { try { await navigator.share({ title: i.name, text: `${i.name} – ${money(i.price, shop.currency)}`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    await share({ text, target: 'whatsapp' });
-  }
-  const inCart = cart.cart.find((l) => l.id === i.id);
-  return (
-    <div className="shop">
-      <ShopHeader shop={shop} slug={slug} count={cart.count} back={`/shop/${slug}`} />
-      <div className="shop-body narrow with-bar">
-        <div className="card product-card" style={{ overflow: 'hidden' }}>
-          <Gallery slug={slug} photos={i.photos} name={i.name} />
-          <div className="pad" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-            <div className="flex gap" style={{ alignItems: 'flex-start' }}>
-              <h1 style={{ fontSize: 21, margin: '4px 0', flex: 1 }}>{i.name}</h1>
-              <button className="icon-btn" onClick={shareIt} aria-label="Share"><Share2 size={19} /></button>
-            </div>
-            <div className="flex gap" style={{ alignItems: 'center' }}>
-              <b style={{ fontSize: 26, color: 'var(--primary)' }}>{money(i.price, shop.currency)}</b>
-              {i.inStock ? <span className="badge green">In stock{i.stock > 1 ? ` (${i.stock})` : ''}</span> : <span className="badge red">Sold out</span>}
-            </div>
-            {details.length > 0 && <dl className="details mt">{details.map(([k, x]) => <React.Fragment key={k}><dt>{k}</dt><dd>{x}</dd></React.Fragment>)}</dl>}
-            {i.description && <p style={{ whiteSpace: 'pre-line' }}>{i.description}</p>}
-            {i.inStock && i.stock > 1 && (
-              <div className="flex gap mt" style={{ alignItems: 'center' }}>
-                <span className="label" style={{ margin: 0 }}>Quantity</span>
-                <div className="qty-box"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Less"><Minus size={16} /></button><b>{qty}</b><button onClick={() => setQty(Math.min(i.stock, qty + 1))} aria-label="More"><Plus size={16} /></button></div>
-              </div>
-            )}
-            {i.inStock && (
-              <div className="grid two mt">
-                <button className="btn secondary" onClick={() => { cart.add(i, qty); toast(inCart ? 'Cart updated' : 'Added to cart', 'ok'); }}><ShoppingCart size={18} />Add to cart</button>
-                <button className="btn" onClick={() => { if (!inCart) cart.add(i, qty); nav(`/shop/${slug}/cart`); }}>Buy now</button>
-              </div>
-            )}
-            {shop.whatsapp && <a className="btn wa block mt" href={`https://wa.me/${shop.whatsapp}?text=${encodeURIComponent(`Namaste, I am interested in ${i.name} (${i.code})\n${url}`)}`} target="_blank" rel="noreferrer"><MessageCircle size={18} />Ask on WhatsApp</a>}
-            {(prev || next) && (
-              <div className="swipe-nav">
-                {prev ? <Link to={`/shop/${slug}/p/${prev.id}`} replace><ChevronLeft size={16} />Previous</Link> : <span />}
-                <span className="tiny t-muted">Swipe for more</span>
-                {next ? <Link to={`/shop/${slug}/p/${next.id}`} replace>Next<ChevronRight size={16} /></Link> : <span />}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {others.length > 0 && (
-          <div className="more-products">
-            <div className="section-title"><h2>More from {shop.name}</h2><span className="tiny t-muted">{others.length} products</span></div>
-            <div className="swipe-row" aria-label="Swipe through products">
-              {others.slice(0, 12).map((x) => (
-                <Link key={x.id} to={`/shop/${slug}/p/${x.id}`} className="swipe-card">
-                  <div className="img">{x.photos.length ? <img src={photoUrl(slug, x.photos[0])} alt="" loading="lazy" /> : <Package size={30} />}</div>
-                  <div className="tiny bold clamp2">{x.name}</div>
-                  <b className="small" style={{ color: 'var(--primary)' }}>{money(x.price, shop.currency)}</b>
-                </Link>
-              ))}
-            </div>
-            <div className="mt"><Filters q={q} setQ={setQ} cat={cat} setCat={setCat} categories={all.data?.categories || []} /></div>
-            <p className="tiny t-muted select-tip"><Plus size={12} /> Select many products with the round button and order them together.</p>
-            <ProductGrid items={list} slug={slug} shop={shop} cart={cart} selected={sel.picked} onToggle={sel.toggle} />
-            {!list.length && <div className="card pad center mt t-muted">No products found.</div>}
-          </div>
-        )}
-      </div>
-      {sel.picked.size ? <SelectBar slug={slug} shop={shop} cart={cart} picked={sel.picked} clear={sel.clear} /> : <CartBar slug={slug} shop={shop} cart={cart} />}
-    </div>
-  );
 }
 
 /* ---------------- customer sign-up (no email code) / sign in (PIN or email code) ---------------- */
