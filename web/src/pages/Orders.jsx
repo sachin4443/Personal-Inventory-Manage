@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ShoppingBag, Phone, MessageCircle, FileText, Copy, Share2, Store, Users, Eye, IndianRupee, Package, Truck, CheckCircle2, XCircle, MapPin, Clock, Receipt, Trash2, Plus, Send, Pencil, FileCheck2 } from 'lucide-react';
+import { ShoppingBag, RotateCcw, Ban, Phone, MessageCircle, FileText, Copy, Share2, Store, Users, Eye, IndianRupee, Package, Truck, CheckCircle2, XCircle, MapPin, Clock, Receipt, Trash2, Plus, Send, Pencil, FileCheck2 } from 'lucide-react';
 import { get, put, post, del, fileUrl, getBlob } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, PdfSheet, ItemPicker } from '../components';
-import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Chips, Btn, useAction, Switch, Seg, Input } from '../ui';
+import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Chips, Btn, useAction, Switch, Seg, Input, Sheet } from '../ui';
 import { money, dateTime } from '../format';
 import { copyText, share } from '../native';
 import { StatusBadge } from './Shop';
@@ -13,8 +13,10 @@ import { StatusBadge } from './Shop';
 export function OrdersPage() {
   const nav = useNavigate();
   const toast = useToast();
+  const { can } = useApp();
   const [sp] = useSearchParams();
   const [status, setStatus] = useState(sp.get('status') || '');
+  const [cancelling, setCancelling] = useState(null);
   const list = useLoad(() => get('/orders' + (status ? '?status=' + status : '')), [status]);
   const stats = useLoad(() => get('/orders/stats?days=30'), []);
   const st = stats.data;
@@ -53,15 +55,26 @@ export function OrdersPage() {
         {!list.data ? <Spinner /> : list.data.length ? (
           <div className="list">
             {list.data.map((o) => (
-              <button key={o.id} className="row" onClick={() => nav('/orders/' + o.id)}>
-                <div className={'icon-circle ' + (o.status === 'new' ? 'c-orange' : 'c-blue')}><ShoppingBag size={18} /></div>
-                <div className="grow"><div className="title">{o.number} · {o.name}</div><div className="sub">{o.items || '—'}</div><div className="tiny t-muted">{dateTime(o.created_at)}</div></div>
-                <div className="end"><div className="amt">{money(o.total)}</div><StatusBadge s={o.status} business />{o.txn_id && !o.published_at && o.status !== 'cancelled' && <span className="tiny t-primary">not published</span>}</div>
-              </button>
+              <div key={o.id} className="row order-row" role="link" tabIndex={0} onClick={() => nav('/orders/' + o.id)} onKeyDown={(e) => { if (e.key === 'Enter') nav('/orders/' + o.id); }}>
+                <div className={'icon-circle ' + (o.status === 'new' ? 'c-orange' : o.status === 'cancelled' ? 'c-red' : 'c-blue')}><ShoppingBag size={18} /></div>
+                <div className="grow">
+                  <div className="title">{o.number} · {o.name}</div><div className="sub">{o.items || '—'}</div>
+                  {o.status === 'cancelled' && o.cancel_reason && <div className="tiny t-red">Cancelled: {o.cancel_reason}</div>}
+                  <div className="tiny t-muted">{dateTime(o.created_at)}</div>
+                </div>
+                <div className="end">
+                  <div className="amt">{money(o.total)}</div><StatusBadge s={o.status} business />
+                  {o.txn_id && !o.published_at && o.status !== 'cancelled' && <span className="tiny t-primary">not published</span>}
+                  {can('manager') && !['cancelled', 'delivered'].includes(o.status) && (
+                    <button className="btn ghost small t-red row-cancel" onClick={(e) => { e.stopPropagation(); setCancelling(o); }} aria-label={`Cancel order ${o.number}`}><XCircle size={14} />Cancel</button>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
-        ) : <Empty icon={ShoppingBag} title="No online orders yet" text="Share your shop link or a product on WhatsApp. Orders appear here, and you get a notification and an email." />}
+        ) : <Empty icon={ShoppingBag} title={status ? 'No orders here' : 'No online orders yet'} text={status ? 'Try another filter.' : 'Share your shop link or a product on WhatsApp. Orders appear here, and you get a notification and an email.'} />}
       </div>
+      {cancelling && <CancelOrderSheet order={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); list.reload(); stats.reload(); }} />}
     </Layout>
   );
 }
@@ -189,6 +202,45 @@ function InvoiceEditor({ x, cur, onSaved, onCancel }) {
   );
 }
 
+const CANCEL_REASONS = ['Customer cancelled', 'Payment not received', 'Item not available', 'Could not deliver', 'Customer not reachable', 'Duplicate order'];
+
+/** Cancel an order with a reason. The invoice (if any) is deleted and the stock put back; the customer is told by email with the reason. */
+export function CancelOrderSheet({ order, onClose, onDone }) {
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [notify, setNotify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const hasInvoice = !!order.txn_id;
+  const paid = Number(order.paid) || 0;
+  async function go() {
+    setBusy(true);
+    try { await put(`/orders/${order.id}/status`, { status: 'cancelled', reason: reason.trim(), notify }); toast(`Order ${order.number} cancelled`, 'ok'); onDone(); }
+    catch (e) { toast(e, 'err'); } finally { setBusy(false); }
+  }
+  return (
+    <Sheet title={`Cancel order ${order.number}?`} onClose={onClose} footer={
+      <div className="grid two">
+        <button className="btn secondary" onClick={onClose}>Keep order</button>
+        <Btn className="danger" busy={busy} onClick={go}><XCircle size={18} />Cancel order</Btn>
+      </div>}>
+      <div className="small"><b>{order.name}</b> · {money(order.total)}</div>
+      <ul className="small t-muted cancel-what">
+        {hasInvoice && <li>Invoice {order.invoice_number || ''} is deleted from Bills and Khata, and the stock is put back.</li>}
+        {!hasInvoice && <li>No invoice was made, so stock and Khata do not change.</li>}
+        <li>The customer sees “Cancelled” and the reason in their account.</li>
+        <li>You can reopen the order later if needed.</li>
+      </ul>
+      {paid > 0.004 && <div className="warn-box small mb">The customer has paid {money(paid)}. Return the money to them yourself – the payment entry is removed with the invoice.</div>}
+      <div className="label">Reason</div>
+      <div className="chips wrap mb">
+        {CANCEL_REASONS.map((r) => <button key={r} type="button" className={'chip' + (reason === r ? ' on' : '')} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}
+      </div>
+      <Input label="Reason (the customer sees this)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Optional" />
+      {order.email && <Switch label="Email the customer" checked={notify} onChange={setNotify} />}
+    </Sheet>
+  );
+}
+
 export function OrderDetail() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -198,11 +250,15 @@ export function OrderDetail() {
   const [busy, run] = useAction();
   const [editing, setEditing] = useState(false);
   const [pdf, setPdf] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const x = o.data;
   const cur = biz?.currency || '₹';
   async function setStatus(status) {
-    if (status === 'cancelled' && !await confirm({ title: `Cancel order ${x.number}?`, message: x.invoice ? 'The invoice is deleted and the stock is put back. The customer is told by email.' : 'The customer is told by email.', ok: 'Cancel order', danger: true })) return;
     if (await run(() => put(`/orders/${id}/status`, { status }), 'Updated')) o.reload();
+  }
+  async function reopen() {
+    if (!await confirm({ title: `Reopen order ${x.number}?`, message: 'The order goes back to "needs invoice". Make and publish the invoice again. The customer is told by email.', ok: 'Reopen' })) return;
+    if (await run(() => post(`/orders/${id}/reopen`, {}), 'Order reopened')) o.reload();
   }
   async function publish() {
     if (!await confirm({ title: `Publish invoice ${x.invoice.number}?`, message: `${x.name} will see it in their account and get it by email (${x.email}). Total ${money(x.invoice.total)}.`, ok: 'Publish' })) return;
@@ -230,12 +286,23 @@ export function OrderDetail() {
               <div className="small t-muted">{dateTime(x.created_at)} · {x.email}</div>
               <div className="small mt"><MapPin size={13} /> {x.address}</div>
               {x.note && <div className="muted-box small mt">Note: {x.note}</div>}
+              {!cancelled && x.status !== 'delivered' && can('manager') && <button className="btn ghost small t-red mt" onClick={() => setCancelling(true)}><XCircle size={15} />Deal not done? Cancel this order</button>}
               <div className="grid two mt">
                 <a className="btn secondary" href={`tel:${x.phone}`}><Phone size={16} />{x.phone}</a>
                 <a className="btn wa" href={`https://wa.me/${waNum}?text=${encodeURIComponent(`Namaste ${x.name}, thank you for your order ${x.number} at ${biz?.name || ''}.`)}`} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>
               </div>
             </div>
 
+            {cancelled && (
+              <div className="inv-banner mt red">
+                <Ban size={20} />
+                <div style={{ flex: 1 }}>
+                  <b>Order cancelled</b>
+                  <div className="small">{x.cancelled_at ? dateTime(x.cancelled_at) : ''}{x.cancel_reason ? ` · ${x.cancel_reason}` : ''}</div>
+                  {can('manager') && <Btn className="secondary small mt" busy={busy} onClick={reopen}><RotateCcw size={15} />Reopen order</Btn>}
+                </div>
+              </div>
+            )}
             {!cancelled && (
               <div className={'inv-banner mt ' + (!inv ? 'orange' : x.published_at ? 'green' : 'blue')}>
                 {!inv ? <><Clock size={20} /><div><b>Waiting for your confirmation</b><div className="small">Check the items, add GST / delivery charge, preview and generate the invoice.</div></div></>
@@ -302,7 +369,8 @@ export function OrderDetail() {
                 <p className="tiny t-muted">The customer gets an email and a notification for every change.</p>
               </>
             )}
-            {!cancelled && can('manager') && <button className="btn danger secondary block mt" onClick={() => setStatus('cancelled')}><XCircle size={18} />{x.published_at ? 'Cancel order' : 'Reject / cancel order'}</button>}
+            {!cancelled && can('manager') && <button className="btn danger secondary block mt" onClick={() => setCancelling(true)}><XCircle size={18} />{x.published_at ? 'Cancel order' : 'Reject / cancel order'}</button>}
+            {cancelling && <CancelOrderSheet order={{ ...x, invoice_number: inv?.number, paid: inv?.paid }} onClose={() => setCancelling(false)} onDone={() => { setCancelling(false); setEditing(false); o.reload(); }} />}
           </>
         )}
       </div>

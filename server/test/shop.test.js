@@ -245,9 +245,29 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   await owner.post(`/api/orders/${oid}/invoice/publish`, { email: false });
   assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'shipped' })).ok, true);
   assert.match((await customer.get('/api/notifications')).data.list[0].title, /shipped/);
-  assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'cancelled' })).ok, true);
+  assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'cancelled', reason: 'Payment not received', notify: false })).ok, true);
   assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 1, 'cancel puts stock back');
   assert.equal((await owner.get('/api/txns?type=sale')).data.length, 0, 'cancel removes the bill');
+  od = (await owner.get(`/api/orders/${oid}`)).data;
+  assert.equal(od.cancel_reason, 'Payment not received');
+  assert.ok(od.cancelled_at);
+  assert.equal((await owner.get('/api/orders?status=cancelled')).data[0].cancel_reason, 'Payment not received');
+  const myc = (await customer.get(`/api/shop/my/orders/${oid}`)).data;
+  assert.equal(myc.status, 'cancelled');
+  assert.equal(myc.cancel_reason, 'Payment not received');
+  assert.equal(myc.invoice, null);
+  assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'shipped' })).status, 400, 'a cancelled order cannot be shipped');
+  // reopen: waits for a new invoice; only a cancelled order can be reopened
+  assert.equal((await owner.post(`/api/orders/${oid}/reopen`, {})).ok, true);
+  od = (await owner.get(`/api/orders/${oid}`)).data;
+  assert.equal(od.status, 'new');
+  assert.equal(od.cancel_reason, null);
+  assert.equal((await owner.post(`/api/orders/${oid}/reopen`, {})).status, 400);
+  assert.ok([403, 404].includes((await customer.post(`/api/orders/${oid}/reopen`, {})).status), 'a customer cannot reopen');
+  await owner.post(`/api/orders/${oid}/invoice`, form);
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 0, 'new invoice takes stock again');
+  assert.equal((await owner.put(`/api/orders/${oid}/status`, { status: 'cancelled', notify: false })).ok, true);
+  assert.equal((await owner.get(`/api/items/${ids.note}`)).data.stock, 1);
 
   // the website's home page shows the first open shop; private items stay hidden
   assert.equal((await anon.get('/api/shop')).data.slug, 'sita-coins');

@@ -53,6 +53,7 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - **Customer portal** (My account): orders (all / active / completed), invoices to view or download, saved details, PIN and sign-out.
   - An order waits for the business. Under **More → Online orders** the business makes the invoice (GST as CGST + SGST, IGST or tax, delivery charge, discount), previews it, generates it and publishes it. Only then does the customer see it in **My account** and get the PDF by email.
   - Invoices can be edited (and published again), shared, downloaded or deleted. Orders are then shipped, delivered or cancelled.
+  - A deal that does not go through is cancelled from the order list or the order, with a reason the customer sees. The invoice is removed, the stock comes back, and a cancelled order can be reopened.
   - Link previews show the product photo, name and price.
 - **Partners**
   - Anyone who registers a new business (a partner) gets no business access until the site admin approves the request in **Admin → Partner requests** (the admin gets a notification and an email). Until then they can only shop as customers. Staff invited by a business join it at once.

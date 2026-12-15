@@ -262,7 +262,21 @@ exports.SECTIONS = [
           <li><b>Delete invoice</b>: bill hat jaata hai, stock wapas, order phir "needs invoice". (Sirf manager / owner.)</li>
           <li><b>Payment</b>: paisa aane par bill par payment record karein.</li>
           <li>Publish ke baad <b>Shipped → Delivered</b>. Har badlaav par customer ko email + notification.</li>
-          <li><b>Reject / cancel order</b>: stock wapas, customer ko email.</li>
+          <li><b>Reject / cancel order</b>: agle section mein.</li>
+        </ul>`)}
+      ${two(img, 'order-cancel', 'Deal nahi hui – order cancel', `
+        <h3>Deal nahi hui? Order cancel kariye</h3>
+        <ol>
+          <li>More → <b>Online orders</b> mein order ke aage laal <b>Cancel</b> button dabaiye, ya order kholkar <b>"Deal not done? Cancel this order"</b>.</li>
+          <li><b>Reason</b> chuniye: Customer cancelled, Payment not received, Item not available, Could not deliver, Customer not reachable, Duplicate order – ya apna likhiye.</li>
+          <li><b>Cancel order</b> dabaiye.</li>
+        </ol>
+        <ul>
+          <li>Invoice ban chuka ho to woh <b>Bills aur Khata se hat jaata hai</b> aur <b>stock wapas</b> aa jaata hai.</li>
+          <li>Customer ke account mein <b>"Cancelled"</b> aur reason dikhta hai, aur use email + notification jaata hai (chahein to email band kar sakte hain).</li>
+          <li>Customer ne paise de diye the to cancel karte waqt yaad dilaya jaata hai – paisa aapko khud wapas karna hai.</li>
+          <li>Galti se cancel ho gaya? Order kholiye → <b>Reopen order</b>. Order phir "needs invoice" mein aa jaata hai.</li>
+          <li>Upar <b>Cancelled</b> filter se saare cancel orders aur unke reason dikhte hain. Cancel / reopen sirf manager ya owner kar sakte hain.</li>
         </ul>`)}
       ${two(img, 'invoice-pdf', 'Invoice PDF – CGST / SGST aur delivery ke saath', `
         <p>Invoice mein aapka logo, business details, customer ka naam-address, items, <b>CGST + SGST</b> (ya IGST), <b>Delivery charges</b>, total aur total shabdon mein aata hai.</p>

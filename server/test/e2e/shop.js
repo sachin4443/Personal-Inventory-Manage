@@ -182,6 +182,28 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.getByRole('button', { name: 'Sign in', exact: true }).click();
   await cp.waitForSelector('text=My account');
 
+  // 5b. the deal is not done: the owner cancels from the orders list with a reason; the customer sees it; the owner reopens
+  await page.goto(srv.base + '/orders');
+  await page.getByRole('button', { name: 'Cancel order ORD-', exact: false }).first().click().catch(async () => { await page.locator('.row-cancel').first().click(); });
+  await page.waitForSelector('text=Keep order');
+  await page.getByRole('button', { name: 'Payment not received' }).click();
+  await shot(page, '14a-cancel-sheet');
+  await page.locator('.sheet-foot .btn.danger').click();
+  await page.waitForSelector('text=Cancelled: Payment not received');
+  await shot(page, '14b-orders-cancelled');
+  const oc = (await owner.get('/api/orders/1')).data;
+  if (oc.status !== 'cancelled' || oc.cancel_reason !== 'Payment not received') errors.push('cancel from the list: ' + oc.status + ' ' + oc.cancel_reason);
+  if (oc.invoice) errors.push('invoice not removed on cancel');
+  await cp.goto(srv.base + '/account');
+  await cp.waitForSelector('text=Reason: Payment not received');
+  await shot(cp, '14c-customer-cancelled');
+  await page.goto(srv.base + '/orders/1');
+  await page.waitForSelector('text=Order cancelled');
+  await page.getByRole('button', { name: 'Reopen order' }).click();
+  await page.getByRole('button', { name: 'Reopen', exact: true }).click();
+  await page.waitForSelector('text=Waiting for your confirmation');
+  if ((await owner.get('/api/orders/1')).data.status !== 'new') errors.push('reopen');
+
   // 6. a partner registers: no business until the admin approves
   const pp = await browser.newPage({ viewport: { width: 400, height: 860 } });
   pp.on('pageerror', (e) => errors.push('partner page error: ' + e.message));

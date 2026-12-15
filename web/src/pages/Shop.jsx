@@ -354,6 +354,7 @@ function OrderCard({ o, embedded }) {
       ) : o.status !== 'cancelled' && (
         <div className="wait-box mt small"><Clock size={16} /> <span>Items total <b>{money(o.items_total, o.currency)}</b>. Waiting for {o.shop} to confirm and send the invoice.</span></div>
       )}
+      {o.status === 'cancelled' && <div className="warn-box red mt small"><b>This order was cancelled by {o.shop}.</b>{o.cancel_reason ? <> Reason: {o.cancel_reason}</> : null}</div>}
       {!embedded && <OrderSteps status={o.status} published={!!inv} />}
       <div className="flex gap mt" style={{ flexWrap: 'wrap' }}>
         {inv && <button className="btn secondary small" onClick={view}><FileText size={14} />Invoice {inv.number}</button>}

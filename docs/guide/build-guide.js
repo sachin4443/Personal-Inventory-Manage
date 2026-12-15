@@ -225,6 +225,11 @@ const W = 390; const H = 844;
     await pg.getByText('Add GST', { exact: true }).scrollIntoViewIfNeeded();
   });
   await snap('order-new-top', '/orders/2');
+  await snap('order-cancel', '/orders/2', async (pg) => {
+    await pg.getByRole('button', { name: 'Deal not done? Cancel this order' }).click();
+    await pg.getByRole('button', { name: 'Payment not received' }).click();
+  });
+  await page.keyboard.press('Escape');
   // the invoice PDF itself, as a picture
   {
     const od = (await owner.get('/api/orders/1')).data;

@@ -659,3 +659,12 @@ select.input.cell-input { min-width: 130px; padding-right: 22px; }
 .cat-row.sub-row { margin-top: 6px; }
 .cat-chip.sm { padding: 5px 12px; font-size: 12.5px; }
 .cat-chip.sm.on { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--primary); border-color: var(--primary); }
+
+/* cancelled orders */
+.inv-banner.red { background: var(--red-bg); border-color: var(--red); } .inv-banner.red > svg { color: var(--red); }
+.warn-box.red { background: var(--red-bg); color: var(--red); }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.cancel-what { margin: 8px 0 12px; padding-left: 18px; }
+.cancel-what li { margin: 3px 0; }
+.order-row .end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.row-cancel { padding: 4px 8px; min-height: 0; }

@@ -50,7 +50,7 @@ const shopInfo = (b, cfg) => ({ slug: b.shop_slug, name: b.name, address: b.addr
 const shopItem = (i) => ({ ...i, price: i.sale_price, inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined });
 
 const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.items_total, o.created_at, o.updated_at, o.txn_id, o.party_id,
-  o.invoiced_at, o.published_at, t.number AS invoice_number, t.paid, t.total - t.paid AS due`;
+  o.invoiced_at, o.published_at, o.cancel_reason, o.cancelled_at, t.number AS invoice_number, t.paid, t.total - t.paid AS due`;
 const ITEMS_TEXT = `(SELECT string_agg((x->>'item_name') || ' × ' || rtrim(rtrim(x->>'qty', '0'), '.'), ', ') FROM jsonb_array_elements(o.lines) x)`;
 
 /** Order lines with the first photo of each item (and the item's code). */
@@ -88,7 +88,8 @@ module.exports = function shopRoutes(cfg) {
   async function customerView(o) {
     const out = { id: o.id, number: o.number, status: o.status, name: o.name, phone: o.phone, address: o.address, note: o.note, created_at: o.created_at,
       shop: o.shop, shop_slug: o.shop_slug, currency: o.currency, upi_id: o.upi_id, shop_phone: o.shop_phone, shop_whatsapp: o.shop_whatsapp,
-      items_total: Number(o.items_total), total: Number(o.items_total), invoice: null };
+      items_total: Number(o.items_total), total: Number(o.items_total), invoice: null,
+      cancel_reason: o.status === 'cancelled' ? o.cancel_reason : null, cancelled_at: o.status === 'cancelled' ? o.cancelled_at : null };
     if (o.published_at && o.txn_id) {
       const t = await getTxn(o.business_id, o.txn_id);
       out.lines = await withPhotos(t.lines.map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.qty, rate: l.rate, amount: l.amount })));
@@ -400,6 +401,7 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
     if (o.status === 'cancelled') throw bad('This order was cancelled and cannot be changed.');
     if (status === o.status) return { ok: true, status };
     if (status !== 'cancelled' && !o.published_at) throw bad('Make the invoice and publish it first. Publishing confirms the order.');
+    const reason = status === 'cancelled' ? v.str(req.body.reason, { field: 'Reason', max: 300 }) || null : null;
     if (status === 'cancelled') {
       if (req.role === 'staff') throw forbidden('Only a manager or the owner can cancel an order.');
       await db.tx(async (c) => {
@@ -408,24 +410,40 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
           await applyStock(c, req.biz.id, 'sale', lines, -1, { allowNegative: true });
           await c.q('DELETE FROM txns WHERE business_id = $1 AND id = $2', [req.biz.id, o.txn_id]);
         }
-        await c.q(`UPDATE orders SET status = 'cancelled', txn_id = NULL, published_at = NULL, updated_at = now() WHERE id = $1`, [id]);
+        await c.q(`UPDATE orders SET status = 'cancelled', txn_id = NULL, published_at = NULL, invoiced_at = NULL, cancel_reason = $2, cancelled_at = now(), updated_at = now() WHERE id = $1`, [id, reason]);
       });
     } else {
       await db.q('UPDATE orders SET status = $2, updated_at = now() WHERE id = $1', [id, status]);
     }
-    await activity.log(req, 'order.' + status, o.number, '');
+    await activity.log(req, 'order.' + status, o.number, reason || '');
+    await tellCustomer(req, o, status, reason);
+    return { ok: true, status };
+  }));
+
+  /** A cancelled order is opened again: it waits for a new invoice, as when it was placed. */
+  r.post('/:id/reopen', requireBiz('manager'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const o = await loadOrder(req, id);
+    if (o.status !== 'cancelled') throw bad('Only a cancelled order can be reopened.');
+    await db.q(`UPDATE orders SET status = 'new', cancel_reason = NULL, cancelled_at = NULL, updated_at = now() WHERE id = $1`, [id]);
+    await activity.log(req, 'order.reopened', o.number, '');
+    await tellCustomer(req, o, 'new', null);
+    return { ok: true, status: 'new' };
+  }));
+
+  async function tellCustomer(req, o, status, reason) {
     if (o.user_id) {
       if (o.email && v.bool(req.body.notify, true)) {
         try {
           const html = await mailer.layout(`Order ${o.number} ${STATUS_TEXT[status]}`, `<p>Namaste ${mailer.esc(o.name)}, your order <b>${mailer.esc(o.number)}</b> at <b>${mailer.esc(req.biz.name)}</b> is now <b>${STATUS_TEXT[status]}</b>.</p>
+            ${reason ? `<p>Reason: ${mailer.esc(reason)}</p>` : ''}
             ${button(cfg.publicUrl + '/my-orders/' + o.id, 'See my order')}`);
-          await mailer.send({ to: o.email, subject: `Order ${o.number} ${STATUS_TEXT[status]} – ${req.biz.name}`, html, text: `Your order ${o.number} is now ${STATUS_TEXT[status]}.` });
+          await mailer.send({ to: o.email, subject: `Order ${o.number} ${STATUS_TEXT[status]} – ${req.biz.name}`, html, text: `Your order ${o.number} is now ${STATUS_TEXT[status]}.${reason ? ' Reason: ' + reason : ''}` });
         } catch (e) { /* email is optional */ }
       }
-      await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1,NULL,$2,$3,$4)', [o.user_id, `Order ${o.number} ${STATUS_TEXT[status]}`, req.biz.name, `/my-orders/${o.id}`]);
+      await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1,NULL,$2,$3,$4)', [o.user_id, `Order ${o.number} ${STATUS_TEXT[status]}`, reason ? `${req.biz.name}: ${reason}` : req.biz.name, `/my-orders/${o.id}`]);
     }
-    return { ok: true, status };
-  }));
+  }
 
   return r;
 };
