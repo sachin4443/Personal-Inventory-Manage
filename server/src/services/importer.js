@@ -20,6 +20,7 @@ const COLUMNS = {
     code: ['item_id', 'code', 'item_code', 'sku', 'id'],
     name: ['name', 'item', 'item_name', 'title', 'item_title', 'item_title_description', 'product', 'product_name'],
     category: ['category', 'type'],
+    subcategory: ['sub_category', 'subcategory', 'sub_cat', 'sub_type'],
     region: ['region'],
     country: ['country'],
     denomination: ['denomination', 'value'],
@@ -142,12 +143,14 @@ async function run(kind, req, table, { dryRun, mode }) {
   const show = (row, status, label) => { if (out.preview.length < 100) out.preview.push({ row, status, label }); };
   try {
     await db.tx(async (c) => {
-      const cats = new Map((await c.many('SELECT id, lower(name) AS n FROM categories WHERE business_id = $1', [B])).map((x) => [x.n, x.id]));
-      const catId = async (name) => {
+      // categories (and sub categories, keyed by parent) are made when missing
+      const cats = new Map((await c.many('SELECT id, parent_id, lower(name) AS n FROM categories WHERE business_id = $1', [B])).map((x) => [`${x.parent_id || 0}|${x.n}`, x.id]));
+      const catId = async (name, parentId) => {
         const n = String(name || '').trim().slice(0, 60);
         if (!n) return null;
-        if (!cats.has(n.toLowerCase())) cats.set(n.toLowerCase(), (await c.one('INSERT INTO categories(business_id, name) VALUES ($1,$2) RETURNING id', [B, n])).id);
-        return cats.get(n.toLowerCase());
+        const key = `${parentId || 0}|${n.toLowerCase()}`;
+        if (!cats.has(key)) cats.set(key, (await c.one('INSERT INTO categories(business_id, name, parent_id) VALUES ($1,$2,$3) RETURNING id', [B, n, parentId || null])).id);
+        return cats.get(key);
       };
       for (const [i, r] of table.rows.entries()) {
         if (i >= 10000) { note(out.errors, 0, 'Only the first 10,000 rows were read.'); break; }
@@ -185,12 +188,15 @@ async function importItem(c, req, g, catId, mode, prefixes, warn) {
   const category = text(g('category'));
   const b = {
     name: text(g('name')), code: text(g('code')), categoryId: await catId(category ? numis.canon(numis.CATEGORIES, category) : ''),
+    subcategoryId: undefined,
     region: text(g('region')), country: text(g('country')), denomination: text(g('denomination')), yearSeries: text(g('yearSeries')),
     governor: text(g('governor')), serialNo: text(g('serialNo')), fancyType: text(g('fancyType')), grade: text(g('grade')),
     costPrice: number(g('costPrice'), 'cost_price'), salePrice: number(g('salePrice'), 'selling_price'), minStock: number(g('minStock'), 'min_stock'),
     location: text(g('location')), imageRef: text(g('imageRef')), notes: text(g('notes')), description: text(g('description')), unit: text(g('unit')) || undefined,
     active: yes(g('active'))
   };
+  const subName = text(g('subcategory'));
+  if (subName) { if (!b.categoryId) throw bad('sub_category needs a category.'); b.subcategoryId = await catId(subName, b.categoryId); }
   const qty = number(g('qty'), 'qty');
   if (qty !== undefined && qty < 0) throw bad('qty cannot be negative.');
   if (/banknote|note/i.test(category) && !b.serialNo) warn('Banknote without serial_no.');

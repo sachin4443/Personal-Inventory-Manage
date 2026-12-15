@@ -47,6 +47,14 @@ const W = 390; const H = 844;
   const fd0 = new FormData(); fd0.append('file', new Blob([fs.readFileSync(xlsx)]), 'stock.xlsx');
   await owner.post('/api/data/import/items', fd0);
   const items = (await owner.get('/api/items?sort=code')).data;
+  // sub categories
+  const cats = (await owner.get('/api/categories')).data;
+  const catId = (n) => cats.find((c) => c.name === n).id;
+  const rep = (await owner.post('/api/categories', { name: 'Republic India', parentId: catId('Banknote') })).data;
+  await owner.post('/api/categories', { name: 'Fancy number', parentId: catId('Banknote') });
+  const bic = (await owner.post('/api/categories', { name: 'British India', parentId: catId('Coin') })).data;
+  await owner.post('/api/items/bulk-update', { ids: items.filter((i) => /^IND-/.test(i.code)).map((i) => i.id), set: { subcategoryId: rep.id } });
+  await owner.post('/api/items/bulk-update', { ids: items.filter((i) => /^INBC-/.test(i.code)).map((i) => i.id), set: { subcategoryId: bic.id } });
 
   // photos: drawn notes/coins
   const art = await browser.newPage({ viewport: { width: 640, height: 320 }, deviceScaleFactor: 1 });
@@ -145,7 +153,8 @@ const W = 390; const H = 844;
   await snap('home', '/');
   await snap('items', '/items');
   await snap('item-form', '/items/new', async (pg) => {
-    await pg.getByLabel('Category').selectOption({ label: 'Banknote' });
+    await pg.getByLabel('Category', { exact: true }).selectOption({ label: 'Banknote' });
+    await pg.getByLabel('Sub category').selectOption({ label: 'Republic India' });
     await pg.getByRole('button', { name: 'Coin / note details' }).click();
     await pg.getByLabel('Region').selectOption('Indian');
     await pg.getByLabel('Country').fill('India');
@@ -179,6 +188,21 @@ const W = 390; const H = 844;
     await ch.setFiles([img, other]);
     await pg.waitForSelector('text=Upload 1 photo(s)');
   });
+  await snap('items-filter', '/items', async (pg) => {
+    await pg.getByRole('button', { name: 'Filters' }).click();
+    await pg.waitForSelector('text=Date added');
+    await pg.getByRole('button', { name: '₹100–500' }).click();
+    await pg.waitForTimeout(400);
+  });
+  await snap('items-filter-2', null, async (pg) => {
+    await pg.getByText('Date added').scrollIntoViewIfNeeded();
+  });
+  await snap('items-table', '/items', async (pg) => {
+    await pg.evaluate(() => localStorage.setItem('sh_items_view', 'table'));
+    await pg.reload(); await pg.waitForSelector('.itable');
+  });
+  await page.evaluate(() => localStorage.removeItem('sh_items_view'));
+  await snap('categories', '/categories', async (pg) => { await pg.waitForSelector('text=Republic India'); });
   await snap('items-select', '/items?show=all', async (pg) => {
     await pg.getByRole('button', { name: 'Select' }).click();
     await pg.getByText('1 Cent').click(); await pg.getByText('1 Rupee · India · 1985').click();

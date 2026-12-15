@@ -84,18 +84,58 @@ exports.SECTIONS = [
         <ul>
           <li><b>Active</b> switch band = item chhup jaata hai (list, bill aur online shop se), <b>delete nahi hota</b>. Wapas chalu karte hi sab wapas.</li>
           <li><b>Published on website</b> band = item <b>Private</b> – app mein rahega, bas website / shop par nahi dikhega. Naye items by default <b>Published</b> hote hain.</li>
-          <li>Items list mein upar <b>Active / Inactive / Published / Private / No photo / All</b> se filter karein.</li>
+          <li>Items list mein upar ki chips (<b>No photo</b>, <b>Private</b>, <b>Inactive</b>…) ya <b>Filters</b> button se chhaantiye – agla section dekhiye.</li>
           <li>Kai items ek saath: <b>☑ Select</b> → 🌐 (Publish) ya 🔒 (Private).</li>
           <li>Website ka home page kaunsi shop dikhaye: Admin → <b>Website home page</b>.</li>
         </ul>
-        <div class="box">Item bill mein use ho chuka ho to delete karte waqt poochha jaata hai. Behtar hai <b>Inactive</b> kar dein.</div>`)}
+        <div class="box"><b>Delete ab ek hi baar mein:</b> Delete item → ek baar "Delete" dabaiye, item hat jaata hai aur aap seedha Items list par aa jaate hain. Agar item kisi bill mein hai to usi ek sawaal mein bata diya jaata hai (bill waise hi rahega). Bill wale item ko delete ki jagah <b>Inactive</b> karna behtar hai.</div>`)}
       ${two(img, 'items-select', 'Ek saath kai items select', `
         <h3>Ek saath kai items</h3>
         <ol>
           <li>Items par upar <b>☑ (Select)</b> dabaiye.</li>
           <li>Items par tap karke chuniye, ya <b>All</b>.</li>
-          <li>Upar ki patti: <b>🔗 link</b>, <b>👁 Activate</b>, <b>🚫 Deactivate</b>, <b>🗑 Delete</b>.</li>
+          <li>Upar ki patti: <b>✏ Edit</b> (sabki category / price / grade ek saath badlein), <b>🔗 link</b>, <b>🌐 Publish</b>, <b>🔒 Private</b>, <b>👁 Activate</b>, <b>🚫 Deactivate</b>, <b>🗑 Delete</b>.</li>
         </ol>`)}`
+  },
+  {
+    title: 'Product manager: filter, table mein edit, category / sub category',
+    html: (img) => `
+      ${two(img, 'items-filter', 'Items → Filters', `
+        <h3>Filter menu</h3>
+        <p>Items par search ke paas <b>Filters</b> button dabaiye. Jo chunenge, list turant badal jaati hai:</p>
+        <ul>
+          <li><b>Status:</b> Active / Inactive / All, aur Website: Published / Private.</li>
+          <li><b>Photos:</b> No photo, 1 photo, 2+ photos, With photo (har ek ki ginti saath mein).</li>
+          <li><b>Price:</b> No price, With price, Below cost (ghaate wale), No cost price; tayyar range (Under ₹100, ₹100–500, ₹500–2,000…) ya apna <b>Min – Max</b>.</li>
+        </ul>`)}
+      ${two(img, 'items-filter-2', 'Aur filter aur sort', `
+        <ul>
+          <li><b>Category / Sub category</b> – ya "No category" wale items.</li>
+          <li><b>Details:</b> Region, Country, Grade, Year / series.</li>
+          <li><b>Stock:</b> In stock, Low stock, Out of stock.</li>
+          <li><b>Date added:</b> Today, Last 7 / 30 days, This month, ya apni date se date tak.</li>
+          <li><b>Sort:</b> naya / purana, naam, code, price, stock, value, photo, category.</li>
+        </ul>
+        <p>Neeche <b>Show N items</b> dabaiye. Lage hue filter list ke upar chhote chips mein dikhte hain – ✕ se ek hatayein ya <b>Clear all</b>. Upar ki chips (No photo, 1 photo, No price, No category, Private, Low stock, Added this week, Inactive) ek tap mein lagti hain.</p>`)}
+      ${two(img, 'items-table', 'Table view – seedha edit', `
+        <h3>Table mein edit</h3>
+        <p>Search ke paas <b>▦ (table)</b> button dabaiye. Computer par table apne aap khulta hai.</p>
+        <ul>
+          <li><b>Photo</b> box par tap → us item ki photos add / hatayein.</li>
+          <li><b>Naam, Sale price, Cost, Country, Year</b> par click karke likhiye – Enter ya bahar click karte hi save (✓ dikhta hai).</li>
+          <li><b>Category / Sub category</b> dropdown se badlein. Jo nahi hai uske liye dropdown mein <b>+ New category…</b> / <b>+ New sub category…</b> – wahin ban jaati hai aur item par lag jaati hai.</li>
+          <li>Grade, Website (Published / Private) aur Active switch bhi wahin.</li>
+          <li>Row ke aakhir mein <b>Open</b> aur <b>🗑 Delete</b> (ek baar poochta hai).</li>
+          <li>Kai rows ke ☑ lagakar <b>Edit</b>: category, sale price, <b>price % se badhana / ghatana</b> (+10 ya −5), cost, grade, region, country, website, status – sab ek saath.</li>
+        </ul>`)}
+      ${two(img, 'categories', 'More → Categories', `
+        <h3>Category aur Sub category</h3>
+        <ul>
+          <li>More → <b>Categories</b>: har category ke neeche uski sub categories (jaise Banknote → Republic India, Fancy number).</li>
+          <li><b>+ Sub</b> se nayi sub category, pencil se naam badlein, 🗑 se hatayein (items delete nahi hote, bas category khaali ho jaati hai).</li>
+          <li>Naam par tap → us category ke saare items.</li>
+          <li>Sub category har jagah chalti hai: item form, filter, table, Excel import / export (<b>sub_category</b> column) aur online shop (category chunne par sub category ki chips).</li>
+        </ul>`)}`
   },
   {
     title: 'Excel / CSV se import',

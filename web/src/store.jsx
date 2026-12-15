@@ -2,6 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { get, post, setBusiness, setUnauthorizedHandler } from './api';
 import { setCurrency } from './format';
 import { setStatusBar } from './native';
+import { resetCategories } from './catalog';
+
+let lastBiz;
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -47,10 +50,12 @@ export function AppProvider({ children }) {
 
   const acceptMe = useCallback((m) => {
     if (m && m.user) {
-      setBusiness(m.business ? m.business.id : null);
+      const bid = m.business ? m.business.id : null;
+      setBusiness(bid);
+      if (bid !== lastBiz) { lastBiz = bid; resetCategories(); } // categories belong to one business
       setMe(m);
       try { localStorage.setItem('sh_last_email', m.user.email); localStorage.setItem('sh_last_name', m.user.name || ''); } catch (e) { /* ignore */ }
-    } else { setBusiness(null); setMe(null); }
+    } else { setBusiness(null); lastBiz = null; resetCategories(); setMe(null); }
   }, []);
 
   const refreshMe = useCallback(async () => { const m = await get('/auth/me'); acceptMe(m); return m; }, [acceptMe]);

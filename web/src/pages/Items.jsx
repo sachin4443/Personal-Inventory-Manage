@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock } from 'lucide-react';
+import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2 } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile } from '../components';
@@ -8,6 +8,8 @@ import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, In
 import { money, qty, date, today } from '../format';
 import { copyText, share, saveFile } from '../native';
 import { ImportSheet } from '../importer';
+import { useCategories, reloadCategories, CategoryPicker } from '../catalog';
+import { FILTER_KEYS, filterQuery, activeFilters, FilterSheet, ItemTable, BulkEditSheet, PhotoSheet, deleteItem } from './ItemTools';
 
 let metaCache = null;
 export function useItemMeta() {
@@ -16,44 +18,62 @@ export function useItemMeta() {
   return m;
 }
 
-const SHOW = [{ value: 'active', label: 'Active' }, { value: 'published', label: 'Published' }, { value: 'private', label: 'Private' }, { value: 'inactive', label: 'Inactive' }, { value: 'nophoto', label: 'No photo' }, { value: 'all', label: 'All' }];
+const QUICK = [
+  { label: 'No photo', p: { photo: '0' } }, { label: '1 photo', p: { photo: '1' } }, { label: 'No price', p: { price: 'none' } },
+  { label: 'No category', p: { category: 'none' } }, { label: 'Private', p: { shop: '0' } }, { label: 'Low stock', p: { stock: 'low' } },
+  { label: 'Added this week', p: { from: new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10) } }, { label: 'Inactive', p: { show: 'inactive' } }
+];
+const PAGE = 100;
 
 export function ItemsPage() {
   const nav = useNavigate();
   const { can } = useApp();
   const toast = useToast(); const confirm = useConfirm();
+  const cats = useCategories();
+  const meta = useItemMeta();
   const [sp, setSp] = useSearchParams();
-  const [q, setQ] = useState('');
-  const stock = sp.get('stock') || 'all';
-  const show = sp.get('show') || 'active';
-  const [cat, setCat] = useState('');
-  const [sort, setSort] = useState('name');
+  const [q, setQ] = useState(sp.get('q') || '');
+  const [view, setViewState] = useState(() => { try { return localStorage.getItem('sh_items_view') || (window.innerWidth >= 900 ? 'table' : 'list'); } catch (e) { return 'list'; } });
+  const setView = (x) => { setViewState(x); try { localStorage.setItem('sh_items_view', x); } catch (e) { /* ignore */ } };
   const [filters, setFilters] = useState(false);
   const [sel, setSel] = useState(null); // Set when selecting
+  const [shown, setShown] = useState(PAGE);
   const [pdf, setPdf] = useState(false);
   const [linkSheet, setLinkSheet] = useState(false);
+  const [bulk, setBulk] = useState(false);
   const [menu, setMenu] = useState(false);
   const [imp, setImp] = useState(false);
   const [match, setMatch] = useState(false);
+  const [photosOf, setPhotosOf] = useState(null);
   const [uploading, setUploading] = useState(null);
   const quickRef = useRef(null); const quickFor = useRef(null);
-  const cats = useLoad(() => get('/categories'), []);
-  const qs = `sort=${sort}${stock !== 'all' ? '&stock=' + stock : ''}${cat ? '&category=' + cat : ''}${show === 'active' ? '&active=1' : show === 'inactive' ? '&active=0' : show === 'nophoto' ? '&photo=0' : show === 'published' ? '&active=1&shop=1' : show === 'private' ? '&shop=0' : ''}`;
+  // old links: ?show=nophoto|published|private
+  useEffect(() => {
+    const old = sp.get('show');
+    if (old === 'nophoto') setParams({ show: '', photo: '0' });
+    else if (old === 'published') setParams({ show: '', shop: '1' });
+    else if (old === 'private') setParams({ show: '', shop: '0' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const qs = filterQuery(sp);
   const items = useLoad(() => get('/items?' + qs), [qs]);
-  const list = useMemo(() => (items.data || []).filter((i) => !q || [i.name, i.code, i.category, i.serial_no, i.country, i.denomination, i.year_series, i.grade].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q]);
-  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const setParam = (k, v) => { sp.set(k, v); setSp(sp, { replace: true }); };
+  useEffect(() => { setShown(PAGE); }, [qs, q]);
+  const list = useMemo(() => (items.data || []).filter((i) => !q || [i.name, i.code, i.category, i.subcategory, i.serial_no, i.country, i.denomination, i.year_series, i.grade, i.region].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q]);
+  const rows = list.slice(0, shown);
+  const chips = activeFilters(sp, cats);
+  function setParams(patch) {
+    const n = new URLSearchParams(sp);
+    for (const [k, x] of Object.entries(patch)) { if (x === '' || x === null || x === undefined) n.delete(k); else n.set(k, x); }
+    setSp(n, { replace: true });
+  }
+  const quickOn = (p) => Object.entries(p).every(([k, x]) => sp.get(k) === x);
+  const toggle = (id) => setSel((s) => { const n = new Set(s || []); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = (on) => setSel(on ? new Set(list.map((i) => i.id)) : new Set());
+  const replaceRow = (r) => items.setData((d) => (d || []).map((x) => (x.id === r.id ? { ...x, ...r } : x)));
 
   async function bulkDelete() {
     const ids = [...sel];
-    if (!await confirm({ title: `Delete ${ids.length} item(s)?`, message: 'Their photos are deleted too. This cannot be undone. Tip: “Deactivate” hides items without deleting them.', ok: 'Delete', danger: true })) return;
-    try { await post('/items/bulk-delete', { ids }); }
-    catch (e) {
-      if (e.code !== 'CONFLICT') { toast(e, 'err'); return; }
-      if (!await confirm({ title: 'Items are used in bills', message: e.message, ok: 'Delete anyway', danger: true })) return;
-      try { await post('/items/bulk-delete', { ids, force: true }); } catch (e2) { toast(e2, 'err'); return; }
-    }
-    toast('Deleted', 'ok'); setSel(null); items.reload();
+    if (!await confirm({ title: `Delete ${ids.length} item(s)?`, message: 'Their photos are deleted too. Bills that have these items keep their names. This cannot be undone.\n\nTip: “Inactive” hides items without deleting them.', ok: 'Delete', danger: true })) return;
+    try { const r = await post('/items/bulk-delete', { ids, force: true }); toast(`${r.deleted} item(s) deleted`, 'ok'); setSel(null); items.reload(); } catch (e) { toast(e, 'err'); }
   }
   async function bulkActive(active) {
     try { const r = await post('/items/bulk-active', { ids: [...sel], active }); toast(`${r.updated} item(s) ${active ? 'activated' : 'deactivated'}`, 'ok'); setSel(null); items.reload(); } catch (e) { toast(e, 'err'); }
@@ -61,6 +81,7 @@ export function ItemsPage() {
   async function bulkShop(inShop) {
     try { const r = await post('/items/bulk-shop', { ids: [...sel], inShop }); toast(`${r.updated} item(s) ${inShop ? 'published on the website' : 'made private'}`, 'ok'); setSel(null); items.reload(); } catch (e) { toast(e, 'err'); }
   }
+  async function removeOne(i) { if (await deleteItem(i, { confirm, toast })) items.setData((d) => d.filter((x) => x.id !== i.id)); }
   async function quickUpload(files) {
     const it = quickFor.current;
     if (!it || !files.length) return;
@@ -71,83 +92,103 @@ export function ItemsPage() {
     } catch (e) { toast(e, 'err'); } finally { setUploading(null); }
   }
   async function exportXlsx() { setMenu(false); try { const f = await getBlob('/data/export/items.xlsx'); await saveFile(f.blob, f.name); } catch (e) { toast(e, 'err'); } }
+  const selecting = view === 'table' ? sel && sel.size > 0 : !!sel;
 
   return (
     <Layout>
       <TopBar title="Items" right={<>
         {can('staff') && <TbBtn icon={Upload} label="Import / photos" onClick={() => setMenu(true)} />}
         <TbBtn icon={Download} label="Export PDF" onClick={() => setPdf(true)} />
-        <TbBtn icon={sel ? X : CheckSquare} label={sel ? 'Cancel selection' : 'Select'} onClick={() => setSel(sel ? null : new Set())} />
+        {view === 'list' && <TbBtn icon={sel ? X : CheckSquare} label={sel ? 'Cancel selection' : 'Select'} onClick={() => setSel(sel ? null : new Set())} />}
       </>} />
-      <div className="page">
-        {sel && (
+      <div className={'page' + (view === 'table' ? ' wide' : '')}>
+        {selecting && (
           <div className="selectbar">
             <b style={{ flex: 1 }}>{sel.size} selected</b>
-            <button className="btn" onClick={() => setSel(new Set(list.map((i) => i.id)))}>All</button>
-            <button className="btn" disabled={!sel.size} onClick={() => setLinkSheet(true)} aria-label="Link"><Link2 size={16} /></button>
+            <button className="btn" onClick={() => setSel(new Set(list.map((i) => i.id)))}>All {list.length}</button>
+            {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => setBulk(true)} title="Change category, price…"><Pencil size={16} /><span className="hide-sm">Edit</span></button>}
+            <button className="btn" disabled={!sel.size} onClick={() => setLinkSheet(true)} aria-label="Link" title="Share link"><Link2 size={16} /></button>
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkShop(true)} aria-label="Publish on website" title="Publish on website"><Globe size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkShop(false)} aria-label="Make private" title="Make private"><Lock size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkActive(true)} aria-label="Activate" title="Activate"><Eye size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkActive(false)} aria-label="Deactivate" title="Deactivate"><EyeOff size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={bulkDelete} aria-label="Delete"><Trash2 size={16} /></button>}
+            <button className="btn" onClick={() => setSel(view === 'table' ? new Set() : null)} aria-label="Clear selection"><X size={16} /></button>
           </div>
         )}
-        <div className="flex gap">
-          <SearchBox value={q} onChange={setQ} placeholder="Search name, code, serial…" />
-          <button className="icon-btn" style={{ width: 46, height: 46 }} aria-label="Filters" onClick={() => setFilters(true)}><SlidersHorizontal size={20} /></button>
+        <div className="items-toolbar">
+          <SearchBox value={q} onChange={setQ} placeholder="Search name, code, serial, country…" />
+          <button className={'btn secondary filter-btn' + (chips.length ? ' on' : '')} onClick={() => setFilters(true)} aria-label="Filters"><SlidersHorizontal size={18} /><span>Filters</span>{chips.length > 0 && <span className="fcount">{chips.length}</span>}</button>
+          <div className="view-switch" role="tablist" aria-label="View">
+            <button role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} title="Cards"><LayoutList size={18} /></button>
+            <button role="tab" aria-selected={view === 'table'} className={view === 'table' ? 'on' : ''} onClick={() => { setView('table'); if (!sel) setSel(new Set()); }} title="Table (edit here)"><Table2 size={18} /></button>
+          </div>
         </div>
-        <div className="mt"><Chips value={show} onChange={(v) => setParam('show', v)} options={SHOW} /></div>
-        <div className="mt"><Chips value={stock} onChange={(v) => setParam('stock', v)} options={[{ value: 'all', label: 'Any stock' }, { value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }]} /></div>
+        <div className="chips mt quick-chips">
+          {QUICK.map((x) => <button key={x.label} type="button" className={'chip' + (quickOn(x.p) ? ' on' : '')} onClick={() => setParams(quickOn(x.p) ? Object.fromEntries(Object.keys(x.p).map((k) => [k, ''])) : x.p)}>{x.label}</button>)}
+        </div>
+        {chips.length > 0 && (
+          <div className="fchips">
+            {chips.map((c) => <button key={c.label} className="fchip" onClick={() => setParams(Object.fromEntries(c.keys.map((k) => [k, ''])))}>{c.label}<X size={13} /></button>)}
+            <button className="btn ghost small" onClick={() => setParams(Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])))}>Clear all</button>
+          </div>
+        )}
         <ErrorBox error={items.error} onRetry={items.reload} />
         {items.loading && !items.data ? <Spinner /> : list.length ? (
           <>
-            <div className="small t-muted mb">{list.length} item(s) · Value {money(list.reduce((s, i) => s + i.stock * i.cost_price, 0))}
-              {show === 'nophoto' && can('staff') && <> · <button className="mini-btn" onClick={() => setMatch(true)}><Images size={14} />Add many photos by file name</button></>}</div>
-            <div className="list">
-              {list.map((i) => (
-                <div key={i.id} className={'row ' + (sel && sel.has(i.id) ? 'selected ' : '') + (i.active ? '' : 'inactive')} role="button" tabIndex={0}
-                  onClick={() => (sel ? toggle(i.id) : nav('/items/' + i.id))} onKeyDown={(e) => { if (e.key === 'Enter') (sel ? toggle(i.id) : nav('/items/' + i.id)); }}>
-                  {sel && <input type="checkbox" readOnly checked={sel.has(i.id)} style={{ width: 20, height: 20, accentColor: 'var(--primary)' }} />}
-                  <div className="thumb">{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" loading="lazy" /> : <Package size={22} />}</div>
-                  <div className="grow">
-                    <div className="title">{i.name} {!i.active && <span className="badge">Inactive</span>}{i.active && !i.in_shop && <span className="badge private"><Lock size={10} /> Private</span>}</div>
-                    <div className="sub">{i.code}{i.category ? ' · ' + i.category : ''}{i.grade ? ' · ' + i.grade : ''}{i.serial_no ? ' · #' + i.serial_no : ''}</div>
-                    <div className="small"><span className={i.stock <= 0 ? 't-red bold' : i.min_stock > 0 && i.stock <= i.min_stock ? 't-orange bold' : 't-muted'}>Stock {qty(i.stock)} {i.unit}</span> · <b className="t-green">{money(i.sale_price)}</b>{i.photo_count > 1 ? <span className="t-muted"> · {i.photo_count} photos</span> : ''}</div>
+            <div className="small t-muted mb mt">{list.length} item(s) · Stock value {money(list.reduce((s, i) => s + i.stock * i.cost_price, 0))} · Sale value {money(list.reduce((s, i) => s + i.stock * i.sale_price, 0))}
+              {sp.get('photo') === '0' && can('staff') && <> · <button className="mini-btn" onClick={() => setMatch(true)}><Images size={14} />Add many photos by file name</button></>}
+              {view === 'table' && can('staff') && <span className="hide-sm"> · Click a cell to change it – it saves by itself.</span>}</div>
+            {view === 'table' ? (
+              <ItemTable rows={rows} canEdit={can('staff')} canManage={can('manager')} sel={sel || new Set()} toggle={toggle} toggleAll={toggleAll}
+                onRow={replaceRow} onOpen={(i) => nav('/items/' + i.id)} onDelete={removeOne} onPhotos={setPhotosOf} grades={meta?.grades} />
+            ) : (
+              <div className="list">
+                {rows.map((i) => (
+                  <div key={i.id} className={'row ' + (sel && sel.has(i.id) ? 'selected ' : '') + (i.active ? '' : 'inactive')} role="button" tabIndex={0}
+                    onClick={() => (sel ? toggle(i.id) : nav('/items/' + i.id))} onKeyDown={(e) => { if (e.key === 'Enter') (sel ? toggle(i.id) : nav('/items/' + i.id)); }}>
+                    {sel && <input type="checkbox" readOnly checked={sel.has(i.id)} style={{ width: 20, height: 20, accentColor: 'var(--primary)' }} />}
+                    <div className="thumb">{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" loading="lazy" /> : <Package size={22} />}</div>
+                    <div className="grow">
+                      <div className="title">{i.name} {!i.active && <span className="badge">Inactive</span>}{i.active && !i.in_shop && <span className="badge private"><Lock size={10} /> Private</span>}</div>
+                      <div className="sub">{i.code}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.grade ? ' · ' + i.grade : ''}{i.serial_no ? ' · #' + i.serial_no : ''}</div>
+                      <div className="small"><span className={i.stock <= 0 ? 't-red bold' : i.min_stock > 0 && i.stock <= i.min_stock ? 't-orange bold' : 't-muted'}>Stock {qty(i.stock)} {i.unit}</span> · {Number(i.sale_price) > 0 ? <b className="t-green">{money(i.sale_price)}</b> : <b className="t-orange">No price</b>}{i.photo_count > 1 ? <span className="t-muted"> · {i.photo_count} photos</span> : ''}</div>
+                    </div>
+                    {!i.thumb_id && !sel && can('staff') && (
+                      <button className="mini-btn" onClick={(e) => { e.stopPropagation(); quickFor.current = i; quickRef.current.click(); }} disabled={uploading?.id === i.id}>
+                        {uploading?.id === i.id ? <><span className="spin" />{uploading.text}</> : <><Camera size={14} />Photo</>}
+                      </button>
+                    )}
                   </div>
-                  {!i.thumb_id && !sel && can('staff') && (
-                    <button className="mini-btn" onClick={(e) => { e.stopPropagation(); quickFor.current = i; quickRef.current.click(); }} disabled={uploading?.id === i.id}>
-                      {uploading?.id === i.id ? <><span className="spin" />{uploading.text}</> : <><Camera size={14} />Photo</>}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
+            {list.length > shown && <button className="btn secondary block mt" onClick={() => setShown(shown + PAGE * 2)}>Show more ({list.length - shown} more)</button>}
           </>
         ) : !items.loading && (
-          <Empty icon={Package} title={q || stock !== 'all' || cat || show !== 'active' ? 'No matching items' : 'No items yet'} text={q ? 'Try another search.' : 'Add your first item, or import your Excel sheet.'}
-            action={can('staff') && <div className="flex gap" style={{ justifyContent: 'center' }}><button className="btn" onClick={() => nav('/items/new')}>Add item</button><button className="btn secondary" onClick={() => setImp(true)}><FileSpreadsheet size={18} />Import Excel</button></div>} />
+          <Empty icon={Package} title={q || chips.length ? 'No matching items' : 'No items yet'} text={q || chips.length ? 'Change the search or the filters.' : 'Add your first item, or import your Excel sheet.'}
+            action={chips.length ? <button className="btn secondary" onClick={() => setParams(Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])))}>Clear filters</button>
+              : can('staff') && <div className="flex gap" style={{ justifyContent: 'center' }}><button className="btn" onClick={() => nav('/items/new')}>Add item</button><button className="btn secondary" onClick={() => setImp(true)}><FileSpreadsheet size={18} />Import Excel</button></div>} />
         )}
       </div>
       <input ref={quickRef} type="file" accept="image/*" multiple hidden onChange={(e) => { quickUpload(e.target.files); e.target.value = ''; }} />
-      {can('staff') && !sel && <Fab label="Add item" onClick={() => nav('/items/new')} />}
+      {can('staff') && !selecting && <Fab label="Add item" onClick={() => nav('/items/new')} />}
       {menu && (
         <Sheet title="Import & photos" onClose={() => setMenu(false)}>
           <div className="list">
-            <button className="row" onClick={() => { setMenu(false); setImp(true); }}><div className="icon-circle c-green"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">Import items from Excel / CSV</div><div className="sub">Your NUMISPRO template works directly</div></div></button>
+            <button className="row" onClick={() => { setMenu(false); setImp(true); }}><div className="icon-circle c-green"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">Import items from Excel / CSV</div><div className="sub">Your NUMISPRO template works directly (also a sub_category column)</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
-            <button className="row" onClick={() => { setMenu(false); setParam('show', 'nophoto'); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
+            <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
+            <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
             <button className="row" onClick={exportXlsx}><div className="icon-circle c-purple"><Download size={18} /></div><div className="grow"><div className="title">Export items to Excel</div></div></button>
           </div>
         </Sheet>
       )}
-      {imp && <ImportSheet kind="items" onClose={() => setImp(false)} onDone={() => items.reload()} />}
+      {imp && <ImportSheet kind="items" onClose={() => setImp(false)} onDone={() => { items.reload(); reloadCategories(); }} />}
       {match && <PhotoMatchSheet onClose={() => setMatch(false)} onDone={() => items.reload()} />}
-      {filters && (
-        <Sheet title="Filter & sort" onClose={() => setFilters(false)} footer={<button className="btn block" onClick={() => setFilters(false)}>Done</button>}>
-          <Select label="Category" value={cat} onChange={(e) => setCat(e.target.value)} options={[{ value: '', label: 'All categories' }, ...(cats.data || []).map((c) => ({ value: c.id, label: `${c.name} (${c.items})` }))]} />
-          <Select label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)} options={[{ value: 'name', label: 'Name (A–Z)' }, { value: 'new', label: 'Newest first' }, { value: 'stock', label: 'Lowest stock first' }, { value: 'value', label: 'Highest stock value' }, { value: 'code', label: 'Item code' }]} />
-        </Sheet>
-      )}
+      {filters && <FilterSheet sp={sp} setParams={setParams} count={items.data ? list.length : null} onClose={() => setFilters(false)} />}
+      {bulk && <BulkEditSheet ids={[...sel]} grades={meta?.grades} onClose={() => setBulk(false)} onDone={() => { setBulk(false); items.reload(); reloadCategories(); }} />}
+      {photosOf && <PhotoSheet item={photosOf} onClose={() => setPhotosOf(null)} onChanged={() => items.reload()} />}
       {pdf && <PdfSheet title="Inventory PDF" onClose={() => setPdf(false)} text="Inventory list" loader={() => getBlob('/reports/stock?format=pdf')} />}
       {linkSheet && <LinkSheet ids={[...sel]} onClose={() => setLinkSheet(false)} onDone={() => setSel(null)} />}
     </Layout>
@@ -238,7 +279,7 @@ export function LinkSheet({ ids, onClose, onDone }) {
 }
 
 const UNITS = ['pcs', 'note', 'coin', 'set', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'pair', 'bag'];
-const EMPTY = { name: '', code: '', categoryId: '', unit: 'pcs', costPrice: '', salePrice: '', openingStock: '', minStock: '', location: '', description: '', notes: '',
+const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pcs', costPrice: '', salePrice: '', openingStock: '', minStock: '', location: '', description: '', notes: '',
   region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true };
 
 export function ItemForm() {
@@ -248,10 +289,9 @@ export function ItemForm() {
   const { biz } = useApp();
   const meta = useItemMeta();
   const isNew = !id;
-  const cats = useLoad(() => get('/categories'), []);
+  const cats = useCategories();
   const existing = useLoad(() => (isNew ? Promise.resolve(null) : get('/items/' + id)), [id]);
   const [f, setF] = useState(EMPTY);
-  const [newCat, setNewCat] = useState(null);
   const [numis, setNumis] = useState(false);
   const [photos, setPhotos] = useState([]); // new item: photos picked before saving
   const [progress, setProgress] = useState('');
@@ -260,20 +300,20 @@ export function ItemForm() {
   useEffect(() => {
     if (existing.data) {
       const i = existing.data;
-      setF({ name: i.name, code: i.code, categoryId: i.category_id || '', unit: i.unit, costPrice: i.cost_price, salePrice: i.sale_price, openingStock: '', minStock: i.min_stock || '', location: i.location, description: i.description, notes: i.notes,
+      setF({ name: i.name, code: i.code, categoryId: i.category_id || '', subcategoryId: i.subcategory_id || '', unit: i.unit, costPrice: i.cost_price, salePrice: i.sale_price, openingStock: '', minStock: i.min_stock || '', location: i.location, description: i.description, notes: i.notes,
         region: i.region || '', country: i.country || '', denomination: i.denomination || '', yearSeries: i.year_series || '', governor: i.governor || '', serialNo: i.serial_no || '', fancyType: i.fancy_type || '', grade: i.grade || '', imageRef: i.image_ref || '', active: i.active, inShop: i.in_shop });
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
   }, [existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const catName = ((cats.data || []).find((c) => String(c.id) === String(f.categoryId)) || {}).name || '';
+  const catName = cats.name(f.categoryId);
   const prefix = meta && meta.prefixes[`${catName}|${f.region}`];
   const margin = Number(f.salePrice) - Number(f.costPrice);
   const autoName = [f.denomination, f.country, f.yearSeries].filter(Boolean).join(' · ');
   async function save(e) {
     e.preventDefault();
-    const body = { ...f, categoryId: f.categoryId || null };
+    const body = { ...f, categoryId: f.categoryId || null, subcategoryId: f.subcategoryId || null };
     if (!isNew) delete body.openingStock;
     const r = await run(async () => {
       const item = isNew ? await post('/items', body) : await put('/items/' + id, body);
@@ -283,12 +323,8 @@ export function ItemForm() {
     }, isNew ? 'Item added' : 'Saved');
     if (r) nav(isNew ? '/items/' + r.id : -1, { replace: isNew });
   }
-  async function addCategory() {
-    if (!newCat || !newCat.trim()) return;
-    try { const c = await post('/categories', { name: newCat.trim() }); await cats.reload(); setF({ ...f, categoryId: c.id }); setNewCat(null); } catch (e) { toast(e, 'err'); }
-  }
   async function addTemplateCategories() {
-    try { for (const n of meta.categories) if (!(cats.data || []).find((c) => c.name.toLowerCase() === n.toLowerCase())) await post('/categories', { name: n }); await cats.reload(); toast('Categories added', 'ok'); } catch (e) { toast(e, 'err'); }
+    try { for (const n of meta.categories) if (!cats.tops.find((c) => c.name.toLowerCase() === n.toLowerCase())) await post('/categories', { name: n }); await cats.reload(); toast('Categories added', 'ok'); } catch (e) { toast(e, 'err'); }
   }
   const opts = (list) => [{ value: '', label: '—' }, ...(list || []).map((x) => ({ value: x, label: x }))];
   if (!isNew && !existing.data) return <Layout><TopBar title="Edit item" back /><div className="page"><ErrorBox error={existing.error} />{existing.loading && <Spinner />}</div></Layout>;
@@ -302,12 +338,8 @@ export function ItemForm() {
             <Input label="Item code" value={f.code} onChange={set('code')} maxLength={40} placeholder={isNew ? (prefix ? `Auto: ${prefix}-000…` : 'Auto') : ''} />
             <Select label="Unit" value={f.unit} onChange={set('unit')} options={UNITS.concat(f.unit && !UNITS.includes(f.unit) ? [f.unit] : [])} />
           </div>
-          <Select label="Category" value={f.categoryId} onChange={(e) => (e.target.value === '__new' ? setNewCat('') : setF({ ...f, categoryId: e.target.value }))}
-            options={[{ value: '', label: '— None —' }, ...(cats.data || []).map((c) => ({ value: c.id, label: c.name })), { value: '__new', label: '+ New category…' }]} />
-          {newCat !== null && (
-            <div className="flex gap mb"><input className="input" autoFocus placeholder="New category name" value={newCat} onChange={(e) => setNewCat(e.target.value)} /><button type="button" className="btn" onClick={addCategory}>Add</button></div>
-          )}
-          {meta && cats.data && !meta.categories.every((n) => cats.data.find((c) => c.name.toLowerCase() === n.toLowerCase())) && (
+          <CategoryPicker categoryId={f.categoryId} subcategoryId={f.subcategoryId} onChange={(x) => setF((p) => ({ ...p, categoryId: x.categoryId || '', subcategoryId: x.subcategoryId || '' }))} />
+          {meta && cats.ready && !meta.categories.every((n) => cats.tops.find((c) => c.name.toLowerCase() === n.toLowerCase())) && (
             <button type="button" className="mini-btn mb" onClick={addTemplateCategories}><Plus size={14} />Add categories Banknote, Coin, Set, Other</button>
           )}
           <div className="row2">
@@ -384,14 +416,9 @@ export function ItemDetail() {
   const [link, setLink] = useState(false);
   const [sharing, setSharing] = useState(false);
   const i = it.data;
+  // one confirmation, one request (the server keeps old bills readable)
   async function remove() {
-    if (!await confirm({ title: 'Delete item?', message: `${i.name}\n\nTip: “Active” off hides it without deleting.`, ok: 'Delete', danger: true })) return;
-    try { await del('/items/' + id); }
-    catch (e) {
-      if (e.code !== 'CONFLICT' || !await confirm({ title: 'Item is used in bills', message: e.message, ok: 'Delete anyway', danger: true })) { if (e.code !== 'CONFLICT') toast(e, 'err'); return; }
-      try { await del('/items/' + id, { force: true }); } catch (e2) { toast(e2, 'err'); return; }
-    }
-    toast('Deleted', 'ok'); nav('/items', { replace: true });
+    if (await deleteItem(i, { confirm, toast })) nav('/items', { replace: true });
   }
   async function patch(body, msg) {
     try { const r = await put('/items/' + id, body); it.setData((d) => ({ ...d, ...r })); toast(msg, 'ok'); } catch (e) { toast(e, 'err'); }
@@ -413,7 +440,7 @@ export function ItemDetail() {
       await share({ text: shareText, blob, name: `${i.code || 'item'}.jpg`, target: 'whatsapp' });
     } catch (e) { toast(e, 'err'); } finally { setSharing(false); }
   }
-  const details = i ? [['Region', i.region], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
+  const details = i ? [['Category', i.category], ['Sub category', i.subcategory], ['Region', i.region], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
     ['Serial no.', i.serial_no], ['Fancy', i.fancy_type], ['Grade', i.grade], ['Image file', i.image_ref]].filter(([, x]) => x) : [];
   return (
     <Layout>
@@ -425,7 +452,7 @@ export function ItemDetail() {
             <div className="card pad">
               <FileGallery files={photoFiles} ownerType="item" ownerId={i.id} kind="photo" onChange={it.reload} canEdit={can('staff')} />
               <h2 className="mt" style={{ fontSize: 20 }}>{i.name} {!i.active && <span className="badge">Inactive</span>}</h2>
-              <div className="small t-muted">{i.code}{i.category ? ' · ' + i.category : ''}{i.location ? ' · ' + i.location : ''}</div>
+              <div className="small t-muted">{i.code}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.location ? ' · ' + i.location : ''}</div>
               {i.description && <p className="small" style={{ whiteSpace: 'pre-line' }}>{i.description}</p>}
               {details.length > 0 && <dl className="details mt">{details.map(([k, x]) => <React.Fragment key={k}><dt>{k}</dt><dd>{x}</dd></React.Fragment>)}</dl>}
               <div className="grid three mt">

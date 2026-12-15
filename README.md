@@ -36,7 +36,10 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - Stock, cost and sale price, categories, photos, and low-stock alerts.
   - Coin and note details (region, country, denomination, year, governor, serial, fancy number, grade) with automatic codes such as `IND-000001`, following the NUMISPRO template.
   - Several photos at once, a quick photo upload for items without one, and photos matched to items by file name.
-  - Active / inactive / delete, one at a time or for many items together.
+  - Categories with sub categories (one level), used everywhere: item form, filters, table, import / export (`sub_category` column) and the online shop.
+  - A filter menu: photos (none, one, two or more), price (none, below cost, ranges or your own min / max), category and sub category, region, country, grade, year, stock, date added, website and status, with sort. Filters stay in the address, so a filtered list can be bookmarked.
+  - A table view where name, prices, category, sub category (with **+ New** right in the list), grade, country, year, website and status are changed in place, and photos are added from the row. Many rows can be changed at once, including prices by a percentage.
+  - Active / inactive / delete, one at a time or for many items together. Delete asks once, also for items that are in bills.
   - Stock adjustments, and public catalogue links you can share with customers.
 - **Excel / CSV import and export**
   - Items (the NUMISPRO template), customers & vendors, and expenses.
@@ -102,6 +105,6 @@ cd server && DB_PASSWORD=... node test/e2e/pages.js
 
 - Run the server and the web app with the first two commands. `npm run dev` opens the web app on :5173 and proxies `/api` to :5310.
 - `npm test` runs the API tests against a local PostgreSQL.
-- `node test/e2e/pages.js` is the browser test of every page.
+- `node test/e2e/pages.js` is the browser test of every page; `node test/e2e/items.js` tests the filter menu, the table and delete.
 
 Android: see [docs/ANDROID.md](docs/ANDROID.md). Security notes: [docs/SECURITY.md](docs/SECURITY.md).

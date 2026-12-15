@@ -16,7 +16,7 @@ import { useCart, money, photoUrl, Closed } from './Shop';
    whole (nothing cropped, no swiping needed).
    ====================================================================== */
 
-const SPECS = [['Code', 'code'], ['Category', 'category'], ['Country', 'country'], ['Denomination', 'denomination'], ['Year / series', 'year_series'],
+const SPECS = [['Code', 'code'], ['Category', 'category'], ['Type', 'subcategory'], ['Country', 'country'], ['Denomination', 'denomination'], ['Year / series', 'year_series'],
   ['Governor', 'governor'], ['Serial no.', 'serial_no'], ['Fancy number', 'fancy_type'], ['Grade', 'grade']];
 const PAGE = 40;
 
@@ -48,6 +48,7 @@ export function Storefront({ slug, productId, home }) {
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState('new');
   const [inStock, setInStock] = useState(false);
+  const [sub, setSub] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [picked, setPicked] = useState(() => new Map());
   const more = useRef(null);
@@ -56,13 +57,13 @@ export function Storefront({ slug, productId, home }) {
   const items = d.data?.items || [];
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const out = items.filter((i) => (!cat || i.category === cat) && (!inStock || i.inStock)
+    const out = items.filter((i) => (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
       && (!t || [i.name, i.code, i.country, i.denomination, i.year_series, i.grade, i.serial_no, i.fancy_type, i.governor].join(' ').toLowerCase().includes(t)));
     if (sort === 'low') out.sort((a, b) => a.price - b.price);
     if (sort === 'high') out.sort((a, b) => b.price - a.price);
     return out;
-  }, [items, q, cat, sort, inStock]);
-  useEffect(() => { setShown(PAGE); }, [q, cat, sort, inStock]);
+  }, [items, q, cat, sub, sort, inStock]);
+  useEffect(() => { setShown(PAGE); }, [q, cat, sub, sort, inStock]);
   useEffect(() => {
     const el = more.current;
     if (!el || shown >= list.length) return undefined;
@@ -106,8 +107,13 @@ export function Storefront({ slug, productId, home }) {
         <div className="store-tools-in">
           <div className="store-search mobile-only"><Search size={18} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes, coins, year, serial…" aria-label="Search products" /></div>
           <div className="cat-row">
-            {[''].concat(cats).map((c) => <button key={c || 'all'} className={'cat-chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c || 'All'}</button>)}
+            {[''].concat(cats).map((c) => <button key={c || 'all'} className={'cat-chip' + (cat === c ? ' on' : '')} onClick={() => { setCat(c); setSub(''); }}>{c || 'All'}</button>)}
           </div>
+          {cat && (d.data.subcategories?.[cat] || []).length > 0 && (
+            <div className="cat-row sub-row">
+              {[''].concat(d.data.subcategories[cat]).map((c) => <button key={c || 'all'} className={'cat-chip sm' + (sub === c ? ' on' : '')} onClick={() => setSub(c)}>{c || `All ${cat}`}</button>)}
+            </div>
+          )}
           <div className="tool-row">
             <span className="small t-muted">{list.length} product{list.length === 1 ? '' : 's'}</span>
             <label className="stock-toggle"><input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} /> In stock only</label>
@@ -191,7 +197,7 @@ function ProductCard({ i, slug, shop, cart, picked, onPick, onOpen }) {
         </button>
       )}
       <div className="p-body">
-        {i.category && <span className="p-cat">{i.category}</span>}
+        {i.category && <span className="p-cat">{i.subcategory ? `${i.category} › ${i.subcategory}` : i.category}</span>}
         <button type="button" className="p-name" onClick={() => onOpen(i)}>{i.name}</button>
         {meta && <span className="p-meta">{meta}</span>}
         <div className="p-foot">
@@ -299,7 +305,7 @@ function ProductView({ slug, shop, id, items, cart, base, onClose }) {
         <div className="pv-body">
           <div className="pv-media"><PhotoBoard slug={slug} photos={i.photos} name={i.name} onZoom={setZoom} /></div>
           <div className="pv-info" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-            <div className="pv-crumbs">{[i.category, i.code].filter(Boolean).join(' · ')}</div>
+            <div className="pv-crumbs">{[i.category, i.subcategory, i.code].filter(Boolean).join(' · ')}</div>
             <h1 className="pv-name">{i.name}</h1>
             <div className="pv-price-row">
               <span className="pv-price">{money(i.price, shop.currency)}</span>

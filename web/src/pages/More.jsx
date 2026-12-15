@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package } from 'lucide-react';
+import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
+import { useCategories } from '../catalog';
 import { Layout, TopBar, Fab, Avatar, SignOutRow } from '../components';
 import { Spinner, Empty, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
@@ -115,44 +116,70 @@ export function NotificationsPage() {
 
 export function CategoriesPage() {
   const { can } = useApp();
+  const nav = useNavigate();
   const toast = useToast(); const confirm = useConfirm();
-  const list = useLoad(() => get('/categories'), []);
-  const [form, setForm] = useState(null);
+  const cats = useCategories();
+  const [form, setForm] = useState(null); // { id?, name, color, parentId? }
+  const [open, setOpen] = useState({});
   const [busy, run] = useAction();
   async function save() {
     const r = await run(() => (form.id ? put('/categories/' + form.id, form) : post('/categories', form)), 'Saved');
-    if (r) { setForm(null); list.reload(); }
+    if (r) { setForm(null); cats.reload(); if (form.parentId) setOpen((o) => ({ ...o, [form.parentId]: true })); }
   }
   async function remove(c) {
-    if (!await confirm({ title: `Delete “${c.name}”?`, message: c.items ? `${c.items} item(s) will have no category. The items are not deleted.` : '', ok: 'Delete', danger: true })) return;
-    try { await del('/categories/' + c.id); setForm(null); list.reload(); } catch (e) { toast(e, 'err'); }
+    const subs = cats.subsOf(c.id);
+    const msg = c.parent_id ? `${c.items} item(s) will have no sub category. The items are not deleted.`
+      : `${c.items} item(s) will have no category${subs.length ? ` and its ${subs.length} sub categor${subs.length === 1 ? 'y' : 'ies'} are deleted too` : ''}. The items are not deleted.`;
+    if (!await confirm({ title: `Delete “${c.name}”?`, message: msg, ok: 'Delete', danger: true })) return;
+    try { await del('/categories/' + c.id); setForm(null); cats.reload(); } catch (e) { toast(e, 'err'); }
   }
   const COLORS = ['#1F4FD8', '#0F7B5F', '#D9480F', '#7A1E3A', '#5B2EBC', '#0E7490', '#CA8A04', '#64748B'];
+  const showItems = (c) => nav(`/items?${c.parent_id ? `category=${c.parent_id}&subcategory=${c.id}` : `category=${c.id}`}`);
   return (
     <Layout>
       <TopBar title="Categories" back="/more" />
       <div className="page narrow">
-        <ErrorBox error={list.error} onRetry={list.reload} />
-        {!list.data ? <Spinner /> : list.data.length ? (
-          <div className="list">
-            {list.data.map((c) => (
-              <button key={c.id} className="row" onClick={() => can('manager') && setForm({ ...c })}>
-                <div className="icon-circle" style={{ background: (c.color || '#1F4FD8') + '22', color: c.color || 'var(--primary)' }}><Tags size={18} /></div>
-                <div className="grow"><div className="title">{c.name}</div><div className="sub">{c.items} item{c.items === 1 ? '' : 's'}</div></div>
-                {can('manager') && <Pencil size={16} className="t-muted" />}
-              </button>
-            ))}
+        <p className="small t-muted" style={{ marginTop: 0 }}>Categories, and sub categories inside them (e.g. Coin › Republic India). Tap a name to see its items.</p>
+        {!cats.ready ? <Spinner /> : cats.tops.length ? (
+          <div className="list cat-tree">
+            {cats.tops.map((c) => {
+              const subs = cats.subsOf(c.id);
+              const isOpen = open[c.id] ?? subs.length <= 6;
+              return (
+                <React.Fragment key={c.id}>
+                  <div className="row">
+                    <button className="icon-btn" onClick={() => setOpen({ ...open, [c.id]: !isOpen })} aria-label={isOpen ? 'Hide sub categories' : 'Show sub categories'} disabled={!subs.length}>
+                      {subs.length ? (isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />) : <Tags size={16} style={{ color: c.color || 'var(--primary)' }} />}
+                    </button>
+                    <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0, cursor: 'pointer', color: 'inherit' }} onClick={() => showItems(c)}>
+                      <div className="title">{c.name}</div><div className="sub">{c.items} item{c.items === 1 ? '' : 's'}{subs.length ? ` · ${subs.length} sub categor${subs.length === 1 ? 'y' : 'ies'}` : ''}</div>
+                    </button>
+                    {can('staff') && <button className="mini-btn" onClick={() => setForm({ name: '', color: '', parentId: c.id, parentName: c.name })}><Plus size={14} />Sub</button>}
+                    {can('manager') && <button className="icon-btn" onClick={() => setForm({ ...c })} aria-label={`Edit ${c.name}`}><Pencil size={16} /></button>}
+                  </div>
+                  {isOpen && subs.map((x) => (
+                    <div key={x.id} className="row sub">
+                      <div className="icon-circle" style={{ background: (c.color || '#1F4FD8') + '18', color: c.color || 'var(--primary)' }}><CornerDownRight size={15} /></div>
+                      <button className="grow" style={{ background: 'none', border: 0, textAlign: 'left', padding: 0, cursor: 'pointer', color: 'inherit' }} onClick={() => showItems(x)}>
+                        <div className="title">{x.name}</div><div className="sub">{x.items} item{x.items === 1 ? '' : 's'}</div>
+                      </button>
+                      {can('manager') && <button className="icon-btn" onClick={() => setForm({ ...x })} aria-label={`Edit ${x.name}`}><Pencil size={16} /></button>}
+                    </div>
+                  ))}
+                </React.Fragment>
+              );
+            })}
           </div>
-        ) : <Empty icon={Tags} title="No categories" text="Group your items, e.g. Grocery, Hardware, Cosmetics." />}
+        ) : <Empty icon={Tags} title="No categories" text="Group your items, e.g. Banknote, Coin – with sub categories like Republic India, British India." />}
       </div>
       {can('staff') && <Fab label="Add category" onClick={() => setForm({ name: '', color: '' })} />}
       {form && (
-        <Sheet title={form.id ? 'Edit category' : 'New category'} onClose={() => setForm(null)} footer={<>
+        <Sheet title={form.id ? (form.parent_id ? 'Edit sub category' : 'Edit category') : form.parentId ? `New sub category in ${form.parentName}` : 'New category'} onClose={() => setForm(null)} footer={<>
           {form.id ? <button className="btn danger secondary" onClick={() => remove(form)} aria-label="Delete"><Trash2 size={18} /></button> : <button className="btn secondary" onClick={() => setForm(null)}>Cancel</button>}
           <Btn busy={busy} disabled={!form.name.trim()} onClick={save}>Save</Btn>
         </>}>
           <Input label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus maxLength={60} onKeyDown={(e) => { if (e.key === 'Enter' && form.name.trim()) save(); }} />
-          <div className="field"><label>Colour</label><div className="flex gap wrap">{COLORS.map((c) => <button key={c} type="button" className={'color-dot' + (form.color === c ? ' on' : '')} style={{ background: c }} onClick={() => setForm({ ...form, color: c })} aria-label={c} />)}</div></div>
+          {!form.parentId && !form.parent_id && <div className="field"><label>Colour</label><div className="flex gap wrap">{COLORS.map((c) => <button key={c} type="button" className={'color-dot' + (form.color === c ? ' on' : '')} style={{ background: c }} onClick={() => setForm({ ...form, color: c })} aria-label={c} />)}</div></div>}
         </Sheet>
       )}
     </Layout>

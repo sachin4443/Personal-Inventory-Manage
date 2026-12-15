@@ -10,16 +10,71 @@ const files = require('../services/files');
 const { nextNumber } = require('../services/business');
 const numis = require('../lib/numis');
 
-const ITEM_COLS = `i.id, i.code, i.name, i.category_id, c.name AS category, i.unit, i.description, i.cost_price, i.sale_price,
+const ITEM_COLS = `i.id, i.code, i.name, i.category_id, c.name AS category, i.subcategory_id,
+  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price,
   i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
   (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS thumb_id`;
 
+const PHOTO_COUNT = `(SELECT count(*) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo')`;
+const SORTS = {
+  name: 'lower(i.name)', code: 'i.code', new: 'i.id DESC', old: 'i.id', updated: 'i.updated_at DESC',
+  price: 'i.sale_price', price_desc: 'i.sale_price DESC', stock: 'i.stock', stock_desc: 'i.stock DESC', value: '(i.stock * i.cost_price) DESC',
+  photos: `${PHOTO_COUNT}`, category: 'lower(c.name) NULLS LAST, lower(i.name)'
+};
+
+/** WHERE + ORDER BY for the item list from query parameters (every filter of the Items filter menu). */
+function listFilter(bizId, q) {
+  const where = ['i.business_id = $1']; const p = [bizId];
+  const add = (sql, ...vals) => { let s2 = sql; for (const x of vals) { p.push(x); s2 = s2.replace('?', '$' + p.length); } where.push(s2); };
+  const num = (x, field) => (x === undefined || x === '' ? null : v.num(x, { field, min: 0 }));
+  if (q.q) {
+    const t = '%' + String(q.q).trim().toLowerCase() + '%';
+    p.push(t); const k = '$' + p.length;
+    where.push(`(lower(i.name) LIKE ${k} OR lower(i.code) LIKE ${k} OR lower(i.description) LIKE ${k} OR lower(i.serial_no) LIKE ${k} OR lower(i.country) LIKE ${k} OR lower(i.denomination) LIKE ${k} OR lower(i.year_series) LIKE ${k} OR lower(i.notes) LIKE ${k})`);
+  }
+  if (q.active === '1') where.push('i.active');
+  if (q.active === '0') where.push('NOT i.active');
+  if (q.shop === '0') where.push('NOT i.in_shop');
+  if (q.shop === '1') where.push('i.in_shop');
+  // photos: 0 = none, 1 = exactly one, many = two or more, has = at least one
+  if (q.photo === '0') where.push(`${PHOTO_COUNT} = 0`);
+  if (q.photo === '1') where.push(`${PHOTO_COUNT} = 1`);
+  if (q.photo === 'many') where.push(`${PHOTO_COUNT} >= 2`);
+  if (q.photo === 'has') where.push(`${PHOTO_COUNT} >= 1`);
+  // price: none = no sale price; or a range
+  if (q.price === 'none') where.push('i.sale_price = 0');
+  if (q.price === 'has') where.push('i.sale_price > 0');
+  if (q.price === 'nocost') where.push('i.cost_price = 0');
+  if (q.price === 'loss') where.push('i.sale_price > 0 AND i.sale_price < i.cost_price');
+  const pmin = num(q.minPrice, 'Minimum price'); const pmax = num(q.maxPrice, 'Maximum price');
+  if (pmin !== null) add('i.sale_price >= ?', pmin);
+  if (pmax !== null) add('i.sale_price <= ?', pmax);
+  // category / sub category ('none' = without one)
+  if (q.category === 'none') where.push('i.category_id IS NULL');
+  else if (q.category) add('i.category_id = ?', v.id(q.category, 'category'));
+  if (q.subcategory === 'none') where.push('i.subcategory_id IS NULL');
+  else if (q.subcategory) add('i.subcategory_id = ?', v.id(q.subcategory, 'sub category'));
+  for (const [k, col] of [['region', 'region'], ['country', 'country'], ['grade', 'grade'], ['year', 'year_series'], ['unit', 'unit']]) {
+    if (q[k] === 'none') where.push(`i.${col} = ''`);
+    else if (q[k]) add(`lower(i.${col}) = lower(?)`, String(q[k]).slice(0, 80));
+  }
+  if (q.stock === 'low') where.push('i.stock <= i.min_stock AND i.min_stock > 0');
+  if (q.stock === 'out') where.push('i.stock <= 0');
+  if (q.stock === 'in') where.push('i.stock > 0');
+  // date added (YYYY-MM-DD, both inclusive)
+  if (q.from) add('i.created_at >= ?::date', v.date(q.from));
+  if (q.to) add(`i.created_at < (?::date + interval '1 day')`, v.date(q.to));
+  if (q.ids) add('i.id = ANY(?::bigint[])', String(q.ids).split(',').map((x) => v.id(x)).slice(0, 5000));
+  return { where, p, order: SORTS[q.sort] || SORTS.name };
+}
+
 function itemInput(b, partial) {
   const o = {};
   if (!partial || b.name !== undefined) o.name = v.str(b.name, { field: 'Item name', max: 150, required: !b.denomination });
   if (!partial || b.categoryId !== undefined) o.category_id = v.optId(b.categoryId, 'category');
+  if (!partial || b.subcategoryId !== undefined) o.subcategory_id = v.optId(b.subcategoryId, 'sub category');
   if (!partial || b.unit !== undefined) o.unit = v.str(b.unit, { field: 'Unit', max: 20, def: 'pcs' }) || 'pcs';
   if (!partial || b.description !== undefined) o.description = v.str(b.description, { field: 'Description', max: 2000 });
   if (!partial || b.costPrice !== undefined) o.cost_price = v.round2(v.num(b.costPrice, { field: 'Cost price', min: 0 }));
@@ -37,9 +92,27 @@ function itemInput(b, partial) {
   return o;
 }
 
-async function checkCategory(bizId, catId) {
-  if (!catId) return;
-  if (!await db.one('SELECT 1 FROM categories WHERE id = $1 AND business_id = $2', [catId, bizId])) throw bad('Unknown category.');
+/** Checks category + sub category of an item input (o) and keeps them consistent. cur = the item as it is now (for edits). */
+async function checkCategories(c, bizId, o, cur) {
+  if (o.category_id) {
+    const cat = await c.one('SELECT id, parent_id FROM categories WHERE id = $1 AND business_id = $2', [o.category_id, bizId]);
+    if (!cat) throw bad('Unknown category.');
+    if (cat.parent_id) { // a sub category was given as the category: use its parent
+      if (o.subcategory_id === undefined || o.subcategory_id === null) o.subcategory_id = cat.id;
+      o.category_id = Number(cat.parent_id);
+    }
+  }
+  if (o.subcategory_id) {
+    const sub = await c.one('SELECT id, parent_id FROM categories WHERE id = $1 AND business_id = $2', [o.subcategory_id, bizId]);
+    if (!sub || !sub.parent_id) throw bad('Unknown sub category.');
+    const catId = o.category_id !== undefined ? o.category_id : (cur ? cur.category_id : null);
+    if (catId && Number(catId) !== Number(sub.parent_id)) throw bad('This sub category belongs to another category.');
+    if (!catId) o.category_id = Number(sub.parent_id);
+  } else if (o.category_id !== undefined && o.subcategory_id === undefined && cur && cur.subcategory_id) {
+    // category changed: drop a sub category of the old category
+    const sub = await c.one('SELECT parent_id FROM categories WHERE id = $1', [cur.subcategory_id]);
+    if (!sub || Number(sub.parent_id) !== Number(o.category_id)) o.subcategory_id = null;
+  }
 }
 
 /** Next free code: PREFIX-000001 by category + region (template rule), else ITM-0001. */
@@ -54,6 +127,7 @@ async function newCode(c, bizId, categoryName, region, prefixes) {
 
 async function createItem(c, bizId, userId, b, opts = {}) {
   const o = itemInput(b, false);
+  await checkCategories(c, bizId, o, null);
   const catName = o.category_id ? ((await c.one('SELECT name FROM categories WHERE id = $1', [o.category_id])) || {}).name : '';
   if (!o.name) o.name = numis.autoName({ ...o, category: catName });
   if (!o.name) throw bad('Item name is required.');
@@ -62,10 +136,10 @@ async function createItem(c, bizId, userId, b, opts = {}) {
   if (await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [bizId, code])) throw conflict(`Item code "${code}" is already used.`);
   const opening = v.round3(v.num(b.openingStock, { field: 'Opening stock', min: 0 }));
   const item = await c.one(`INSERT INTO items(business_id, code, name, category_id, unit, description, cost_price, sale_price, stock, min_stock, location, notes,
-      active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
+      active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
   [bizId, code, o.name, o.category_id, o.unit, o.description, o.cost_price, o.sale_price, opening, o.min_stock, o.location, o.notes,
-    o.active, o.in_shop, o.region, o.country, o.denomination, o.year_series, o.governor, o.serial_no, o.fancy_type, o.grade, o.image_ref]);
+    o.active, o.in_shop, o.region, o.country, o.denomination, o.year_series, o.governor, o.serial_no, o.fancy_type, o.grade, o.image_ref, o.subcategory_id]);
   if (opening) await c.q(`INSERT INTO stock_adjustments(business_id, item_id, qty, reason, date, created_by) VALUES ($1,$2,$3,'Opening stock', CURRENT_DATE, $4)`, [bizId, item.id, opening, userId]);
   return item.id;
 }
@@ -80,20 +154,23 @@ module.exports = function itemRoutes() {
   const r = express.Router();
 
   r.get('/', requireBiz('viewer'), h(async (req) => {
-    const where = ['i.business_id = $1']; const p = [req.biz.id];
-    if (req.query.q) { p.push('%' + String(req.query.q).trim().toLowerCase() + '%'); where.push(`(lower(i.name) LIKE $${p.length} OR lower(i.code) LIKE $${p.length} OR lower(i.description) LIKE $${p.length} OR lower(i.serial_no) LIKE $${p.length} OR lower(i.country) LIKE $${p.length})`); }
-    if (req.query.active === '1') where.push('i.active');
-    if (req.query.active === '0') where.push('NOT i.active');
-    if (req.query.shop === '0') where.push('NOT i.in_shop');
-    if (req.query.shop === '1') where.push('i.in_shop');
-    if (req.query.photo === '0') where.push(`NOT EXISTS (SELECT 1 FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo')`);
-    if (req.query.category) { p.push(v.id(req.query.category, 'category')); where.push(`i.category_id = $${p.length}`); }
-    if (req.query.stock === 'low') where.push('i.stock <= i.min_stock AND i.min_stock > 0');
-    if (req.query.stock === 'out') where.push('i.stock <= 0');
-    if (req.query.stock === 'in') where.push('i.stock > 0');
-    const sorts = { name: 'lower(i.name)', new: 'i.id DESC', stock: 'i.stock', value: '(i.stock * i.cost_price) DESC', code: 'i.code' };
-    const order = sorts[req.query.sort] || sorts.name;
+    const { where, p, order } = listFilter(req.biz.id, req.query);
     return db.many(`SELECT ${ITEM_COLS} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE ${where.join(' AND ')} ORDER BY ${order}, i.id LIMIT 5000`, p);
+  }));
+
+  // values for the filter menu: what exists in this business
+  r.get('/facets', requireBiz('viewer'), h(async (req) => {
+    const B = req.biz.id;
+    const distinct = (col) => db.many(`SELECT ${col} AS v, count(*)::int AS n FROM items WHERE business_id = $1 AND ${col} <> '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200`, [B]);
+    const [regions, countries, grades, years, units, stats] = await Promise.all([
+      distinct('region'), distinct('country'), distinct('grade'), distinct('year_series'), distinct('unit'),
+      db.one(`SELECT count(*)::int AS total, COALESCE(min(sale_price) FILTER (WHERE sale_price > 0), 0) AS min_price, COALESCE(max(sale_price), 0) AS max_price,
+          count(*) FILTER (WHERE sale_price = 0)::int AS no_price, count(*) FILTER (WHERE category_id IS NULL)::int AS no_category,
+          min(created_at)::date AS first_added FROM items WHERE business_id = $1`, [B])
+    ]);
+    const photos = await db.one(`SELECT count(*) FILTER (WHERE n = 0)::int AS none, count(*) FILTER (WHERE n = 1)::int AS one, count(*) FILTER (WHERE n >= 2)::int AS many
+      FROM (SELECT (SELECT count(*) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS n FROM items i WHERE i.business_id = $1) x`, [B]);
+    return { regions, countries, grades, years, units, photos, ...stats, min_price: Number(stats.min_price), max_price: Number(stats.max_price) };
   }));
 
   r.get('/meta', requireBiz('viewer'), h(() => numis.meta()));
@@ -110,11 +187,11 @@ module.exports = function itemRoutes() {
           SELECT a.date, 'adjust', a.id, '', a.reason, a.qty, NULL, a.created_at FROM stock_adjustments a WHERE a.item_id = $1 AND a.business_id = $2
         ) x ORDER BY date DESC, created_at DESC LIMIT 200`, [id, req.biz.id])
     ]);
-    return { ...item, files: photos, ledger };
+    const used = await db.one('SELECT count(DISTINCT l.txn_id)::int AS n FROM txn_lines l JOIN txns t ON t.id = l.txn_id WHERE l.item_id = $1 AND t.business_id = $2', [id, req.biz.id]);
+    return { ...item, files: photos, ledger, used_in_bills: used.n };
   }));
 
   r.post('/', requireBiz('staff'), h(async (req) => {
-    await checkCategory(req.biz.id, v.optId(req.body.categoryId));
     const id = await db.tx((c) => createItem(c, req.biz.id, req.user.id, req.body));
     await activity.log(req, 'item.create', String(id), req.body.name);
     return getItem(req.biz.id, id);
@@ -122,9 +199,9 @@ module.exports = function itemRoutes() {
 
   r.put('/:id', requireBiz('staff'), h(async (req) => {
     const id = v.id(req.params.id);
-    await getItem(req.biz.id, id);
+    const cur = await getItem(req.biz.id, id);
     const o = itemInput(req.body, true);
-    if (o.category_id) await checkCategory(req.biz.id, o.category_id);
+    await checkCategories(db, req.biz.id, o, cur);
     if (req.body.code !== undefined) {
       const code = v.str(req.body.code, { field: 'Item code', max: 40, required: true });
       if (await db.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2) AND id <> $3', [req.biz.id, code, id])) throw conflict(`Item code "${code}" is already used.`);
@@ -155,7 +232,8 @@ module.exports = function itemRoutes() {
 
   async function deleteItems(req, ids) {
     const used = await db.many(`SELECT DISTINCT i.id, i.name FROM items i JOIN txn_lines l ON l.item_id = i.id WHERE i.business_id = $1 AND i.id = ANY($2)`, [req.biz.id, ids]);
-    const force = v.bool(req.body && req.body.force);
+    // force may come in the query (?force=1): some proxies drop the body of a DELETE request
+    const force = v.bool(req.body && req.body.force) || req.query.force === '1' || req.query.force === 'true';
     if (used.length && !force) throw conflict(`${used.length} item(s) have purchases or sales (${used.slice(0, 3).map((u) => u.name).join(', ')}). Delete anyway? Their bills will keep the item name.`);
     const rows = await db.tx(async (c) => {
       const f = await files.deleteWhere(c, `business_id = $1 AND owner_type = 'item' AND owner_id = ANY($2)`, [req.biz.id, ids]);
@@ -185,6 +263,37 @@ module.exports = function itemRoutes() {
     await activity.log(req, inShop ? 'item.publish' : 'item.private', ids.join(',').slice(0, 200), `${rows.length}`);
     return { updated: rows.length };
   }));
+  /* change many items at once: category, sub category, prices, grade, region, … (only the fields that are sent) */
+  r.post('/bulk-update', requireBiz('manager'), h(async (req) => {
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
+    if (!ids.length) throw bad('Select at least one item.');
+    const set = req.body.set || {};
+    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop'];
+    const given = Object.fromEntries(Object.entries(set).filter(([k]) => allowed.includes(k)));
+    const o = itemInput(given, true);
+    // price change by percent (e.g. +10 or -5), rounded to the rupee
+    const pct = set.pricePercent !== undefined && set.pricePercent !== '' ? v.num(set.pricePercent, { field: 'Price change %', min: -90, max: 1000 }) : null;
+    if (!Object.keys(o).length && pct === null) throw bad('Nothing to change.');
+    const n = await db.tx(async (c) => {
+      let count = 0;
+      const cats = o.category_id !== undefined || o.subcategory_id !== undefined;
+      for (const id of ids) {
+        const cur = await c.one('SELECT id, category_id, subcategory_id FROM items WHERE business_id = $1 AND id = $2', [req.biz.id, id]);
+        if (!cur) continue;
+        const row = { ...o };
+        if (cats) await checkCategories(c, req.biz.id, row, cur);
+        const keys = Object.keys(row);
+        const sets = keys.map((k, i) => `${k} = $${i + 3}`);
+        if (pct !== null) sets.push(`sale_price = round(sale_price * (1 + ${Number(pct)} / 100.0))`);
+        await c.q(`UPDATE items SET ${sets.join(', ')}, updated_at = now() WHERE business_id = $1 AND id = $2`, [req.biz.id, id, ...keys.map((k) => row[k])]);
+        count++;
+      }
+      return count;
+    });
+    await activity.log(req, 'item.bulk-update', ids.join(',').slice(0, 200), JSON.stringify(set).slice(0, 300));
+    return { updated: n };
+  }));
+
   r.post('/bulk-delete', requireBiz('manager'), h((req) => {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 2000);
     if (!ids.length) throw bad('Select at least one item.');
@@ -196,3 +305,4 @@ module.exports = function itemRoutes() {
 module.exports.createItem = createItem;
 module.exports.itemInput = itemInput;
 module.exports.ITEM_COLS = ITEM_COLS;
+module.exports.listFilter = listFilter;

@@ -260,6 +260,9 @@ $redirect        <rule name="Seetaram Hisab app" stopProcessing="true">
         </rule>
       </rules>
     </rewrite>
+    <!-- WebDAV (if installed) would answer PUT / DELETE itself: the app must get them -->
+    <modules><remove name="WebDAVModule" /></modules>
+    <handlers><remove name="WebDAV" /></handlers>
     <security>
       <requestFiltering allowDoubleEscaping="true">
         <requestLimits maxAllowedContentLength="52428800" />

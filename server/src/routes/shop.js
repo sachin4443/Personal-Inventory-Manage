@@ -23,7 +23,8 @@ const pdf = require('../services/pdf');
 const { nextNumber } = require('../services/business');
 const { getTxn, applyStock, totals } = require('./txns');
 
-const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.stock, i.unit, c.name AS category, i.region, i.country, i.denomination,
+const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.stock, i.unit, c.name AS category,
+  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   COALESCE((SELECT json_agg(f.id ORDER BY f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
 
@@ -135,7 +136,12 @@ module.exports = function shopRoutes(cfg) {
     const items = await db.many(`SELECT ${SHOP_ITEM} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE ${where.join(' AND ')}
       ORDER BY (i.stock > 0) DESC, i.id DESC LIMIT 2000`, p);
     const categories = (await db.many(`SELECT DISTINCT c.name FROM items i JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 AND i.active AND i.in_shop ORDER BY c.name`, [b.id])).map((x) => x.name);
-    return { shop: shopInfo(b, cfg), categories, items: items.map(shopItem) };
+    // sub categories per category, only those that have published items
+    const subRows = await db.many(`SELECT DISTINCT c.name AS cat, sc.name AS sub FROM items i JOIN categories c ON c.id = i.category_id JOIN categories sc ON sc.id = i.subcategory_id
+      WHERE i.business_id = $1 AND i.active AND i.in_shop ORDER BY 1, 2`, [b.id]);
+    const subcategories = {};
+    for (const x of subRows) (subcategories[x.cat] = subcategories[x.cat] || []).push(x.sub);
+    return { shop: shopInfo(b, cfg), categories, subcategories, items: items.map(shopItem) };
   }));
 
   r.get('/:slug/items/:id', h(async (req) => {

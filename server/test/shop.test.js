@@ -309,3 +309,68 @@ test('checkout sign-up with address + PIN; customer asks to become a partner, ad
   assert.equal(qm.partner.reason, 'Not a dealer');
   assert.equal(qm.business, null);
 });
+
+test('sub categories, product filters, bulk update, delete in one step', async () => {
+  const cats = (await owner.get('/api/categories')).data;
+  const coin = cats.find((c) => !c.parent_id && /coin/i.test(c.name)) || (await owner.post('/api/categories', { name: 'Coin' })).data;
+  const sub = await owner.post('/api/categories', { name: 'Republic', parentId: coin.id });
+  assert.equal(sub.data.parent_id, coin.id);
+  assert.equal((await owner.post('/api/categories', { name: 'republic', parentId: coin.id })).status, 409, 'same sub twice');
+  const note = (await owner.post('/api/categories', { name: 'Banknote-X' })).data;
+  const subNote = (await owner.post('/api/categories', { name: 'Republic', parentId: note.id }));
+  assert.equal(subNote.ok, true, 'the same sub name may exist under another category');
+  assert.equal((await owner.post('/api/categories', { name: 'Deep', parentId: sub.data.id })).status, 400, 'only one level');
+
+  const a = (await owner.post('/api/items', { name: 'Filter A', categoryId: coin.id, subcategoryId: sub.data.id, salePrice: 50, openingStock: 1 })).data;
+  assert.equal(a.subcategory, 'Republic');
+  const b = (await owner.post('/api/items', { name: 'Filter B', subcategoryId: subNote.data.id, salePrice: 0, openingStock: 1 })).data;
+  assert.equal(b.category_id, note.id, 'the category follows the sub category');
+  const c = (await owner.post('/api/items', { name: 'Filter C', salePrice: 900, openingStock: 1 })).data;
+  assert.equal((await owner.put(`/api/items/${a.id}`, { subcategoryId: subNote.data.id })).status, 400, 'sub of another category refused');
+  // moving to another category drops the old sub category
+  const moved = (await owner.put(`/api/items/${a.id}`, { categoryId: note.id })).data;
+  assert.equal(moved.subcategory_id, null);
+  await owner.put(`/api/items/${a.id}`, { categoryId: coin.id, subcategoryId: sub.data.id });
+
+  const ids = (r) => r.data.map((x) => x.id);
+  const f = (qs) => owner.get('/api/items?' + qs);
+  assert.deepEqual(ids(await f(`subcategory=${sub.data.id}`)), [a.id]);
+  assert.ok(ids(await f('price=none')).includes(b.id));
+  assert.ok(!ids(await f('price=none')).includes(a.id));
+  const range = ids(await f('minPrice=40&maxPrice=100'));
+  assert.ok(range.includes(a.id) && !range.includes(c.id) && !range.includes(b.id));
+  assert.ok(ids(await f('category=none')).includes(c.id));
+  assert.ok(ids(await f('photo=0')).includes(c.id));
+  assert.equal((await f('photo=1')).ok, true);
+  assert.equal((await f('photo=many')).ok, true);
+  const t = new Date().toISOString().slice(0, 10);
+  assert.ok(ids(await f(`from=${t}&to=${t}`)).includes(c.id));
+  assert.equal((await f('from=2000-01-01&to=2000-01-02')).data.length, 0);
+  const byPrice = (await f('sort=price_desc&ids=' + [a.id, b.id, c.id].join(','))).data.map((x) => x.id);
+  assert.deepEqual(byPrice, [c.id, a.id, b.id]);
+  assert.equal((await f('minPrice=abc')).status, 400);
+  const facets = (await owner.get('/api/items/facets')).data;
+  assert.ok(facets.total >= 3 && facets.no_price >= 1 && facets.max_price >= 900);
+
+  // bulk update: category + sub for many, then +10% price
+  const bu = await owner.post('/api/items/bulk-update', { ids: [b.id, c.id], set: { categoryId: coin.id, subcategoryId: sub.data.id } });
+  assert.equal(bu.data.updated, 2);
+  assert.deepEqual(ids(await f(`subcategory=${sub.data.id}&sort=name`)).sort(), [a.id, b.id, c.id].sort());
+  await owner.post('/api/items/bulk-update', { ids: [c.id], set: { pricePercent: 10 } });
+  assert.equal(Number((await owner.get(`/api/items/${c.id}`)).data.sale_price), 990);
+  assert.equal((await owner.post('/api/items/bulk-update', { ids: [c.id], set: {} })).status, 400);
+
+  // shop shows sub categories
+  const slug = (await owner.get('/api/business')).data.shop_slug;
+  const shop = (await new Client2(srv.base).get(`/api/shop/${slug}`)).data;
+  assert.ok((shop.subcategories[coin.name] || []).includes('Republic'));
+
+  // deleting the category keeps the items (no category); a used item is deleted with ?force=1 in one request
+  assert.equal((await owner.del(`/api/categories/${sub.data.id}`)).ok, true);
+  assert.equal((await owner.get(`/api/items/${a.id}`)).data.subcategory_id, null);
+  await owner.post('/api/txns', { type: 'sale', partyName: 'Z', lines: [{ itemId: c.id, qty: 1, rate: 990 }], paid: 990 });
+  assert.equal((await owner.get(`/api/items/${c.id}`)).data.used_in_bills, 1);
+  assert.equal((await owner.del(`/api/items/${c.id}`)).status, 409);
+  assert.equal((await owner.del(`/api/items/${c.id}?force=1`)).ok, true);
+  assert.equal((await owner.get(`/api/items/${c.id}`)).status, 404);
+});
