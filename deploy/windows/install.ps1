@@ -260,9 +260,6 @@ $redirect        <rule name="Seetaram Hisab app" stopProcessing="true">
         </rule>
       </rules>
     </rewrite>
-    <!-- WebDAV (if installed) would answer PUT / DELETE itself: the app must get them -->
-    <modules><remove name="WebDAVModule" /></modules>
-    <handlers><remove name="WebDAV" /></handlers>
     <security>
       <requestFiltering allowDoubleEscaping="true">
         <requestLimits maxAllowedContentLength="52428800" />
@@ -292,6 +289,15 @@ if (-not (Get-WebBinding -Name $SiteName -Protocol http -HostHeader $Domain -Err
 Start-Website -Name $SiteName -ErrorAction SilentlyContinue
 $SiteId = (Get-Website -Name $SiteName).id
 
+# WebDAV, if installed, answers PUT / DELETE itself (edit / delete would fail). Turn it off for this site only.
+# This is written to applicationHost.config: web.config may not change modules / handlers (locked by default -> error 500.19).
+$appcmd = Join-Path $env:windir 'system32\inetsrv\appcmd.exe'
+if ((Test-Path $appcmd) -and ((& $appcmd list config -section:system.webServer/globalModules 2>$null) -match 'WebDAVModule')) {
+  & $appcmd set config "$SiteName" -section:system.webServer/modules "/-[name='WebDAVModule']" /commit:apphost 2>&1 | Out-Null
+  & $appcmd set config "$SiteName" -section:system.webServer/handlers "/-[name='WebDAV']" /commit:apphost 2>&1 | Out-Null
+  Ok 'WebDAV turned off for this site (edit / delete reach the app)'
+}
+
 foreach ($p in 80, 443) {
   if (-not (Get-NetFirewallRule -DisplayName "Seetaram Hisab $p" -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName "Seetaram Hisab $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Allow | Out-Null
@@ -301,7 +307,11 @@ try {
   $r = Invoke-WebRequest -Uri 'http://127.0.0.1/api/health' -Headers @{ Host = $Domain } -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0
   Ok "IIS forwards to the app (HTTP $($r.StatusCode))"
 } catch {
-  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 301) { Ok 'IIS answers (redirects to HTTPS)' } else { Warn "IIS test request failed: $($_.Exception.Message)" }
+  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 301) { Ok 'IIS answers (redirects to HTTPS)' }
+  else {
+    Warn "IIS test request failed: $($_.Exception.Message)"
+    Warn "Open http://localhost/api/health on this server in a browser (IIS shows the exact error there), and send a screenshot of it."
+  }
 }
 
 # ------------------------------------------------------------------ 7. SSL with win-acme
