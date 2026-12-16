@@ -20,6 +20,9 @@ import Account from './pages/Account';
 import { Storefront, StoreHome } from './pages/Store';
 import { OrdersPage, OrderDetail } from './pages/Orders';
 import PublicCatalog from './pages/Public';
+import { startUpdateCheck, reloadIfStale } from './update';
+
+startUpdateCheck();
 
 /** Android back button: close the top sheet, else go back, else let the app close. */
 function useAndroidBack() {
@@ -42,6 +45,7 @@ function useAndroidBack() {
 function useTrack() {
   const loc = useLocation();
   const first = useRef(true);
+  useEffect(() => { if (!first.current) reloadIfStale(); }, [loc.pathname]);
   useEffect(() => {
     const ref = first.current ? document.referrer : '';
     first.current = false;

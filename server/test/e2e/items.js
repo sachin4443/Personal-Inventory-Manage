@@ -154,6 +154,24 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   await pp.waitForSelector('.itable');
   await shot(pp, '10-phone-table');
 
+  // 10. phone with touch (as in the Android app): delete from the item page with taps, an item that is in a bill
+  const f = await mk({ name: 'Touch delete test', salePrice: 50 });
+  await owner.post('/api/txns', { type: 'sale', partyName: 'Ramesh', lines: [{ itemId: f.id, qty: 1, rate: 50 }], paid: 50 });
+  const tp = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+  await tp.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);
+  const tt = await tp.newPage();
+  tt.on('pageerror', (x) => errors.push('touch page error: ' + x.message));
+  await tt.goto(srv.base + '/items');
+  await tt.locator('.list .row', { hasText: 'Touch delete test' }).tap();
+  await tt.waitForURL(/\/items\/\d+$/);
+  await tt.getByRole('button', { name: 'Delete item' }).tap();
+  await tt.waitForSelector('text=It is in 1 bill');
+  await tt.locator('.sheet-foot .btn.danger').tap();
+  await tt.waitForURL(/\/items$/, { timeout: 5000 }).catch(() => errors.push('touch delete: did not come back to the list (' + tt.url() + ')'));
+  await tt.waitForTimeout(500);
+  if (await tt.getByText('Touch delete test').count()) errors.push('touch delete: item still listed');
+  if ((await owner.get('/api/items/' + f.id)).status !== 404) errors.push('touch delete: item not deleted');
+
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'OK: product manager works without errors');
   if (errors.length) process.exitCode = 1;
   await browser.close(); await srv.stop(); process.exit(process.exitCode || 0);

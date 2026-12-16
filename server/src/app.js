@@ -39,7 +39,17 @@ function createApp(cfg) {
   const api = express.Router();
   api.use(csrfGuard);
   api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
-  api.get('/health', h(async () => { await db.one('SELECT 1'); return { status: 'ok', version: pkg.version }; }));
+  // build = name of the web app's main script; open pages (also the Android app) reload when it changes
+  let buildCache = { mtime: 0, build: null };
+  const currentBuild = () => {
+    try {
+      const f = path.join(cfg.publicDir, 'index.html');
+      const m = fs.statSync(f).mtimeMs;
+      if (m !== buildCache.mtime) buildCache = { mtime: m, build: (/\/assets\/index-([\w-]+)\.js/.exec(fs.readFileSync(f, 'utf8')) || [])[1] || null };
+    } catch (e) { buildCache = { mtime: 0, build: null }; }
+    return buildCache.build;
+  };
+  api.get('/health', h(async () => { await db.one('SELECT 1'); return { status: 'ok', version: pkg.version, build: currentBuild() }; }));
   api.get('/settings/public', h(async () => ({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg) })));
   api.use('/auth', require('./routes/auth')(cfg));
   api.use('/items', require('./routes/items')());

@@ -668,3 +668,9 @@ select.input.cell-input { min-width: 130px; padding-right: 22px; }
 .cancel-what li { margin: 3px 0; }
 .order-row .end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .row-cancel { padding: 4px 8px; min-height: 0; }
+
+/* Nothing may make the page wider than the screen: the Android app zooms the whole page out when it is
+   (long links / words in reminders, names, notes). Long words break; grid cells can shrink. */
+html, body { max-width: 100%; overflow-x: clip; }
+body { overflow-wrap: break-word; }
+.grid > *, .row2 > *, .page > * { min-width: 0; }
