@@ -1,7 +1,9 @@
 'use strict';
 /**
  * AI Agent: social media posts for the business's Facebook page and Instagram business account.
- *  - Claude writes the headline, caption and hashtags (Admin → AI Agent: API key). Without a key a template is used.
+ *  - An AI writes the headline, caption and hashtags: Claude, Google Gemini or OpenAI (ChatGPT), whichever keys are set in
+ *    Admin → AI Agent, tried in the chosen order. When one fails (no credit, key refused, network) the next is tried, and when
+ *    none works a ready-made caption is used, so making posts never stops.
  *  - Posts are made through Meta's Graph API with a Page access token ("Connect with Facebook" or pasted by hand).
  *    Facebook/Instagram passwords are never asked for or stored.
  *  - A scheduled post asks for approval 1 hour before its time (email + notification). Only an approved post is
@@ -20,16 +22,100 @@ const { bad } = require('../lib/errors');
 let cfg = null;
 function init(config) { cfg = config; }
 
-/* ------------------------------------------------------------------ Claude: captions */
+/* ------------------------------------------------------------------ AI: captions (Claude, Gemini, OpenAI) */
+
+const PROVIDERS = {
+  claude: { name: 'Claude' },
+  gemini: { name: 'Google Gemini' },
+  openai: { name: 'ChatGPT (OpenAI)' }
+};
 
 let claudeFactory = (apiKey) => new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 });
 /** Tests replace the client. */
 function setClaudeFactory(fn) { claudeFactory = fn; }
 
+/** The AI services that have a key, in the order they are tried. */
 async function aiConfig() {
   const s = await settings.get('ai');
-  const key = s.keyEnc ? decrypt(s.keyEnc, cfg.secretKey) : (process.env.ANTHROPIC_API_KEY || '');
-  return { key, model: s.model || 'claude-opus-5-5', effort: s.effort || 'low' };
+  const dec = (x) => { try { return x ? decrypt(x, cfg.secretKey) : ''; } catch (e) { return ''; } };
+  const keys = {
+    claude: dec(s.keyEnc) || process.env.ANTHROPIC_API_KEY || '',
+    gemini: dec(s.geminiKeyEnc) || process.env.GEMINI_API_KEY || '',
+    openai: dec(s.openaiKeyEnc) || process.env.OPENAI_API_KEY || ''
+  };
+  const models = { claude: s.model || 'claude-opus-5-5', gemini: s.geminiModel || 'gemini-2.5-flash', openai: s.openaiModel || 'gpt-4o-mini' };
+  const order = [...new Set([...(Array.isArray(s.order) ? s.order : []), 'claude', 'gemini', 'openai'])].filter((p) => PROVIDERS[p]);
+  const providers = order.filter((p) => keys[p]).map((p) => ({ id: p, name: PROVIDERS[p].name, key: keys[p], model: models[p], effort: s.effort || 'low' }));
+  return { providers, order, models, key: keys.claude, model: models.claude, effort: s.effort || 'low' };
+}
+
+/** A short, plain reason for a failed AI call (shown to the shop owner). */
+function aiError(name, status, msg) {
+  const m = String(msg || '').replace(/\s*\((path|request id|type):[^)]*\)/gi, '').replace(/^\d{3}\s+/, '').trim().slice(0, 140);
+  if (status === 401 || status === 403) return `${name}: the API key was refused – check it in Admin → AI Agent.`;
+  if (status === 402 || /quota|credit|billing|balance|exceeded/i.test(m)) return `${name}: credit / free limit is used up.`;
+  if (status === 429) return `${name}: too many requests or the free limit is used up – try again later.`;
+  if (status === 404) return `${name}: model not found – check the model name in Admin → AI Agent.`;
+  return `${name}: ${status ? '(' + status + ') ' : ''}${m || 'could not write the post'}`;
+}
+
+async function postJson(url, headers, body) {
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+  } catch (e) { const err = new Error('could not reach the service (' + (e.name === 'TimeoutError' ? 'timeout' : e.message) + ')'); throw err; }
+  let j = {};
+  try { j = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) { const err = new Error((j.error && (j.error.message || j.error.status)) || res.statusText); err.status = res.status; throw err; }
+  return j;
+}
+
+/** Calls one service; returns the parsed JSON {headline, caption, hashtags}. Throws Error(message for the owner). */
+async function callProvider(p, system, user) {
+  const name = PROVIDERS[p.id].name;
+  let text = '';
+  try {
+    if (p.id === 'claude') {
+      let res;
+      try {
+        res = await claudeFactory(p.key).beta.messages.create({
+          model: p.model,
+          max_tokens: 4000,
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          output_config: { effort: p.effort, format: { type: 'json_schema', schema: CAPTION_SCHEMA } },
+          system,
+          messages: [{ role: 'user', content: user }]
+        });
+      } catch (e) {
+        if (e instanceof Anthropic.APIError) { const err = new Error(e.message); err.status = e.status; throw err; }
+        throw new Error('could not reach the service (' + String(e.message || e).slice(0, 120) + ')');
+      }
+      if (res.stop_reason === 'refusal') throw new Error('declined to write this post');
+      text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+    } else if (p.id === 'gemini') {
+      const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(p.model)}:generateContent`, { 'x-goog-api-key': p.key }, {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user + '\nAnswer only with JSON: {"headline": string, "caption": string, "hashtags": [string]}' }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.8 }
+      });
+      const c = (j.candidates || [])[0];
+      if (!c) throw new Error((j.promptFeedback && j.promptFeedback.blockReason) ? 'declined to write this post' : 'empty answer');
+      text = ((c.content && c.content.parts) || []).map((x) => x.text || '').join('');
+    } else if (p.id === 'openai') {
+      const j = await postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
+        model: p.model,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user + '\nAnswer only with JSON: {"headline": string, "caption": string, "hashtags": [string]}' }
+        ]
+      });
+      text = (((j.choices || [])[0] || {}).message || {}).content || '';
+    }
+  } catch (e) { throw new Error(aiError(name, e.status, e.message)); }
+  const m = /\{[\s\S]*\}/.exec(text);
+  try { return JSON.parse(m ? m[0] : text); } catch (e) { throw new Error(`${name}: unexpected answer, try again.`); }
 }
 
 const CAPTION_SCHEMA = {
@@ -66,9 +152,11 @@ async function writeCaption(biz, items, opts = {}) {
   const cur = biz.currency || '₹';
   const link = items.length === 1 && biz.shop_slug ? `${cfg.publicUrl}/shop/${biz.shop_slug}/p/${items[0].id}` : biz.shop_slug ? `${cfg.publicUrl}/shop/${biz.shop_slug}` : '';
   const ai = await aiConfig();
-  if (!ai.key || opts.noAi) return { ...templateCaption(biz, items, { link, lang }), source: 'template' };
-
-  const client = claudeFactory(ai.key);
+  let list = opts.noAi ? [] : ai.providers;
+  if (opts.only) {
+    list = ai.providers.filter((p) => p.id === opts.only);
+    if (!list.length) throw bad('Add the API key for ' + (PROVIDERS[opts.only] || { name: opts.only }).name + ' first.');
+  }
   const system = `You write social media posts (Facebook and Instagram) for an Indian shop that sells collectible coins, banknotes and similar items.
 Write in ${LANGS[lang]}. Tone: ${TONES[tone]}.
 Be accurate: use only the facts given about the items; never invent rarity, history or certificates. Keep prices exactly as given.
@@ -78,33 +166,23 @@ Do not put hashtags or the link in the caption; they are added separately.`;
 Items:
 ${items.map((i) => describeItem(i, cur)).join('\n')}
 ${opts.occasion ? 'Occasion / theme: ' + String(opts.occasion).slice(0, 120) + '\n' : ''}${opts.extra ? 'Extra instructions from the shop: ' + String(opts.extra).slice(0, 500) + '\n' : ''}`;
-  let res;
-  try {
-    res = await client.beta.messages.create({
-      model: ai.model,
-      max_tokens: 4000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: ai.effort, format: { type: 'json_schema', schema: CAPTION_SCHEMA } },
-      system,
-      messages: [{ role: 'user', content: user }]
-    });
-  } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw bad('The Claude API key was refused. Check it in Admin → AI Agent.');
-    if (e instanceof Anthropic.RateLimitError) throw bad('Claude is busy (rate limit). Try again in a minute.');
-    if (e instanceof Anthropic.APIError) throw bad(`Claude could not write the post (${e.status || 'error'}): ${String(e.message).slice(0, 200)}`);
-    throw bad('Could not reach Claude: ' + String(e.message || e).slice(0, 200));
+  const errors = [];
+  for (const p of list) {
+    try {
+      const out = await callProvider(p, system, user);
+      const tags = (Array.isArray(out.hashtags) ? out.hashtags : []).map((t) => String(t).replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).slice(0, 20);
+      if (!String(out.caption || '').trim()) throw new Error(PROVIDERS[p.id].name + ': empty answer.');
+      return {
+        headline: String(out.headline || '').slice(0, 80),
+        caption: joinCaption(String(out.caption || '').trim(), link, tags),
+        source: 'ai', provider: p.id, providerName: PROVIDERS[p.id].name,
+        ...(errors.length ? { warning: errors.join(' ') + ` Written by ${PROVIDERS[p.id].name} instead.` } : {})
+      };
+    } catch (e) { errors.push(e.message); }
   }
-  if (res.stop_reason === 'refusal') throw bad('Claude declined to write this post. Change the text or write it yourself.');
-  const text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
-  let out;
-  try { out = JSON.parse(text); } catch (e) { throw bad('Claude returned an unexpected answer. Try again.'); }
-  const tags = (Array.isArray(out.hashtags) ? out.hashtags : []).map((t) => String(t).replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).slice(0, 20);
-  return {
-    headline: String(out.headline || '').slice(0, 80),
-    caption: joinCaption(String(out.caption || '').trim(), link, tags),
-    source: 'ai'
-  };
+  if (opts.only) throw bad(errors.join(' '));
+  // no AI key, or none worked: a ready-made caption, so posts can still be made
+  return { ...templateCaption(biz, items, { link, lang }), source: 'template', ...(errors.length ? { warning: errors.join(' ') + ' A ready-made caption was used.' } : {}) };
 }
 
 function joinCaption(text, link, tags) {
@@ -339,6 +417,6 @@ async function runDue() {
 }
 
 module.exports = {
-  publicUrl: () => cfg.publicUrl, init, setClaudeFactory, aiConfig, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
+  publicUrl: () => cfg.publicUrl, init, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };

@@ -10,7 +10,8 @@ const JPEG = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(
 
 /* ---- fake Graph API ---- */
 const calls = [];
-const fake = { failIg: false, failToken: false };
+const fake = { failIg: false, failToken: false, gemini: 'ok', openai: 'ok' };
+const aiCalls = [];
 const graph = http.createServer((req, res) => {
   let body = Buffer.alloc(0);
   req.on('data', (c) => { body = Buffer.concat([body, c]); });
@@ -21,6 +22,17 @@ const graph = http.createServer((req, res) => {
     const form = (req.headers['content-type'] || '').startsWith('application/x-www-form-urlencoded') ? Object.fromEntries(new URLSearchParams(body.toString())) : {};
     calls.push({ method: req.method, path, q, form, raw: body.toString('latin1'), type: req.headers['content-type'] || '' });
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
+    // fake Google Gemini and OpenAI
+    if (/^\/v1beta\/models\/[^/]+:generateContent$/.test(u.pathname)) {
+      aiCalls.push({ who: 'gemini', path: u.pathname, key: req.headers['x-goog-api-key'], body: JSON.parse(body.toString()) });
+      if (fake.gemini === 'quota') return send(429, { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } });
+      return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ headline: 'Gemini headline', caption: 'Written by Gemini', hashtags: ['coins'] }) }] } }] });
+    }
+    if (u.pathname === '/v1/chat/completions') {
+      aiCalls.push({ who: 'openai', key: req.headers.authorization, body: JSON.parse(body.toString()) });
+      if (fake.openai === 'quota') return send(429, { error: { message: 'You exceeded your current quota, please check your plan and billing details.', type: 'insufficient_quota' } });
+      return send(200, { choices: [{ message: { role: 'assistant', content: '```json\n' + JSON.stringify({ headline: 'GPT headline', caption: 'Written by ChatGPT', hashtags: ['notes', '#old coins'] }) + '\n```' } }] });
+    }
     const token = q.access_token || form.access_token || (/name="access_token"\r\n\r\n([^\r]+)/.exec(body.toString('latin1')) || [])[1];
     if (fake.failToken && token) return send(400, { error: { message: 'Error validating access token: Session has expired', code: 190 } });
     if (path === 'oauth/access_token') return send(200, { access_token: q.code ? 'short-user' : 'long-user' });
@@ -39,7 +51,7 @@ let srv; let owner; let other; let agent; let gbase; let itemId; let claudeParam
 test.before(async () => {
   await new Promise((r) => graph.listen(0, '127.0.0.1', r));
   gbase = `http://127.0.0.1:${graph.address().port}`;
-  srv = await startServer({ GRAPH_BASE: gbase, FACEBOOK_BASE: 'https://fb.example' });
+  srv = await startServer({ GRAPH_BASE: gbase, FACEBOOK_BASE: 'https://fb.example', GEMINI_BASE: gbase, OPENAI_BASE: gbase });
   agent = require('../src/services/agent');
   owner = new Client2(srv.base); other = new Client2(srv.base);
   await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
@@ -96,7 +108,9 @@ test('AI agent: captions, connection, schedule, approval email, publish to Faceb
   assert.match(claudeParams.messages[0].content, /grade UNC/);
   assert.ok(claudeParams.key.startsWith('sk-ant-api03-'));
   agent.setClaudeFactory(() => ({ beta: { messages: { create: async () => ({ stop_reason: 'refusal', content: [] }) } } }));
-  assert.equal((await owner.post('/api/agent/write', { itemIds: [itemId] })).status, 400);
+  w = (await owner.post('/api/agent/write', { itemIds: [itemId] })).data;
+  assert.equal(w.source, 'template', 'a refusal falls back to the ready-made caption');
+  assert.match(w.warning, /Claude: declined/);
 
   // suggestion: a product with a photo and an evening time
   const sug = (await owner.get('/api/agent/suggest')).data;
@@ -239,10 +253,67 @@ test('AI agent: Connect with Facebook (login → pages → choose one)', async (
   assert.equal(st.account.connected, false);
 });
 
-test('AI agent: "Make one for me" still works when Claude fails', async () => {
-  agent.setClaudeFactory(() => ({ beta: { messages: { create: async () => { throw new Error('network down'); } } } }));
-  assert.equal((await owner.post('/api/agent/write', { itemIds: [itemId] })).status, 400);
-  const w = (await owner.post('/api/agent/write', { itemIds: [itemId], fallback: true })).data;
+test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails, else a ready-made caption', async () => {
+  const write = async () => (await owner.post('/api/agent/write', { itemIds: [itemId], language: 'en' })).data;
+  // Claude's credit is used up
+  agent.setClaudeFactory(() => ({ beta: { messages: { create: async () => { const Anthropic = require('@anthropic-ai/sdk'); throw new Anthropic.APIError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }, 'Your credit balance is too low', new Headers()); } } } }));
+  assert.equal((await owner.put('/api/admin/agent', { geminiKey: 'bad key!' })).status, 400);
+  assert.equal((await owner.put('/api/admin/agent', { openaiKey: 'nope' })).status, 400);
+  assert.equal((await owner.put('/api/admin/agent', { geminiKey: 'AIzaSy' + 'g'.repeat(33), openaiKey: 'sk-proj-' + 'o'.repeat(40), geminiModel: 'gemini-2.5-flash', openaiModel: 'gpt-4o-mini', order: ['claude', 'gemini', 'openai'] })).ok, true);
+  const adm = (await owner.get('/api/admin/agent')).data;
+  assert.equal(adm.ai.gemini.hasKey, true);
+  assert.equal(adm.ai.openai.hasKey, true);
+  assert.equal(adm.ai.hasKey, true, 'the Claude key is kept');
+  assert.equal(adm.meta.appId, '1234567890', 'Facebook app details are kept');
+  assert.ok(!JSON.stringify(adm).includes('gggggggg') && !JSON.stringify(adm).includes('oooooooo'), 'keys never sent back');
+  assert.deepEqual((await owner.get('/api/agent/status')).data.ai.providers, ['Claude', 'Google Gemini', 'ChatGPT (OpenAI)']);
+
+  aiCalls.length = 0;
+  let w = await write();
+  assert.equal(w.provider, 'gemini');
+  assert.equal(w.headline, 'Gemini headline');
+  assert.match(w.caption, /^Written by Gemini/);
+  assert.match(w.warning, /Claude: credit/);
+  assert.equal(aiCalls[0].key, 'AIzaSy' + 'g'.repeat(33));
+  assert.match(aiCalls[0].path, /gemini-2\.5-flash:generateContent$/);
+  assert.equal(aiCalls[0].body.generationConfig.responseMimeType, 'application/json');
+
+  // Gemini's free limit is used up too → ChatGPT (its answer in a ```json block is read too)
+  fake.gemini = 'quota';
+  w = await write();
+  assert.equal(w.provider, 'openai');
+  assert.match(w.caption, /^Written by ChatGPT/);
+  assert.match(w.caption, /#notes #oldcoins$/);
+  assert.match(w.warning, /Google Gemini: credit \/ free limit is used up/);
+  const oc = aiCalls.find((c) => c.who === 'openai');
+  assert.equal(oc.key, 'Bearer sk-proj-' + 'o'.repeat(40));
+  assert.equal(oc.body.model, 'gpt-4o-mini');
+  assert.equal(oc.body.response_format.type, 'json_object');
+
+  // the order can be changed: ChatGPT first
+  fake.gemini = 'ok';
+  await owner.put('/api/admin/agent', { order: ['openai', 'gemini', 'claude'] });
+  assert.equal((await write()).provider, 'openai');
+
+  // all fail → still a post, with a ready-made caption and the reasons
+  fake.gemini = 'quota'; fake.openai = 'quota';
+  w = await write();
   assert.equal(w.source, 'template');
-  assert.match(w.warning, /network down/);
+  assert.match(w.caption, /10 Rupees 1986/);
+  assert.match(w.warning, /ChatGPT \(OpenAI\): credit/);
+  assert.match(w.warning, /ready-made caption/);
+
+  // Admin "Test" checks one service and shows its error
+  const t = await owner.post('/api/admin/agent/test', { provider: 'openai' });
+  assert.equal(t.status, 400);
+  assert.match(t.error.message, /OpenAI/);
+  fake.openai = 'ok';
+  assert.equal((await owner.post('/api/admin/agent/test', { provider: 'openai' })).data.provider, 'openai');
+
+  // remove keys: back to Claude only, then nothing
+  await owner.put('/api/admin/agent', { clearGeminiKey: true, clearOpenaiKey: true, clearKey: true });
+  w = await write();
+  assert.equal(w.source, 'template');
+  assert.equal(w.warning, undefined, 'no AI set up: no warning');
+  assert.equal((await owner.get('/api/agent/status')).data.ai.configured, false);
 });

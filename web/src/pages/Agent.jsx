@@ -105,8 +105,8 @@ export function AgentPage() {
                 <span className={'icon-circle ' + (st.data.ai.configured ? 'c-purple' : 'c-blue')}><Sparkles size={18} /></span>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="small t-muted">Caption writer</div>
-                  <div className="bold ellipsis">{st.data.ai.configured ? 'Claude AI is on' : 'Ready-made captions'}</div>
-                  {!st.data.ai.configured && <div className="tiny t-muted">Admin → AI Agent: add a Claude API key for AI captions</div>}
+                  <div className="bold ellipsis">{st.data.ai.configured ? st.data.ai.providers.join(' → ') : 'Ready-made captions'}</div>
+                  {!st.data.ai.configured && <div className="tiny t-muted">Admin → AI Agent: add a Claude, Gemini or ChatGPT key for AI captions</div>}
                 </div>
               </div>
             </div>
@@ -207,8 +207,8 @@ export function PostEditor() {
       dirtyImg.current = true;
       setF({ ...base, headline: w.headline, caption: w.caption, design });
       setWhen(toLocalInput(s.scheduledAt));
-      if (w.warning) toast('Ready-made caption used. ' + w.warning, 'err');
-      else toast(w.source === 'ai' ? 'Post made by AI – check it and schedule' : 'Post made – check it and schedule', 'ok');
+      if (w.warning && w.source !== 'ai') toast(w.warning, 'err');
+      else toast(w.source === 'ai' ? `Post made by ${w.providerName} – check it and schedule${w.warning ? '. (' + w.warning.replace(/ Written by .*$/, '') + ')' : ''}` : 'Post made – check it and schedule', 'ok');
     } catch (e) { toast(e, 'err'); } finally { setWriting(false); }
   }
 
@@ -220,7 +220,8 @@ export function PostEditor() {
       setF((p) => ({ ...p, headline: w.headline, caption: w.caption }));
       dirtyImg.current = true;
       setAiOpen(false);
-      toast(w.source === 'ai' ? 'Written by AI' : 'Ready-made caption added (add a Claude key in Admin for AI)', 'ok');
+      if (w.warning && w.source !== 'ai') toast(w.warning, 'err');
+      else toast(w.source === 'ai' ? 'Written by ' + w.providerName + (w.warning ? ' (' + w.warning.replace(/ Written by .*$/, '') + ')' : '') : 'Ready-made caption added (add an AI key in Admin → AI Agent)', 'ok');
     } catch (e) { toast(e, 'err'); } finally { setWriting(false); }
   }
 
@@ -383,7 +384,7 @@ export function PostEditor() {
       {pick && <ItemPicker items={items} onPick={addItem} onClose={() => setPick(false)} />}
       {aiOpen && (
         <Sheet title="✨ Write with AI" onClose={() => setAiOpen(false)} footer={<Btn busy={writing} onClick={write} style={{ width: '100%' }}><Sparkles size={18} />Write it</Btn>}>
-          <div className="small t-muted mb">{st?.ai?.configured ? 'Claude writes the headline, caption and hashtags from the product details.' : 'No Claude key yet – a ready-made caption is used. Add the key in Admin → AI Agent.'}</div>
+          <div className="small t-muted mb">{st?.ai?.configured ? `${st.ai.providers[0]} writes the headline, caption and hashtags from the product details${st.ai.providers.length > 1 ? ' (if it fails: ' + st.ai.providers.slice(1).join(', ') + ')' : ''}.` : 'No AI key yet – a ready-made caption is used. Add a Claude, Gemini or ChatGPT key in Admin → AI Agent.'}</div>
           <div className="field"><label>Style</label><Chips value={ai.tone} onChange={(v) => setAi({ ...ai, tone: v })} options={TONES} /></div>
           <div className="field"><label>Language</label><Seg value={ai.language} onChange={(v) => setAi({ ...ai, language: v })} options={LANGS} /></div>
           <Input label="Occasion (optional)" placeholder="Diwali, Independence Day, weekend sale…" value={ai.occasion} maxLength={120} onChange={(e) => setAi({ ...ai, occasion: e.target.value })} />
@@ -578,30 +579,88 @@ export function ApprovePostPage() {
 }
 
 /* ---------------- Admin → AI Agent ---------------- */
+const AI_INFO = {
+  claude: { name: 'Claude', c: 'c-purple', where: 'console.anthropic.com → API keys', ph: 'sk-ant-…', keyField: 'apiKey', clear: 'clearKey', note: 'Best writing. Paid (prepaid credit).' },
+  gemini: { name: 'Google Gemini', c: 'c-blue', where: 'aistudio.google.com → Get API key', ph: 'AIza…', keyField: 'geminiKey', clear: 'clearGeminiKey', modelField: 'geminiModel', def: 'gemini-2.5-flash', note: 'Has a free daily limit – good backup.' },
+  openai: { name: 'ChatGPT (OpenAI)', c: 'c-green', where: 'platform.openai.com → API keys', ph: 'sk-…', keyField: 'openaiKey', clear: 'clearOpenaiKey', modelField: 'openaiModel', def: 'gpt-4o-mini', note: 'Paid (prepaid credit). A ChatGPT Plus subscription does not include API use.' }
+};
+
 export function AdminAgentSettings({ Section }) {
   const s = useLoad(() => get('/admin/agent'), []);
   const [f, setF] = useState(null);
   const [busy, run] = useAction();
   const [sample, setSample] = useState(null);
+  const [testing, setTesting] = useState('');
   const toast = useToast();
-  useEffect(() => { if (s.data) setF({ apiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion }); }, [s.data]);
+  useEffect(() => {
+    if (s.data) setF({ apiKey: '', geminiKey: '', openaiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, geminiModel: s.data.ai.gemini.model, openaiModel: s.data.ai.openai.model, order: s.data.ai.order, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion });
+  }, [s.data]);
   if (!s.data || !f) return null;
   const d = s.data;
+  const has = { claude: d.ai.hasKey || d.ai.envKey, gemini: d.ai.gemini.hasKey || d.ai.gemini.envKey, openai: d.ai.openai.hasKey || d.ai.openai.envKey };
+  const saved = { claude: d.ai.hasKey, gemini: d.ai.gemini.hasKey, openai: d.ai.openai.hasKey };
   const body = () => {
-    const b = { model: f.model, effort: f.effort, appId: f.appId.trim(), graphVersion: f.graphVersion.trim() };
-    if (f.apiKey.trim()) b.apiKey = f.apiKey.trim();
-    if (f.appSecret.trim()) b.appSecret = f.appSecret.trim();
+    const b = { model: f.model, effort: f.effort, geminiModel: f.geminiModel.trim(), openaiModel: f.openaiModel.trim(), order: f.order, appId: f.appId.trim(), graphVersion: f.graphVersion.trim() };
+    for (const k of ['apiKey', 'geminiKey', 'openaiKey', 'appSecret']) if (f[k].trim()) b[k] = f[k].trim();
     return b;
   };
+  const move = (id, dir) => {
+    const o = [...f.order]; const i = o.indexOf(id); const j = i + dir;
+    if (j < 0 || j >= o.length) return;
+    [o[i], o[j]] = [o[j], o[i]]; setF({ ...f, order: o });
+  };
+  const save = async (msg = 'Saved') => { const r = await run(() => put('/admin/agent', body()), msg); if (r) { s.reload(); } return r; };
+  async function test(id) {
+    setTesting(id); setSample(null);
+    try {
+      if (f[AI_INFO[id].keyField].trim() && !(await save())) return;
+      setSample(await post('/admin/agent/test', { provider: id }));
+    } catch (e) { toast(e, 'err'); setSample({ error: e.message || String(e), provider: id }); } finally { setTesting(''); }
+  }
+  const active = f.order.filter((id) => has[id]);
+
   return (
     <Section icon={Bot} c="c-purple" title="AI Agent">
-      <div className="small t-muted mb">Claude writes the post captions. Facebook app details are needed for “Continue with Facebook”.</div>
-      <b className="small">Claude (AI captions)</b>
-      <Input label={'Claude API key' + (d.ai.hasKey ? ' – saved ✓' : d.ai.envKey ? ' – from config file ✓' : '')} type="password" autoComplete="off" placeholder={d.ai.hasKey ? '•••••••• (type to replace)' : 'sk-ant-…'} value={f.apiKey} onChange={(e) => setF({ ...f, apiKey: e.target.value })} hint="Make one at console.anthropic.com → API keys. Without a key, ready-made captions are used." />
-      <div className="row2">
-        <Select label="Model" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} options={d.ai.models.map((m) => ({ value: m, label: { 'claude-opus-5-5': 'Claude Opus 5.5 – best writing', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 – balanced', 'claude-haiku-5-5': 'Claude Haiku 5.5 – cheapest' }[m] || m }))} />
-        <Select label="Effort" value={f.effort} onChange={(e) => setF({ ...f, effort: e.target.value })} options={[{ value: 'low', label: 'Low – fast, cheaper' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High – best' }]} />
+      <div className="small t-muted mb">The AI writes post captions. Add one or more AI services. If one fails (credit finished, key wrong, internet), the next one is used, and if none works a ready-made caption is used – posts never stop.</div>
+      <div className="ai-flow small mb">
+        {active.length ? active.map((id, i) => <React.Fragment key={id}><span className={'pill ' + (i === 0 ? 'purple' : 'blue')}>{AI_INFO[id].name}</span><span className="t-muted">→</span></React.Fragment>) : null}
+        <span className="pill">Ready-made caption</span>
       </div>
+
+      {f.order.map((id, idx) => {
+        const info = AI_INFO[id];
+        return (
+          <div key={id} className="ai-card">
+            <div className="ai-card-head">
+              <span className={'icon-circle ' + info.c} style={{ width: 34, height: 34 }}><Sparkles size={16} /></span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="bold">{idx + 1}. {info.name} {has[id] ? <span className="pill green">On</span> : <span className="pill">No key</span>}</div>
+                <div className="tiny t-muted">{info.note}</div>
+              </div>
+              <button type="button" className="icon-btn" aria-label={`Move ${info.name} up`} disabled={idx === 0} onClick={() => move(id, -1)}>↑</button>
+              <button type="button" className="icon-btn" aria-label={`Move ${info.name} down`} disabled={idx === f.order.length - 1} onClick={() => move(id, 1)}>↓</button>
+            </div>
+            <Input label={`${info.name} API key` + (saved[id] ? ' – saved ✓' : has[id] ? ' – from config file ✓' : '')} type="password" autoComplete="off" placeholder={saved[id] ? '•••••••• (type to replace)' : info.ph} value={f[info.keyField]} onChange={(e) => setF({ ...f, [info.keyField]: e.target.value })} hint={'Get it at ' + info.where} />
+            {id === 'claude' ? (
+              <div className="row2">
+                <Select label="Model" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} options={d.ai.models.map((m) => ({ value: m, label: { 'claude-opus-5-5': 'Claude Opus 5.5 – best writing', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 – balanced', 'claude-haiku-5-5': 'Claude Haiku 5.5 – cheapest' }[m] || m }))} />
+                <Select label="Effort" value={f.effort} onChange={(e) => setF({ ...f, effort: e.target.value })} options={[{ value: 'low', label: 'Low – fast, cheaper' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High – best' }]} />
+              </div>
+            ) : (
+              <Input label="Model" value={f[info.modelField]} onChange={(e) => setF({ ...f, [info.modelField]: e.target.value })} placeholder={info.def} hint={`Default ${info.def}. If the service renames its models, type the new name here.`} />
+            )}
+            <div className="flex gap" style={{ flexWrap: 'wrap' }}>
+              <Btn busy={testing === id} className="secondary small" disabled={!has[id] && !f[info.keyField].trim()} onClick={() => test(id)}><Sparkles size={14} />Test {info.name}</Btn>
+              {saved[id] && <button className="btn ghost small t-red" onClick={async () => { if (await run(() => put('/admin/agent', { [info.clear]: true }), 'Key removed')) s.reload(); }}>Remove key</button>}
+            </div>
+            {sample && sample.provider === id && (
+              sample.error ? <div className="danger-box small mt-s">{sample.error}</div>
+                : <div className="muted-box small mt-s"><b>✓ Written by {sample.providerName}</b><div className="agent-caption mt-s">{sample.headline}{'\n'}{sample.caption}</div></div>
+            )}
+          </div>
+        );
+      })}
+
       <b className="small">Facebook app (Meta for Developers)</b>
       <div className="row2 mt-s">
         <Input label="App ID" inputMode="numeric" value={f.appId} onChange={(e) => setF({ ...f, appId: e.target.value.trim() })} />
@@ -613,12 +672,7 @@ export function AdminAgentSettings({ Section }) {
         <code className="agent-code" onClick={() => { navigator.clipboard?.writeText(d.meta.redirectUri); toast('Copied', 'ok'); }}>{d.meta.redirectUri}</code><br />
         App domain: <code>{(d.meta.siteUrl || '').replace(/^https?:\/\//, '')}</code>
       </div>
-      <div className="flex gap" style={{ flexWrap: 'wrap' }}>
-        <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/agent', body()), 'Saved')) s.reload(); }}>Save</Btn>
-        <Btn busy={busy} className="secondary" onClick={async () => { const r = await run(() => post('/admin/agent/test', {})); if (r) setSample(r); }}><Sparkles size={16} />Test caption</Btn>
-        {d.ai.hasKey && <button className="btn ghost t-red" onClick={async () => { if (await run(() => put('/admin/agent', { clearKey: true }), 'Key removed')) s.reload(); }}>Remove key</button>}
-      </div>
-      {sample && <div className="muted-box small mt"><b>{sample.source === 'ai' ? 'Written by Claude' : 'Ready-made (no key)'}</b><div className="agent-caption mt-s">{sample.headline}{'\n'}{sample.caption}</div></div>}
+      <Btn busy={busy} onClick={() => save()}>Save AI Agent settings</Btn>
     </Section>
   );
 }

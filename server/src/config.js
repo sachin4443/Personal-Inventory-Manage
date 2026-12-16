@@ -36,6 +36,9 @@ function load() {
     // Facebook / Instagram Graph API (changed only by tests)
     graphBase: String(get('GRAPH_BASE', 'https://graph.facebook.com')).replace(/\/+$/, ''),
     facebookBase: String(get('FACEBOOK_BASE', 'https://www.facebook.com')).replace(/\/+$/, ''),
+    // Google Gemini and OpenAI (ChatGPT) APIs for post captions (changed only by tests)
+    geminiBase: String(get('GEMINI_BASE', 'https://generativelanguage.googleapis.com')).replace(/\/+$/, ''),
+    openaiBase: String(get('OPENAI_BASE', 'https://api.openai.com')).replace(/\/+$/, ''),
     db: {
       host: get('DB_HOST', 'localhost'),
       port: parseInt(get('DB_PORT', '5432'), 10),

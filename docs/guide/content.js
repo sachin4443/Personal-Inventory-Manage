@@ -371,12 +371,16 @@ exports.SECTIONS = [
           <li><b>Check</b> se pata chalta hai connection chal raha hai ya nahi. <b>Disconnect</b> se hata sakte hain.</li>
         </ul>`)}
       ${two(img, 'admin-agent', 'Admin → AI Agent (ek baar setup)', `
-        <h3>1. Claude API key (AI caption ke liye)</h3>
-        <ol>
-          <li><b>console.anthropic.com</b> par account banaiye → <b>API keys</b> → Create key. (Billing mein thoda credit daalna hota hai; ek caption ka kharcha bahut kam hai.)</li>
-          <li>Key (sk-ant-…) yahan paste karke <b>Save</b>. <b>Test caption</b> se check kariye.</li>
-          <li>Model: <b>Opus 5.5</b> sabse achha, <b>Haiku 5.5</b> sabse sasta.</li>
-        </ol>
+        <h3>1. AI service (caption ke liye) – Claude, Gemini ya ChatGPT</h3>
+        <ul>
+          <li>Teeno mein se <b>koi bhi ek ya zyada</b> ki API key daal sakte hain. Koi key na ho tab bhi sab chalta hai – <b>ready-made caption</b> banta hai.</li>
+          <li><b>Claude</b>: console.anthropic.com → API keys (prepaid credit).</li>
+          <li><b>Google Gemini</b>: aistudio.google.com → <b>Get API key</b>. Isme roz ki <b>free limit</b> hoti hai – backup ke liye achha.</li>
+          <li><b>ChatGPT (OpenAI)</b>: platform.openai.com → API keys (prepaid credit). ChatGPT Plus ka subscription API mein kaam nahi aata.</li>
+          <li><b>↑ ↓</b> se kram (order) badaliye. Pehla fail ho (credit khatam, key galat, internet) to <b>agla apne aap</b> try hota hai; sab fail hon to ready-made caption. Post kabhi nahi rukti.</li>
+          <li>Har service ke neeche <b>Test</b> button – turant pata chalta hai key chal rahi hai ya nahi.</li>
+          <li>Kaunsi service ne likha, aur kaunsi fail hui, ye post banate waqt neeche message mein dikhta hai.</li>
+        </ul>
         <h3>2. Facebook app ("Continue with Facebook" ke liye)</h3>
         <ol>
           <li><b>developers.facebook.com</b> → My Apps → <b>Create app</b> (type: Business).</li>

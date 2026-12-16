@@ -145,12 +145,20 @@ module.exports = function adminRoutes(cfg) {
     return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true) });
   }));
 
-  /* AI Agent: Claude API key (captions) and the Facebook app (for "Connect with Facebook"). Secrets are stored encrypted and never sent back. */
+  /* AI Agent: keys for Claude, Google Gemini and OpenAI (captions), and the Facebook app (for "Connect with Facebook").
+     Secrets are stored encrypted and never sent back. */
   const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+  const AI_IDS = ['claude', 'gemini', 'openai'];
   r.get('/agent', h(async () => {
     const s = await settings.all();
+    const order = [...new Set([...(Array.isArray(s.ai.order) ? s.ai.order : []), ...AI_IDS])].filter((x) => AI_IDS.includes(x));
     return {
-      ai: { hasKey: !!s.ai.keyEnc, envKey: !s.ai.keyEnc && !!process.env.ANTHROPIC_API_KEY, model: s.ai.model, effort: s.ai.effort, models: MODELS },
+      ai: {
+        hasKey: !!s.ai.keyEnc, envKey: !s.ai.keyEnc && !!process.env.ANTHROPIC_API_KEY, model: s.ai.model, effort: s.ai.effort, models: MODELS,
+        gemini: { hasKey: !!s.ai.geminiKeyEnc, envKey: !s.ai.geminiKeyEnc && !!process.env.GEMINI_API_KEY, model: s.ai.geminiModel },
+        openai: { hasKey: !!s.ai.openaiKeyEnc, envKey: !s.ai.openaiKeyEnc && !!process.env.OPENAI_API_KEY, model: s.ai.openaiModel },
+        order
+      },
       meta: { appId: s.meta.appId, hasSecret: !!s.meta.secretEnc, graphVersion: s.meta.graphVersion, redirectUri: `${cfg.publicUrl}/api/agent/meta/callback`, siteUrl: cfg.publicUrl }
     };
   }));
@@ -159,24 +167,39 @@ module.exports = function adminRoutes(cfg) {
     const s = await settings.all();
     const key = v.str(b.apiKey, { max: 300 }).trim();
     if (key && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw bad('This does not look like a Claude API key (it starts with sk-ant-).');
+    const gKey = v.str(b.geminiKey, { max: 300 }).trim();
+    if (gKey && !/^[A-Za-z0-9_-]{20,}$/.test(gKey)) throw bad('This does not look like a Gemini API key (it usually starts with AIza).');
+    const oKey = v.str(b.openaiKey, { max: 400 }).trim();
+    if (oKey && !/^sk-[A-Za-z0-9_-]{20,}$/.test(oKey)) throw bad('This does not look like an OpenAI API key (it starts with sk-).');
+    const modelName = (x, field, def) => { const m = v.str(x, { max: 80 }).trim(); if (m && !/^[A-Za-z0-9._:-]+$/.test(m)) throw bad(field + ': use only the model name, like ' + def + '.'); return m || def; };
+    const order = Array.isArray(b.order) ? [...new Set(b.order.filter((x) => AI_IDS.includes(x)))] : s.ai.order;
     await settings.set('ai', {
       keyEnc: key ? encrypt(key, cfg.secretKey) : (b.clearKey ? '' : s.ai.keyEnc),
       model: v.oneOf(b.model, MODELS, { field: 'Model', def: s.ai.model || 'claude-opus-5-5' }),
-      effort: v.oneOf(b.effort, ['low', 'medium', 'high'], { field: 'Effort', def: s.ai.effort || 'low' })
+      effort: v.oneOf(b.effort, ['low', 'medium', 'high'], { field: 'Effort', def: s.ai.effort || 'low' }),
+      geminiKeyEnc: gKey ? encrypt(gKey, cfg.secretKey) : (b.clearGeminiKey ? '' : s.ai.geminiKeyEnc),
+      geminiModel: b.geminiModel === undefined ? s.ai.geminiModel : modelName(b.geminiModel, 'Gemini model', 'gemini-2.5-flash'),
+      openaiKeyEnc: oKey ? encrypt(oKey, cfg.secretKey) : (b.clearOpenaiKey ? '' : s.ai.openaiKeyEnc),
+      openaiModel: b.openaiModel === undefined ? s.ai.openaiModel : modelName(b.openaiModel, 'OpenAI model', 'gpt-4o-mini'),
+      order: [...order, ...AI_IDS.filter((x) => !order.includes(x))]
     });
-    const appId = v.str(b.appId, { field: 'App ID', max: 40 }).trim();
-    if (appId && !/^\d+$/.test(appId)) throw bad('The Facebook App ID is a number.');
-    const secret = v.str(b.appSecret, { max: 100 }).trim();
-    const ver = v.str(b.graphVersion, { max: 10 }).trim() || 'v24.0';
-    if (!/^v\d{2}\.\d$/.test(ver)) throw bad('Graph API version looks like v24.0.');
-    await settings.set('meta', { appId, secretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearSecret ? '' : s.meta.secretEnc), graphVersion: ver });
-    await activity.log(req, 'admin.agent', '', key ? 'api key changed' : '', null);
+    if (b.appId !== undefined || b.appSecret !== undefined || b.graphVersion !== undefined || b.clearSecret) {
+      const appId = v.str(b.appId === undefined ? s.meta.appId : b.appId, { field: 'App ID', max: 40 }).trim();
+      if (appId && !/^\d+$/.test(appId)) throw bad('The Facebook App ID is a number.');
+      const secret = v.str(b.appSecret, { max: 100 }).trim();
+      const ver = v.str(b.graphVersion === undefined ? s.meta.graphVersion : b.graphVersion, { max: 10 }).trim() || 'v24.0';
+      if (!/^v\d{2}\.\d$/.test(ver)) throw bad('Graph API version looks like v24.0.');
+      await settings.set('meta', { appId, secretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearSecret ? '' : s.meta.secretEnc), graphVersion: ver });
+    }
+    const changed = [key && 'Claude key', gKey && 'Gemini key', oKey && 'OpenAI key'].filter(Boolean).join(', ');
+    await activity.log(req, 'admin.agent', '', changed ? changed + ' changed' : '', null);
     return { ok: true };
   }));
-  r.post('/agent/test', h(async () => {
+  /** A sample caption from one service ("provider"), or from the normal order with fall-backs. */
+  r.post('/agent/test', h(async (req) => {
     const agent = require('../services/agent');
-    const out = await agent.writeCaption({ name: 'Test Shop', currency: '₹', shop_slug: '' }, [{ id: 0, name: '10 Rupees 1986 UNC', denomination: '10 Rupees', country: 'India', year_series: '1986', grade: 'UNC', sale_price: 350, stock: 1 }], { tone: 'short', language: 'en' });
-    return out;
+    const only = req.body && AI_IDS.includes(req.body.provider) ? req.body.provider : undefined;
+    return agent.writeCaption({ name: 'Test Shop', currency: '₹', shop_slug: '' }, [{ id: 0, name: '10 Rupees 1986 UNC', denomination: '10 Rupees', country: 'India', year_series: '1986', grade: 'UNC', sale_price: 350, stock: 1 }], { tone: 'short', language: 'en', only });
   }));
 
   r.put('/features', h(async (req) => {

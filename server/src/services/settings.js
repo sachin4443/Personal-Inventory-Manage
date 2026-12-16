@@ -19,7 +19,8 @@ const DEFAULTS = {
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
   site: { homeShop: '', storefront: true },
   // AI Agent: Claude writes post captions; Meta app for "Connect with Facebook"
-  ai: { keyEnc: '', model: 'claude-opus-5-5', effort: 'low' },
+  // post captions: Claude, Google Gemini and OpenAI (ChatGPT), tried in "order"; a ready-made caption when none works
+  ai: { keyEnc: '', model: 'claude-opus-5-5', effort: 'low', geminiKeyEnc: '', geminiModel: 'gemini-2.5-flash', openaiKeyEnc: '', openaiModel: 'gpt-4o-mini', order: ['claude', 'gemini', 'openai'] },
   meta: { appId: '', secretEnc: '', graphVersion: 'v24.0' }
 };
 

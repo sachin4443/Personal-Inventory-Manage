@@ -728,3 +728,8 @@ body { overflow-wrap: break-word; }
 .agent-row { overflow: hidden; }
 .agent-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .agent-hero-actions .btn { flex: 1 1 160px; }
+.ai-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ai-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 12px; background: var(--surface-2); }
+.ai-card-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+.ai-card-head .icon-btn { width: 32px; height: 32px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; cursor: pointer; font-weight: 700; }
+.ai-card-head .icon-btn:disabled { opacity: .35; cursor: default; }

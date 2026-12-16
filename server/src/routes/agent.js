@@ -49,7 +49,7 @@ module.exports = function agentRoutes() {
     const m = await agent.metaConfig();
     const counts = await db.many('SELECT status, count(*)::int AS n FROM social_posts WHERE business_id = $1 GROUP BY status', [req.biz.id]);
     return {
-      ai: { configured: !!ai.key, model: ai.model },
+      ai: { configured: ai.providers.length > 0, providers: ai.providers.map((p) => p.name) },
       meta: { appConfigured: !!(m.appId && m.secret), redirectUri: agent.redirectUri() },
       account: agent.publicAccount(await agent.account(req.biz.id)),
       counts: Object.fromEntries(counts.map((c) => [c.status, c.n])),
@@ -64,13 +64,8 @@ module.exports = function agentRoutes() {
     const list = await items(req.biz.id, ids);
     if (!list.length) throw notFound('Product not found.');
     const opts = { tone: req.body.tone, language: req.body.language, occasion: v.str(req.body.occasion, { max: 120 }), extra: v.str(req.body.extra, { max: 500 }) };
-    try {
-      return await agent.writeCaption(req.biz, list, opts);
-    } catch (e) {
-      // "Make one for me" still gives a post when Claude cannot be reached: a ready-made caption, with the reason
-      if (!v.bool(req.body.fallback, false)) throw e;
-      return { ...(await agent.writeCaption(req.biz, list, { ...opts, noAi: true })), warning: e.message };
-    }
+    // never fails for want of AI: the next service, or a ready-made caption, is used (with a warning)
+    return agent.writeCaption(req.biz, list, opts);
   }));
 
   /** "Make one for me": a published product with a photo that was not posted lately, and the next free evening slot. */

@@ -18,7 +18,21 @@ async function productPhoto(browser, label, hue) {
 }
 
 (async () => {
-  const srv = await startServer();
+  // fake AI services: Claude says "credit too low", Gemini writes the caption
+  const http = require('http');
+  const fakeAi = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => { b += c; });
+    req.on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url.startsWith('/v1/messages')) { res.statusCode = 400; return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } })); }
+      if (req.url.includes(':generateContent')) return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ headline: 'A coin from 1947', caption: 'Freedom year collectors piece! 🇮🇳\nOrder on WhatsApp.', hashtags: ['coins', 'india1947'] }) }] } }] }));
+      res.statusCode = 404; res.end('{}');
+    });
+  });
+  await new Promise((r) => fakeAi.listen(0, '127.0.0.1', r));
+  const aiBase = `http://127.0.0.1:${fakeAi.address().port}`;
+  process.env.ANTHROPIC_BASE_URL = aiBase;
+  const srv = await startServer({ GEMINI_BASE: aiBase, OPENAI_BASE: aiBase });
   const agent = require(S + '/src/services/agent');
   const owner = new Client2(srv.base);
   await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
@@ -112,10 +126,20 @@ async function productPhoto(browser, label, hue) {
   await sec.scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, -80));
   await shot(page, '08-admin');
-  await page.getByLabel(/Claude API key/).fill('sk-ant-api03-' + 'x'.repeat(40));
+  await page.getByLabel(/^Claude API key/).fill('sk-ant-api03-' + 'x'.repeat(40));
+  await page.getByLabel(/^Google Gemini API key/).fill('AIzaSy' + 'g'.repeat(33));
   await page.getByLabel('App ID').fill('123456789012');
-  await page.locator('.card', { hasText: 'Claude (AI captions)' }).getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Save AI Agent settings' }).click();
   await page.waitForSelector('text=Claude API key – saved ✓');
+  await page.waitForSelector('text=Google Gemini API key – saved ✓');
+  await page.getByRole('button', { name: 'Test Claude' }).click();
+  await page.waitForSelector('.danger-box:has-text("credit")');
+  await page.getByRole('button', { name: 'Test Google Gemini' }).click();
+  await page.waitForSelector('text=✓ Written by Google Gemini');
+  await page.getByRole('button', { name: 'Move Google Gemini up' }).click();
+  await page.getByRole('button', { name: 'Move Google Gemini down' }).click();
+  await page.locator('.ai-card').first().scrollIntoViewIfNeeded();
+  await shot(page, '08b-admin-ai');
 
   // 8. the list, and the editor on a phone (no sideways scroll)
   await page.goto(srv.base + '/agent');
@@ -134,8 +158,9 @@ async function productPhoto(browser, label, hue) {
     if (wide > 361) errors.push(`${u} is wider than the phone: ${wide}`);
   }
   await pp.goto(srv.base + '/agent/new?auto=1');
-  await pp.waitForFunction(() => document.querySelector('textarea')?.value.includes('/shop/'), null, { timeout: 8000 }).catch(async (e) => { await pp.screenshot({ path: path.join(OUT, 'agent-debug.png') }); console.log(await pp.evaluate(() => document.body.innerText.slice(0, 600))); throw e; });
+  await pp.waitForFunction(() => document.querySelector('textarea')?.value.startsWith('Freedom year'), null, { timeout: 15000 }).catch(async (e) => { await pp.screenshot({ path: path.join(OUT, 'agent-debug.png') }); console.log(await pp.evaluate(() => document.body.innerText.slice(0, 600))); throw e; });
   await pp.waitForTimeout(500);
+  if (!(await pp.locator('text=Claude: credit').count())) errors.push('no warning that Claude had no credit');
   await pp.screenshot({ path: path.join(OUT, 'agent-10-phone-editor.png') });
   await pp.goto(srv.base + '/agent');
   await pp.waitForSelector('.agent-hero');
@@ -144,6 +169,7 @@ async function productPhoto(browser, label, hue) {
 
   await browser.close();
   await srv.stop();
+  fakeAi.close();
   void agent;
   if (errors.length) { console.error('FAILED:\n' + errors.join('\n')); process.exit(1); }
   console.log('agent e2e ok, screenshots in', OUT);
