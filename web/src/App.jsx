@@ -20,6 +20,7 @@ import Account from './pages/Account';
 import { Storefront, StoreHome } from './pages/Store';
 import { OrdersPage, OrderDetail } from './pages/Orders';
 import PublicCatalog from './pages/Public';
+import { AgentPage, PostEditor, PostDetail, ConnectionsPage, ApprovePostPage } from './pages/Agent';
 import { startUpdateCheck, reloadIfStale } from './update';
 
 startUpdateCheck();
@@ -80,6 +81,7 @@ export default function App() {
   const loc = useLocation();
   useAndroidBack();
   useTrack();
+  if (loc.pathname.startsWith('/approve-post/')) return <Routes><Route path="/approve-post/:token" element={<ApprovePostPage />} /></Routes>;
   if (loc.pathname.startsWith('/p/')) return <Routes><Route path="/p/:token" element={<PublicCatalog />} /></Routes>;
   if (loc.pathname.startsWith('/shop/')) {
     return (
@@ -134,6 +136,11 @@ export default function App() {
       <Route path="/khata/:id" element={<PartyDetail />} />
       <Route path="/expenses" element={<ExpensesPage />} />
       <Route path="/reminders" element={<RemindersPage />} />
+      <Route path="/agent" element={<AgentPage />} />
+      <Route path="/agent/new" element={<PostEditor key="new" />} />
+      <Route path="/agent/connections" element={<ConnectionsPage />} />
+      <Route path="/agent/:id" element={<PostDetail />} />
+      <Route path="/agent/:id/edit" element={<PostEditor />} />
       <Route path="/reports" element={<ReportsPage />} />
       <Route path="/reports/:type" element={<ReportView />} />
       <Route path="/more" element={<MorePage />} />

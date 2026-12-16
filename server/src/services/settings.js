@@ -17,7 +17,10 @@ const DEFAULTS = {
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
-  site: { homeShop: '', storefront: true }
+  site: { homeShop: '', storefront: true },
+  // AI Agent: Claude writes post captions; Meta app for "Connect with Facebook"
+  ai: { keyEnc: '', model: 'claude-opus-5-5', effort: 'low' },
+  meta: { appId: '', secretEnc: '', graphVersion: 'v24.0' }
 };
 
 let cache = null;

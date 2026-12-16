@@ -310,6 +310,83 @@ exports.SECTIONS = [
       </ol>`)
   },
   {
+    title: 'AI Agent: Facebook / Instagram post (AI se, schedule, approval)',
+    html: (img) => `
+      ${two(img, 'agent-home', 'Side menu / More → AI Agent', `
+        <p>AI Agent aapke products ki <b>sundar post</b> banata hai, caption likhta hai, aur aapke chune hue <b>din aur time</b> par Facebook page aur Instagram par daal deta hai – lekin <b>sirf aapke Approve karne ke baad</b>.</p>
+        <ul>
+          <li>Kahan: computer par side menu mein <b>AI Agent</b>, phone par <b>More → AI Agent</b>. (Manager / owner ke liye.)</li>
+          <li><b>Make one for me</b>: agent khud ek product (photo wala, jo haal mein post nahi hua) chunta hai, post banata hai, caption likhta hai aur agla khaali shaam 7 baje ka time rakh deta hai. Aap bas check karke Schedule dabaiye.</li>
+          <li><b>New post</b>: khud product chun kar banaiye.</li>
+          <li>Tabs: <b>Upcoming</b>, <b>Needs approval</b>, <b>Published</b>, <b>Problems</b> (failed / missed), <b>Drafts</b>.</li>
+        </ul>`)}
+      ${two(img, 'agent-editor', 'Post designer', `
+        <ul>
+          <li>Upar post ki <b>tasveer (preview)</b> – jo Facebook / Instagram par jaayegi.</li>
+          <li><b>Products</b>: 1 se 4 product. <b>Photos on the post</b>: kaunsi photo lagani hai, tap karke chuniye (4 tak).</li>
+          <li><b>Headline</b> tasveer par aati hai. <b>Caption</b> post ke neeche likha jaata hai – isme shop ka link aur hashtags apne aap judte hain. Aap kuch bhi badal sakte hain.</li>
+          <li><b>Button text</b> (jaise "Order on WhatsApp"), <b>Badge</b> (NEW / RARE / SALE) aur <b>price dikhana ya nahi</b>.</li>
+          <li><b>Make another for me</b>: doosra product, doosri design.</li>
+        </ul>`)}
+      ${two(img, 'agent-themes', 'Theme aur size', `
+        <p><b>6 theme</b>: Royal (maroon-gold), Classic white, Dark luxe, Festive, Emerald, Minimal. Tap karte hi preview badal jaata hai.</p>
+        <p>Size: <b>Square 1:1</b> (dono ke liye best) ya <b>Portrait 4:5</b> (Instagram par badi dikhti hai).</p>`)}
+      ${two(img, 'agent-ai', '✨ Write with AI', `
+        <ul>
+          <li><b>Style</b>: Premium, Festive, Offer / sale, Story / history, Short.</li>
+          <li><b>Language</b>: Hinglish, English, हिंदी.</li>
+          <li><b>Occasion</b>: Diwali, Independence Day, weekend sale… aur <b>kuch aur likhna</b> ho to (jaise "sirf 1 piece").</li>
+          <li><b>Write it</b> → headline, caption aur hashtags ban jaate hain. AI sirf product ki di hui jaankari use karta hai, kuch jhootha nahi jodta.</li>
+          <li>Claude API key na ho to <b>ready-made caption</b> aata hai (neeche Admin wala hissa dekhiye).</li>
+        </ul>`)}
+      ${two(img, 'agent-when', 'Kahan aur kab', `
+        <ul>
+          <li><b>Facebook page</b> / <b>Instagram</b> – dono ya ek.</li>
+          <li><b>Publish on</b>: din aur time.</li>
+          <li><b>Schedule</b> – time par jaayega (approval ke baad). <b>Save draft</b> – baad mein. <b>Publish now</b> – abhi turant (connect hone ke baad dikhta hai).</li>
+        </ul>`)}
+      ${two(img, 'agent-detail', 'Approval: 1 ghanta pehle', `
+        <ol>
+          <li>Post ke time se <b>1 ghanta pehle</b> aapko <b>email</b> (post ki tasveer ke saath) aur app mein <b>notification</b> aata hai.</li>
+          <li>Email mein <b>Approve</b> dabaiye – ya app mein post kholkar <b>Approve</b>.</li>
+          <li>Approve hone par post <b>usi time par</b> apne aap publish hoti hai.</li>
+          <li>Time tak approve nahi kiya to post <b>nahi jaati</b> – "Missed" ho jaati hai. Baad mein <b>Approve &amp; post now</b> se daal sakte hain.</li>
+          <li>Approve ke baad post <b>Edit</b> ki to dobara approval chahiye.</li>
+          <li>Aur buttons: <b>Change time</b>, <b>Publish now</b>, <b>Copy</b> (dobara post karne ke liye), <b>Unschedule</b>, <b>Delete</b>.</li>
+          <li>Kuch gadbad ho (jaise Facebook ne mana kiya) to <b>Problems</b> tab mein reason dikhta hai, aur <b>Try again</b>.</li>
+        </ol>`)}
+      ${two(img, 'agent-approve', 'Email wala Approve page (login nahi chahiye)', `
+        <p>Email ka link phone par bhi khulta hai. Tasveer, caption aur time dekhiye aur <b>Approve</b> dabaiye. Text badalna ho to app mein AI Agent kholiye.</p>`)}
+      ${two(img, 'agent-connect', 'Facebook & Instagram connect', `
+        <h3>Connect kaise karein</h3>
+        <ol>
+          <li>AI Agent → Facebook &amp; Instagram card → <b>Continue with Facebook</b>.</li>
+          <li>Facebook ka apna page khulta hai – wahan login karke apna <b>Page</b> aur <b>Instagram</b> allow kariye.</li>
+          <li>Wapas aakar <b>Your pages</b> mein se page chuniye. Ho gaya.</li>
+        </ol>
+        <div class="box"><b>Password kyun nahi?</b> Facebook / Instagram kisi bhi app ko password se login karke post karne ki ijazat nahi dete – aisa karne par account lock ho sakta hai. "Continue with Facebook" mein password sirf Facebook ke page par jaata hai, is app mein kabhi nahi.</div>
+        <ul>
+          <li>Instagram ke liye: Instagram ko <b>Professional (Business)</b> account banaiye aur Facebook page se <b>link</b> kariye.</li>
+          <li>Doosra tareeka: <b>Page ID aur Page access token</b> paste kariye (Meta Business Suite se).</li>
+          <li><b>Check</b> se pata chalta hai connection chal raha hai ya nahi. <b>Disconnect</b> se hata sakte hain.</li>
+        </ul>`)}
+      ${two(img, 'admin-agent', 'Admin → AI Agent (ek baar setup)', `
+        <h3>1. Claude API key (AI caption ke liye)</h3>
+        <ol>
+          <li><b>console.anthropic.com</b> par account banaiye → <b>API keys</b> → Create key. (Billing mein thoda credit daalna hota hai; ek caption ka kharcha bahut kam hai.)</li>
+          <li>Key (sk-ant-…) yahan paste karke <b>Save</b>. <b>Test caption</b> se check kariye.</li>
+          <li>Model: <b>Opus 5.5</b> sabse achha, <b>Haiku 5.5</b> sabse sasta.</li>
+        </ol>
+        <h3>2. Facebook app ("Continue with Facebook" ke liye)</h3>
+        <ol>
+          <li><b>developers.facebook.com</b> → My Apps → <b>Create app</b> (type: Business).</li>
+          <li><b>Facebook Login for Business</b> jodiye. Settings mein <b>Valid OAuth Redirect URIs</b> mein yahan dikhaya gaya link daaliye.</li>
+          <li>App settings → Basic se <b>App ID</b> aur <b>App secret</b> yahan daal kar Save.</li>
+          <li>Permissions: pages_show_list, pages_manage_posts, pages_read_engagement, business_management, instagram_basic, instagram_content_publish. Apne khud ke page ke liye app ko "Live" karna aur in permissions ke liye Meta ka <b>App Review</b> karwana pad sakta hai.</li>
+        </ol>
+        <div class="box">Keys aur secret encrypted rakhe jaate hain aur kabhi wapas screen par nahi dikhte.</div>`)}`
+  },
+  {
     title: 'Bills: sale aur purchase',
     html: (img) => `
       ${two(img, 'bill-new', 'Nayi sale', `

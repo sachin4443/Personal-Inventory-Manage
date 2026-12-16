@@ -63,6 +63,9 @@ export async function getBlob(url, body) {
   return { blob: await res.blob(), name };
 }
 
+/** Adds the active business to a URL used by <img> (it cannot send headers). */
+export function withBiz(url) { return businessId ? url + (url.includes('?') ? '&' : '?') + 'b=' + businessId : url; }
+
 /** URL for <img>/<a> of an uploaded file (cookie-authenticated, business-scoped by query). */
 export function fileUrl(id, thumb) {
   return `/api/files/${id}${thumb ? '/thumb' : ''}${businessId ? `?b=${businessId}` : ''}`;

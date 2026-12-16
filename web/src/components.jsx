@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
-  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle
+  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot
 } from 'lucide-react';
 import { useApp } from './store';
 import { fileUrl, getBlob, post, del as apiDel } from './api';
@@ -20,13 +20,14 @@ const NAV = [
 ];
 
 export function Layout({ children }) {
-  const { settings, me } = useApp();
+  const { settings, me, can } = useApp();
   const v = settings?.branding?.logoVersion || 0;
   return (
     <div className="shell with-nav">
       <aside className="sidebar">
         <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
         {NAV.slice(0, 4).map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
+        {can('manager') && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
         <NavLink to="/reminders"><AlarmClock size={19} />Reminders</NavLink>
         <NavLink to="/reports"><BarChart3 size={19} />Reports</NavLink>
         <NavLink to="/expenses"><Wallet size={19} />Expenses</NavLink>

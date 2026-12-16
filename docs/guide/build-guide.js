@@ -245,6 +245,40 @@ const W = 390; const H = 844;
   await snap('admin', '/admin');
   await snap('admin-partners', '/admin/partners', async (pg) => { await pg.waitForSelector('text=Agarwal Coin House'); });
 
+  // AI Agent
+  await snap('agent-home', '/agent');
+  await snap('agent-editor', '/agent/new?auto=1', async (pg) => {
+    await pg.waitForFunction(() => document.querySelector('textarea')?.value.includes('/shop/'));
+    await pg.waitForFunction(() => !document.querySelector('.agent-busy'));
+    await pg.locator('input[placeholder="NEW · RARE · SALE"]').fill('RARE');
+    await pg.waitForTimeout(2600); // the toast goes away
+  });
+  await snap('agent-themes', null, async (pg) => { await pg.locator('.theme-row').scrollIntoViewIfNeeded(); await pg.evaluate(() => window.scrollBy(0, 120)); });
+  await snap('agent-ai', null, async (pg) => {
+    await pg.getByRole('button', { name: 'Write with AI' }).click();
+    await pg.getByRole('dialog').getByRole('button', { name: 'Festive' }).click();
+    await pg.getByLabel('Occasion (optional)').fill('Independence Day');
+  });
+  await page.getByRole('button', { name: 'Write it' }).click();
+  await page.waitForFunction(() => !document.querySelector('.sheet'));
+  await snap('agent-when', null, async (pg) => {
+    const t = new Date(Date.now() + 40 * 60e3); t.setMinutes(t.getMinutes() - t.getTimezoneOffset());
+    await pg.locator('input[type="datetime-local"]').fill(t.toISOString().slice(0, 16));
+    await pg.getByText('Where & when').scrollIntoViewIfNeeded();
+  });
+  await page.getByRole('button', { name: 'Schedule' }).click();
+  await page.waitForURL(/\/agent\/\d+$/);
+  await snap('agent-detail', null, async (pg) => { await pg.waitForSelector('text=Waiting approval'); await pg.waitForTimeout(2500); await pg.getByRole('button', { name: 'Approve' }).scrollIntoViewIfNeeded(); });
+  await snap('agent-connect', '/agent/connections');
+  await snap('admin-agent', '/admin', async (pg) => { await pg.locator('.section-title', { hasText: 'AI Agent' }).scrollIntoViewIfNeeded(); await pg.evaluate(() => window.scrollBy(0, 300)); });
+  {
+    const m = srv.mailer.outbox.filter((x) => /Approve post/.test(x.subject)).pop();
+    const link = /https?:\/\/[^"]+\/approve-post\/[a-f0-9]{48}/.exec(m.html)[0].replace(/^https?:\/\/[^/]+/, '');
+    const vis = await browser.newContext(ctxOpts);
+    await p2(vis, 'agent-approve', link, async (pg) => { await pg.waitForFunction(() => document.querySelector('img.agent-canvas')?.naturalWidth > 0); });
+    await vis.close();
+  }
+
   const visitor = await browser.newContext(ctxOpts);
   await p2(visitor, 'shop', '/');
   await p2(visitor, 'product', `/shop/seetaram/p/${by('IND-000002').id}`);

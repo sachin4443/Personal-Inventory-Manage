@@ -6,6 +6,7 @@ import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
 import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, Seg, useAction, Sheet } from '../ui';
 import { dateTime, relTime } from '../format';
+import { AdminAgentSettings } from './Agent';
 
 function Section({ icon: Icon, c, title, children }) {
   return (
@@ -187,6 +188,8 @@ export default function AdminPage() {
             <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/site', site), 'Saved')) after(); }}>Save</Btn>
           </Section>
         )}
+
+        <AdminAgentSettings Section={Section} />
 
         <Section icon={Sliders} c="c-teal" title="Features">
           <Switch checked={feat.reminderEmails} onChange={(x) => setFeat({ ...feat, reminderEmails: x })} label="Send reminder emails" />

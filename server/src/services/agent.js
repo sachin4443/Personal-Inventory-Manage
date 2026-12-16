@@ -1,0 +1,344 @@
+'use strict';
+/**
+ * AI Agent: social media posts for the business's Facebook page and Instagram business account.
+ *  - Claude writes the headline, caption and hashtags (Admin → AI Agent: API key). Without a key a template is used.
+ *  - Posts are made through Meta's Graph API with a Page access token ("Connect with Facebook" or pasted by hand).
+ *    Facebook/Instagram passwords are never asked for or stored.
+ *  - A scheduled post asks for approval 1 hour before its time (email + notification). Only an approved post is
+ *    published at its time; one that was not approved by then becomes "missed" and waits for "Publish now".
+ */
+const crypto = require('crypto');
+const fs = require('fs');
+const Anthropic = require('@anthropic-ai/sdk');
+const db = require('../db');
+const settings = require('./settings');
+const mailer = require('./mailer');
+const files = require('./files');
+const { encrypt, decrypt, randomToken } = require('../lib/security');
+const { bad } = require('../lib/errors');
+
+let cfg = null;
+function init(config) { cfg = config; }
+
+/* ------------------------------------------------------------------ Claude: captions */
+
+let claudeFactory = (apiKey) => new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 });
+/** Tests replace the client. */
+function setClaudeFactory(fn) { claudeFactory = fn; }
+
+async function aiConfig() {
+  const s = await settings.get('ai');
+  const key = s.keyEnc ? decrypt(s.keyEnc, cfg.secretKey) : (process.env.ANTHROPIC_API_KEY || '');
+  return { key, model: s.model || 'claude-opus-5-5', effort: s.effort || 'low' };
+}
+
+const CAPTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    headline: { type: 'string', description: 'Short line for the picture, at most 6 words' },
+    caption: { type: 'string', description: 'The post text, without hashtags' },
+    hashtags: { type: 'array', items: { type: 'string' }, description: '8 to 15 hashtags without the # sign' }
+  },
+  required: ['headline', 'caption', 'hashtags'],
+  additionalProperties: false
+};
+
+const TONES = {
+  premium: 'premium and trustworthy, for serious collectors',
+  festive: 'warm and festive, tied to the occasion if one is given',
+  short: 'very short and punchy: two or three lines',
+  story: 'a little story about the history of the item, then the offer',
+  offer: 'a sale / limited offer that creates urgency without exaggerating'
+};
+const LANGS = { en: 'English', hinglish: 'Hinglish (Hindi in Latin letters mixed with English, as Indians write on WhatsApp)', hi: 'Hindi (Devanagari)' };
+
+function describeItem(i, cur) {
+  const bits = [i.name, i.code && `code ${i.code}`, i.category, i.subcategory, i.denomination, i.country, i.year_series && `year ${i.year_series}`,
+    i.grade && `grade ${i.grade}`, i.fancy_type && `fancy number: ${i.fancy_type}`, i.serial_no && `serial ${i.serial_no}`, i.governor && `signed by ${i.governor}`,
+    Number(i.sale_price) > 0 && `price ${cur}${Number(i.sale_price)}`, Number(i.stock) <= 0 && 'out of stock', i.notes && `notes: ${String(i.notes).slice(0, 200)}`];
+  return '- ' + bits.filter(Boolean).join(', ');
+}
+
+/** Headline, caption and hashtags for these items. Uses Claude when an API key is set, else a template. */
+async function writeCaption(biz, items, opts = {}) {
+  const tone = TONES[opts.tone] ? opts.tone : 'premium';
+  const lang = LANGS[opts.language] ? opts.language : 'en';
+  const cur = biz.currency || '₹';
+  const link = items.length === 1 && biz.shop_slug ? `${cfg.publicUrl}/shop/${biz.shop_slug}/p/${items[0].id}` : biz.shop_slug ? `${cfg.publicUrl}/shop/${biz.shop_slug}` : '';
+  const ai = await aiConfig();
+  if (!ai.key || opts.noAi) return { ...templateCaption(biz, items, { link, lang }), source: 'template' };
+
+  const client = claudeFactory(ai.key);
+  const system = `You write social media posts (Facebook and Instagram) for an Indian shop that sells collectible coins, banknotes and similar items.
+Write in ${LANGS[lang]}. Tone: ${TONES[tone]}.
+Be accurate: use only the facts given about the items; never invent rarity, history or certificates. Keep prices exactly as given.
+The caption: a hook line, 2-5 short lines about the item(s), then a call to action (order on WhatsApp${biz.whatsapp ? ' ' + biz.whatsapp : ''} or the shop link). Use a few fitting emoji, not many.
+Do not put hashtags or the link in the caption; they are added separately.`;
+  const user = `Shop: ${biz.name}${biz.address ? ' (' + biz.address + ')' : ''}
+Items:
+${items.map((i) => describeItem(i, cur)).join('\n')}
+${opts.occasion ? 'Occasion / theme: ' + String(opts.occasion).slice(0, 120) + '\n' : ''}${opts.extra ? 'Extra instructions from the shop: ' + String(opts.extra).slice(0, 500) + '\n' : ''}`;
+  let res;
+  try {
+    res = await client.beta.messages.create({
+      model: ai.model,
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: ai.effort, format: { type: 'json_schema', schema: CAPTION_SCHEMA } },
+      system,
+      messages: [{ role: 'user', content: user }]
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw bad('The Claude API key was refused. Check it in Admin → AI Agent.');
+    if (e instanceof Anthropic.RateLimitError) throw bad('Claude is busy (rate limit). Try again in a minute.');
+    if (e instanceof Anthropic.APIError) throw bad(`Claude could not write the post (${e.status || 'error'}): ${String(e.message).slice(0, 200)}`);
+    throw bad('Could not reach Claude: ' + String(e.message || e).slice(0, 200));
+  }
+  if (res.stop_reason === 'refusal') throw bad('Claude declined to write this post. Change the text or write it yourself.');
+  const text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  let out;
+  try { out = JSON.parse(text); } catch (e) { throw bad('Claude returned an unexpected answer. Try again.'); }
+  const tags = (Array.isArray(out.hashtags) ? out.hashtags : []).map((t) => String(t).replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).slice(0, 20);
+  return {
+    headline: String(out.headline || '').slice(0, 80),
+    caption: joinCaption(String(out.caption || '').trim(), link, tags),
+    source: 'ai'
+  };
+}
+
+function joinCaption(text, link, tags) {
+  return [text, link && `🛒 ${link}`, tags.length && tags.map((t) => '#' + t).join(' ')].filter(Boolean).join('\n\n').slice(0, 2200);
+}
+
+function templateCaption(biz, items, { link, lang }) {
+  const cur = biz.currency || '₹';
+  const one = items[0] || {};
+  const price = (i) => (Number(i.sale_price) > 0 ? ` – ${cur}${Number(i.sale_price).toLocaleString('en-IN')}` : '');
+  const lines = items.slice(0, 6).map((i) => `✨ ${i.name}${i.grade ? ' (' + i.grade + ')' : ''}${price(i)}`);
+  const hook = lang === 'hinglish' ? (items.length > 1 ? 'Naya collection aa gaya hai! 🎉' : 'Collectors ke liye khaas! 🎉') : lang === 'hi' ? 'संग्रहकर्ताओं के लिए खास! 🎉' : (items.length > 1 ? 'New arrivals for collectors! 🎉' : 'A special piece for collectors! 🎉');
+  const cta = lang === 'hinglish' ? `Order ke liye WhatsApp karein${biz.whatsapp ? ' ' + biz.whatsapp : ''} 📲` : lang === 'hi' ? `ऑर्डर के लिए WhatsApp करें${biz.whatsapp ? ' ' + biz.whatsapp : ''} 📲` : `Order on WhatsApp${biz.whatsapp ? ' ' + biz.whatsapp : ''} 📲`;
+  const tags = ['coins', 'banknotes', 'numismatics', 'coincollector', 'notecollector', 'indiancoins', 'oldcoins', 'collectibles', String(biz.name || '').replace(/[^A-Za-z0-9]/g, '')]
+    .concat(one.country ? [String(one.country).replace(/[^A-Za-z0-9]/g, '').toLowerCase() + 'coins'] : []).filter(Boolean);
+  return { headline: items.length > 1 ? 'New arrivals' : (one.denomination || one.name || '').slice(0, 40), caption: joinCaption([hook, ...lines, cta].join('\n'), link, tags) };
+}
+
+/* ------------------------------------------------------------------ Meta Graph API */
+
+async function metaConfig() {
+  const m = await settings.get('meta');
+  return { appId: m.appId || '', secret: m.secretEnc ? decrypt(m.secretEnc, cfg.secretKey) : '', version: m.graphVersion || 'v24.0' };
+}
+
+/** One Graph API call. Returns the JSON or throws a readable error. */
+async function graph(method, pathPart, params = {}, opts = {}) {
+  const { version } = await metaConfig();
+  const url = new URL(`${cfg.graphBase}/${version}/${pathPart.replace(/^\//, '')}`);
+  let body;
+  if (method === 'GET') { for (const [k, val] of Object.entries(params)) if (val !== undefined && val !== null) url.searchParams.set(k, String(val)); }
+  else if (opts.form) body = opts.form;
+  else { body = new URLSearchParams(); for (const [k, val] of Object.entries(params)) if (val !== undefined && val !== null) body.set(k, String(val)); }
+  let r;
+  try { r = await fetch(url, { method, body, signal: AbortSignal.timeout(opts.timeout || 60_000) }); } catch (e) { throw new Error('Could not reach Facebook: ' + (e.message || e)); }
+  let j = null;
+  try { j = await r.json(); } catch (e) { /* not JSON */ }
+  if (!r.ok || (j && j.error)) {
+    const er = (j && j.error) || {};
+    const msg = er.error_user_msg || er.message || `HTTP ${r.status}`;
+    const err = new Error(`Facebook: ${msg}`);
+    err.code = er.code; err.expired = er.code === 190;
+    throw err;
+  }
+  return j || {};
+}
+
+async function account(bizId) {
+  const a = await db.one('SELECT * FROM social_accounts WHERE business_id = $1', [bizId]);
+  if (!a) return null;
+  return { ...a, pageToken: a.page_token_enc ? decrypt(a.page_token_enc, cfg.secretKey) : '' };
+}
+
+function publicAccount(a) {
+  if (!a) return { connected: false, pages: [] };
+  return {
+    connected: !!(a.fb_page_id && a.page_token_enc),
+    fbPageId: a.fb_page_id, fbPageName: a.fb_page_name, igUserId: a.ig_user_id, igUsername: a.ig_username, connectedAt: a.connected_at,
+    pages: (a.pages || []).map((p) => ({ id: p.id, name: p.name, ig: p.ig || null }))
+  };
+}
+
+/** Checks a page token and finds the page's Instagram business account. */
+async function inspectPage(pageId, pageToken) {
+  const p = await graph('GET', pageId, { fields: 'id,name,instagram_business_account{id,username}', access_token: pageToken });
+  const ig = p.instagram_business_account || null;
+  return { id: String(p.id), name: p.name || '', ig: ig ? { id: String(ig.id), username: ig.username || '' } : null };
+}
+
+async function savePage(bizId, userId, page, pageToken, igOverride) {
+  const ig = igOverride || page.ig;
+  await db.q(`INSERT INTO social_accounts(business_id, fb_page_id, fb_page_name, page_token_enc, ig_user_id, ig_username, connected_by, connected_at, updated_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,now(),now())
+    ON CONFLICT (business_id) DO UPDATE SET fb_page_id = EXCLUDED.fb_page_id, fb_page_name = EXCLUDED.fb_page_name, page_token_enc = EXCLUDED.page_token_enc,
+      ig_user_id = EXCLUDED.ig_user_id, ig_username = EXCLUDED.ig_username, connected_by = EXCLUDED.connected_by, connected_at = now(), updated_at = now()`,
+  [bizId, page.id, page.name, encrypt(pageToken, cfg.secretKey), ig ? ig.id : null, ig ? ig.username || '' : null, userId]);
+}
+
+/* signed state for the Facebook login (the browser that comes back may not carry our cookie, e.g. from the Android app) */
+function sign(text) { return crypto.createHmac('sha256', 'sh-agent:' + cfg.secretKey).update(text).digest('base64url'); }
+function makeState(bizId, userId) { const body = `${bizId}.${userId}.${Date.now()}`; return `${body}.${sign(body)}`; }
+function readState(state) {
+  const parts = String(state || '').split('.');
+  if (parts.length !== 4) return null;
+  const body = parts.slice(0, 3).join('.');
+  const good = sign(body);
+  if (good.length !== parts[3].length || !crypto.timingSafeEqual(Buffer.from(good), Buffer.from(parts[3]))) return null;
+  if (Date.now() - Number(parts[2]) > 20 * 60e3) return null;
+  return { bizId: Number(parts[0]), userId: Number(parts[1]) };
+}
+
+const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management', 'instagram_basic', 'instagram_content_publish'];
+const redirectUri = () => `${cfg.publicUrl}/api/agent/meta/callback`;
+
+async function loginUrl(bizId, userId) {
+  const m = await metaConfig();
+  if (!m.appId || !m.secret) throw bad('The Facebook app is not set up yet. The site admin adds the App ID and App Secret in Admin → AI Agent.');
+  const u = new URL(`${cfg.facebookBase}/${m.version}/dialog/oauth`);
+  u.searchParams.set('client_id', m.appId);
+  u.searchParams.set('redirect_uri', redirectUri());
+  u.searchParams.set('state', makeState(bizId, userId));
+  u.searchParams.set('scope', SCOPES.join(','));
+  u.searchParams.set('response_type', 'code');
+  return u.toString();
+}
+
+/** After "Connect with Facebook": code → long-lived user token → the pages (their tokens do not expire). */
+async function finishLogin(code, state) {
+  const st = readState(state);
+  if (!st) throw bad('The Facebook sign-in took too long or did not start here. Please try again.');
+  const m = await metaConfig();
+  const short = await graph('GET', 'oauth/access_token', { client_id: m.appId, client_secret: m.secret, redirect_uri: redirectUri(), code });
+  const long = await graph('GET', 'oauth/access_token', { grant_type: 'fb_exchange_token', client_id: m.appId, client_secret: m.secret, fb_exchange_token: short.access_token });
+  const res = await graph('GET', 'me/accounts', { fields: 'id,name,access_token,instagram_business_account{id,username}', limit: 100, access_token: long.access_token || short.access_token });
+  const pages = (res.data || []).map((p) => ({
+    id: String(p.id), name: p.name || '', tokenEnc: encrypt(p.access_token, cfg.secretKey),
+    ig: p.instagram_business_account ? { id: String(p.instagram_business_account.id), username: p.instagram_business_account.username || '' } : null
+  }));
+  if (!pages.length) throw bad('No Facebook page was found. Make a Facebook page for the shop (and link Instagram to it), then connect again.');
+  await db.q(`INSERT INTO social_accounts(business_id, pages, updated_at) VALUES ($1,$2,now())
+    ON CONFLICT (business_id) DO UPDATE SET pages = EXCLUDED.pages, updated_at = now()`, [st.bizId, JSON.stringify(pages)]);
+  if (pages.length === 1) await savePage(st.bizId, st.userId, pages[0], decrypt(pages[0].tokenEnc, cfg.secretKey));
+  return { bizId: st.bizId, pages: pages.length };
+}
+
+async function choosePage(bizId, userId, pageId) {
+  const a = await db.one('SELECT pages FROM social_accounts WHERE business_id = $1', [bizId]);
+  const p = a && (a.pages || []).find((x) => x.id === String(pageId));
+  if (!p) throw bad('Connect with Facebook first.');
+  await savePage(bizId, userId, p, decrypt(p.tokenEnc, cfg.secretKey));
+}
+
+/* ------------------------------------------------------------------ the post's picture */
+
+function mediaSig(post) { return sign(`media:${post.id}:${post.image_path}`).slice(0, 32); }
+/** Public address of the post's picture: Instagram fetches the picture from here. */
+function mediaUrl(post) { return `${cfg.publicUrl}/api/agent/media/${post.id}/${mediaSig(post)}.jpg`; }
+
+/* ------------------------------------------------------------------ publishing */
+
+async function publishFacebook(a, post) {
+  const form = new FormData();
+  const buf = fs.readFileSync(files.abs(post.image_path));
+  form.append('source', new Blob([buf], { type: 'image/jpeg' }), 'post.jpg');
+  form.append('message', post.caption || '');
+  form.append('published', 'true');
+  form.append('access_token', a.pageToken);
+  const r = await graph('POST', `${a.fb_page_id}/photos`, {}, { form, timeout: 120_000 });
+  return String(r.post_id || r.id);
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function publishInstagram(a, post) {
+  if (!a.ig_user_id) throw new Error('Instagram: no Instagram business account is linked to the Facebook page.');
+  const c = await graph('POST', `${a.ig_user_id}/media`, { image_url: mediaUrl(post), caption: post.caption || '', access_token: a.pageToken });
+  for (let k = 0; k < 10; k++) { // the picture is fetched and checked first
+    const st = await graph('GET', String(c.id), { fields: 'status_code', access_token: a.pageToken });
+    if (!st.status_code || st.status_code === 'FINISHED') break;
+    if (st.status_code === 'ERROR' || st.status_code === 'EXPIRED') throw new Error('Instagram could not use the picture (it must be a JPEG the server can show to the internet).');
+    await wait(cfg.graphBase.startsWith('http://127.0.0.1') ? 20 : 3000);
+  }
+  const r = await graph('POST', `${a.ig_user_id}/media_publish`, { creation_id: c.id, access_token: a.pageToken });
+  return String(r.id);
+}
+
+/** Publishes now to the post's platforms (skipping one already done). Never throws: the result is saved on the post. */
+async function publish(postId) {
+  const post = await db.one(`UPDATE social_posts SET status = 'publishing', updated_at = now() WHERE id = $1 AND status NOT IN ('publishing','published','cancelled') RETURNING *`, [postId]);
+  if (!post) return db.one('SELECT * FROM social_posts WHERE id = $1', [postId]);
+  const errors = [];
+  let fb = post.fb_post_id; let ig = post.ig_media_id;
+  const a = await account(post.business_id);
+  if (!a || !a.fb_page_id || !a.pageToken) errors.push('Facebook / Instagram is not connected (AI Agent → Connections).');
+  else if (!post.image_path || !fs.existsSync(files.abs(post.image_path))) errors.push('The post has no picture.');
+  else {
+    if (post.platforms.includes('facebook') && !fb) { try { fb = await publishFacebook(a, post); } catch (e) { errors.push(e.message); } }
+    if (post.platforms.includes('instagram') && !ig) { try { ig = await publishInstagram(a, post); } catch (e) { errors.push(e.message); } }
+  }
+  const done = post.platforms.filter((p) => (p === 'facebook' ? fb : ig)).length;
+  const status = !errors.length ? 'published' : done ? 'partly' : 'failed';
+  const row = await db.one(`UPDATE social_posts SET status = $2, fb_post_id = $3, ig_media_id = $4, error = $5, published_at = CASE WHEN $6 THEN now() ELSE published_at END, updated_at = now()
+    WHERE id = $1 RETURNING *`, [post.id, status, fb, ig, errors.join('\n') || null, done > 0]);
+  await notifyManagers(post.business_id, status === 'published' ? '✅ Post published' : '⚠️ Post not published', status === 'published' ? (post.headline || 'Your scheduled post is live.') : errors.join(' ').slice(0, 300), `/agent/posts/${post.id}`);
+  return row;
+}
+
+/* ------------------------------------------------------------------ approval + scheduler */
+
+async function managers(bizId) {
+  return db.many(`SELECT u.id, u.email, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.business_id = $1 AND m.role IN ('owner','manager') AND u.status = 'active'`, [bizId]);
+}
+async function notifyManagers(bizId, title, body, link) {
+  const list = await managers(bizId);
+  for (const u of list) await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1,$2,$3,$4,$5)', [u.id, bizId, title, String(body || '').slice(0, 500), link]);
+  return list;
+}
+
+const ist = (d) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
+
+/** "Approve this post" email + notification, with a link that works without signing in. */
+async function askApproval(post) {
+  const token = post.approval_token || randomToken(24);
+  await db.q('UPDATE social_posts SET approval_token = $2, approval_sent_at = now() WHERE id = $1', [post.id, token]);
+  const biz = await db.one('SELECT name FROM businesses WHERE id = $1', [post.business_id]);
+  const link = `${cfg.publicUrl}/approve-post/${token}`;
+  const list = await notifyManagers(post.business_id, '📣 Approve your post', `Goes live ${ist(post.scheduled_at)} on ${post.platforms.join(' + ')}. Open to approve.`, `/agent/posts/${post.id}`);
+  const html = await mailer.layout('Approve your post', `<p>Your post for <b>${mailer.esc(biz.name)}</b> is set for <b>${mailer.esc(ist(post.scheduled_at))}</b> on <b>${mailer.esc(post.platforms.join(' + '))}</b>.</p>
+    ${post.image_path ? `<p><img src="${mailer.esc(mediaUrl(post))}" alt="" style="max-width:100%;border-radius:10px;border:1px solid #e5e7eb"></p>` : ''}
+    <p style="white-space:pre-line;font-size:14px;color:#374151">${mailer.esc(String(post.caption).slice(0, 700))}</p>
+    <p>It is published only after you approve it.</p>
+    <p><a href="${mailer.esc(link)}" style="display:inline-block;background:#0E9F6E;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Review &amp; approve</a>
+    &nbsp; <a href="${mailer.esc(cfg.publicUrl)}/agent/posts/${post.id}" style="color:#1F4FD8">Edit in the app</a></p>`);
+  for (const u of list) {
+    if (!u.email) continue;
+    try { await mailer.send({ to: u.email, subject: `📣 Approve post for ${ist(post.scheduled_at)} – ${biz.name}`, html, text: `Your post is set for ${ist(post.scheduled_at)}. Approve it: ${link}` }); }
+    catch (e) { console.error('[agent] approval email failed:', e.message); }
+  }
+  return token;
+}
+
+/** Every minute: ask for approval 1 hour before, publish approved posts that are due, mark unapproved ones as missed. */
+async function runDue() {
+  for (const p of await db.many(`SELECT * FROM social_posts WHERE status = 'scheduled' AND approval_sent_at IS NULL AND scheduled_at <= now() + interval '60 minutes' ORDER BY scheduled_at LIMIT 50`)) {
+    try { await askApproval(p); } catch (e) { console.error('[agent] approval failed', p.id, e.message); }
+  }
+  for (const p of await db.many(`SELECT id FROM social_posts WHERE status = 'approved' AND scheduled_at <= now() ORDER BY scheduled_at LIMIT 20`)) {
+    try { await publish(p.id); } catch (e) { console.error('[agent] publish failed', p.id, e.message); }
+  }
+  for (const p of await db.many(`UPDATE social_posts SET status = 'missed', updated_at = now() WHERE status = 'scheduled' AND scheduled_at <= now() - interval '1 minute' RETURNING *`)) {
+    await notifyManagers(p.business_id, '⏰ Post not approved in time', 'It was not published. Open it and press Publish now, or pick a new time.', `/agent/posts/${p.id}`);
+  }
+}
+
+module.exports = {
+  publicUrl: () => cfg.publicUrl, init, setClaudeFactory, aiConfig, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
+  loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
+};

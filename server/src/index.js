@@ -7,6 +7,7 @@ const db = require('./db');
 const files = require('./services/files');
 const mailer = require('./services/mailer');
 const scheduler = require('./services/scheduler');
+const agent = require('./services/agent');
 const { createApp } = require('./app');
 const pkg = require('../package.json');
 
@@ -16,6 +17,7 @@ async function boot(overrides = {}) {
   files.init(cfg);
   mailer.init(cfg);
   scheduler.init(cfg);
+  agent.init(cfg);
   const created = await db.ensureDatabase(cfg.db);
   if (created) console.log(`[db] created database "${cfg.db.database}"`);
   db.init(cfg.db);

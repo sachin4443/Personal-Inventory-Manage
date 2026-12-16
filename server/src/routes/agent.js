@@ -1,0 +1,308 @@
+'use strict';
+/** /api/agent – AI Agent: social media posts (write with AI, design, schedule, approve, publish) and the Facebook / Instagram connection. */
+const express = require('express');
+const fs = require('fs');
+const crypto = require('crypto');
+const multer = require('multer');
+const db = require('../db');
+const v = require('../lib/validate');
+const { h } = require('../lib/http');
+const { bad, notFound, conflict } = require('../lib/errors');
+const { requireBiz } = require('../middleware');
+const files = require('../services/files');
+const activity = require('../services/activity');
+const agent = require('../services/agent');
+const { store, sniff } = require('./files');
+
+const PLATFORMS = ['facebook', 'instagram'];
+const EDITABLE = ['draft', 'scheduled', 'approved', 'failed', 'partly', 'missed'];
+
+const ITEM_Q = `SELECT i.*, c.name AS category, sc.name AS subcategory,
+  (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo_id
+  FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN categories sc ON sc.id = i.subcategory_id`;
+
+function view(p) {
+  if (!p) return p;
+  const { approval_token: token, image_path: img, ...rest } = p;
+  return { ...rest, has_image: !!img, image_v: img ? crypto.createHash('sha1').update(img).digest('hex').slice(0, 8) : null };
+}
+
+module.exports = function agentRoutes() {
+  const r = express.Router();
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
+
+  async function loadPost(req, id) {
+    const p = await db.one('SELECT * FROM social_posts WHERE business_id = $1 AND id = $2', [req.biz.id, v.id(id)]);
+    if (!p) throw notFound('Post not found.');
+    return p;
+  }
+  async function items(bizId, ids) {
+    if (!ids.length) return [];
+    const rows = await db.many(`${ITEM_Q} WHERE i.business_id = $1 AND i.id = ANY($2::bigint[])`, [bizId, ids]);
+    return ids.map((id) => rows.find((x) => Number(x.id) === id)).filter(Boolean);
+  }
+  const itemIds = (x) => [...new Set((Array.isArray(x) ? x : []).map((i) => v.id(i, 'item')))].slice(0, 10);
+
+  /* ---------------- overview ---------------- */
+  r.get('/status', requireBiz('manager'), h(async (req) => {
+    const ai = await agent.aiConfig();
+    const m = await agent.metaConfig();
+    const counts = await db.many('SELECT status, count(*)::int AS n FROM social_posts WHERE business_id = $1 GROUP BY status', [req.biz.id]);
+    return {
+      ai: { configured: !!ai.key, model: ai.model },
+      meta: { appConfigured: !!(m.appId && m.secret), redirectUri: agent.redirectUri() },
+      account: agent.publicAccount(await agent.account(req.biz.id)),
+      counts: Object.fromEntries(counts.map((c) => [c.status, c.n])),
+      shopUrl: req.biz.shop_slug ? `${agent.publicUrl()}/shop/${req.biz.shop_slug}` : null
+    };
+  }));
+
+  /** The AI writes headline, caption and hashtags. */
+  r.post('/write', requireBiz('manager'), h(async (req) => {
+    const ids = itemIds(req.body.itemIds);
+    if (!ids.length) throw bad('Choose at least one product.');
+    const list = await items(req.biz.id, ids);
+    if (!list.length) throw notFound('Product not found.');
+    const opts = { tone: req.body.tone, language: req.body.language, occasion: v.str(req.body.occasion, { max: 120 }), extra: v.str(req.body.extra, { max: 500 }) };
+    try {
+      return await agent.writeCaption(req.biz, list, opts);
+    } catch (e) {
+      // "Make one for me" still gives a post when Claude cannot be reached: a ready-made caption, with the reason
+      if (!v.bool(req.body.fallback, false)) throw e;
+      return { ...(await agent.writeCaption(req.biz, list, { ...opts, noAi: true })), warning: e.message };
+    }
+  }));
+
+  /** "Make one for me": a published product with a photo that was not posted lately, and the next free evening slot. */
+  r.get('/suggest', requireBiz('manager'), h(async (req) => {
+    const skip = (req.query.skip ? String(req.query.skip).split(',') : []).map(Number).filter(Number.isFinite).slice(0, 50);
+    const it = await db.one(`${ITEM_Q}
+      WHERE i.business_id = $1 AND i.active AND i.in_shop AND i.stock > 0 AND NOT (i.id = ANY($2::bigint[]))
+        AND EXISTS (SELECT 1 FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo')
+      ORDER BY (SELECT max(p.created_at) FROM social_posts p WHERE p.business_id = i.business_id AND i.id = ANY(p.item_ids)) NULLS FIRST, i.sale_price DESC, random()
+      LIMIT 1`, [req.biz.id, skip]);
+    if (!it) throw bad('No product with a photo is ready to post. Add photos to your items first.');
+    const taken = (await db.many(`SELECT scheduled_at FROM social_posts WHERE business_id = $1 AND scheduled_at > now() AND status IN ('scheduled','approved')`, [req.biz.id]))
+      .map((x) => new Date(x.scheduled_at).toISOString().slice(0, 10));
+    // 7:00 PM India time (13:30 UTC), first day from tomorrow without a post
+    const d = new Date(); d.setUTCHours(13, 30, 0, 0);
+    if (d.getTime() < Date.now() + 2 * 3600e3) d.setUTCDate(d.getUTCDate() + 1);
+    for (let k = 0; k < 30 && taken.includes(d.toISOString().slice(0, 10)); k++) d.setUTCDate(d.getUTCDate() + 1);
+    return { item: it, scheduledAt: d.toISOString() };
+  }));
+
+  /* ---------------- posts ---------------- */
+  r.get('/posts', requireBiz('manager'), h(async (req) => {
+    const where = ['p.business_id = $1']; const p = [req.biz.id];
+    const tab = v.oneOf(req.query.tab, ['all', 'upcoming', 'approval', 'published', 'problems', 'drafts'], { def: 'all' });
+    if (tab === 'upcoming') where.push(`p.status IN ('scheduled','approved')`);
+    if (tab === 'approval') where.push(`p.status IN ('scheduled','missed') `);
+    if (tab === 'published') where.push(`p.status IN ('published','partly')`);
+    if (tab === 'problems') where.push(`p.status IN ('failed','partly','missed')`);
+    if (tab === 'drafts') where.push(`p.status = 'draft'`);
+    const rows = await db.many(`SELECT p.* FROM social_posts p WHERE ${where.join(' AND ')}
+      ORDER BY (p.status IN ('scheduled','approved','missed')) DESC, COALESCE(p.scheduled_at, p.created_at) ${tab === 'upcoming' || tab === 'approval' ? 'ASC' : 'DESC'} LIMIT 300`, p);
+    return rows.map(view);
+  }));
+
+  r.get('/posts/:id', requireBiz('manager'), h(async (req) => {
+    const p = await loadPost(req, req.params.id);
+    const list = await items(req.biz.id, (p.item_ids || []).map(Number));
+    return { ...view(p), items: list.map((i) => ({ id: i.id, code: i.code, name: i.name, sale_price: i.sale_price, photo_id: i.photo_id })) };
+  }));
+
+  /** Create / change a post: multipart with "data" (JSON) and the picture "image" (JPEG, made in the browser). */
+  function readData(req) {
+    let d = {};
+    try { d = typeof req.body.data === 'string' ? JSON.parse(req.body.data) : (req.body.data || req.body || {}); } catch (e) { throw bad('Bad request.'); }
+    const platforms = (Array.isArray(d.platforms) ? d.platforms : []).filter((x) => PLATFORMS.includes(x));
+    return {
+      item_ids: itemIds(d.itemIds),
+      headline: v.str(d.headline, { field: 'Headline', max: 120 }),
+      caption: v.str(d.caption, { field: 'Caption', max: 2200 }),
+      design: d.design && typeof d.design === 'object' ? JSON.stringify(d.design).length < 4000 ? d.design : {} : {},
+      platforms: platforms.length ? platforms : PLATFORMS
+    };
+  }
+  function saveImage(req) {
+    const f = req.file;
+    if (!f) return null;
+    if (sniff(f.buffer) !== 'image/jpeg') throw bad('The picture must be a JPEG.');
+    return store(req.biz.id, f.buffer, 'jpg');
+  }
+
+  r.post('/posts', requireBiz('manager'), upload.single('image'), h(async (req) => {
+    const d = readData(req);
+    const img = saveImage(req);
+    const row = await db.one(`INSERT INTO social_posts(business_id, item_ids, headline, caption, design, image_path, platforms, created_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [req.biz.id, d.item_ids, d.headline, d.caption, d.design, img, d.platforms, req.user.id]);
+    await activity.log(req, 'post.create', String(row.id), d.headline);
+    return view(row);
+  }));
+
+  r.put('/posts/:id', requireBiz('manager'), upload.single('image'), h(async (req) => {
+    const p = await loadPost(req, req.params.id);
+    if (!EDITABLE.includes(p.status)) throw conflict(p.status === 'published' ? 'This post is already published. Make a copy to post again.' : 'This post cannot be changed now.');
+    const d = readData(req);
+    const img = saveImage(req);
+    // a changed post must be approved again
+    const status = ['approved'].includes(p.status) ? 'scheduled' : p.status;
+    const row = await db.one(`UPDATE social_posts SET item_ids = $2, headline = $3, caption = $4, design = $5, image_path = COALESCE($6, image_path), platforms = $7,
+      status = $8, approved_at = CASE WHEN $8 = 'scheduled' THEN NULL ELSE approved_at END, approval_sent_at = CASE WHEN $9 THEN NULL ELSE approval_sent_at END, updated_at = now()
+      WHERE id = $1 RETURNING *`, [p.id, d.item_ids, d.headline, d.caption, d.design, img, d.platforms, status, p.status === 'approved']);
+    if (img && p.image_path) files.removeQuiet(p.image_path);
+    if (row.status === 'scheduled' && new Date(row.scheduled_at) <= new Date(Date.now() + 3600e3)) await agent.askApproval(row);
+    return view(await db.one('SELECT * FROM social_posts WHERE id = $1', [p.id]));
+  }));
+
+  r.post('/posts/:id/copy', requireBiz('manager'), h(async (req) => {
+    const p = await loadPost(req, req.params.id);
+    let img = null;
+    if (p.image_path && fs.existsSync(files.abs(p.image_path))) img = store(req.biz.id, fs.readFileSync(files.abs(p.image_path)), 'jpg');
+    const row = await db.one(`INSERT INTO social_posts(business_id, item_ids, headline, caption, design, image_path, platforms, created_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [req.biz.id, p.item_ids, p.headline, p.caption, p.design, img, p.platforms, req.user.id]);
+    return view(row);
+  }));
+
+  /** Set the time. The post then waits for approval (asked 1 hour before). */
+  r.post('/posts/:id/schedule', requireBiz('manager'), h(async (req) => {
+    const p = await loadPost(req, req.params.id);
+    if (!EDITABLE.includes(p.status)) throw conflict('This post cannot be scheduled now.');
+    if (!p.image_path) throw bad('Save the post with its picture first.');
+    const at = v.datetime(req.body.scheduledAt, { field: 'Date & time' });
+    if (new Date(at) < new Date(Date.now() + 60e3)) throw bad('Pick a time in the future (or use Publish now).');
+    if (new Date(at) > new Date(Date.now() + 180 * 86400e3)) throw bad('Pick a time within the next 6 months.');
+    const approveNow = v.bool(req.body.approve, false);
+    let row = await db.one(`UPDATE social_posts SET scheduled_at = $2, status = $3, approved_at = $4, approved_by = $5, approval_sent_at = NULL, error = NULL, updated_at = now()
+      WHERE id = $1 RETURNING *`, [p.id, at, approveNow ? 'approved' : 'scheduled', approveNow ? new Date() : null, approveNow ? req.user.id : null]);
+    if (!approveNow && new Date(at) <= new Date(Date.now() + 3600e3)) { await agent.askApproval(row); row = await db.one('SELECT * FROM social_posts WHERE id = $1', [p.id]); }
+    await activity.log(req, 'post.schedule', String(p.id), at);
+    return view(row);
+  }));
+
+  async function approve(p, userId) {
+    if (!['scheduled', 'missed'].includes(p.status)) throw conflict(p.status === 'approved' ? 'Already approved.' : 'This post is not waiting for approval.');
+    if (p.status === 'missed' || new Date(p.scheduled_at) <= new Date()) {
+      await db.q(`UPDATE social_posts SET approved_at = now(), approved_by = $2 WHERE id = $1`, [p.id, userId]);
+      return agent.publish(p.id); // its time has passed: publish now
+    }
+    return db.one(`UPDATE social_posts SET status = 'approved', approved_at = now(), approved_by = $2, updated_at = now() WHERE id = $1 RETURNING *`, [p.id, userId]);
+  }
+
+  r.post('/posts/:id/approve', requireBiz('manager'), h(async (req) => {
+    const row = await approve(await loadPost(req, req.params.id), req.user.id);
+    await activity.log(req, 'post.approve', String(row.id), '');
+    return view(row);
+  }));
+
+  r.post('/posts/:id/publish-now', requireBiz('manager'), h(async (req) => {
+    const p = await loadPost(req, req.params.id);
+    if (!EDITABLE.includes(p.status)) throw conflict(p.status === 'published' ? 'Already published.' : 'This post cannot be published now.');
+    if (!p.image_path) throw bad('Save the post with its picture first.');
+    await db.q(`UPDATE social_posts SET approved_at = now(), approved_by = $2, scheduled_at = COALESCE(scheduled_at, now()) WHERE id = $1`, [p.id, req.user.id]);
+    const row = await agent.publish(p.id);
+    await activity.log(req, 'post.publish', String(p.id), row.status);
+    return view(row);
+  }));
+
+  /** Back to draft (not scheduled any more). */
+  r.post('/posts/:id/unschedule', requireBiz('manager'), h(async (req) => {
+    const p = await loadPost(req, req.params.id);
+    if (!['scheduled', 'approved', 'missed'].includes(p.status)) throw conflict('This post is not scheduled.');
+    return view(await db.one(`UPDATE social_posts SET status = 'draft', scheduled_at = NULL, approved_at = NULL, approval_sent_at = NULL, approval_token = NULL, updated_at = now() WHERE id = $1 RETURNING *`, [p.id]));
+  }));
+
+  r.delete('/posts/:id', requireBiz('manager'), h(async (req) => {
+    const p = await loadPost(req, req.params.id);
+    if (p.status === 'publishing') throw conflict('The post is being published right now. Try again in a minute.');
+    await db.q('DELETE FROM social_posts WHERE id = $1', [p.id]);
+    files.removeQuiet(p.image_path);
+    await activity.log(req, 'post.delete', String(p.id), p.headline);
+    return { ok: true };
+  }));
+
+  async function sendImage(res, p) {
+    if (!p || !p.image_path || !fs.existsSync(files.abs(p.image_path))) throw notFound();
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    await new Promise((resolve, reject) => { const s = fs.createReadStream(files.abs(p.image_path)); s.on('error', reject); s.on('end', resolve); s.pipe(res); });
+  }
+  r.get('/posts/:id/image', requireBiz('manager'), h(async (req, res) => sendImage(res, await loadPost(req, req.params.id))));
+
+  /** The picture for Instagram and the approval email (signed address, no sign-in). */
+  r.get('/media/:id/:sig.jpg', h(async (req, res) => {
+    const p = await db.one('SELECT * FROM social_posts WHERE id = $1', [v.id(req.params.id)]);
+    if (!p || !p.image_path) throw notFound();
+    const good = agent.mediaSig(p);
+    if (good.length !== String(req.params.sig).length || !crypto.timingSafeEqual(Buffer.from(good), Buffer.from(String(req.params.sig)))) throw notFound();
+    await sendImage(res, p);
+  }));
+
+  /* ---------------- approval link from the email (no sign-in needed) ---------------- */
+  async function byToken(token) {
+    if (!/^[a-f0-9]{48}$/.test(String(token))) throw notFound('This approval link is not valid.');
+    const p = await db.one(`SELECT p.*, b.name AS business FROM social_posts p JOIN businesses b ON b.id = p.business_id WHERE p.approval_token = $1`, [String(token)]);
+    if (!p) throw notFound('This approval link is not valid any more.');
+    return p;
+  }
+  r.get('/approval/:token', h(async (req) => {
+    const p = await byToken(req.params.token);
+    return { id: p.id, business: p.business, headline: p.headline, caption: p.caption, platforms: p.platforms, scheduled_at: p.scheduled_at, status: p.status,
+      imageUrl: p.image_path ? agent.mediaUrl(p).slice(agent.publicUrl().length) : null, error: p.error };
+  }));
+  r.post('/approval/:token', h(async (req) => {
+    const p = await byToken(req.params.token);
+    const row = await approve(p, null);
+    return { status: row.status, scheduled_at: row.scheduled_at, error: row.error };
+  }));
+
+  /* ---------------- Facebook / Instagram connection ---------------- */
+  r.get('/meta/connect', requireBiz('manager'), h(async (req) => ({ url: await agent.loginUrl(req.biz.id, req.user.id) })));
+
+  /** Facebook sends the browser back here after "Connect". */
+  r.get('/meta/callback', h(async (req, res) => {
+    const back = (q) => res.redirect(302, '/agent/connections?' + new URLSearchParams(q).toString());
+    if (req.query.error) return back({ error: String(req.query.error_description || req.query.error).slice(0, 200) });
+    try {
+      const out = await agent.finishLogin(String(req.query.code || ''), String(req.query.state || ''));
+      return back({ connected: '1', pages: String(out.pages) });
+    } catch (e) { return back({ error: String(e.message || e).slice(0, 300) }); }
+  }));
+
+  r.post('/meta/page', requireBiz('manager'), h(async (req) => {
+    await agent.choosePage(req.biz.id, req.user.id, v.str(req.body.pageId, { field: 'Page', required: true, max: 40 }));
+    await activity.log(req, 'agent.connect', 'facebook', '');
+    return agent.publicAccount(await agent.account(req.biz.id));
+  }));
+
+  /** Paste a Page access token (from Meta's Graph API Explorer or Business settings) instead of "Connect with Facebook". */
+  r.put('/meta/manual', requireBiz('manager'), h(async (req) => {
+    const pageId = v.str(req.body.pageId, { field: 'Facebook Page ID', required: true, max: 40 });
+    const token = v.str(req.body.pageToken, { field: 'Page access token', required: true, max: 1000 }).replace(/\s+/g, '');
+    if (!/^\d+$/.test(pageId)) throw bad('The Facebook Page ID is a number (Page → About → Page transparency, or the page settings).');
+    let page;
+    try { page = await agent.inspectPage(pageId, token); } catch (e) { throw bad(e.message + ' – check the Page ID and the token.'); }
+    const igId = v.str(req.body.igUserId, { max: 40 });
+    await agent.savePage(req.biz.id, req.user.id, page, token, igId ? { id: igId, username: page.ig && page.ig.id === igId ? page.ig.username : '' } : null);
+    await activity.log(req, 'agent.connect', 'manual', page.name);
+    return agent.publicAccount(await agent.account(req.biz.id));
+  }));
+
+  r.post('/meta/check', requireBiz('manager'), h(async (req) => {
+    const a = await agent.account(req.biz.id);
+    if (!a || !a.pageToken) throw bad('Not connected yet.');
+    try {
+      const page = await agent.inspectPage(a.fb_page_id, a.pageToken);
+      if (page.ig && page.ig.id !== a.ig_user_id && !a.ig_user_id) await db.q('UPDATE social_accounts SET ig_user_id = $2, ig_username = $3 WHERE business_id = $1', [req.biz.id, page.ig.id, page.ig.username]);
+      return { ok: true, page: page.name, instagram: page.ig ? page.ig.username || page.ig.id : null };
+    } catch (e) { return { ok: false, error: e.message, expired: !!e.expired }; }
+  }));
+
+  r.delete('/meta', requireBiz('manager'), h(async (req) => {
+    await db.q('DELETE FROM social_accounts WHERE business_id = $1', [req.biz.id]);
+    await activity.log(req, 'agent.disconnect', 'facebook', '');
+    return { ok: true };
+  }));
+
+  return r;
+};

@@ -68,6 +68,12 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - One-time or repeating (daily, weekly, monthly, yearly), with snooze.
   - Alerts arrive as a phone notification, an email and an in-app notification.
 - **Expenses** by category.
+- **AI Agent** (side menu, or More → AI Agent)
+  - Makes Facebook / Instagram posts of your products: a picture in one of six themes (drawn in the browser), a headline, price and caption with the shop link and hashtags.
+  - Captions are written by Claude when a Claude API key is set in Admin → AI Agent; without a key a ready-made caption is used.
+  - "Make one for me" picks a product with a photo and the next free evening slot.
+  - Posts are scheduled. An approval email and notification come 1 hour before; only approved posts are published, at their time. Unapproved posts are marked "missed".
+  - Connect with "Continue with Facebook" (needs a Meta app: App ID and secret in Admin, and the redirect URI shown there) or paste a Page access token. Passwords are never used.
 - **Reports** (PDF or Excel/CSV): stock value, low stock, sales, purchases, profit & loss, item-wise sales, khata balances, expenses and day book.
 - **Team**
   - Invite people by email as manager, staff or viewer.

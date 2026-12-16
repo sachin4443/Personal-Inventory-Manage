@@ -58,6 +58,7 @@ function createApp(cfg) {
   api.use('/txns', require('./routes/txns')());
   api.use('/expenses', require('./routes/expenses')());
   api.use('/files', require('./routes/files')());
+  api.use('/agent', require('./routes/agent')());
   api.use('/reminders', require('./routes/reminders')());
   api.use('/notifications', require('./routes/reminders').notificationRoutes());
   api.use('/reports', require('./routes/reports')());

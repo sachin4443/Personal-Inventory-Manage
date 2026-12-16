@@ -145,6 +145,40 @@ module.exports = function adminRoutes(cfg) {
     return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true) });
   }));
 
+  /* AI Agent: Claude API key (captions) and the Facebook app (for "Connect with Facebook"). Secrets are stored encrypted and never sent back. */
+  const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+  r.get('/agent', h(async () => {
+    const s = await settings.all();
+    return {
+      ai: { hasKey: !!s.ai.keyEnc, envKey: !s.ai.keyEnc && !!process.env.ANTHROPIC_API_KEY, model: s.ai.model, effort: s.ai.effort, models: MODELS },
+      meta: { appId: s.meta.appId, hasSecret: !!s.meta.secretEnc, graphVersion: s.meta.graphVersion, redirectUri: `${cfg.publicUrl}/api/agent/meta/callback`, siteUrl: cfg.publicUrl }
+    };
+  }));
+  r.put('/agent', h(async (req) => {
+    const b = req.body || {};
+    const s = await settings.all();
+    const key = v.str(b.apiKey, { max: 300 }).trim();
+    if (key && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw bad('This does not look like a Claude API key (it starts with sk-ant-).');
+    await settings.set('ai', {
+      keyEnc: key ? encrypt(key, cfg.secretKey) : (b.clearKey ? '' : s.ai.keyEnc),
+      model: v.oneOf(b.model, MODELS, { field: 'Model', def: s.ai.model || 'claude-opus-5-5' }),
+      effort: v.oneOf(b.effort, ['low', 'medium', 'high'], { field: 'Effort', def: s.ai.effort || 'low' })
+    });
+    const appId = v.str(b.appId, { field: 'App ID', max: 40 }).trim();
+    if (appId && !/^\d+$/.test(appId)) throw bad('The Facebook App ID is a number.');
+    const secret = v.str(b.appSecret, { max: 100 }).trim();
+    const ver = v.str(b.graphVersion, { max: 10 }).trim() || 'v24.0';
+    if (!/^v\d{2}\.\d$/.test(ver)) throw bad('Graph API version looks like v24.0.');
+    await settings.set('meta', { appId, secretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearSecret ? '' : s.meta.secretEnc), graphVersion: ver });
+    await activity.log(req, 'admin.agent', '', key ? 'api key changed' : '', null);
+    return { ok: true };
+  }));
+  r.post('/agent/test', h(async () => {
+    const agent = require('../services/agent');
+    const out = await agent.writeCaption({ name: 'Test Shop', currency: '₹', shop_slug: '' }, [{ id: 0, name: '10 Rupees 1986 UNC', denomination: '10 Rupees', country: 'India', year_series: '1986', grade: 'UNC', sale_price: 350, stock: 1 }], { tone: 'short', language: 'en' });
+    return out;
+  }));
+
   r.put('/features', h(async (req) => {
     const b = req.body || {};
     return settings.set('features', {

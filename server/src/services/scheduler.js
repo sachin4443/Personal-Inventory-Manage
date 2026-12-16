@@ -5,6 +5,7 @@ const settings = require('./settings');
 const mailer = require('./mailer');
 const backup = require('./backup');
 const pdf = require('./pdf');
+const agent = require('./agent');
 
 let timer = null;
 let running = false;
@@ -64,6 +65,7 @@ async function tick() {
   running = true;
   try {
     await runReminders();
+    await agent.runDue();
     await runDailyBackups();
     await runCleanup();
   } catch (e) {

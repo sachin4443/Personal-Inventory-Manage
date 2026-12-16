@@ -33,6 +33,9 @@ function load() {
     port: parseInt(get('PORT', '5310'), 10),
     host: get('HOST', '127.0.0.1'),
     publicUrl: String(get('PUBLIC_URL', 'http://localhost:5310')).replace(/\/+$/, ''),
+    // Facebook / Instagram Graph API (changed only by tests)
+    graphBase: String(get('GRAPH_BASE', 'https://graph.facebook.com')).replace(/\/+$/, ''),
+    facebookBase: String(get('FACEBOOK_BASE', 'https://www.facebook.com')).replace(/\/+$/, ''),
     db: {
       host: get('DB_HOST', 'localhost'),
       port: parseInt(get('DB_PORT', '5432'), 10),
