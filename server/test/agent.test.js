@@ -246,6 +246,12 @@ test('AI agent: Connect with Facebook (login → pages → choose one)', async (
   const acc = (await owner.post('/api/agent/meta/page', { pageId: '222' })).data;
   assert.equal(acc.fbPageName, 'Page B');
   assert.equal(acc.igUsername, 'page_b_ig');
+  // from the Android app: Facebook opens in the phone's browser, which comes back to a "go back to the app" page
+  const appUrl = new URL((await owner.get('/api/agent/meta/connect?app=1')).data.url);
+  r = await fetch(`${srv.base}/api/agent/meta/callback?code=c2&state=${encodeURIComponent(appUrl.searchParams.get('state'))}`, { redirect: 'manual' });
+  assert.match(r.headers.get('location'), /^\/agent-connected\?connected=1&pages=2$/);
+  r = await fetch(`${srv.base}/api/agent/meta/callback?error=access_denied&error_description=Cancelled&state=${encodeURIComponent(appUrl.searchParams.get('state'))}`, { redirect: 'manual' });
+  assert.match(r.headers.get('location'), /^\/agent-connected\?error=Cancelled$/);
   r = await fetch(`${srv.base}/api/agent/meta/callback?error=access_denied&error_description=Permissions+error`, { redirect: 'manual' });
   assert.match(r.headers.get('location'), /error=Permissions/);
   assert.equal((await owner.del('/api/agent/meta')).ok, true);

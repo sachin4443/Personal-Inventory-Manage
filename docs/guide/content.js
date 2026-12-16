@@ -363,6 +363,7 @@ exports.SECTIONS = [
           <li>AI Agent → Facebook &amp; Instagram card → <b>Continue with Facebook</b>.</li>
           <li>Facebook ka apna page khulta hai – wahan login karke apna <b>Page</b> aur <b>Instagram</b> allow kariye.</li>
           <li>Wapas aakar <b>Your pages</b> mein se page chuniye. Ho gaya.</li>
+          <li><b>Mobile app mein</b>: Facebook phone ke browser (Chrome) mein khulta hai. Wahan allow karne ke baad "Facebook connected" dikhega – browser band karke app mein wapas aaiye, page apne aap dikh jaayega.</li>
         </ol>
         <div class="box"><b>Password kyun nahi?</b> Facebook / Instagram kisi bhi app ko password se login karke post karne ki ijazat nahi dete – aisa karne par account lock ho sakta hai. "Continue with Facebook" mein password sirf Facebook ke page par jaata hai, is app mein kabhi nahi.</div>
         <ul>

@@ -167,6 +167,33 @@ async function productPhoto(browser, label, hue) {
   await pp.waitForTimeout(400);
   await pp.screenshot({ path: path.join(OUT, 'agent-11-phone-list.png') });
 
+  // 9. Android app: "Continue with Facebook" opens in the phone's browser; the app waits and reloads when it comes back
+  await owner.put('/api/admin/agent', { appId: '123456789012', appSecret: 'secret-value-123' });
+  const app = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+  await app.addInitScript(() => { const noop = () => {}; window.SHNative = new Proxy({ isApp: true }, { get: (t, k) => (k in t ? t[k] : noop) }); });
+  await app.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);
+  const ap2 = await app.newPage();
+  ap2.on('pageerror', (x) => errors.push('app page error: ' + x.message));
+  let fbUrl = null;
+  // like the app's WebView: the page stays, the URL goes to the phone's browser (a 204 answer keeps the page)
+  await ap2.route('https://www.facebook.com/**', (r) => { fbUrl = r.request().url(); r.fulfill({ status: 204, body: '' }); });
+  await ap2.goto(srv.base + '/agent/connections');
+  await ap2.getByRole('button', { name: 'Continue with Facebook' }).tap();
+  await ap2.waitForSelector('text=Facebook opened in your browser', { timeout: 6000 }).catch(async (e) => { console.log('FB', fbUrl, await ap2.evaluate(() => location.href + ' | ' + document.body.innerText.slice(0, 500))); throw e; });
+  await ap2.waitForTimeout(500);
+  if (!fbUrl || !/state=\d+\.\d+\.\d+\.1\./.test(decodeURIComponent(fbUrl))) errors.push('app login did not mark the state as from the app: ' + fbUrl);
+  await ap2.screenshot({ path: path.join(OUT, 'agent-12-app-waiting.png') });
+  // the phone's browser comes back (not signed in): it is told to go back to the app
+  const phoneBrowser = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true });
+  const pb = await phoneBrowser.newPage();
+  const st = new URL(fbUrl).searchParams.get('state');
+  await pb.goto(`${srv.base}/api/agent/meta/callback?error=access_denied&error_description=Permissions+error&state=${encodeURIComponent(st)}`);
+  await pb.waitForSelector('text=Could not connect');
+  await pb.goto(`${srv.base}/agent-connected?connected=1&pages=1`);
+  await pb.waitForSelector('text=Facebook connected');
+  await pb.screenshot({ path: path.join(OUT, 'agent-13-browser-done.png') });
+  await app.close(); await phoneBrowser.close();
+
   await browser.close();
   await srv.stop();
   fakeAi.close();

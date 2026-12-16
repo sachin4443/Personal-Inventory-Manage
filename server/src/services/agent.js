@@ -263,27 +263,30 @@ async function savePage(bizId, userId, page, pageToken, igOverride) {
 
 /* signed state for the Facebook login (the browser that comes back may not carry our cookie, e.g. from the Android app) */
 function sign(text) { return crypto.createHmac('sha256', 'sh-agent:' + cfg.secretKey).update(text).digest('base64url'); }
-function makeState(bizId, userId) { const body = `${bizId}.${userId}.${Date.now()}`; return `${body}.${sign(body)}`; }
+/* app = 1 when started in the Android app: Facebook then opens in the phone's browser, which is not signed in to this site */
+function makeState(bizId, userId, app) { const body = `${bizId}.${userId}.${Date.now()}.${app ? 1 : 0}`; return `${body}.${sign(body)}`; }
+/** Only to choose the page to show after Facebook (not trusted for anything else). */
+function stateFromApp(state) { return String(state || '').split('.')[3] === '1'; }
 function readState(state) {
   const parts = String(state || '').split('.');
-  if (parts.length !== 4) return null;
-  const body = parts.slice(0, 3).join('.');
+  if (parts.length !== 5) return null;
+  const body = parts.slice(0, 4).join('.');
   const good = sign(body);
-  if (good.length !== parts[3].length || !crypto.timingSafeEqual(Buffer.from(good), Buffer.from(parts[3]))) return null;
+  if (good.length !== parts[4].length || !crypto.timingSafeEqual(Buffer.from(good), Buffer.from(parts[4]))) return null;
   if (Date.now() - Number(parts[2]) > 20 * 60e3) return null;
-  return { bizId: Number(parts[0]), userId: Number(parts[1]) };
+  return { bizId: Number(parts[0]), userId: Number(parts[1]), app: parts[3] === '1' };
 }
 
 const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management', 'instagram_basic', 'instagram_content_publish'];
 const redirectUri = () => `${cfg.publicUrl}/api/agent/meta/callback`;
 
-async function loginUrl(bizId, userId) {
+async function loginUrl(bizId, userId, app) {
   const m = await metaConfig();
   if (!m.appId || !m.secret) throw bad('The Facebook app is not set up yet. The site admin adds the App ID and App Secret in Admin → AI Agent.');
   const u = new URL(`${cfg.facebookBase}/${m.version}/dialog/oauth`);
   u.searchParams.set('client_id', m.appId);
   u.searchParams.set('redirect_uri', redirectUri());
-  u.searchParams.set('state', makeState(bizId, userId));
+  u.searchParams.set('state', makeState(bizId, userId, app));
   u.searchParams.set('scope', SCOPES.join(','));
   u.searchParams.set('response_type', 'code');
   return u.toString();
@@ -417,6 +420,6 @@ async function runDue() {
 }
 
 module.exports = {
-  publicUrl: () => cfg.publicUrl, init, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
+  publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };

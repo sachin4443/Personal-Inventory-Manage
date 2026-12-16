@@ -252,11 +252,13 @@ module.exports = function agentRoutes() {
   }));
 
   /* ---------------- Facebook / Instagram connection ---------------- */
-  r.get('/meta/connect', requireBiz('manager'), h(async (req) => ({ url: await agent.loginUrl(req.biz.id, req.user.id) })));
+  r.get('/meta/connect', requireBiz('manager'), h(async (req) => ({ url: await agent.loginUrl(req.biz.id, req.user.id, req.query.app === '1') })));
 
-  /** Facebook sends the browser back here after "Connect". */
+  /** Facebook sends the browser back here after "Connect". From the Android app that is the phone's browser, which is
+      not signed in here: it gets a page that says to go back to the app (the app reloads the connection itself). */
   r.get('/meta/callback', h(async (req, res) => {
-    const back = (q) => res.redirect(302, '/agent/connections?' + new URLSearchParams(q).toString());
+    const app = agent.stateFromApp(req.query.state);
+    const back = (q) => res.redirect(302, (app ? '/agent-connected?' : '/agent/connections?') + new URLSearchParams(q).toString());
     if (req.query.error) return back({ error: String(req.query.error_description || req.query.error).slice(0, 200) });
     try {
       const out = await agent.finishLogin(String(req.query.code || ''), String(req.query.state || ''));

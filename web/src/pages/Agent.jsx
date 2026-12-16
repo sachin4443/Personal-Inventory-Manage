@@ -9,6 +9,7 @@ import { useApp } from '../store';
 import { Layout, TopBar, ItemPicker } from '../components';
 import { Spinner, ErrorBox, Empty, useLoad, useConfirm, useToast, Btn, Input, Select, Switch, Seg, Chips, useAction, Sheet } from '../ui';
 import { money, dateTime, relTime, toLocalInput } from '../format';
+import { isApp, copyText } from '../native';
 import { THEMES, FORMATS, drawPost, canvasToJpeg, loadImg } from '../postDesign';
 
 /* brand marks (lucide has no brand icons) */
@@ -469,7 +470,14 @@ export function ConnectionsPage() {
   const [manual, setManual] = useState(false);
   const [m, setM] = useState({ pageId: '', pageToken: '', igUserId: '' });
   const [check, setCheck] = useState(null);
+  const [waiting, setWaiting] = useState(false);
   const q = new URLSearchParams(loc.search);
+  // back from the browser (Android app): show the new connection
+  useEffect(() => {
+    const on = () => { if (document.visibilityState === 'visible') st.reload(); };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (q.get('connected')) toast('Facebook connected – choose your page', 'ok');
@@ -480,12 +488,18 @@ export function ConnectionsPage() {
   if (st.error) return <Layout><TopBar title="Connections" back="/agent" /><div className="page"><ErrorBox error={st.error} onRetry={st.reload} /></div></Layout>;
   if (!st.data) return <Layout><TopBar title="Connections" back="/agent" /><Spinner /></Layout>;
   const a = st.data.account;
-  const connect = async () => { const r = await run(() => get('/agent/meta/connect')); if (r) window.location.href = r.url; };
+  const connect = async () => {
+    const r = await run(() => get('/agent/meta/connect' + (isApp() ? '?app=1' : '')));
+    if (!r) return;
+    if (isApp()) setWaiting(true); // Facebook opens in the phone's browser; we reload when the app comes back
+    window.location.href = r.url;
+  };
 
   return (
     <Layout>
       <TopBar title="Facebook & Instagram" back="/agent" />
       <div className="page narrow">
+        {waiting && !a.connected && !a.pages?.length && <div className="muted-box small mb"><b>Facebook opened in your browser.</b> Sign in there and allow access, then come back to this app – the connection shows here by itself. <button className="btn ghost small" onClick={() => st.reload()}><RefreshCw size={14} />Check now</button></div>}
         {a.connected ? (
           <div className="card pad">
             <div className="flex gap" style={{ alignItems: 'center' }}><span className="icon-circle c-blue"><Facebook size={20} /></span><div style={{ flex: 1 }}><div className="small t-muted">Facebook page</div><div className="bold">{a.fbPageName || a.fbPageId}</div></div><CheckCircle2 className="t-green" /></div>
@@ -542,6 +556,25 @@ export function ConnectionsPage() {
         </div>
       </div>
     </Layout>
+  );
+}
+
+/* ---------------- /agent-connected (the phone's browser, after "Continue with Facebook" in the Android app) ---------------- */
+export function AgentConnectedPage() {
+  const q = new URLSearchParams(useLocation().search);
+  const ok = q.get('connected') === '1';
+  return (
+    <div className="shop">
+      <header className="shop-top"><span className="shop-name">Facebook & Instagram</span></header>
+      <div className="shop-body narrow" style={{ paddingTop: 24 }}>
+        <div className="card pad center">
+          {ok ? <CheckCircle2 size={48} className="t-green" /> : <AlertTriangle size={48} className="t-orange" />}
+          <h2 className="mt">{ok ? 'Facebook connected' : 'Could not connect'}</h2>
+          <p className="small t-muted">{ok ? (Number(q.get('pages')) > 1 ? 'Go back to the Seetaram Hisab app and choose your page there.' : 'Go back to the Seetaram Hisab app – your page is ready there.') : q.get('error')}</p>
+          <p className="small">You can close this browser tab now.</p>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -669,7 +702,7 @@ export function AdminAgentSettings({ Section }) {
       <Input label="Graph API version" value={f.graphVersion} onChange={(e) => setF({ ...f, graphVersion: e.target.value })} />
       <div className="muted-box small mb">
         In the Facebook app → Facebook Login → Settings → <b>Valid OAuth Redirect URIs</b>, add:<br />
-        <code className="agent-code" onClick={() => { navigator.clipboard?.writeText(d.meta.redirectUri); toast('Copied', 'ok'); }}>{d.meta.redirectUri}</code><br />
+        <code className="agent-code" onClick={async () => { await copyText(d.meta.redirectUri); toast('Copied', 'ok'); }}>{d.meta.redirectUri}</code><br />
         App domain: <code>{(d.meta.siteUrl || '').replace(/^https?:\/\//, '')}</code>
       </div>
       <Btn busy={busy} onClick={() => save()}>Save AI Agent settings</Btn>
