@@ -4,7 +4,7 @@ import { KeyRound, Fingerprint, Smartphone, Monitor, Trash2, LogOut, Mail, UserP
 import { startRegistration } from '@simplewebauthn/browser';
 import { get, post, put, del, api, getBlob } from '../api';
 import { useApp } from '../store';
-import { Layout, TopBar, Avatar } from '../components';
+import { Layout, TopBar, Avatar, AvatarPicker } from '../components';
 import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, Select, Switch, Seg, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
 import { bio, isApp, webauthnSupported, saveFile, copyText, share } from '../native';
@@ -14,7 +14,7 @@ import { ImportSheet } from '../importer';
 export function ProfilePage() {
   const { me, acceptMe } = useApp();
   const u = me.user;
-  const [f, setF] = useState({ name: u.name || '', phone: u.phone || '' });
+  const [f, setF] = useState({ name: u.name || '', phone: u.phone || '', username: u.username || '' });
   const [busy, run] = useAction();
   const [newBiz, setNewBiz] = useState(null);
   const toast = useToast();
@@ -25,8 +25,9 @@ export function ProfilePage() {
       <TopBar title="Profile & appearance" back="/more" />
       <div className="page narrow">
         <div className="card pad">
-          <div className="flex gap mb"><Avatar name={u.name || u.email} size={52} /><div><div className="bold">{u.email}</div><div className="small t-muted">Member since {dateTime(u.created_at).split(',')[0]}</div></div></div>
+          <div className="profile-head"><AvatarPicker /><div><div className="bold">{u.email}</div><div className="small t-muted">Member since {dateTime(u.created_at).split(',')[0]}</div></div></div>
           <Input label="Your name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} />
+          <UsernameInput value={f.username} onChange={(x) => setF({ ...f, username: x })} />
           <Input label="Mobile" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} />
           <Btn busy={busy} disabled={!f.name.trim()} onClick={() => save(f)}>Save</Btn>
         </div>
@@ -58,6 +59,27 @@ export function ProfilePage() {
         </Sheet>
       )}
     </Layout>
+  );
+}
+
+/** Username to sign in with (besides the email). */
+export function UsernameInput({ value, onChange }) {
+  const bad = value && !/^[A-Za-z0-9._]{3,30}$/.test(value);
+  return <Input label="Username (to sign in)" value={value} autoCapitalize="none" autoComplete="username" placeholder="e.g. sachin369" maxLength={30}
+    onChange={(e) => onChange(e.target.value.replace(/\s/g, ''))} hint={bad ? '3 to 30 letters, numbers, dot or underscore.' : 'You can sign in with this or your email.'} />;
+}
+
+/** Quick sign-in on this device: the account is remembered, so only the PIN (or fingerprint) is asked. */
+export function QuickUnlockRow() {
+  const { me } = useApp();
+  const [on, setOn] = useState(() => { try { return localStorage.getItem('sh_quick') !== '0'; } catch (e) { return true; } });
+  const set = (x) => { try { localStorage.setItem('sh_quick', x ? '1' : '0'); } catch (e) { /* ignore */ } setOn(x); };
+  return (
+    <div className="row">
+      <div className="icon-circle c-orange"><Smartphone size={20} /></div>
+      <div className="grow"><div className="title">Quick sign-in on this device</div><div className="sub">{!me.user.has_pin ? 'Set a PIN first.' : on ? 'Only your PIN (or fingerprint) is asked – no email to type.' : 'Off: type email or username every time.'}</div></div>
+      <span className="switch"><input type="checkbox" aria-label="Quick sign-in on this device" checked={on && !!me.user.has_pin} disabled={!me.user.has_pin} onChange={(e) => set(e.target.checked)} /><span /></span>
+    </div>
   );
 }
 
@@ -130,7 +152,7 @@ export function SecurityPage() {
     <Layout>
       <TopBar title="Sign-in & security" back="/more" />
       <div className="page narrow">
-        <p className="small t-muted" style={{ marginTop: 0 }}>You can always sign in with a code sent to <b>{me.user.email}</b>. Add a PIN or fingerprint to sign in faster.</p>
+        <p className="small t-muted" style={{ marginTop: 0 }}>You can always sign in with a code sent to <b>{me.user.email}</b>{me.user.username ? <> (or username <b>{me.user.username}</b>)</> : null}. Add a PIN or fingerprint to sign in faster.</p>
         <div className="list">
           <div className="row">
             <div className="icon-circle c-blue"><Mail size={20} /></div>
@@ -145,6 +167,7 @@ export function SecurityPage() {
               {me.user.has_pin && <button className="icon-btn t-red" aria-label="Remove PIN" onClick={removePin}><Trash2 size={18} /></button>}
             </div>
           )}
+          {auth.allowPin !== false && <QuickUnlockRow />}
           {auth.allowBiometric !== false && isApp() && (
             <div className="row">
               <div className="icon-circle c-green"><Fingerprint size={20} /></div>

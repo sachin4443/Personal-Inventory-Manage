@@ -7,16 +7,20 @@ import { useApp } from '../store';
 import { Btn, Input, OtpInput, useToast, KeepSignedIn } from '../ui';
 import { bio, isApp, webauthnSupported } from '../native';
 import { CustomerAuth } from './Shop';
+import { UserAvatar } from '../components';
 
 const lastEmail = () => { try { return localStorage.getItem('sh_last_email') || ''; } catch (e) { return ''; } };
 const lastName = () => { try { return localStorage.getItem('sh_last_name') || ''; } catch (e) { return ''; } };
+const ls = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+/** This device remembers the last account (with a PIN): only the PIN is asked. Security → "Quick sign-in" turns it off. */
+const quickReady = (auth) => auth.allowPin !== false && !!lastEmail() && ls('sh_last_pin') === '1' && ls('sh_quick') !== '0';
 
 export default function Login() {
   const { settings, acceptMe } = useApp();
   const toast = useToast();
   const setup = !!settings?.setup;
   const [mode, setMode] = useState(setup ? 'register' : lastEmail() ? 'login' : (settings?.auth?.registrationOpen ? 'register' : 'login'));
-  const [step, setStep] = useState('start'); // start | otp | pin
+  const [step, setStep] = useState(() => (!settings?.setup && quickReady(settings?.auth || {}) ? 'quick' : 'start')); // quick | start | otp | pin
   const [email, setEmail] = useState(lastEmail());
   const [name, setName] = useState('');
   const [bizName, setBizName] = useState('');
@@ -25,6 +29,7 @@ export default function Login() {
   const [who, setWhoState] = useState(() => { try { return localStorage.getItem('sh_login_who') || (isApp() ? 'partner' : 'customer'); } catch (e) { return 'customer'; } });
   const setWho = (w) => { setWhoState(w); try { localStorage.setItem('sh_login_who', w); } catch (e) { /* ignore */ } };
   const [code, setCode] = useState('');
+  const [sentTo, setSentTo] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [timer, setTimer] = useState(0);
@@ -47,7 +52,8 @@ export default function Login() {
     const purpose = mode === 'register' ? 'register' : 'login';
     const r = await post('/auth/otp/send', { email, purpose, name, businessName: bizName, phone, city });
     setStep('otp'); setCode(''); setTimer(r.resendAfter || 30);
-    toast(`Code sent to ${email}`, 'ok');
+    setSentTo(r.to || email);
+    toast(`Code sent to ${r.to || email}`, 'ok');
   });
   const verify = (c = code) => run(async () => {
     const m = await post('/auth/otp/verify', { email, purpose: mode === 'register' ? 'register' : 'login', code: c });
@@ -84,7 +90,7 @@ export default function Login() {
         <div className="card">
           <button className="btn ghost small" onClick={() => setStep('start')}><ArrowLeft size={16} />Change email</button>
           <h2 className="center mt" style={{ fontSize: 20 }}>Enter the 6-digit code</h2>
-          <p className="center t-muted small">We sent it to <b>{email}</b>. Check spam if you don’t see it.</p>
+          <p className="center t-muted small">We sent it to <b>{sentTo || email}</b>. Check spam if you don’t see it.</p>
           <OtpInput value={code} onChange={setCode} onComplete={(c) => verify(c)} autoFocus />
           <Btn className="block mt2" busy={busy} disabled={code.length !== 6} onClick={() => verify()}>{mode === 'register' ? 'Create account' : 'Verify & sign in'}</Btn>
           <div className="center mt small">
@@ -95,15 +101,26 @@ export default function Login() {
     );
   }
 
-  if (step === 'pin') {
+  if (step === 'pin' || step === 'quick') {
+    const quick = step === 'quick';
     const press = (d) => { if (pin.length >= 6) return; const p = pin + d; setPin(p); if (p.length === 6) pinLogin(p); };
+    const finger = auth.allowBiometric !== false && ((isApp() && bioState.enrolled) || (!isApp() && webauthnSupported() && ls('sh_last_passkey') === '1'));
     return (
       <div className="auth"><div className="auth-card">
-        {header}
+        {!quick && header}
+        {quick && <a href="/" className="back-shop"><ArrowLeft size={16} /> Back to the shop</a>}
         <div className="card">
-          <button className="btn ghost small" onClick={() => { setStep('start'); setPin(''); }}><ArrowLeft size={16} />Back</button>
-          <h2 className="center mt" style={{ fontSize: 20 }}>Enter your PIN</h2>
-          <p className="center t-muted small">{email}</p>
+          {quick ? (
+            <div className="quick-who">
+              <UserAvatar user={{ avatarData: ls('sh_last_avatar') }} size={78} />
+              <h2 style={{ fontSize: 20, margin: '6px 0 0' }}>Welcome back{lastName() ? ', ' + lastName().split(' ')[0] : ''}</h2>
+              <p className="t-muted small" style={{ margin: 0 }}>Enter your PIN to continue</p>
+            </div>
+          ) : (<>
+            <button className="btn ghost small" onClick={() => { setStep('start'); setPin(''); }}><ArrowLeft size={16} />Back</button>
+            <h2 className="center mt" style={{ fontSize: 20 }}>Enter your PIN</h2>
+            <p className="center t-muted small">{email}</p>
+          </>)}
           <div className="pin-dots">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
           <div className="keypad">
             {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => press(d)} disabled={busy}>{d}</button>)}
@@ -113,6 +130,14 @@ export default function Login() {
           </div>
           <input className="input mt" type="password" inputMode="numeric" autoComplete="current-password" placeholder="or type PIN here" value={pin} maxLength={6}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter' && pin.length >= 4) pinLogin(); }} />
+          {quick && finger && <button type="button" className="btn secondary block mt" onClick={fingerprint} disabled={busy}><Fingerprint size={18} />Use fingerprint</button>}
+          {quick && <KeepSignedIn />}
+          {quick && (
+            <div className="quick-links">
+              <button className="btn ghost small" onClick={() => { setEmail(lastEmail()); setStep('start'); setPin(''); }}>Forgot PIN? Email code</button>
+              <button className="btn ghost small" onClick={() => { setEmail(''); setStep('start'); setPin(''); }}>Use another account</button>
+            </div>
+          )}
         </div>
       </div></div>
     );
@@ -138,7 +163,7 @@ export default function Login() {
           <form onSubmit={(e) => { e.preventDefault(); sendCode(); }}>
             <h2 style={{ fontSize: 20, marginBottom: 4 }}>{known && lastName() ? `Welcome back, ${lastName().split(' ')[0]}` : 'Sign in'}</h2>
             <p className="t-muted small" style={{ marginTop: 0 }}>Choose how you want to sign in.</p>
-            <Input icon={Mail} type="email" inputMode="email" autoComplete="email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value.trim())} required />
+            <Input icon={Mail} type="text" inputMode="email" autoCapitalize="none" autoComplete="username" placeholder="Email or username" value={email} onChange={(e) => setEmail(e.target.value.trim())} required />
             <button type="submit" className="method-btn" disabled={busy || !email}>
               <div className="icon-circle c-blue"><Mail size={20} /></div><div className="grow"><b>Email code (OTP)</b><div className="small t-muted">We email you a 6-digit code</div></div>{busy && <span className="spin" />}
             </button>

@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
-  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot
+  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound
 } from 'lucide-react';
-import { useApp } from './store';
-import { fileUrl, getBlob, post, del as apiDel } from './api';
+import { useApp, applyTheme } from './store';
+import { fileUrl, getBlob, post, put, del as apiDel } from './api';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
 import { initials, money, qty } from './format';
 import { isApp, saveFile, share, viewPdf } from './native';
@@ -59,10 +59,11 @@ export function TopBar({ title, back, right, home }) {
       {back ? (
         <button className="tb-btn" aria-label="Back" onClick={() => (window.history.length > 1 ? nav(-1) : nav(typeof back === 'string' ? back : '/'))}><ArrowLeft size={22} /></button>
       ) : home ? (
-        <button className="tb-btn" aria-label="Profile" onClick={() => nav('/settings/profile')}><span className="avatar">{initials(me?.user?.name || me?.user?.email)}</span></button>
+        <button className="tb-btn" aria-label="Profile" onClick={() => nav('/settings/profile')}><UserAvatar user={me?.user} size={34} className="tb-avatar" /></button>
       ) : null}
       <h1>{title}</h1>
       {right}
+      {home && <ThemeToggle className="tb-btn" size={21} />}
       {home && (
         <button className="tb-btn" aria-label="Notifications" onClick={() => nav('/notifications')}>
           <Bell size={22} />{unread > 0 && <span className="badge-dot">{unread > 9 ? '9+' : unread}</span>}
@@ -87,6 +88,84 @@ export function SearchBox({ value, onChange, placeholder = 'Search…', autoFocu
       <input className="input" type="search" value={value} placeholder={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} style={{ paddingRight: value ? 40 : 13 }} />
       {value && <button className="icon-btn" style={{ position: 'absolute', right: 5, width: 34, height: 34, border: 0 }} onClick={() => onChange('')} aria-label="Clear"><X size={16} /></button>}
     </div>
+  );
+}
+
+/** The user's own photo, or a default person icon. */
+export function UserAvatar({ user, size = 42, className = '' }) {
+  const [broken, setBroken] = useState(false);
+  const src = user?.avatar_url || user?.avatarData;
+  useEffect(() => setBroken(false), [src]);
+  return (
+    <span className={'user-avatar ' + className} style={{ width: size, height: size }}>
+      {src && !broken ? <img src={src} alt="" onError={() => setBroken(true)} /> : <UserRound size={Math.round(size * 0.58)} strokeWidth={2} />}
+    </span>
+  );
+}
+
+/** Profile photo with "change / remove". The photo is made small (square, 320 px) in the browser before upload. */
+export function AvatarPicker({ size = 84 }) {
+  const { me, acceptMe } = useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const ref = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const u = me?.user;
+  async function pick(file) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('This file is not a photo.')); i.src = url; });
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      const c = document.createElement('canvas'); c.width = c.height = 320;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 320, 320);
+      URL.revokeObjectURL(url);
+      const data = c.toDataURL('image/jpeg', 0.86);
+      acceptMe(await put('/auth/me/avatar', { image: data }));
+      rememberAvatar(data);
+      toast('Photo updated', 'ok');
+    } catch (e) { toast(e, 'err'); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
+  }
+  async function remove() {
+    if (!await confirm({ title: 'Remove your photo?', ok: 'Remove', danger: true })) return;
+    try { acceptMe(await apiDel('/auth/me/avatar')); rememberAvatar(''); } catch (e) { toast(e, 'err'); }
+  }
+  return (
+    <div className="avatar-picker">
+      <button type="button" className="avatar-pick-btn" onClick={() => ref.current?.click()} aria-label="Change photo" disabled={busy}>
+        <UserAvatar user={u} size={size} />
+        <span className="avatar-cam">{busy ? <span className="spin" /> : <Camera size={15} />}</span>
+      </button>
+      <input ref={ref} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+      <div className="avatar-pick-actions">
+        <button type="button" className="btn ghost small" onClick={() => ref.current?.click()} disabled={busy}><Camera size={15} />{u?.avatar_url ? 'Change photo' : 'Add photo'}</button>
+        {u?.avatar_url && <button type="button" className="btn ghost small t-red" onClick={remove}><Trash2 size={15} />Remove</button>}
+      </div>
+    </div>
+  );
+}
+
+/** A small copy of the photo on this device, for the quick PIN screen (the photo itself needs a sign-in). */
+export function rememberAvatar(data) { try { if (data) localStorage.setItem('sh_last_avatar', data); else localStorage.removeItem('sh_last_avatar'); } catch (e) { /* full */ } }
+
+/** ☀ / 🌙 switch: light or dark, saved for the account (and on this device). */
+export function ThemeToggle({ className = 'icon-btn', size = 19 }) {
+  const { me, settings, acceptMe } = useApp();
+  const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+  const [isDark, setDark] = useState(dark());
+  useEffect(() => { setDark(dark()); }, [me?.user?.theme_mode, settings]);
+  const flip = async () => {
+    const m = isDark ? 'light' : 'dark';
+    try { localStorage.setItem('sh_mode', m); } catch (e) { /* ignore */ }
+    applyTheme(settings?.theme, m);
+    setDark(m === 'dark');
+    if (me?.user) { try { acceptMe(await post('/auth/me', { themeMode: m })); } catch (e) { /* stays on this device */ } }
+  };
+  return (
+    <button type="button" className={className + ' theme-toggle'} onClick={flip} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} title={isDark ? 'Light mode' : 'Dark mode'}>
+      {isDark ? <Sun size={size} /> : <Moon size={size} />}
+    </button>
   );
 }
 

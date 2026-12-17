@@ -12,6 +12,10 @@ exports.SECTIONS = [
           <li>Login page par do button: <b>Customer</b> (shopping, apne orders) aur <b>Partner / Staff</b> (stock, bills, khata).</li>
           <li><b>Partner / Staff</b> login: <b>Email code (OTP)</b>, <b>PIN</b> ya <b>Fingerprint</b>.</li>
           <li>PIN: More → Sign-in &amp; security. Fingerprint: Android app mein wahi se "Turn on".</li>
+          <li><b>Username</b>: More → Profile mein apna username rakhiye (jaise sachin369). Login par email ki jagah username bhi likh sakte hain.</li>
+          <li><b>Sirf PIN se login</b>: PIN set karne ke baad ye phone / computer aapko yaad rakhta hai. Agli baar login screen par aapki photo aur naam ke saath seedha PIN pad aata hai – email nahi likhna padta. Band karna ho to Sign-in &amp; security → <b>Quick sign-in on this device</b>. Doosra account: "Use another account".</li>
+          <li><b>Profile photo</b>: More → Profile → photo par tap karke apni photo lagaiye. Photo na ho to ek default user icon dikhta hai.</li>
+          <li><b>☀ / 🌙</b>: Home par bell 🔔 ke paas wale button se light / dark mode turant badliye.</li>
           <li><b>Keep me signed in</b>: login screen par ye tick karenge tabhi login yaad rehta hai. Bina tick ke app / browser band karte hi (aur 30 minute kuch na karne par) logout ho jaata hai. Ye samay Admin → Sign-in mein badal sakte hain.</li>
           <li>Sabse pehle register karne wala <b>Admin</b> banta hai (bina approval).</li>
         </ul>`)}

@@ -4,7 +4,7 @@ import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, T
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { useCategories } from '../catalog';
-import { Layout, TopBar, Fab, Avatar, SignOutRow } from '../components';
+import { Layout, TopBar, Fab, Avatar, SignOutRow, UserAvatar } from '../components';
 import { Spinner, Empty, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
 import { isApp, copyText, share, viewPdf } from '../native';
@@ -30,7 +30,7 @@ export default function MorePage() {
       <TopBar title="More" />
       <div className="page narrow">
         <button className="card pad flex gap" style={{ width: '100%', textAlign: 'left' }} onClick={() => (me.businesses.length > 1 ? setPickBiz(true) : null)}>
-          <Avatar name={u.name || u.email} size={50} />
+          <UserAvatar user={u} size={50} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="bold">{u.name || u.email}</div>
             <div className="small t-muted">{u.email}</div>

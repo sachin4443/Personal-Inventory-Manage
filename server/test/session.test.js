@@ -43,3 +43,44 @@ test('the admin can change the time limit', async () => {
   await settings.set('auth', { idleMinutes: 120 });
   assert.ok((await c.get('/api/auth/me')).data.user, 'signed in');
 });
+
+test('username: set in profile, then sign in with it (PIN and email code)', async () => {
+  const { c } = await signUp('d@example.com', false);
+  assert.equal((await c.post('/api/auth/me', { username: 'bad name' })).status, 400);
+  assert.equal((await c.post('/api/auth/me', { username: '12345' })).status, 400);
+  const m = await c.post('/api/auth/me', { username: 'Collector_369' });
+  assert.equal(m.data.user.username, 'Collector_369');
+  const other = (await signUp('e@example.com', false)).c;
+  assert.equal((await other.post('/api/auth/me', { username: 'collector_369' })).status, 409, 'taken (any case)');
+
+  const fresh = new Client2(srv.base);
+  assert.equal((await fresh.post('/api/auth/pin/login', { email: 'collector_369', pin: '1111' })).status, 400, 'wrong PIN');
+  const ok = await fresh.post('/api/auth/pin/login', { email: 'COLLECTOR_369', pin: '4826' });
+  assert.equal(ok.data.user.email, 'd@example.com');
+  assert.equal((await fresh.post('/api/auth/pin/login', { email: 'nobody_here', pin: '4826' })).status, 404);
+
+  // email code with the username: sent to the account's email, shown masked
+  const s = await new Client2(srv.base).post('/api/auth/otp/send', { email: 'collector_369', purpose: 'login' });
+  assert.equal(s.data.to, 'd*@example.com');
+  assert.equal(srv.mailer.outbox.at(-1).to, 'd@example.com');
+  const code = /(\d{6})/.exec(srv.mailer.outbox.at(-1).subject)[1];
+  const v = await new Client2(srv.base).post('/api/auth/otp/verify', { email: 'collector_369', purpose: 'login', code });
+  assert.equal(v.data.user.email, 'd@example.com');
+});
+
+test('profile photo: upload, shown only to signed-in users, remove', async () => {
+  const { c } = await signUp('f@example.com', false);
+  assert.equal((await c.put('/api/auth/me/avatar', { image: 'data:text/plain;base64,aGVsbG8=' })).status, 400);
+  assert.equal((await c.put('/api/auth/me/avatar', { image: 'data:image/jpeg;base64,' + Buffer.from('not a photo at all').toString('base64') })).status, 400);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+  const m = await c.put('/api/auth/me/avatar', { image: 'data:image/jpeg;base64,' + jpeg.toString('base64') });
+  assert.match(m.data.user.avatar_url, /^\/api\/auth\/avatar\/\d+\?v=1$/);
+  const got = await c.get(m.data.user.avatar_url, { raw: true });
+  assert.equal(got.status, 200);
+  assert.equal(got.type, 'image/jpeg');
+  assert.equal(got.buf.length, jpeg.length);
+  assert.equal((await new Client2(srv.base).get(m.data.user.avatar_url, { raw: true })).status, 401, 'needs a sign-in');
+  const r = await c.del('/api/auth/me/avatar');
+  assert.equal(r.data.user.avatar_url, null);
+  assert.equal((await c.get(m.data.user.avatar_url, { raw: true })).status, 404);
+});

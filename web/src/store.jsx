@@ -36,6 +36,17 @@ export function applyTheme(theme, mode) {
   setStatusBar(primary);
 }
 
+/** Keeps a small copy of the profile photo on this device, for the quick PIN screen (signed out, the photo URL needs a sign-in). */
+async function cacheAvatar(url) {
+  try {
+    if (!url) { localStorage.removeItem('sh_last_avatar'); localStorage.removeItem('sh_last_avatar_url'); return; }
+    if (localStorage.getItem('sh_last_avatar_url') === url) return;
+    const blob = await (await fetch(url, { credentials: 'same-origin' })).blob();
+    const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+    if (String(data).length < 200000) { localStorage.setItem('sh_last_avatar', data); localStorage.setItem('sh_last_avatar_url', url); }
+  } catch (e) { /* not important */ }
+}
+
 export function AppProvider({ children }) {
   const [settings, setSettings] = useState(null);
   const [me, setMe] = useState(null); // { user, businesses, business, role, devices }
@@ -54,7 +65,12 @@ export function AppProvider({ children }) {
       setBusiness(bid);
       if (bid !== lastBiz) { lastBiz = bid; resetCategories(); } // categories belong to one business
       setMe(m);
-      try { localStorage.setItem('sh_last_email', m.user.email); localStorage.setItem('sh_last_name', m.user.name || ''); } catch (e) { /* ignore */ }
+      try {
+        localStorage.setItem('sh_last_email', m.user.email); localStorage.setItem('sh_last_name', m.user.name || '');
+        localStorage.setItem('sh_last_pin', m.user.has_pin ? '1' : '');
+        localStorage.setItem('sh_last_passkey', (m.devices || []).some((d) => d.kind === 'webauthn') ? '1' : '');
+      } catch (e) { /* ignore */ }
+      cacheAvatar(m.user.avatar_url);
     } else { setBusiness(null); lastBiz = null; resetCategories(); setMe(null); }
   }, []);
 

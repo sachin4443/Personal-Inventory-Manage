@@ -175,7 +175,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.getByRole('button', { name: 'Sign out', exact: true }).click();
   await cp.waitForSelector('a:has-text("Login")');
   await cp.goto(srv.base + '/login');
+  // this phone remembers the customer (they have a PIN): only the PIN is asked; "Use another account" shows the full form
+  await cp.waitForSelector('text=Welcome back, Mohan');
+  await cp.getByRole('button', { name: 'Use another account' }).click();
   await cp.getByRole('tab', { name: /Customer/ }).click();
+  await cp.getByRole('tab', { name: 'I have an account' }).click();
+  await cp.getByLabel('Email or username').fill('buyer@example.com');
   await cp.getByRole('tab', { name: 'I have an account' }).click();
   await cp.getByLabel('PIN').fill('4826');
   await shot(cp, '13c-login-customer');

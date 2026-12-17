@@ -5,7 +5,8 @@ import { get, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Sheet, useAction, useLoad, Seg } from '../ui';
 import { MyOrders, MyInvoices, money } from './Shop';
-import { PinSheet } from './Settings';
+import { PinSheet, UsernameInput, QuickUnlockRow } from './Settings';
+import { UserAvatar, AvatarPicker, ThemeToggle } from '../components';
 
 const TABS = [
   ['orders', 'Orders', ShoppingBag],
@@ -30,13 +31,14 @@ export default function Account() {
       <header className="portal-top">
         <Link to="/" className="portal-brand"><img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" /><span>{settings?.branding?.appName}</span></Link>
         <div className="portal-actions">
+          <ThemeToggle className="icon-btn light" />
           <Link to="/notifications" className="icon-btn light" aria-label="Notifications"><Bell size={19} />{unread > 0 && <span className="badge-dot">{unread}</span>}</Link>
           <Link to="/" className="btn small secondary"><Store size={15} />Shop</Link>
         </div>
       </header>
       <div className="portal-hero">
         <div className="portal-hero-in">
-          <div className="avatar-lg">{first.slice(0, 1).toUpperCase()}</div>
+          <UserAvatar user={u} size={56} className="avatar-hero" />
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="portal-hi">Namaste, {first}</div>
             <div className="portal-mail">{u.email}</div>
@@ -77,15 +79,17 @@ function OrdersTab({ focus }) {
 function ProfileTab() {
   const { me, acceptMe } = useApp();
   const u = me.user;
-  const [f, setF] = useState({ name: u.name || '', phone: u.phone || '', address: u.address || '' });
+  const [f, setF] = useState({ name: u.name || '', phone: u.phone || '', address: u.address || '', username: u.username || '' });
   const [busy, run] = useAction();
-  const changed = f.name !== (u.name || '') || f.phone !== (u.phone || '') || f.address !== (u.address || '');
+  const changed = f.name !== (u.name || '') || f.phone !== (u.phone || '') || f.address !== (u.address || '') || f.username !== (u.username || '');
   return (
     <div className="card pad">
       <h3 style={{ marginTop: 0 }}>My details</h3>
       <p className="small t-muted" style={{ marginTop: 0 }}>These fill the checkout for your next order.</p>
+      <div className="profile-head"><AvatarPicker size={76} /></div>
       <Input label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" />
       <Input label="Mobile number" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" />
+      <UsernameInput value={f.username} onChange={(x) => setF({ ...f, username: x })} />
       <Input label="Email" value={u.email} readOnly disabled hint="Your account email cannot be changed." />
       <Input label="Delivery address with PIN code" as="textarea" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} maxLength={500} autoComplete="street-address" />
       <Btn className="block" busy={busy} disabled={!changed || !f.name.trim()} onClick={async () => { const m = await run(() => post('/auth/me', f), 'Saved'); if (m) acceptMe(m); }}>Save</Btn>
@@ -105,6 +109,7 @@ function SecurityTab({ onLogout }) {
           <div className="grow"><div className="title">{me.user.has_pin ? 'Change PIN' : 'Set a PIN'}</div><div className="sub">{me.user.has_pin ? 'You sign in with your email and PIN.' : 'Set a PIN to sign in on any phone. Without it you sign in with an email code.'}</div></div>
           <ChevronRight size={18} className="t-muted" />
         </button>
+        <QuickUnlockRow />
         <button className="row" disabled={busy} onClick={() => run(() => post('/auth/logout-all'), 'Signed out on other devices')}>
           <div className="icon-circle c-blue"><ShieldCheck size={18} /></div>
           <div className="grow"><div className="title">Sign out on other devices</div><div className="sub">Keeps only this device signed in.</div></div>

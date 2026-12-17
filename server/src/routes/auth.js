@@ -1,5 +1,7 @@
 'use strict';
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const wa = require('@simplewebauthn/server');
 const db = require('../db');
 const v = require('../lib/validate');
@@ -56,11 +58,12 @@ module.exports = function authRoutes(cfg) {
   }
 
   async function me(userId) {
-    const u = await db.one('SELECT id, email, name, phone, address, is_admin, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
+    const u = await db.one('SELECT id, email, username, avatar_version, name, phone, address, is_admin, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
     const businesses = await biz.membershipsOf(userId);
     const current = businesses.find((b) => b.id === u.current_business_id) || businesses[0] || null;
     const devices = await db.many('SELECT id, kind, name, created_at, last_used_at FROM auth_devices WHERE user_id = $1 ORDER BY id', [userId]);
     const partner = await partners.mine(userId);
+    u.avatar_url = u.avatar_version ? `/api/auth/avatar/${u.id}?v=${u.avatar_version}` : null;
     return { user: u, businesses, business: current, role: current ? current.role : null, devices, partner };
   }
 
@@ -72,11 +75,22 @@ module.exports = function authRoutes(cfg) {
 
   async function findUser(email) { return db.one('SELECT * FROM users WHERE email = $1', [email]); }
 
+  /** Sign-in with the email or the username: returns the email (a username is looked up). */
+  async function loginEmail(raw) {
+    const x = String(raw || '').trim();
+    if (x.includes('@')) return v.email(x);
+    if (!/^[A-Za-z0-9._]{3,30}$/.test(x)) throw bad('Enter your email or username.');
+    const u = await db.one('SELECT email FROM users WHERE lower(username) = lower($1)', [x]);
+    if (!u) throw notFound('No account with this username. Use your email.');
+    return u.email;
+  }
+  const maskEmail = (e) => { const [l, d] = e.split('@'); return (l.length > 2 ? l[0] + '*'.repeat(Math.min(6, l.length - 2)) + l.slice(-1) : l[0] + '*') + '@' + d; };
+
   /* ---------------- Email OTP: register + sign in ---------------- */
 
   r.post('/otp/send', h(async (req) => {
-    const email = v.email(req.body.email);
     const purpose = v.oneOf(req.body.purpose, ['login', 'register'], { field: 'purpose', def: 'login' });
+    const email = purpose === 'login' ? await loginEmail(req.body.email) : v.email(req.body.email);
     limit(req, 'otp-ip:' + req.ip, 30, 15 * 60e3);
     limit(req, 'otp-mail:' + email, 6, 15 * 60e3, 'Too many codes were sent to this email. Please wait 15 minutes.');
     const a = await settings.get('auth');
@@ -107,12 +121,12 @@ module.exports = function authRoutes(cfg) {
     await db.q(`INSERT INTO otp_codes(email, purpose, code_hash, payload, expires_at) VALUES ($1,$2,$3,$4, now() + ($5 || ' minutes')::interval)`,
       [email, purpose, otpHash(email, code), payload, String(minutes)]);
     await mailer.sendOtp(email, code, purpose, minutes);
-    return { sent: true, minutes, resendAfter: 30 };
+    return { sent: true, minutes, resendAfter: 30, to: String(req.body.email || '').includes('@') ? email : maskEmail(email) };
   }));
 
   r.post('/otp/verify', h(async (req, res) => {
-    const email = v.email(req.body.email);
     const purpose = v.oneOf(req.body.purpose, ['login', 'register'], { field: 'purpose', def: 'login' });
+    const email = purpose === 'login' ? await loginEmail(req.body.email) : v.email(req.body.email);
     const code = String(req.body.code || '').replace(/\D/g, '');
     if (code.length !== 6) throw bad('Enter the 6-digit code.');
     limit(req, 'otpv-ip:' + req.ip, 60, 15 * 60e3);
@@ -176,7 +190,7 @@ module.exports = function authRoutes(cfg) {
   /* ---------------- PIN ---------------- */
 
   r.post('/pin/login', h(async (req, res) => {
-    const email = v.email(req.body.email);
+    const email = await loginEmail(req.body.email);
     const pin = String(req.body.pin || '');
     limit(req, 'pin-ip:' + req.ip, 30, 15 * 60e3);
     const a = await settings.get('auth');
@@ -286,7 +300,7 @@ module.exports = function authRoutes(cfg) {
     const { rpID } = rp();
     let allow = [];
     if (req.body.email) {
-      const email = v.email(req.body.email);
+      const email = await loginEmail(req.body.email);
       allow = await db.many(`SELECT d.credential_id, d.transports FROM auth_devices d JOIN users u ON u.id = d.user_id WHERE u.email = $1 AND d.kind = 'webauthn'`, [email]);
       if (!allow.length) throw bad('No fingerprint/passkey is set up for this email in this browser. Use the email code.');
     }
@@ -321,12 +335,50 @@ module.exports = function authRoutes(cfg) {
     return me(req.user.id);
   }));
 
+  /* ---------------- Profile photo ---------------- */
+  const avatarDir = () => path.join(cfg.dataDir, 'avatars');
+  const avatarFile = (id) => path.join(avatarDir(), `${Number(id)}.jpg`);
+
+  /** body.image: a data URL (JPEG / PNG / WebP), made small by the app. */
+  r.put('/me/avatar', requireAuth, h(async (req) => {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
+    if (!m) throw bad('Choose a photo (JPG or PNG).');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 600 * 1024) throw bad('The photo is too big.');
+    const ok = (buf[0] === 0xff && buf[1] === 0xd8) || buf.slice(0, 4).toString('hex') === '89504e47' || buf.slice(8, 12).toString() === 'WEBP';
+    if (!ok) throw bad('This file is not a photo.');
+    fs.mkdirSync(avatarDir(), { recursive: true });
+    fs.writeFileSync(avatarFile(req.user.id), buf);
+    await db.q('UPDATE users SET avatar_version = avatar_version + 1 WHERE id = $1', [req.user.id]);
+    return me(req.user.id);
+  }));
+  r.delete('/me/avatar', requireAuth, h(async (req) => {
+    fs.rmSync(avatarFile(req.user.id), { force: true });
+    await db.q('UPDATE users SET avatar_version = 0 WHERE id = $1', [req.user.id]);
+    return me(req.user.id);
+  }));
+  r.get('/avatar/:id', requireAuth, (req, res) => {
+    const f = avatarFile(req.params.id);
+    if (!fs.existsSync(f)) return res.status(404).end();
+    const head = fs.readFileSync(f).subarray(0, 12);
+    res.type(head[0] === 0x89 ? 'png' : head.slice(8, 12).toString() === 'WEBP' ? 'webp' : 'jpeg');
+    res.set('Cache-Control', 'private, max-age=31536000, immutable');
+    res.sendFile(f);
+  });
+
   /* ---------------- Session, profile ---------------- */
 
   r.get('/me', h(async (req) => (req.user ? me(req.user.id) : { user: null })));
 
   r.post('/me', requireAuth, h(async (req) => {
     const b = req.body || {};
+    if (b.username !== undefined) {
+      const un = String(b.username || '').trim();
+      if (un && !/^[A-Za-z0-9._]{3,30}$/.test(un)) throw bad('Username: 3 to 30 letters, numbers, dot or underscore (no spaces).');
+      if (un && /^\d+$/.test(un)) throw bad('Username needs at least one letter.');
+      if (un && await db.one('SELECT 1 FROM users WHERE lower(username) = lower($1) AND id <> $2', [un, req.user.id])) throw conflict('This username is taken. Try another.');
+      await db.q('UPDATE users SET username = $2 WHERE id = $1', [req.user.id, un || null]);
+    }
     await db.q(`UPDATE users SET name = COALESCE($2, name), phone = COALESCE($3, phone), theme_mode = COALESCE($4, theme_mode), email_reminders = COALESCE($5, email_reminders), address = COALESCE($6, address) WHERE id = $1`, [
       req.user.id,
       b.name !== undefined ? v.str(b.name, { field: 'Name', max: 80, required: true }) : null,

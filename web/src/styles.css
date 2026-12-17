@@ -739,3 +739,21 @@ body { overflow-wrap: break-word; }
 .keep-signed { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 4px; cursor: pointer; font-size: 14px; }
 .keep-signed input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); flex: none; }
 .keep-signed small { display: block; color: var(--muted); font-size: 12px; }
+/* profile photo */
+.user-avatar { display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; flex: none; color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--primary)); box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+.user-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.topbar .tb-avatar { box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
+.avatar-hero { box-shadow: 0 0 0 3px rgba(255,255,255,.6); }
+.profile-head { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.avatar-picker { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.avatar-pick-btn { position: relative; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; }
+.avatar-cam { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--primary); color: #fff; border: 2px solid var(--surface); }
+.avatar-pick-actions { display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; }
+.theme-toggle svg { transition: transform .35s ease; }
+.theme-toggle:active svg { transform: rotate(40deg); }
+/* quick PIN sign-in */
+.quick-who { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 4px; }
+.quick-who .user-avatar { box-shadow: 0 0 0 4px rgba(var(--primary-rgb), .15); }
+.quick-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin-top: 6px; }

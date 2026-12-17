@@ -61,6 +61,7 @@ const lastEmail = () => { try { return localStorage.getItem('sh_last_email') || 
 const rememberEmail = (email) => { try { localStorage.setItem('sh_last_email', email); } catch (e) { /* ignore */ } };
 const okEmail = (e) => /^\S+@\S+\.\S+$/.test(e);
 const okPhone = (p) => p.replace(/\D/g, '').length >= 7;
+const okLogin = (x) => okEmail(x) || /^[A-Za-z0-9._]{3,30}$/.test(x); // email or username
 
 /** Sign in for an existing customer: email + PIN, or a code by email. */
 export function CustomerSignIn({ note, startEmail }) {
@@ -73,14 +74,15 @@ export function CustomerSignIn({ note, startEmail }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (startEmail) setEmail(startEmail); }, [startEmail]);
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); } };
-  const pinLogin = () => run(async () => { try { acceptMe(await post('/auth/pin/login', { email, pin })); rememberEmail(email); } catch (e) { setPin(''); throw e; } });
-  const sendCode = () => run(async () => { await post('/auth/otp/send', { email, purpose: 'login' }); setSent(true); setCode(''); toast(`Code sent to ${email}`, 'ok'); });
-  const verify = (c = code) => run(async () => { acceptMe(await post('/auth/otp/verify', { email, purpose: 'login', code: c })); rememberEmail(email); });
+  const pinLogin = () => run(async () => { try { acceptMe(await post('/auth/pin/login', { email, pin })); } catch (e) { setPin(''); throw e; } });
+  const [to, setTo] = useState('');
+  const sendCode = () => run(async () => { const r = await post('/auth/otp/send', { email, purpose: 'login' }); setTo(r.to || email); setSent(true); setCode(''); toast(`Code sent to ${r.to || email}`, 'ok'); });
+  const verify = (c = code) => run(async () => { acceptMe(await post('/auth/otp/verify', { email, purpose: 'login', code: c })); });
   if (mode === 'code') {
     return (
       <div>
         {note && <div className="muted-box small mb">{note}</div>}
-        <p className="small">{sent ? <>Enter the 6-digit code sent to <b>{email}</b>.</> : 'Sending a code…'}</p>
+        <p className="small">{sent ? <>Enter the 6-digit code sent to <b>{to || email}</b>.</> : 'Sending a code…'}</p>
         <OtpInput value={code} onChange={setCode} onComplete={verify} autoFocus />
         <Btn className="block mt" busy={busy} disabled={code.length !== 6} onClick={() => verify()}>Verify & sign in</Btn>
         <button type="button" className="btn ghost block mt" onClick={() => setMode('pin')}>Back</button>
@@ -90,10 +92,10 @@ export function CustomerSignIn({ note, startEmail }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); pinLogin(); }}>
       {note && <div className="muted-box small mb">{note}</div>}
-      <Input label="Email" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} required autoComplete="email" />
+      <Input label="Email or username" type="text" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value.trim())} required autoComplete="username" />
       <Input label="PIN" type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-      <Btn className="block" busy={busy} type="submit" disabled={!okEmail(email) || pin.length < 4}><KeyRound size={17} />Sign in</Btn>
-      <button type="button" className="btn ghost block mt" disabled={!okEmail(email) || busy} onClick={() => { setMode('code'); sendCode(); }}><Mail size={16} />No PIN? Get a code by email</button>
+      <Btn className="block" busy={busy} type="submit" disabled={!okLogin(email) || pin.length < 4}><KeyRound size={17} />Sign in</Btn>
+      <button type="button" className="btn ghost block mt" disabled={!okLogin(email) || busy} onClick={() => { setMode('code'); sendCode(); }}><Mail size={16} />No PIN? Get a code by email</button>
     </form>
   );
 }
