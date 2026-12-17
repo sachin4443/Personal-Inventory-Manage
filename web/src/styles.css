@@ -736,3 +736,6 @@ body { overflow-wrap: break-word; }
 .ai-card-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 .ai-card-head .icon-btn { width: 32px; height: 32px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; cursor: pointer; font-weight: 700; }
 .ai-card-head .icon-btn:disabled { opacity: .35; cursor: default; }
+.keep-signed { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 4px; cursor: pointer; font-size: 14px; }
+.keep-signed input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); flex: none; }
+.keep-signed small { display: block; color: var(--muted); font-size: 12px; }

@@ -9,8 +9,13 @@ export class ApiError extends Error {
   constructor(message, code, status, extra) { super(message); this.code = code; this.status = status; this.extra = extra; }
 }
 
+/** "Keep me signed in" on this device (else the sign-in ends when the app / browser is closed). */
+export function keepSignedIn() { try { return localStorage.getItem('sh-remember') === '1'; } catch (e) { return false; } }
+export function setKeepSignedIn(on) { try { if (on) localStorage.setItem('sh-remember', '1'); else localStorage.removeItem('sh-remember'); } catch (e) { /* private mode */ } }
+
 function headers(extra) {
   const h = { 'X-SH': '1', ...extra };
+  if (keepSignedIn()) h['X-Remember'] = '1';
   if (businessId) h['X-Business'] = String(businessId);
   return h;
 }

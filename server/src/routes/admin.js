@@ -133,6 +133,7 @@ module.exports = function adminRoutes(cfg) {
       registrationOpen: v.bool(b.registrationOpen, true),
       otpMinutes: v.num(b.otpMinutes, { field: 'Code valid for', min: 3, max: 30, def: 10, int: true }),
       sessionDays: v.num(b.sessionDays, { field: 'Stay signed in', min: 1, max: 365, def: 60, int: true }),
+      idleMinutes: v.num(b.idleMinutes, { field: 'Sign out after', min: 5, max: 1440, def: 30, int: true }),
       allowPin: v.bool(b.allowPin, true),
       allowBiometric: v.bool(b.allowBiometric, true)
     });

@@ -169,7 +169,8 @@ export default function AdminPage() {
           <Switch checked={auth.allowBiometric} onChange={(x) => setAuth({ ...auth, allowBiometric: x })} label="Allow fingerprint / passkey sign-in" />
           <div className="row2">
             <Input label="Email code valid for (minutes)" type="number" min="3" max="30" value={auth.otpMinutes} onChange={(e) => setAuth({ ...auth, otpMinutes: e.target.value })} />
-            <Input label="Stay signed in for (days)" type="number" min="1" max="365" value={auth.sessionDays} onChange={(e) => setAuth({ ...auth, sessionDays: e.target.value })} />
+            <Input label="“Keep me signed in”: stay signed in for (days)" type="number" min="1" max="365" value={auth.sessionDays} onChange={(e) => setAuth({ ...auth, sessionDays: e.target.value })} />
+            <Input label="Otherwise sign out after (minutes without use)" type="number" min="5" max="1440" value={auth.idleMinutes ?? 30} onChange={(e) => setAuth({ ...auth, idleMinutes: e.target.value })} hint="Without “Keep me signed in” the sign-in also ends when the app or browser is closed." />
           </div>
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/auth', auth), 'Saved')) after(); }}>Save</Btn>
         </Section>

@@ -12,6 +12,7 @@ exports.SECTIONS = [
           <li>Login page par do button: <b>Customer</b> (shopping, apne orders) aur <b>Partner / Staff</b> (stock, bills, khata).</li>
           <li><b>Partner / Staff</b> login: <b>Email code (OTP)</b>, <b>PIN</b> ya <b>Fingerprint</b>.</li>
           <li>PIN: More → Sign-in &amp; security. Fingerprint: Android app mein wahi se "Turn on".</li>
+          <li><b>Keep me signed in</b>: login screen par ye tick karenge tabhi login yaad rehta hai. Bina tick ke app / browser band karte hi (aur 30 minute kuch na karne par) logout ho jaata hai. Ye samay Admin → Sign-in mein badal sakte hain.</li>
           <li>Sabse pehle register karne wala <b>Admin</b> banta hai (bina approval).</li>
         </ul>`)}
       ${two(img, 'login-customer', 'Customer login: email + PIN', `

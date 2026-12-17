@@ -18,8 +18,10 @@ module.exports = function authRoutes(cfg) {
   const rp = () => { const u = new URL(cfg.publicUrl); return { rpID: u.hostname, origin: u.origin }; };
   const otpHash = (email, code) => sha256(`${email}:${code}:${cfg.secretKey}`);
 
+  /** days = 0: a session cookie, which the browser drops when it is closed. */
   function setCookie(res, token, days) {
-    const parts = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${days * 86400}`];
+    const parts = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+    if (days) parts.push(`Max-Age=${days * 86400}`);
     if (cfg.cookieSecure) parts.push('Secure');
     res.setHeader('Set-Cookie', parts.join('; '));
   }
@@ -30,13 +32,15 @@ module.exports = function authRoutes(cfg) {
   async function startSession(req, res, user, method) {
     const a = await settings.get('auth');
     const days = Math.max(1, Math.min(365, Number(a.sessionDays) || 60));
+    // "Keep me signed in" (ticked on the sign-in screen): a lasting cookie; otherwise it ends with the browser / app
+    const remember = req.headers['x-remember'] === '1' || (req.body && req.body.remember === true);
     const token = randomToken(32);
-    await db.q(`INSERT INTO sessions(user_id, token_hash, method, device_name, ip, user_agent, expires_at)
-      VALUES ($1,$2,$3,$4,$5,$6, now() + ($7 || ' days')::interval)`, [
+    await db.q(`INSERT INTO sessions(user_id, token_hash, method, device_name, ip, user_agent, expires_at, remember)
+      VALUES ($1,$2,$3,$4,$5,$6, now() + ($7 || ' days')::interval, $8)`, [
       user.id, sha256(token), method, v.str(req.body && req.body.deviceName, { max: 80 }) || guessDevice(req),
-      String(req.ip || '').slice(0, 64), String(req.headers['user-agent'] || '').slice(0, 300), String(days)]);
+      String(req.ip || '').slice(0, 64), String(req.headers['user-agent'] || '').slice(0, 300), String(remember ? days : 1), remember]);
     await db.q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-    setCookie(res, token, days);
+    setCookie(res, token, remember ? days : 0);
     await activity.log({ ...req, user }, 'auth.login', method, '', null);
     return me(user.id);
   }

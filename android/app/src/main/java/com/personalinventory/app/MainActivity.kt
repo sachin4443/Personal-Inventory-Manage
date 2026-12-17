@@ -119,7 +119,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
         createWebView()
-        load(urlFromIntent(intent) ?: policy.home)
+        val start = urlFromIntent(intent) ?: policy.home
+        // A fresh start (the app was closed): a sign-in without "Keep me signed in" uses a session cookie, which ends here.
+        if (savedInstanceState == null) CookieManager.getInstance().removeSessionCookies { load(start) } else load(start)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -16,7 +16,7 @@ const DEFAULTS = {
   branding: { appName: '369numis', shortName: '369numis', tagline: 'Keep yesterday alive', logoVersion: 0 },
   theme: { preset: '369numis', primary: '#3B1F9E', accent: '#F77B07', radius: 14, defaultMode: 'light' },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
-  auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, allowPin: true, allowBiometric: true },
+  auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
   site: { homeShop: '', storefront: true },
   // AI Agent: Claude writes post captions; Meta app for "Connect with Facebook"

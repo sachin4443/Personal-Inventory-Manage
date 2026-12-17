@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Package, ShoppingCart, Plus, Minus, Trash2, MessageCircle, Phone, MapPin, Share2, ArrowLeft, Search, CheckCircle2, FileText, IndianRupee, Store, LogOut, User, Check, X, ChevronLeft, ChevronRight, Clock, KeyRound, Download, Truck, Mail } from 'lucide-react';
 import { get, post, getBlob } from '../api';
 import { useApp } from '../store';
-import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad } from '../ui';
+import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedIn } from '../ui';
 import { share, saveFile, viewPdf, isApp } from '../native';
 import { PinSheet } from './Settings';
 
@@ -142,6 +142,7 @@ export function CustomerAuth({ title = 'Your details', startNew }) {
           <p className="tiny t-muted">No email code needed. Your details are saved for your next order.</p>
         </form>
       ) : <CustomerSignIn note={note} startEmail={f.email} />}
+      <KeepSignedIn />
     </div>
   );
 }
@@ -256,6 +257,7 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy }) {
         <form onSubmit={(e) => { e.preventDefault(); go(); }}>
           <CustomerFields f={f} setF={setF} withAddress addressRequired />
           <Input label="Note (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
+          <KeepSignedIn />
           <Btn className="block" type="submit" busy={working || busy} disabled={!fieldsOk(f, true) || blocked}>Create account & place order · {money(total, shop.currency)}</Btn>
           <p className="tiny t-muted">Your account is made with your email – no code needed. Your name, mobile and address are saved for next time. {shop.name} confirms the order and sends the invoice; pay after that{shop.upi ? ' (UPI accepted)' : ''}.</p>
         </form>

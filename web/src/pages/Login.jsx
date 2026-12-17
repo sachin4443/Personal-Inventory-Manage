@@ -4,7 +4,7 @@ import { Mail, User, Store, Phone, KeyRound, Fingerprint, ArrowLeft, Delete, Shi
 import { startAuthentication } from '@simplewebauthn/browser';
 import { post } from '../api';
 import { useApp } from '../store';
-import { Btn, Input, OtpInput, useToast } from '../ui';
+import { Btn, Input, OtpInput, useToast, KeepSignedIn } from '../ui';
 import { bio, isApp, webauthnSupported } from '../native';
 import { CustomerAuth } from './Shop';
 
@@ -152,6 +152,7 @@ export default function Login() {
                 <div className="icon-circle c-green"><Fingerprint size={20} /></div><div className="grow"><b>{isApp() ? 'Fingerprint' : 'Fingerprint / passkey'}</b><div className="small t-muted">{isApp() ? 'Use this phone’s fingerprint' : 'Windows Hello, Touch ID or phone'}</div></div>
               </button>
             )}
+            <KeepSignedIn />
           </form>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); sendCode(); }}>

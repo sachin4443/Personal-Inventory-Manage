@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { X, Inbox, Check, AlertTriangle } from 'lucide-react';
+import { keepSignedIn, setKeepSignedIn } from './api';
 
 /* ---------------- toasts ---------------- */
 const ToastCtx = createContext(() => {});
@@ -226,5 +227,16 @@ export function ErrorBox({ error, onRetry }) {
       {error.message || String(error)}
       {onRetry && <div className="mt"><button className="btn small secondary" onClick={onRetry}>Try again</button></div>}
     </div>
+  );
+}
+
+/** Tick box on sign-in screens: stay signed in, or sign out when the app / browser is closed. */
+export function KeepSignedIn() {
+  const [on, setOn] = React.useState(keepSignedIn());
+  return (
+    <label className="keep-signed">
+      <input type="checkbox" checked={on} onChange={(e) => { setKeepSignedIn(e.target.checked); setOn(e.target.checked); }} />
+      <span><b>Keep me signed in</b><small>{on ? 'Stays signed in on this device. Use only on your own phone / computer.' : 'You are signed out when you close the app or browser.'}</small></span>
+    </label>
   );
 }
