@@ -52,7 +52,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Links to the Seetaram Hisab website open in the app. -->
+            <!-- Links to the 369numis website (and its old address) open in the app. -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -60,6 +60,9 @@
                 <data
                     android:scheme="https"
                     android:host="${appHost}" />
+                <data
+                    android:scheme="https"
+                    android:host="${legacyHost}" />
             </intent-filter>
             <!-- "Share" a copied invite/share link to the app. -->
             <intent-filter>

@@ -1,4 +1,4 @@
-/* Seetaram Hisab — phone-first design (same look as the v1.2 app) with a sidebar layout on wide screens. */
+/* 369numis — phone-first design (same look as the v1.2 app) with a sidebar layout on wide screens. */
 :root {
   --primary: #1F4FD8; --primary-rgb: 31, 79, 216; --primary-dark: #163CA8; --on-primary: #fff;
   --accent: #F59E0B; --radius: 14px;
@@ -722,6 +722,9 @@ body { overflow-wrap: break-word; }
 .agent-connect h2 { margin: 12px 0 4px; }
 .fb-btn { background: #1877f2 !important; color: #fff !important; }
 .agent-code { display: inline-block; margin-top: 4px; padding: 4px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; word-break: break-all; }
+.fb-setup { text-align: left; border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; background: var(--surface2, var(--surface)); }
+.fb-steps { margin: 10px 0; padding-left: 20px; display: grid; gap: 14px; font-size: 14px; }
+.fb-steps .agent-code { display: block; width: fit-content; max-width: 100%; }
 .agent-stats { display: grid; gap: 10px; grid-template-columns: 1fr; }
 @media (min-width: 640px) { .agent-stats { grid-template-columns: 1fr 1fr; } }
 .agent-list > * { min-width: 0; }

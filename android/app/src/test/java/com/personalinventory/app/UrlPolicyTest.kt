@@ -7,13 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UrlPolicyTest {
-    private val host = "seetaramhisab.panditbazar.com"
-    private val p = UrlPolicy(host)
+    private val host = "369numis.shop"
+    private val old = "seetaramhisab.panditbazar.com"
+    private val p = UrlPolicy(host, listOf(old))
 
     @Test fun appUrls() {
         assertTrue(p.isAppUrl("https://$host/"))
         assertTrue(p.isAppUrl("https://$host/items/5?x=1"))
-        assertTrue(p.isAppUrl("https://SeetaramHisab.PanditBazar.com/"))
+        assertTrue(p.isAppUrl("https://369NUMIS.Shop/"))
         assertFalse(p.isAppUrl("http://$host/"))
         assertFalse(p.isAppUrl("https://$host.evil.com/"))
         assertFalse(p.isAppUrl("https://evil.com/$host"))
@@ -42,5 +43,17 @@ class UrlPolicyTest {
         assertEquals("https://$host/reminders", p.pathUrl("/reminders"))
         assertNull(p.pathUrl("//evil.com"))
         assertNull(p.pathUrl("https://evil.com"))
+    }
+
+    @Test fun oldAddressMovesToNewDomain() {
+        assertFalse(p.isAppUrl("https://$old/"))
+        assertEquals("https://$host/shop/s/p/12?ref=wa#top", p.legacyToApp("https://$old/shop/s/p/12?ref=wa#top"))
+        assertEquals("https://$host/", p.legacyToApp("https://$old"))
+        assertNull(p.legacyToApp("http://$old/"))
+        assertNull(p.legacyToApp("https://$old.evil.com/"))
+        assertNull(p.legacyToApp("https://$host/"))
+        assertEquals("https://$host/p/abc", p.extractAppLink("See https://$old/p/abc."))
+        assertEquals("https://$host/x", p.extractAppLink("new https://$host/x old https://$old/y"))
+        assertNull(UrlPolicy(host).extractAppLink("https://$old/p/abc"))
     }
 }

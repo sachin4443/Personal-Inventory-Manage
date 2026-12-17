@@ -25,7 +25,7 @@ async function main() {
     const mailer = require('./services/mailer');
     db.init(cfg.db);
     mailer.init(cfg);
-    await mailer.send({ to: arg || cfg.smtp.user, subject: 'Seetaram Hisab test email', html: '<p>SMTP works.</p>', text: 'SMTP works.' });
+    await mailer.send({ to: arg || cfg.smtp.user, subject: '369numis test email', html: '<p>SMTP works.</p>', text: 'SMTP works.' });
     console.log('OK  test email sent to', arg || cfg.smtp.user);
     await db.close();
     return;

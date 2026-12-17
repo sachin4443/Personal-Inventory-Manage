@@ -1,4 +1,4 @@
-/* Seetaram Hisab service worker: makes the web app installable and keeps the app shell for faster start.
+/* 369numis service worker: makes the web app installable and keeps the app shell for faster start.
    API calls are never cached (always live data). */
 const CACHE = 'sh-shell-v1';
 self.addEventListener('install', (e) => { self.skipWaiting(); });

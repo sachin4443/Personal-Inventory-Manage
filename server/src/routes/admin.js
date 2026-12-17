@@ -159,7 +159,7 @@ module.exports = function adminRoutes(cfg) {
         openai: { hasKey: !!s.ai.openaiKeyEnc, envKey: !s.ai.openaiKeyEnc && !!process.env.OPENAI_API_KEY, model: s.ai.openaiModel },
         order
       },
-      meta: { appId: s.meta.appId, hasSecret: !!s.meta.secretEnc, graphVersion: s.meta.graphVersion, redirectUri: `${cfg.publicUrl}/api/agent/meta/callback`, siteUrl: cfg.publicUrl }
+      meta: { appId: s.meta.appId, hasSecret: !!s.meta.secretEnc, graphVersion: s.meta.graphVersion, configId: s.meta.configId || '', redirectUri: `${cfg.publicUrl}/api/agent/meta/callback`, siteUrl: cfg.publicUrl }
     };
   }));
   r.put('/agent', h(async (req) => {
@@ -168,7 +168,7 @@ module.exports = function adminRoutes(cfg) {
     const key = v.str(b.apiKey, { max: 300 }).trim();
     if (key && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw bad('This does not look like a Claude API key (it starts with sk-ant-).');
     const gKey = v.str(b.geminiKey, { max: 300 }).trim();
-    if (gKey && !/^[A-Za-z0-9_-]{20,}$/.test(gKey)) throw bad('This does not look like a Gemini API key (it usually starts with AIza).');
+    if (gKey && !/^[A-Za-z0-9._-]{20,}$/.test(gKey)) throw bad('This does not look like a Gemini API key (it starts with AIza or AQ.).');
     const oKey = v.str(b.openaiKey, { max: 400 }).trim();
     if (oKey && !/^sk-[A-Za-z0-9_-]{20,}$/.test(oKey)) throw bad('This does not look like an OpenAI API key (it starts with sk-).');
     const modelName = (x, field, def) => { const m = v.str(x, { max: 80 }).trim(); if (m && !/^[A-Za-z0-9._:-]+$/.test(m)) throw bad(field + ': use only the model name, like ' + def + '.'); return m || def; };
@@ -183,13 +183,15 @@ module.exports = function adminRoutes(cfg) {
       openaiModel: b.openaiModel === undefined ? s.ai.openaiModel : modelName(b.openaiModel, 'OpenAI model', 'gpt-4o-mini'),
       order: [...order, ...AI_IDS.filter((x) => !order.includes(x))]
     });
-    if (b.appId !== undefined || b.appSecret !== undefined || b.graphVersion !== undefined || b.clearSecret) {
+    if (b.appId !== undefined || b.appSecret !== undefined || b.graphVersion !== undefined || b.configId !== undefined || b.clearSecret) {
       const appId = v.str(b.appId === undefined ? s.meta.appId : b.appId, { field: 'App ID', max: 40 }).trim();
       if (appId && !/^\d+$/.test(appId)) throw bad('The Facebook App ID is a number.');
       const secret = v.str(b.appSecret, { max: 100 }).trim();
       const ver = v.str(b.graphVersion === undefined ? s.meta.graphVersion : b.graphVersion, { max: 10 }).trim() || 'v24.0';
       if (!/^v\d{2}\.\d$/.test(ver)) throw bad('Graph API version looks like v24.0.');
-      await settings.set('meta', { appId, secretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearSecret ? '' : s.meta.secretEnc), graphVersion: ver });
+      const configId = v.str(b.configId === undefined ? s.meta.configId : b.configId, { max: 40 }).trim();
+      if (configId && !/^\d+$/.test(configId)) throw bad('The Login for Business configuration ID is a number.');
+      await settings.set('meta', { configId, appId, secretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearSecret ? '' : s.meta.secretEnc), graphVersion: ver });
     }
     const changed = [key && 'Claude key', gKey && 'Gemini key', oKey && 'OpenAI key'].filter(Boolean).join(', ');
     await activity.log(req, 'admin.agent', '', changed ? changed + ' changed' : '', null);

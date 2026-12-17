@@ -14,7 +14,7 @@ test.after(async () => { await srv.stop(); });
 test('public settings and health', async () => {
   const s = await owner.get('/api/settings/public');
   assert.equal(s.ok, true);
-  assert.equal(s.data.branding.appName, 'Seetaram Hisab');
+  assert.equal(s.data.branding.appName, '369numis');
   assert.ok(s.data.presets['seetaram-maroon']);
   assert.equal((await owner.get('/api/health')).data.status, 'ok');
 });

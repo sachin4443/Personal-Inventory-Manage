@@ -202,7 +202,7 @@ exports.SECTIONS = [
       ${two(img, 'shop', 'Website ka home page = aapki online shop', `
         <h3>Website kholte hi shop</h3>
         <ul>
-          <li>Aapki website (<b>seetaramhisab.panditbazar.com</b>) kholte hi <b>online shop</b> dikhti hai – saare published items, photo, price ke saath.</li>
+          <li>Aapki website (<b>369numis.shop</b>) kholte hi <b>online shop</b> dikhti hai – saare published items, photo, price ke saath.</li>
           <li>Upar <b>search</b>, category, "In stock" aur sort (naye / sasta / mehenga).</li>
           <li>Upar right mein <b>Login</b> – aap (owner/staff) yahin se login karte hain, customer apne orders dekhta hai.</li>
           <li>Android app bhi isi shop se khulta hai (login ho to seedha dashboard).</li>
@@ -382,13 +382,15 @@ exports.SECTIONS = [
           <li>Har service ke neeche <b>Test</b> button – turant pata chalta hai key chal rahi hai ya nahi.</li>
           <li>Kaunsi service ne likha, aur kaunsi fail hui, ye post banate waqt neeche message mein dikhta hai.</li>
         </ul>
-        <h3>2. Facebook app ("Continue with Facebook" ke liye)</h3>
+        <h3>2. Facebook app ("Continue with Facebook" ke liye) – sirf ek baar</h3>
+        <p>AI Agent → <b>Connections</b> (Facebook &amp; Instagram) kholiye. Admin ko wahin 3 step dikhte hain:</p>
         <ol>
-          <li><b>developers.facebook.com</b> → My Apps → <b>Create app</b> (type: Business).</li>
-          <li><b>Facebook Login for Business</b> jodiye. Settings mein <b>Valid OAuth Redirect URIs</b> mein yahan dikhaya gaya link daaliye.</li>
-          <li>App settings → Basic se <b>App ID</b> aur <b>App secret</b> yahan daal kar Save.</li>
-          <li>Permissions: pages_show_list, pages_manage_posts, pages_read_engagement, business_management, instagram_basic, instagram_content_publish. Apne khud ke page ke liye app ko "Live" karna aur in permissions ke liye Meta ka <b>App Review</b> karwana pad sakta hai.</li>
+          <li><b>Open Meta for Developers</b> dabaiye → <b>Create app</b> → use case "Manage everything on your Page" (ya type Business) → naam 369numis.</li>
+          <li>App mein Facebook Login → Settings → <b>Valid OAuth Redirect URIs</b> mein page par dikhaya link (tap karke copy) paste kariye; App settings → Basic → <b>App domains</b> mein <b>369numis.shop</b>.</li>
+          <li>App settings → Basic se <b>App ID</b> aur <b>App secret</b> wahin paste karke <b>Save</b>. Ab <b>Continue with Facebook</b> button aa jaata hai.</li>
         </ol>
+        <p>Continue with Facebook → Facebook ka apna page khulta hai → login karke apna page aur Instagram allow kariye → page chuniye. Bas, ab scheduled posts apne aap jaayengi.</p>
+        <div class="box">App ko <b>Development</b> mode mein hi rehne dijiye: app ke admin (aap) apne page par bina App Review ke post kar sakte hain. Business-type app mein "Login for Business" configuration banayi ho to uska ID Admin → AI Agent mein daal sakte hain (optional). Paid ads (boost) abhi automatic nahi hain – sirf posts.</div>
         <div class="box">Keys aur secret encrypted rakhe jaate hain aur kabhi wapas screen par nahi dikhte.</div>`)}`
   },
   {

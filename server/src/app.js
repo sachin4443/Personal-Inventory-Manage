@@ -100,7 +100,7 @@ function createApp(cfg) {
   app.get('/download/android', (req, res) => {
     const p = apkPath(cfg);
     if (!p) return res.status(404).type('text').send('The Android app has not been uploaded to this server yet.');
-    res.download(p, 'SeetaramHisab.apk');
+    res.download(p, '369numis.apk');
   });
 
   /* ---------------- React app ---------------- */
@@ -170,7 +170,7 @@ async function shopMeta(p, s, cfg) {
 const sendFile = (res, p) => new Promise((resolve, reject) => res.sendFile(p, (err) => (err ? reject(err) : resolve())));
 
 function apkPath(cfg) {
-  const candidates = [cfg.apkFile, path.join(cfg.dataDir, 'SeetaramHisab.apk'), path.join(cfg.publicDir, 'downloads', 'SeetaramHisab.apk')].filter(Boolean);
+  const candidates = [cfg.apkFile, path.join(cfg.dataDir, '369numis.apk'), path.join(cfg.dataDir, 'SeetaramHisab.apk'), path.join(cfg.publicDir, 'downloads', '369numis.apk')].filter(Boolean);
   return candidates.find((p) => fs.existsSync(p)) || null;
 }
 

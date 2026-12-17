@@ -205,7 +205,7 @@ function templateCaption(biz, items, { link, lang }) {
 
 async function metaConfig() {
   const m = await settings.get('meta');
-  return { appId: m.appId || '', secret: m.secretEnc ? decrypt(m.secretEnc, cfg.secretKey) : '', version: m.graphVersion || 'v24.0' };
+  return { appId: m.appId || '', secret: m.secretEnc ? decrypt(m.secretEnc, cfg.secretKey) : '', version: m.graphVersion || 'v24.0', configId: m.configId || '' };
 }
 
 /** One Graph API call. Returns the JSON or throws a readable error. */
@@ -282,12 +282,14 @@ const redirectUri = () => `${cfg.publicUrl}/api/agent/meta/callback`;
 
 async function loginUrl(bizId, userId, app) {
   const m = await metaConfig();
-  if (!m.appId || !m.secret) throw bad('The Facebook app is not set up yet. The site admin adds the App ID and App Secret in Admin → AI Agent.');
+  if (!m.appId || !m.secret) throw bad('The Facebook app is not set up yet. The site admin adds the App ID and App Secret on the Facebook & Instagram page (AI Agent → Connections).');
   const u = new URL(`${cfg.facebookBase}/${m.version}/dialog/oauth`);
   u.searchParams.set('client_id', m.appId);
   u.searchParams.set('redirect_uri', redirectUri());
   u.searchParams.set('state', makeState(bizId, userId, app));
-  u.searchParams.set('scope', SCOPES.join(','));
+  // Facebook Login for Business: a saved configuration (config_id) holds the permissions; otherwise ask for them here.
+  if (m.configId) { u.searchParams.set('config_id', m.configId); u.searchParams.set('override_default_response_type', 'true'); }
+  else u.searchParams.set('scope', SCOPES.join(','));
   u.searchParams.set('response_type', 'code');
   return u.toString();
 }

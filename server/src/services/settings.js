@@ -3,6 +3,7 @@
 const db = require('../db');
 
 const THEME_PRESETS = {
+  '369numis': { name: '369numis', primary: '#3B1F9E', accent: '#F77B07' },
   'royal-blue': { name: 'Royal Blue', primary: '#1F4FD8', accent: '#F59E0B' },
   'seetaram-maroon': { name: 'Seetaram Maroon', primary: '#7A1E3A', accent: '#D4A537' },
   'emerald': { name: 'Emerald', primary: '#0F7B5F', accent: '#F2B705' },
@@ -12,8 +13,8 @@ const THEME_PRESETS = {
 };
 
 const DEFAULTS = {
-  branding: { appName: 'Seetaram Hisab', shortName: 'Hisab', tagline: 'Inventory, purchases, sales & khata', logoVersion: 0 },
-  theme: { preset: 'royal-blue', primary: '#1F4FD8', accent: '#F59E0B', radius: 14, defaultMode: 'light' },
+  branding: { appName: '369numis', shortName: '369numis', tagline: 'Keep yesterday alive', logoVersion: 0 },
+  theme: { preset: '369numis', primary: '#3B1F9E', accent: '#F77B07', radius: 14, defaultMode: 'light' },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
@@ -21,7 +22,7 @@ const DEFAULTS = {
   // AI Agent: Claude writes post captions; Meta app for "Connect with Facebook"
   // post captions: Claude, Google Gemini and OpenAI (ChatGPT), tried in "order"; a ready-made caption when none works
   ai: { keyEnc: '', model: 'claude-opus-5-5', effort: 'low', geminiKeyEnc: '', geminiModel: 'gemini-2.5-flash', openaiKeyEnc: '', openaiModel: 'gpt-4o-mini', order: ['claude', 'gemini', 'openai'] },
-  meta: { appId: '', secretEnc: '', graphVersion: 'v24.0' }
+  meta: { appId: '', secretEnc: '', graphVersion: 'v24.0', configId: '' }
 };
 
 let cache = null;

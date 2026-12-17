@@ -19,7 +19,7 @@
         android:visibility="gone"
         android:max="100" />
 
-    <!-- Splash: maroon, Seetaram Hisab logo (with name), tagline, white wave, spinner -->
+    <!-- Splash: white, 369numis logo (with name), tagline, soft wave, spinner -->
     <FrameLayout
         android:id="@+id/loadingOverlay"
         android:layout_width="match_parent"
@@ -58,7 +58,7 @@
                 android:gravity="center"
                 android:lineSpacingExtra="2dp"
                 android:text="@string/tagline"
-                android:textColor="#E8CF8A"
+                android:textColor="#3B1F9E"
                 android:textSize="16sp" />
         </LinearLayout>
 
@@ -74,7 +74,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:indeterminate="true"
-                app:indicatorColor="@color/splash" />
+                app:indicatorColor="@color/brand" />
 
             <TextView
                 android:layout_width="wrap_content"

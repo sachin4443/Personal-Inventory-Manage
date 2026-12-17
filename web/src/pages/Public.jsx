@@ -44,7 +44,7 @@ export default function PublicCatalog() {
             </div>
           ))}
         </div>
-        <p className="center tiny t-muted mt2">Made with {settings?.branding?.appName || 'Seetaram Hisab'}</p>
+        <p className="center tiny t-muted mt2">Made with {settings?.branding?.appName || '369numis'}</p>
       </div>
       {view && (
         <Sheet title={view.name} onClose={() => setView(null)} wide>

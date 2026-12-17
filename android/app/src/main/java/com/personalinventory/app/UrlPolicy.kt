@@ -5,10 +5,13 @@ import java.net.URI
 /**
  * Decides which URLs may load inside the app. Pure Kotlin (unit-tested).
  *
- * Only pages of the Seetaram Hisab server (https://<appHost>) load inside the app.
+ * Only pages of the 369numis server (https://<appHost>) load inside the app.
+ * Links to an old address of the same server (legacyHosts) are moved to appHost.
  * WhatsApp, maps, help pages and every other site open in the phone's own apps.
  */
-class UrlPolicy(private val appHost: String) {
+class UrlPolicy(private val appHost: String, legacyHosts: Collection<String> = emptyList()) {
+
+    private val legacy = legacyHosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() && !it.equals(appHost, true) }
 
     enum class Decision { LOAD_IN_APP, OPEN_EXTERNALLY, BLOCK }
 
@@ -32,12 +35,23 @@ class UrlPolicy(private val appHost: String) {
         }
     }
 
+    /** A link to an old address of this server, rewritten to appHost; null for anything else. */
+    fun legacyToApp(url: String?): String? {
+        val u = parse(url) ?: return null
+        if (!u.scheme.equals("https", true) || u.host == null || legacy.none { it.equals(u.host, true) } || (u.port != -1 && u.port != 443)) return null
+        return "https://$appHost" + (u.rawPath ?: "").ifEmpty { "/" } + (u.rawQuery?.let { "?$it" } ?: "") + (u.rawFragment?.let { "#$it" } ?: "")
+    }
+
     /** Finds a link to this server in arbitrary text (deep link, shared text) and returns it, or null. */
     fun extractAppLink(text: String?): String? {
         if (text.isNullOrBlank()) return null
-        val m = Regex("https://" + Regex.escape(appHost) + "(?![A-Za-z0-9-]|\\.[A-Za-z0-9]|:)([/?#][^\\s\"'<>]*)?", RegexOption.IGNORE_CASE).find(text) ?: return null
-        val url = m.value.trimEnd('.', ',', ')', ';')
-        return if (isAppUrl(url)) url else null
+        for (h in listOf(appHost) + legacy) {
+            val m = Regex("https://" + Regex.escape(h) + "(?![A-Za-z0-9-]|\\.[A-Za-z0-9]|:)([/?#][^\\s\"'<>]*)?", RegexOption.IGNORE_CASE).find(text) ?: continue
+            val url = m.value.trimEnd('.', ',', ')', ';')
+            if (isAppUrl(url)) return url
+            legacyToApp(url)?.let { return it }
+        }
+        return null
     }
 
     /** The URL to load for an incoming VIEW / SEND intent, or null. */

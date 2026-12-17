@@ -1,5 +1,5 @@
 /*
- * bridge.js - injected by the Seetaram Hisab Android app (WebViewCompat.addDocumentStartJavaScript)
+ * bridge.js - injected by the 369numis Android app (WebViewCompat.addDocumentStartJavaScript)
  * into pages of the app's own server only (https://<APP_HOST>, main frame).
  *
  * It defines window.SHNative, which the web app (web/src/native.js) uses when it runs inside the app:

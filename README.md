@@ -1,14 +1,14 @@
-# Seetaram Hisab / सीताराम हिसाब
+# 369numis
 
 Inventory, purchases, sales, khata (customer and vendor balances), expenses and reminders for a shop or small business. It works in any browser on a phone or computer, and as an Android app.
 
-**Live address:** https://seetaramhisab.panditbazar.com
+**Live address:** https://369numis.shop
 
 | Part | Folder | Technology |
 |---|---|---|
 | Server (API, PDFs, emails, backups) | `server/` | Node.js 20+, Express, PostgreSQL |
 | Web app (phone and desktop layout) | `web/` → built into `server/public/` | React 18, Vite |
-| Android app | `android/` → `dist/SeetaramHisab-2.0.0.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
+| Android app | `android/` → `dist/369numis-3.0.0.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
 | Windows server setup | `install-server.bat`, `deploy/windows/install.ps1` | IIS (URL Rewrite + ARR), win-acme SSL |
 
 ## Install on the Windows server
@@ -20,7 +20,7 @@ Inventory, purchases, sales, khata (customer and vendor balances), expenses and 
    - the Gmail address and app password used to send sign-in codes. You can skip this and fill it in later under **Admin → Email**.
 
    These are saved only on the server in `C:\SeetaramHisab\config.env`. They are never put in git.
-4. Open https://seetaramhisab.panditbazar.com and **register**. The first person who registers becomes the **admin**.
+4. Open https://369numis.shop and **register**. The first person who registers becomes the **admin**.
 
 To **update** later, get the new files and run `install-server.bat` again. Your settings and data are kept, and database changes (new tables and columns) are applied automatically.
 
@@ -88,7 +88,7 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - Set up email (SMTP) and send a test email.
   - Set sign-in rules, and manage users and system info.
   - **Website analytics**: visitors, visits, page views, registrations, shop orders, where visitors came from and the most viewed products.
-- **User guide**: [docs/Seetaram-Hisab-User-Guide.pdf](docs/Seetaram-Hisab-User-Guide.pdf) (Hinglish), also under **More → User guide** in the app. Rebuild it with `cd server && node ../docs/guide/build-guide.js`.
+- **User guide**: [docs/369numis-User-Guide.pdf](docs/369numis-User-Guide.pdf) (Hinglish), also under **More → User guide** in the app. Rebuild it with `cd server && node ../docs/guide/build-guide.js`.
 
 ## Development
 

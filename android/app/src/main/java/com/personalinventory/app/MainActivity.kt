@@ -56,7 +56,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Hosts the Seetaram Hisab web app (https://<APP_HOST>, Node.js server on IIS).
+ * Hosts the 369numis web app (https://<APP_HOST>, Node.js server on IIS).
  *
  * All data, sign-in and permissions stay on the server exactly as in the browser (session cookie).
  * The app adds what a plain WebView lacks: fingerprint sign-in, reminder notifications,
@@ -71,7 +71,7 @@ class MainActivity : AppCompatActivity() {
     private var webView: WebView? = null
     private var scriptHandler: ScriptHandler? = null
 
-    private val policy = UrlPolicy(BuildConfig.APP_HOST)
+    private val policy = UrlPolicy(BuildConfig.APP_HOST, BuildConfig.LEGACY_HOSTS.split(','))
     private val fileChooser = FileChooser(this)
     private val assembler = ChunkAssembler()
     private val bioAuth by lazy { BioAuth(this) }
@@ -336,7 +336,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Seetaram Hisab link", text))
+        cm.setPrimaryClip(ClipData.newPlainText("369numis link", text))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.copied)
     }
 
@@ -375,6 +375,7 @@ class MainActivity : AppCompatActivity() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!request.isForMainFrame) return false // sandbox frames of the web app
             val url = request.url.toString()
+            policy.legacyToApp(url)?.let { load(it); return true } // old address -> new one
             return when (policy.decideMainFrame(url)) {
                 UrlPolicy.Decision.LOAD_IN_APP -> false
                 UrlPolicy.Decision.OPEN_EXTERNALLY -> { openExternally(url); true }
@@ -455,6 +456,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleNewWindowUrl(url: String) {
+        policy.legacyToApp(url)?.let { load(it); return }
         when (policy.decideMainFrame(url)) {
             UrlPolicy.Decision.LOAD_IN_APP -> load(url)
             UrlPolicy.Decision.OPEN_EXTERNALLY -> openExternally(url)
@@ -498,8 +500,8 @@ class MainActivity : AppCompatActivity() {
         splashStatusBar()
     }
 
-    /** Status bar during the splash: maroon with white icons. */
-    private fun splashStatusBar() = applyTheme(BridgeMessage.Theme(ContextCompat.getColor(this, R.color.splash), dark = true))
+    /** Status bar during the splash: white with dark icons. */
+    private fun splashStatusBar() = applyTheme(BridgeMessage.Theme(ContextCompat.getColor(this, R.color.splash), dark = false))
 
     /** v1.2: the phone layout reports its top-bar colour; the status bar follows it. */
     private fun applyTheme(t: BridgeMessage.Theme) {

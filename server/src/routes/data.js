@@ -120,7 +120,7 @@ module.exports = function dataRoutes() {
     const p = path.join(files.abs(b.path), 'data.json');
     if (!fs.existsSync(p)) throw notFound('The backup file is missing.');
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Content-Disposition', `attachment; filename="SeetaramHisab-backup-${b.name}.json"`);
+    res.setHeader('Content-Disposition', `attachment; filename="369numis-backup-${b.name}.json"`);
     await new Promise((resolve, reject) => { const s = fs.createReadStream(p); s.on('error', reject); s.on('end', resolve); s.pipe(res); });
   }));
   r.post('/backups/:id/restore', requireBiz('owner'), h(async (req) => {

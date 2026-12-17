@@ -1,5 +1,5 @@
 'use strict';
-/** Logo, favicons and PWA icons: the admin's uploaded set (data/brand) or the built-in Seetaram Hisab set. */
+/** Logo, favicons and PWA icons: the admin's uploaded set (data/brand) or the built-in 369numis set. */
 const fs = require('fs');
 const path = require('path');
 const settings = require('./settings');

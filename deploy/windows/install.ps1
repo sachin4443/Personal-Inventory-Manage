@@ -1,4 +1,5 @@
-# Seetaram Hisab - install or update on Windows Server with IIS.
+# 369numis - install or update on Windows Server with IIS.
+# The folder, IIS site and task keep the old name 'SeetaramHisab' so existing data stays where it is.
 #
 #  What it does (safe to run again to update):
 #   1. Installs Node.js LTS if it is missing.
@@ -13,7 +14,9 @@
 # Run it through install-server.bat (it asks for administrator rights).
 
 param(
-  [string]$Domain = 'seetaramhisab.panditbazar.com',
+  [string]$Domain = '369numis.shop',
+  # Older addresses keep working (the Android app installed before the rename opens the old address).
+  [string[]]$OldDomains = @('seetaramhisab.panditbazar.com'),
   [string]$InstallDir = 'C:\SeetaramHisab',
   [int]$Port = 5310,
   [string]$WacsDir = 'C:\Users\Administrator\Downloads\win-acme.v2.2.9.1701.x64.pluggable',
@@ -57,7 +60,7 @@ $TaskName = 'SeetaramHisab'
 if (-not (Test-Path (Join-Path $Source 'src\index.js'))) { Fail "App files not found in $Source. Run this from the downloaded project folder." }
 
 Write-Host ''
-Write-Host '  Seetaram Hisab - server setup' -ForegroundColor Magenta
+Write-Host '  369numis - server setup' -ForegroundColor Magenta
 Write-Host "  Domain : https://$Domain"
 Write-Host "  Folder : $InstallDir"
 
@@ -108,8 +111,8 @@ Stop-App
 if ($LASTEXITCODE -ge 8) { Fail "Copying files failed (robocopy code $LASTEXITCODE)." }
 Ok "Copied to $App"
 
-$apk = Get-ChildItem -Path (Join-Path $RepoRoot 'dist') -Filter 'SeetaramHisab*.apk' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($apk) { Copy-Item $apk.FullName (Join-Path $Data 'SeetaramHisab.apk') -Force; Ok "Android app $($apk.Name) is downloadable at https://$Domain/download/android" }
+$apk = Get-ChildItem -Path (Join-Path $RepoRoot 'dist') -Include '369numis*.apk', 'SeetaramHisab*.apk' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($apk) { Copy-Item $apk.FullName (Join-Path $Data '369numis.apk') -Force; Remove-Item (Join-Path $Data 'SeetaramHisab.apk') -Force -ErrorAction SilentlyContinue; Ok "Android app $($apk.Name) is downloadable at https://$Domain/download/android" }
 
 Step 'Installing packages (npm ci)'
 Push-Location $App
@@ -126,6 +129,15 @@ if ((Test-Path $ConfigFile) -and -not $Reconfigure) {
   $existing = Get-Content $ConfigFile -Raw
   $m = [regex]::Match($existing, '(?m)^PORT=(\d+)'); if ($m.Success) { $Port = [int]$m.Groups[1].Value }
   $m = [regex]::Match($existing, '(?m)^SMTP_USER=(.+)$'); $AdminMail = if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
+  # New domain: move PUBLIC_URL (links in emails, WhatsApp, Facebook) from an old address to the new one.
+  $m = [regex]::Match($existing, '(?m)^PUBLIC_URL=(.*)$')
+  $cur = if ($m.Success) { ($m.Groups[1].Value.Trim() -replace '^https?://', '').TrimEnd('/') } else { '' }
+  if ($cur -ne $Domain -and (-not $cur -or $OldDomains -contains $cur)) {
+    $updated = if ($m.Success) { [regex]::Replace($existing, '(?m)^PUBLIC_URL=.*$', "PUBLIC_URL=https://$Domain") } else { $existing.TrimEnd() + "`r`nPUBLIC_URL=https://$Domain`r`n" }
+    $updated = $updated -replace '(?m)^SMTP_FROM_NAME=Seetaram Hisab\s*$', 'SMTP_FROM_NAME=369numis'
+    Write-Utf8 $ConfigFile $updated
+    Ok "Website address changed to https://$Domain (was $cur)"
+  }
 } else {
   # pick a free port (other apps may already use 5310)
   while (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $Port++ }
@@ -143,7 +155,7 @@ if ((Test-Path $ConfigFile) -and -not $Reconfigure) {
   $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   $secret = -join ($bytes | ForEach-Object { $_.ToString('x2') })
   $lines = @(
-    '# Seetaram Hisab settings - written by install-server.bat. Keep this file private; it is not in git.',
+    '# 369numis settings - written by install-server.bat. Keep this file private; it is not in git.',
     "PUBLIC_URL=https://$Domain",
     "PORT=$Port",
     'HOST=127.0.0.1',
@@ -151,7 +163,7 @@ if ((Test-Path $ConfigFile) -and -not $Reconfigure) {
     "DATA_DIR=$Data",
     "SECRET_KEY=$secret"
   )
-  if ($AdminMail) { $lines += @('SMTP_HOST=smtp.gmail.com', 'SMTP_PORT=587', 'SMTP_SECURE=false', "SMTP_USER=$AdminMail", "SMTP_PASS=$smtpPass", "SMTP_FROM=$AdminMail", 'SMTP_FROM_NAME=Seetaram Hisab') }
+  if ($AdminMail) { $lines += @('SMTP_HOST=smtp.gmail.com', 'SMTP_PORT=587', 'SMTP_SECURE=false', "SMTP_USER=$AdminMail", "SMTP_PASS=$smtpPass", "SMTP_FROM=$AdminMail", 'SMTP_FROM_NAME=369numis') }
   Write-Utf8 $ConfigFile (($lines -join "`r`n") + "`r`n")
   & icacls $ConfigFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
   Ok "Saved $ConfigFile (readable only by Administrators and SYSTEM)"
@@ -172,7 +184,7 @@ $runner = Join-Path $InstallDir 'run-server.cmd'
 $log = Join-Path $Data 'logs\server.log'
 Write-Utf8 $runner (@(
   '@echo off',
-  'rem Keeps Seetaram Hisab running. Started by the scheduled task "SeetaramHisab".',
+  'rem Keeps 369numis running. Started by the scheduled task "SeetaramHisab".',
   "set SH_CONFIG=$ConfigFile",
   "set NODE_ENV=production",
   "cd /d `"$App`"",
@@ -243,7 +255,7 @@ function Write-WebConfig([bool]$https) {
   $proto = if ($https) { 'https' } else { 'http' }
   $xml = @"
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Seetaram Hisab: IIS forwards every request to the Node.js app. Written by install-server.bat. -->
+<!-- 369numis: IIS forwards every request to the Node.js app. Written by install-server.bat. -->
 <configuration>
   <system.webServer>
     <rewrite>
@@ -253,7 +265,7 @@ function Write-WebConfig([bool]$https) {
           <match url="^\.well-known/acme-challenge/.*" />
           <action type="None" />
         </rule>
-$redirect        <rule name="Seetaram Hisab app" stopProcessing="true">
+$redirect        <rule name="369numis app" stopProcessing="true">
           <match url="(.*)" />
           <serverVariables><set name="HTTP_X_FORWARDED_PROTO" value="$proto" /></serverVariables>
           <action type="Rewrite" url="http://127.0.0.1:$Port{UNENCODED_URL}" appendQueryString="false" />
@@ -273,19 +285,25 @@ $redirect        <rule name="Seetaram Hisab app" stopProcessing="true">
   Write-Utf8 (Join-Path $IisDir 'web.config') $xml
 }
 
-$hasCert = [bool](Get-WebBinding -Protocol https -ErrorAction SilentlyContinue | Where-Object { $_.bindingInformation -like "*:443:$Domain" })
+function Has-Cert($h) { [bool](Get-WebBinding -Protocol https -ErrorAction SilentlyContinue | Where-Object { $_.bindingInformation -like "*:443:$h" }) }
+$hasCert = Has-Cert $Domain
 Write-WebConfig $hasCert
 
 if (-not (Test-Path "IIS:\AppPools\$SiteName")) { New-WebAppPool -Name $SiteName | Out-Null }
 Set-ItemProperty "IIS:\AppPools\$SiteName" -Name managedRuntimeVersion -Value ''
 $site = Get-Website | Where-Object { $_.Name -eq $SiteName }
 if (-not $site) {
-  $site = Get-Website | Where-Object { ($_.bindings.Collection | ForEach-Object { $_.bindingInformation }) -like "*:$Domain" } | Select-Object -First 1
-  if ($site) { Warn "Using the existing IIS site '$($site.Name)' that already has $Domain"; Set-ItemProperty "IIS:\Sites\$($site.Name)" -Name physicalPath -Value $IisDir; $SiteName = $site.Name }
+  $site = Get-Website | Where-Object { $b = $_.bindings.Collection | ForEach-Object { $_.bindingInformation }; @($Domain) + $OldDomains | Where-Object { $b -like "*:$_" } } | Select-Object -First 1
+  if ($site) { Warn "Using the existing IIS site '$($site.Name)'"; Set-ItemProperty "IIS:\Sites\$($site.Name)" -Name physicalPath -Value $IisDir; $SiteName = $site.Name }
   else { $site = New-Website -Name $SiteName -PhysicalPath $IisDir -HostHeader $Domain -Port 80 -ApplicationPool $SiteName; Ok "IIS site '$SiteName' created" }
 } else { Set-ItemProperty "IIS:\Sites\$SiteName" -Name physicalPath -Value $IisDir; Ok "IIS site '$SiteName' updated" }
 Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationPool -Value $SiteName
-if (-not (Get-WebBinding -Name $SiteName -Protocol http -HostHeader $Domain -ErrorAction SilentlyContinue)) { New-WebBinding -Name $SiteName -Protocol http -Port 80 -HostHeader $Domain }
+foreach ($h in @($Domain) + $OldDomains) {
+  # an old address only stays if this site already had it
+  if ($h -ne $Domain -and -not (Get-WebBinding -Name $SiteName -HostHeader $h -ErrorAction SilentlyContinue)) { continue }
+  if (-not (Get-WebBinding -Name $SiteName -Protocol http -HostHeader $h -ErrorAction SilentlyContinue)) { New-WebBinding -Name $SiteName -Protocol http -Port 80 -HostHeader $h; Ok "IIS: added address $h" }
+}
+$Hosts = @($Domain) + @($OldDomains | Where-Object { Get-WebBinding -Name $SiteName -HostHeader $_ -ErrorAction SilentlyContinue })
 Start-Website -Name $SiteName -ErrorAction SilentlyContinue
 $SiteId = (Get-Website -Name $SiteName).id
 
@@ -299,8 +317,8 @@ if ((Test-Path $appcmd) -and ((& $appcmd list config -section:system.webServer/g
 }
 
 foreach ($p in 80, 443) {
-  if (-not (Get-NetFirewallRule -DisplayName "Seetaram Hisab $p" -ErrorAction SilentlyContinue)) {
-    New-NetFirewallRule -DisplayName "Seetaram Hisab $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Allow | Out-Null
+  if (-not (Get-NetFirewallRule -DisplayName "369numis $p" -ErrorAction SilentlyContinue) -and -not (Get-NetFirewallRule -DisplayName "Seetaram Hisab $p" -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName "369numis $p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Allow | Out-Null
   }
 }
 try {
@@ -317,21 +335,28 @@ try {
 # ------------------------------------------------------------------ 7. SSL with win-acme
 Step 'SSL certificate (win-acme)'
 if ($SkipSsl) { Warn 'Skipped (-SkipSsl)' }
-elseif ($hasCert -and -not $ForceSsl) { Ok "HTTPS is already set up for $Domain (win-acme renews it automatically)" }
 else {
-  $wacs = Get-ChildItem -Path $WacsDir -Filter 'wacs.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $wacs) {
-    Warn "wacs.exe not found in $WacsDir. Unzip win-acme there (or pass -WacsDir) and run install-server.bat again."
-  } else {
-    if (-not $AdminMail) { $AdminMail = (Read-Host '    Email for SSL expiry notices').Trim() }
-    $wargs = @('--source', 'iis', '--siteid', "$SiteId", '--host', $Domain, '--installation', 'iis', '--installationsiteid', "$SiteId", '--store', 'certificatestore', '--accepttos', '--closeonfinish')
-    if ($AdminMail) { $wargs += @('--emailaddress', $AdminMail) }
-    Push-Location $wacs.DirectoryName
-    & $wacs.FullName @wargs
-    Pop-Location
-    $hasCert = [bool](Get-WebBinding -Protocol https -ErrorAction SilentlyContinue | Where-Object { $_.bindingInformation -like "*:443:$Domain" })
-    if ($hasCert) { Ok 'Certificate installed' } else { Warn "No HTTPS binding yet. Check that $Domain points to this server (DNS) and port 80 is open, then run again." }
+  # every address of the site (new domain + old ones) needs its own certificate binding
+  $need = @($Hosts | Where-Object { $ForceSsl -or -not (Has-Cert $_) })
+  foreach ($h in @($Hosts | Where-Object { $need -notcontains $_ })) { Ok "HTTPS is already set up for $h (win-acme renews it automatically)" }
+  if ($need.Count) {
+    $wacs = Get-ChildItem -Path $WacsDir -Filter 'wacs.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $wacs) {
+      Warn "wacs.exe not found in $WacsDir. Unzip win-acme there (or pass -WacsDir) and run install-server.bat again."
+    } else {
+      if (-not $AdminMail) { $AdminMail = (Read-Host '    Email for SSL expiry notices').Trim() }
+      foreach ($h in $need) {
+        Write-Host "    Getting a certificate for $h ..."
+        $wargs = @('--source', 'iis', '--siteid', "$SiteId", '--host', $h, '--installation', 'iis', '--installationsiteid', "$SiteId", '--store', 'certificatestore', '--accepttos', '--closeonfinish')
+        if ($AdminMail) { $wargs += @('--emailaddress', $AdminMail) }
+        Push-Location $wacs.DirectoryName
+        & $wacs.FullName @wargs
+        Pop-Location
+        if (Has-Cert $h) { Ok "Certificate installed for $h" } else { Warn "No HTTPS for $h yet. Check that $h points to this server (DNS A record) and port 80 is open, then run again." }
+      }
+    }
   }
+  $hasCert = Has-Cert $Domain
 }
 if ($hasCert) { Write-WebConfig $true; Ok 'HTTP now redirects to HTTPS' }
 

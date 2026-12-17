@@ -1,6 +1,8 @@
 # Deploying on Windows Server (IIS + PostgreSQL)
 
-The domain is `seetaramhisab.panditbazar.com`, served from 103.14.120.208. The DNS A record must point to that address.
+The domain is `369numis.shop`, served from 103.14.120.208. The DNS A record must point to that address.
+
+**Moved from `seetaramhisab.panditbazar.com`:** the installer adds `369numis.shop` to the same IIS site, gets its SSL certificate with win-acme, and changes `PUBLIC_URL` in `config.env` to the new address. The old address keeps working (old links and the Android app installed before 3.0.0 still open). The folder `C:\SeetaramHisab`, the IIS site and the scheduled task keep their old names, so no data moves.
 
 ## What `install-server.bat` does
 
@@ -17,7 +19,7 @@ The domain is `seetaramhisab.panditbazar.com`, served from 103.14.120.208. The D
 | `web.config` | Every request is forwarded to `http://127.0.0.1:<port>`. `/.well-known/acme-challenge/` is not forwarded, so SSL renewals work. |
 | SSL | It runs `wacs.exe` from `C:\Users\Administrator\Downloads\win-acme.v2.2.9.1701.x64.pluggable` with IIS as the source and the installation target. The certificate is bound to the site and **win-acme renews it automatically** with its own scheduled task. After that, HTTP redirects to HTTPS. |
 | Firewall | It opens ports 80 and 443. |
-| APK | If `dist\SeetaramHisab-*.apk` exists, it is copied so it can be downloaded at `https://<domain>/download/android`. |
+| APK | If `dist\369numis-*.apk` exists, it is copied so it can be downloaded at `https://<domain>/download/android`. |
 
 Options:
 
@@ -62,7 +64,7 @@ C:\SeetaramHisab\
 
 | Key | Meaning |
 |---|---|
-| `PUBLIC_URL` | `https://seetaramhisab.panditbazar.com`. It is used in emails and links. Cookies are marked Secure when it starts with https. |
+| `PUBLIC_URL` | `https://369numis.shop`. It is used in emails and links. Cookies are marked Secure when it starts with https. |
 | `PORT`, `HOST` | Where Node listens. Keep `HOST=127.0.0.1` so the app is reachable only through IIS. |
 | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | The PostgreSQL connection. |
 | `DATA_DIR` | `C:\SeetaramHisab\data` |
@@ -96,7 +98,7 @@ Gmail needs an **app password**. Your normal Gmail password will not work.
 | The installer stops at **Database** | The PostgreSQL service is running. The password is correct, so run `install-server.bat -Reconfigure`. `DB_HOST` and `DB_PORT` are correct. |
 | "The app did not start" | Read `C:\SeetaramHisab\data\logs\server.log`. |
 | 502 error in the browser | The app is not running. Run `schtasks /Run /TN SeetaramHisab`. |
-| SSL step fails | `nslookup seetaramhisab.panditbazar.com` must show 103.14.120.208. Port 80 must be open from the internet. Then run `install-server.bat -ForceSsl`. |
+| SSL step fails | `nslookup 369numis.shop` must show 103.14.120.208. Port 80 must be open from the internet. Then run `install-server.bat -ForceSsl`. |
 | Sign-in code email doesn't arrive | Go to **Admin → Email → Test**. Check the spam folder and the Gmail app password. |
 | Another site already uses the domain in IIS | The installer reuses that site and points it to `C:\SeetaramHisab\iis`. |
 

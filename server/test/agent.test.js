@@ -230,6 +230,16 @@ test('AI agent: Connect with Facebook (login → pages → choose one)', async (
   assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost/api/agent/meta/callback');
   assert.match(url.searchParams.get('scope'), /instagram_content_publish/);
   const state = url.searchParams.get('state');
+  // Login for Business: a configuration ID replaces the scope list
+  assert.equal((await owner.put('/api/admin/agent', { configId: 'abc' })).status, 400);
+  assert.equal((await owner.put('/api/admin/agent', { configId: '987654321' })).ok, true);
+  const u2 = new URL((await owner.get('/api/agent/meta/connect')).data.url);
+  assert.equal(u2.searchParams.get('config_id'), '987654321');
+  assert.equal(u2.searchParams.get('scope'), null);
+  assert.equal((await owner.put('/api/admin/agent', { configId: '' })).ok, true);
+  const st0 = (await owner.get('/api/agent/status')).data.meta;
+  assert.equal(st0.appConfigured, true);
+  assert.equal(st0.appId, '1234567890');
 
   // a forged state is refused; the real one works without our cookie (the browser may be outside the app)
   let r = await fetch(`${srv.base}/api/agent/meta/callback?code=c1&state=${encodeURIComponent(state.replace(/.$/, 'x'))}`, { redirect: 'manual' });
@@ -264,6 +274,8 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   // Claude's credit is used up
   agent.setClaudeFactory(() => ({ beta: { messages: { create: async () => { const Anthropic = require('@anthropic-ai/sdk'); throw new Anthropic.APIError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }, 'Your credit balance is too low', new Headers()); } } } }));
   assert.equal((await owner.put('/api/admin/agent', { geminiKey: 'bad key!' })).status, 400);
+  // the newer Google AI Studio keys start with "AQ." (with a dot)
+  assert.equal((await owner.put('/api/admin/agent', { geminiKey: 'AQ.' + 'Ab8RN6' + 'k'.repeat(40) })).ok, true);
   assert.equal((await owner.put('/api/admin/agent', { openaiKey: 'nope' })).status, 400);
   assert.equal((await owner.put('/api/admin/agent', { geminiKey: 'AIzaSy' + 'g'.repeat(33), openaiKey: 'sk-proj-' + 'o'.repeat(40), geminiModel: 'gemini-2.5-flash', openaiModel: 'gpt-4o-mini', order: ['claude', 'gemini', 'openai'] })).ok, true);
   const adm = (await owner.get('/api/admin/agent')).data;

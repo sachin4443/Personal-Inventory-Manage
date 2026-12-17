@@ -158,7 +158,7 @@ export default function Login() {
             <h2 style={{ fontSize: 20, marginBottom: 8 }}>{setup ? 'Create your account' : 'Register as a partner'}</h2>
             {setup ? <p className="small t-muted" style={{ marginTop: 0 }}>First account on this server: you become the site admin.</p> : <div className="approval-note"><Clock size={16} style={{ flex: 'none', marginTop: 2 }} /><span>A new business opens <b>after the admin approves it</b>. You get an email then. Staff invited by a business join it at once.</span></div>}
             <Input icon={User} label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
-            <Input icon={Store} label="Business / shop name" value={bizName} onChange={(e) => setBizName(e.target.value)} placeholder="e.g. Seetaram Traders" maxLength={120} hint="Leave empty if you were invited to someone’s business." />
+            <Input icon={Store} label="Business / shop name" value={bizName} onChange={(e) => setBizName(e.target.value)} placeholder="e.g. 369numis" maxLength={120} hint="Leave empty if you were invited to someone’s business." />
             <Input icon={Phone} label="Mobile" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
             <Input icon={MapPin} label="City (optional)" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} />
             <Input icon={Mail} label="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} required />

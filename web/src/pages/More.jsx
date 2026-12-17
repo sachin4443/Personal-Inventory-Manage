@@ -64,7 +64,7 @@ export default function MorePage() {
           {can('owner') && <Row icon={Database} c="c-orange" title="Backup & data" sub="Backup, restore, import / export, clear" to="/settings/data" />}
           {can('manager') && <Row icon={History} c="c-teal" title="Activity log" to="/activity" />}
           {u.is_admin && <Row icon={Crown} c="c-red" title="Admin" sub="Logo, name, theme, email (SMTP), users" to="/admin" />}
-          <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="How to use everything, step by step" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), 'Seetaram-Hisab-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />
+          <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="How to use everything, step by step" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), '369numis-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />
           {!isApp() && <Row icon={Download} c="c-green" title="Android app" sub="Download the APK" onClick={() => { window.location.href = '/download/android'; }} />}
           <SignOutRow />
         </div>

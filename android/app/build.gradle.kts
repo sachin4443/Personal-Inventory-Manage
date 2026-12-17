@@ -10,6 +10,7 @@ plugins {
 val appUrl: String = ((project.findProperty("APP_URL") as String?)?.trim() ?: error("APP_URL missing in gradle.properties")).trimEnd('/')
 val appHost: String = Regex("^https://([a-z0-9.-]+)$").find(appUrl)?.groupValues?.get(1)
     ?: error("APP_URL must look like https://your.domain (https, no path)")
+val legacyHosts: String = ((project.findProperty("LEGACY_HOSTS") as String?) ?: "").split(",").map { it.trim().lowercase() }.filter { Regex("^[a-z0-9.-]+$").matches(it) }.joinToString(",")
 
 // ---- Optional release signing (android/keystore.properties, never committed) ----
 val keystorePropsFile = rootProject.file("keystore.properties")
@@ -24,11 +25,13 @@ android {
         applicationId = "com.personalinventory.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.0.0"
+        versionCode = 8
+        versionName = "3.0.0"
 
         buildConfigField("String", "APP_URL", "\"$appUrl\"")
         buildConfigField("String", "APP_HOST", "\"$appHost\"")
+        buildConfigField("String", "LEGACY_HOSTS", "\"$legacyHosts\"")
+        manifestPlaceholders["legacyHost"] = legacyHosts.split(",").firstOrNull { it.isNotBlank() } ?: appHost
         manifestPlaceholders["appHost"] = appHost
     }
 

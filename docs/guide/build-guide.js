@@ -2,7 +2,7 @@
  * Builds the user guide PDF with real screenshots of the app (demo data, a throw-away test database).
  *   cd server && node ../docs/guide/build-guide.js
  * Needs a local PostgreSQL (same as the tests) and Playwright. Writes:
- *   docs/Seetaram-Hisab-User-Guide.pdf  and  web/public/docs/user-guide.pdf (served at /docs/user-guide.pdf after the web build)
+ *   docs/369numis-User-Guide.pdf  and  web/public/docs/user-guide.pdf (served at /docs/user-guide.pdf after the web build)
  */
 const path = require('path');
 const fs = require('fs');
@@ -23,9 +23,9 @@ const W = 390; const H = 844;
 
   /* ---------- demo data ---------- */
   const owner = new Client2(srv.base);
-  await register(srv, owner, 'owner@example.com', 'Sitaram Sharma', 'Seetaram Coins & Notes');
+  await register(srv, owner, 'owner@example.com', 'Sitaram Sharma', '369numis Coins & Notes');
   await owner.put('/api/business', {
-    name: 'Seetaram Coins & Notes', address: 'Johari Bazar, Jaipur 302003', phone: '9876543210', whatsapp: '919876543210', email: 'shop@example.com',
+    name: '369numis Coins & Notes', address: 'Johari Bazar, Jaipur 302003', phone: '9876543210', whatsapp: '919876543210', email: 'shop@example.com',
     invoicePrefix: 'INV-', purchasePrefix: 'PUR-', currency: '₹', invoiceTerms: 'Thank you! Goods once sold will not be taken back.',
     upiId: 'seetaram@okbank', shopNote: 'Rare Indian & foreign banknotes and coins. Free delivery above ₹999.', shopSlug: 'seetaram'
   });
@@ -316,7 +316,7 @@ const W = 390; const H = 844;
   /* ---------- HTML → PDF ---------- */
   const img = (n, cap) => (shots[n] ? `<figure><img src="data:image/jpeg;base64,${shots[n]}"><figcaption>${cap || ''}</figcaption></figure>` : '');
   const logo = fs.readFileSync(path.join(ROOT, 'branding', fs.readdirSync(path.join(ROOT, 'branding')).find((f) => /logo.*\.png$/i.test(f)) || 'logo.png')).toString('base64');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Seetaram Hisab – User Guide</title><style>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>369numis – User Guide</title><style>
     @page { size: A4; margin: 14mm 13mm 16mm; }
     body { font-family: 'DejaVu Sans', Arial, sans-serif; color: #1c2434; font-size: 10.6pt; line-height: 1.5; }
     h1 { color: #1F4FD8; font-size: 22pt; margin: 0 0 4mm; }
@@ -339,8 +339,8 @@ const W = 390; const H = 844;
     .toc li { margin: 1.2mm 0; font-size: 11pt; }
     code { background: #f1f3f7; padding: 0 1.2mm; border-radius: 1mm; font-size: 9.5pt; }
   </style></head><body>
-  <div class="cover"><img class="logo" src="data:image/png;base64,${logo}"><h1>Seetaram Hisab</h1><div class="sub">User Guide – kaise use karein (Hinglish)</div>
-    <p style="margin-top:8mm">Website: <b>https://seetaramhisab.panditbazar.com</b> · Android app: More → Android app</p>
+  <div class="cover"><img class="logo" src="data:image/png;base64,${logo}"><h1>369numis</h1><div class="sub">User Guide – kaise use karein (Hinglish)</div>
+    <p style="margin-top:8mm">Website: <b>https://369numis.shop</b> · Android app: More → Android app</p>
     <div class="toc" style="text-align:left;max-width:120mm;margin:12mm auto 0"><b>Is guide mein</b><ol>${SECTIONS.map((s) => `<li>${s.title}</li>`).join('')}</ol></div>
     <p style="color:#6b7280;font-size:9pt;margin-top:10mm">Version 2.1 · ${new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</p></div>
   ${SECTIONS.map((s, i) => `<section><h2>${i + 1}. ${s.title}</h2>${s.html(img)}</section>`).join('\n')}
@@ -348,9 +348,9 @@ const W = 390; const H = 844;
   const pdfPage = await browser.newPage();
   await pdfPage.setContent(html, { waitUntil: 'load' });
   const pdf = await pdfPage.pdf({ format: 'A4', printBackground: true, displayHeaderFooter: true, headerTemplate: '<div></div>',
-    footerTemplate: '<div style="font-size:8px;color:#888;width:100%;text-align:center;font-family:DejaVu Sans">Seetaram Hisab – User Guide · page <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    footerTemplate: '<div style="font-size:8px;color:#888;width:100%;text-align:center;font-family:DejaVu Sans">369numis – User Guide · page <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
     margin: { top: '14mm', bottom: '16mm', left: '13mm', right: '13mm' } });
-  const out1 = path.join(ROOT, 'docs', 'Seetaram-Hisab-User-Guide.pdf');
+  const out1 = path.join(ROOT, 'docs', '369numis-User-Guide.pdf');
   const out2 = path.join(ROOT, 'web', 'public', 'docs', 'user-guide.pdf');
   fs.mkdirSync(path.dirname(out2), { recursive: true });
   fs.writeFileSync(out1, pdf); fs.writeFileSync(out2, pdf);

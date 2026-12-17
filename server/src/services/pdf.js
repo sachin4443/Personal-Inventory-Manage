@@ -43,7 +43,7 @@ function dateFmt(d) {
 }
 
 function newDoc(title) {
-  const doc = new PDFDocument({ size: 'A4', margin: 36, info: { Title: title, Producer: 'Seetaram Hisab' }, bufferPages: true });
+  const doc = new PDFDocument({ size: 'A4', margin: 36, info: { Title: title, Producer: '369numis' }, bufferPages: true });
   doc.registerFont('R', FONT);
   doc.registerFont('B', FONT_BOLD);
   doc.font('R');

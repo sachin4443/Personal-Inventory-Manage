@@ -461,7 +461,44 @@ export function PostDetail() {
 }
 
 /* ---------------- /agent/connections ---------------- */
+/** One-time setup of the Facebook app, right on the Connections page (site admin only). */
+function FacebookSetup({ meta, onDone }) {
+  const toast = useToast();
+  const [busy, run] = useAction();
+  const [f, setF] = useState({ appId: meta.appId || '', appSecret: '' });
+  const host = (meta.siteUrl || '').replace(/^https?:\/\//, '');
+  const copy = async (t) => { await copyText(t); toast('Copied', 'ok'); };
+  const open = (u) => { window.open(u, '_blank', 'noopener'); };
+  return (
+    <div className="fb-setup mt">
+      <div className="bold">Switch on “Continue with Facebook” – one time, about 5 minutes</div>
+      <ol className="fb-steps">
+        <li>
+          <b>Make a Facebook app.</b> Open Meta for Developers, sign in with the Facebook account that manages your page, tap <b>Create app</b> → use case <b>“Manage everything on your Page”</b> (or type <b>Business</b>) → name it <b>369numis</b>.
+          <div><button className="btn secondary small mt-s" onClick={() => open('https://developers.facebook.com/apps/creation/')}><Facebook size={14} />Open Meta for Developers</button></div>
+        </li>
+        <li>
+          <b>Tell Facebook this website.</b> In the app: <b>Facebook Login → Settings → Valid OAuth Redirect URIs</b>, paste this and Save. In <b>App settings → Basic → App domains</b>, paste the domain.
+          <code className="agent-code" onClick={() => copy(meta.redirectUri)}>{meta.redirectUri}</code>
+          <code className="agent-code" onClick={() => copy(host)}>{host}</code>
+          <div className="tiny t-muted">Tap to copy.</div>
+        </li>
+        <li>
+          <b>Paste the App ID and App secret</b> from <b>App settings → Basic</b> (tap “Show” next to the secret).
+          <div className="row2 mt-s">
+            <Input label="App ID" inputMode="numeric" value={f.appId} onChange={(e) => setF({ ...f, appId: e.target.value.trim() })} />
+            <Input label="App secret" type="password" autoComplete="off" value={f.appSecret} onChange={(e) => setF({ ...f, appSecret: e.target.value.trim() })} />
+          </div>
+          <Btn busy={busy} disabled={!f.appId || !f.appSecret} onClick={async () => { if (await run(() => put('/admin/agent', { appId: f.appId, appSecret: f.appSecret }), 'Saved – now tap Continue with Facebook')) onDone(); }}>Save</Btn>
+        </li>
+      </ol>
+      <div className="tiny t-muted">Keep the app in <b>Development</b> mode: you (the app’s admin) can post to your own page without Facebook’s app review. Your password is never asked here.</div>
+    </div>
+  );
+}
+
 export function ConnectionsPage() {
+  const { me } = useApp();
   const loc = useLocation();
   const nav = useNavigate();
   const toast = useToast(); const confirm = useConfirm();
@@ -519,7 +556,9 @@ export function ConnectionsPage() {
             <p className="small t-muted center">Posts go to your Facebook page and the Instagram business account linked to it.</p>
             {st.data.meta.appConfigured
               ? <Btn busy={busy} className="fb-btn mt" style={{ width: '100%' }} onClick={connect}><Facebook size={18} style={{ color: '#fff' }} />Continue with Facebook</Btn>
-              : <div className="warn-box small mt">“Continue with Facebook” needs the Facebook app details (App ID and App Secret) in <b>Admin → AI Agent</b>. Or paste a page token below.</div>}
+              : me?.user?.is_admin
+                ? <FacebookSetup meta={st.data.meta} onDone={st.reload} />
+                : <div className="warn-box small mt">“Continue with Facebook” is not switched on yet. Ask the site admin to open this page once and finish the 3 setup steps. Or paste a page token below.</div>}
           </div>
         )}
 
@@ -570,7 +609,7 @@ export function AgentConnectedPage() {
         <div className="card pad center">
           {ok ? <CheckCircle2 size={48} className="t-green" /> : <AlertTriangle size={48} className="t-orange" />}
           <h2 className="mt">{ok ? 'Facebook connected' : 'Could not connect'}</h2>
-          <p className="small t-muted">{ok ? (Number(q.get('pages')) > 1 ? 'Go back to the Seetaram Hisab app and choose your page there.' : 'Go back to the Seetaram Hisab app – your page is ready there.') : q.get('error')}</p>
+          <p className="small t-muted">{ok ? (Number(q.get('pages')) > 1 ? 'Go back to the 369numis app and choose your page there.' : 'Go back to the 369numis app – your page is ready there.') : q.get('error')}</p>
           <p className="small">You can close this browser tab now.</p>
         </div>
       </div>
@@ -626,14 +665,14 @@ export function AdminAgentSettings({ Section }) {
   const [testing, setTesting] = useState('');
   const toast = useToast();
   useEffect(() => {
-    if (s.data) setF({ apiKey: '', geminiKey: '', openaiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, geminiModel: s.data.ai.gemini.model, openaiModel: s.data.ai.openai.model, order: s.data.ai.order, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion });
+    if (s.data) setF({ apiKey: '', geminiKey: '', openaiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, geminiModel: s.data.ai.gemini.model, openaiModel: s.data.ai.openai.model, order: s.data.ai.order, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion, configId: s.data.meta.configId || '' });
   }, [s.data]);
   if (!s.data || !f) return null;
   const d = s.data;
   const has = { claude: d.ai.hasKey || d.ai.envKey, gemini: d.ai.gemini.hasKey || d.ai.gemini.envKey, openai: d.ai.openai.hasKey || d.ai.openai.envKey };
   const saved = { claude: d.ai.hasKey, gemini: d.ai.gemini.hasKey, openai: d.ai.openai.hasKey };
   const body = () => {
-    const b = { model: f.model, effort: f.effort, geminiModel: f.geminiModel.trim(), openaiModel: f.openaiModel.trim(), order: f.order, appId: f.appId.trim(), graphVersion: f.graphVersion.trim() };
+    const b = { model: f.model, effort: f.effort, geminiModel: f.geminiModel.trim(), openaiModel: f.openaiModel.trim(), order: f.order, appId: f.appId.trim(), graphVersion: f.graphVersion.trim(), configId: (f.configId || '').trim() };
     for (const k of ['apiKey', 'geminiKey', 'openaiKey', 'appSecret']) if (f[k].trim()) b[k] = f[k].trim();
     return b;
   };
@@ -699,7 +738,10 @@ export function AdminAgentSettings({ Section }) {
         <Input label="App ID" inputMode="numeric" value={f.appId} onChange={(e) => setF({ ...f, appId: e.target.value.trim() })} />
         <Input label={'App secret' + (d.meta.hasSecret ? ' – saved ✓' : '')} type="password" autoComplete="off" placeholder={d.meta.hasSecret ? '•••••••• (type to replace)' : ''} value={f.appSecret} onChange={(e) => setF({ ...f, appSecret: e.target.value })} />
       </div>
-      <Input label="Graph API version" value={f.graphVersion} onChange={(e) => setF({ ...f, graphVersion: e.target.value })} />
+      <div className="row2">
+        <Input label="Graph API version" value={f.graphVersion} onChange={(e) => setF({ ...f, graphVersion: e.target.value })} />
+        <Input label="Login configuration ID (optional)" inputMode="numeric" value={f.configId || ''} onChange={(e) => setF({ ...f, configId: e.target.value.trim() })} hint="Only for a Business-type app: Facebook Login for Business → Configurations" />
+      </div>
       <div className="muted-box small mb">
         In the Facebook app → Facebook Login → Settings → <b>Valid OAuth Redirect URIs</b>, add:<br />
         <code className="agent-code" onClick={async () => { await copyText(d.meta.redirectUri); toast('Copied', 'ok'); }}>{d.meta.redirectUri}</code><br />

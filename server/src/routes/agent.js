@@ -50,7 +50,7 @@ module.exports = function agentRoutes() {
     const counts = await db.many('SELECT status, count(*)::int AS n FROM social_posts WHERE business_id = $1 GROUP BY status', [req.biz.id]);
     return {
       ai: { configured: ai.providers.length > 0, providers: ai.providers.map((p) => p.name) },
-      meta: { appConfigured: !!(m.appId && m.secret), redirectUri: agent.redirectUri() },
+      meta: { appConfigured: !!(m.appId && m.secret), appId: m.appId, redirectUri: agent.redirectUri(), siteUrl: agent.publicUrl() },
       account: agent.publicAccount(await agent.account(req.biz.id)),
       counts: Object.fromEntries(counts.map((c) => [c.status, c.n])),
       shopUrl: req.biz.shop_slug ? `${agent.publicUrl()}/shop/${req.biz.shop_slug}` : null

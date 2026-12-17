@@ -121,6 +121,14 @@ async function productPhoto(browser, label, hue) {
   await page.waitForSelector('text=Connect your page');
   await page.getByRole('button', { name: 'Enter Page ID and token' }).click();
   await shot(page, '07-connections');
+  // the site admin switches on "Continue with Facebook" right here (3 steps)
+  await page.waitForSelector('text=Switch on “Continue with Facebook”');
+  const fs = page.locator('.fb-setup');
+  await fs.getByLabel('App ID').fill('123456789012');
+  await fs.getByLabel('App secret').fill('test-app-secret-1234');
+  await fs.getByRole('button', { name: 'Save' }).click();
+  await page.waitForSelector('button:has-text("Continue with Facebook")');
+  await shot(page, '07b-connections-ready');
   await page.goto(srv.base + '/admin');
   const sec = page.locator('.section-title', { hasText: 'AI Agent' });
   await sec.scrollIntoViewIfNeeded();

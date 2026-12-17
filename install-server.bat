@@ -1,6 +1,6 @@
 @echo off
 rem ================================================================
-rem  Seetaram Hisab - install / update on this Windows server (IIS)
+rem  369numis - install / update on this Windows server (IIS)
 rem  Double-click this file. It asks for administrator rights,
 rem  installs Node.js if needed, creates the database, starts the
 rem  app, sets up the IIS site and the SSL certificate.

@@ -1,5 +1,5 @@
 'use strict';
-/** Seetaram Hisab server entry point. */
+/** 369numis server entry point. */
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
@@ -30,7 +30,7 @@ async function boot(overrides = {}) {
 async function main() {
   const { cfg, app } = await boot();
   const server = app.listen(cfg.port, cfg.host, () => {
-    console.log(`[${new Date().toISOString()}] Seetaram Hisab ${pkg.version} listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.publicUrl})`);
+    console.log(`[${new Date().toISOString()}] 369numis ${pkg.version} listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.publicUrl})`);
   });
   fs.writeFileSync(path.join(cfg.dataDir, 'server.pid'), String(process.pid));
   if (cfg.schedulerEnabled) scheduler.start(cfg);

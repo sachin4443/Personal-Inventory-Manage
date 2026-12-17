@@ -2,7 +2,7 @@
   "name": "seetaram-hisab-server",
   "version": "2.0.0",
   "private": true,
-  "description": "Seetaram Hisab - inventory, purchases, sales, khata and reminders (Node.js + PostgreSQL)",
+  "description": "369numis - inventory, purchases, sales, khata and reminders (Node.js + PostgreSQL)",
   "main": "src/index.js",
   "engines": {
     "node": ">=20"
