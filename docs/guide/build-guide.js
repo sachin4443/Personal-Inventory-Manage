@@ -137,13 +137,18 @@ const W = 390; const H = 844;
   await p2(anon, 'login-customer', '/login', async (pg) => {
     await pg.getByRole('tab', { name: /Customer/ }).click();
     await pg.getByRole('tab', { name: 'I have an account' }).click();
-    await pg.getByLabel('Email').fill('mohan@example.com');
+    await pg.getByLabel('Email or username').fill('mohan@example.com');
   });
   await p2(anon, 'register', '/login', async (pg) => {
     await pg.getByRole('tab', { name: /Partner/ }).click();
     if (await pg.getByText('Already registered?').count()) await pg.getByRole('button', { name: 'Sign in' }).click();
-    await pg.getByPlaceholder('Your email').fill('sitaram@example.com');
+    await pg.getByPlaceholder('Email or username').fill('sitaram@example.com');
   });
+  // a phone that knows the account: only the PIN is asked
+  const known = await browser.newContext(ctxOpts);
+  await known.addInitScript(() => { localStorage.setItem('sh_last_email', 'sitaram@example.com'); localStorage.setItem('sh_last_name', 'Sitaram Sharma'); localStorage.setItem('sh_last_pin', '1'); });
+  await p2(known, 'quick-pin', '/login', async (pg) => { await pg.waitForSelector('text=Welcome back'); });
+  await known.close();
   await p2(anon, 'partner-register', '/login', async (pg) => {
     await pg.getByRole('tab', { name: /Partner/ }).click();
     if (!(await pg.getByText('Register as a partner').count())) await pg.getByRole('button', { name: 'Register' }).click();
@@ -151,6 +156,7 @@ const W = 390; const H = 844;
     await pg.getByLabel('Business / shop name').fill('Agarwal Coin House');
   });
   await snap('home', '/');
+  await snap('profile', '/settings/profile');
   await snap('items', '/items');
   await snap('item-form', '/items/new', async (pg) => {
     await pg.getByLabel('Category', { exact: true }).selectOption({ label: 'Banknote' });

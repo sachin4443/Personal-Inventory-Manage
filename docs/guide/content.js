@@ -19,6 +19,7 @@ exports.SECTIONS = [
           <li><b>Keep me signed in</b>: login screen par ye tick karenge tabhi login yaad rehta hai. Bina tick ke app / browser band karte hi (aur 30 minute kuch na karne par) logout ho jaata hai. Ye samay Admin → Sign-in mein badal sakte hain.</li>
           <li>Sabse pehle register karne wala <b>Admin</b> banta hai (bina approval).</li>
         </ul>`)}
+      ${two(img, 'quick-pin', 'Jaana-pehchana phone: sirf PIN', `<p>PIN set hone ke baad yahi screen aati hai – photo, naam aur PIN pad. Doosra account ho to <b>Use another account</b>.</p><p><b>Profile photo</b> aur <b>username</b>: More → Profile.</p>`)}
       ${two(img, 'login-customer', 'Customer login: email + PIN', `
         <h3>Customer login</h3>
         <ul>
