@@ -653,7 +653,7 @@ export function ApprovePostPage() {
 /* ---------------- Admin → AI Agent ---------------- */
 const AI_INFO = {
   claude: { name: 'Claude', c: 'c-purple', where: 'console.anthropic.com → API keys', ph: 'sk-ant-…', keyField: 'apiKey', clear: 'clearKey', note: 'Best writing. Paid (prepaid credit).' },
-  gemini: { name: 'Google Gemini', c: 'c-blue', where: 'aistudio.google.com → Get API key', ph: 'AIza…', keyField: 'geminiKey', clear: 'clearGeminiKey', modelField: 'geminiModel', def: 'gemini-2.5-flash', note: 'Has a free daily limit – good backup.' },
+  gemini: { name: 'Google Gemini', c: 'c-blue', where: 'aistudio.google.com → Get API key', ph: 'AIza… or AQ.…', keyField: 'geminiKey', clear: 'clearGeminiKey', modelField: 'geminiModel', def: 'gemini-4-hydrogen', note: 'Has a free daily limit – good backup.' },
   openai: { name: 'ChatGPT (OpenAI)', c: 'c-green', where: 'platform.openai.com → API keys', ph: 'sk-…', keyField: 'openaiKey', clear: 'clearOpenaiKey', modelField: 'openaiModel', def: 'gpt-4o-mini', note: 'Paid (prepaid credit). A ChatGPT Plus subscription does not include API use.' }
 };
 
@@ -685,8 +685,11 @@ export function AdminAgentSettings({ Section }) {
   async function test(id) {
     setTesting(id); setSample(null);
     try {
-      if (f[AI_INFO[id].keyField].trim() && !(await save())) return;
-      setSample(await post('/admin/agent/test', { provider: id }));
+      // save first, so the test uses what is typed in the form (key and model)
+      if (!(await save())) return;
+      const r = await post('/admin/agent/test', { provider: id });
+      setSample(r);
+      if (r.modelChanged) s.reload(); // the old model was retired; a working one was found and saved
     } catch (e) { toast(e, 'err'); setSample({ error: e.message || String(e), provider: id }); } finally { setTesting(''); }
   }
   const active = f.order.filter((id) => has[id]);
@@ -727,7 +730,7 @@ export function AdminAgentSettings({ Section }) {
             </div>
             {sample && sample.provider === id && (
               sample.error ? <div className="danger-box small mt-s">{sample.error}</div>
-                : <div className="muted-box small mt-s"><b>✓ Written by {sample.providerName}</b><div className="agent-caption mt-s">{sample.headline}{'\n'}{sample.caption}</div></div>
+                : <div className="muted-box small mt-s"><b>✓ Written by {sample.providerName}{sample.model ? ' (' + sample.model + ')' : ''}</b>{sample.modelChanged && <div className="tiny">The old model is retired by Google – switched to {sample.modelChanged} and saved.</div>}<div className="agent-caption mt-s">{sample.headline}{'\n'}{sample.caption}</div></div>
             )}
           </div>
         );

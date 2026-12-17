@@ -15,7 +15,7 @@
 
 param(
   [string]$Domain = '369numis.shop',
-  # Older addresses keep working (the Android app installed before the rename opens the old address).
+  # Old addresses: moved to $Domain and removed from IIS (with their HTTPS binding).
   [string[]]$OldDomains = @('seetaramhisab.panditbazar.com'),
   [string]$InstallDir = 'C:\SeetaramHisab',
   [int]$Port = 5310,
@@ -298,12 +298,18 @@ if (-not $site) {
   else { $site = New-Website -Name $SiteName -PhysicalPath $IisDir -HostHeader $Domain -Port 80 -ApplicationPool $SiteName; Ok "IIS site '$SiteName' created" }
 } else { Set-ItemProperty "IIS:\Sites\$SiteName" -Name physicalPath -Value $IisDir; Ok "IIS site '$SiteName' updated" }
 Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationPool -Value $SiteName
-foreach ($h in @($Domain) + $OldDomains) {
-  # an old address only stays if this site already had it
-  if ($h -ne $Domain -and -not (Get-WebBinding -Name $SiteName -HostHeader $h -ErrorAction SilentlyContinue)) { continue }
-  if (-not (Get-WebBinding -Name $SiteName -Protocol http -HostHeader $h -ErrorAction SilentlyContinue)) { New-WebBinding -Name $SiteName -Protocol http -Port 80 -HostHeader $h; Ok "IIS: added address $h" }
+if (-not (Get-WebBinding -Name $SiteName -Protocol http -HostHeader $Domain -ErrorAction SilentlyContinue)) { New-WebBinding -Name $SiteName -Protocol http -Port 80 -HostHeader $Domain; Ok "IIS: added address $Domain" }
+# the old address is not used any more: remove it from IIS (http and https) for good
+foreach ($h in $OldDomains) {
+  if (-not $h -or $h -eq $Domain) { continue }
+  $old = @(Get-WebBinding -Name $SiteName -HostHeader $h -ErrorAction SilentlyContinue)
+  foreach ($ob in $old) { Remove-WebBinding -Name $SiteName -BindingInformation $ob.bindingInformation -Protocol $ob.protocol -ErrorAction SilentlyContinue }
+  if ($old.Count) {
+    & netsh http delete sslcert hostnameport="${h}:443" 2>&1 | Out-Null
+    Ok "IIS: old address $h removed"
+  }
 }
-$Hosts = @($Domain) + @($OldDomains | Where-Object { Get-WebBinding -Name $SiteName -HostHeader $_ -ErrorAction SilentlyContinue })
+$Hosts = @($Domain)
 Start-Website -Name $SiteName -ErrorAction SilentlyContinue
 $SiteId = (Get-Website -Name $SiteName).id
 

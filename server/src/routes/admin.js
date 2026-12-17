@@ -178,7 +178,7 @@ module.exports = function adminRoutes(cfg) {
       model: v.oneOf(b.model, MODELS, { field: 'Model', def: s.ai.model || 'claude-opus-5-5' }),
       effort: v.oneOf(b.effort, ['low', 'medium', 'high'], { field: 'Effort', def: s.ai.effort || 'low' }),
       geminiKeyEnc: gKey ? encrypt(gKey, cfg.secretKey) : (b.clearGeminiKey ? '' : s.ai.geminiKeyEnc),
-      geminiModel: b.geminiModel === undefined ? s.ai.geminiModel : modelName(b.geminiModel, 'Gemini model', 'gemini-2.5-flash'),
+      geminiModel: b.geminiModel === undefined ? s.ai.geminiModel : modelName(b.geminiModel, 'Gemini model', 'gemini-4-hydrogen'),
       openaiKeyEnc: oKey ? encrypt(oKey, cfg.secretKey) : (b.clearOpenaiKey ? '' : s.ai.openaiKeyEnc),
       openaiModel: b.openaiModel === undefined ? s.ai.openaiModel : modelName(b.openaiModel, 'OpenAI model', 'gpt-4o-mini'),
       order: [...order, ...AI_IDS.filter((x) => !order.includes(x))]

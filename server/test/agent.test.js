@@ -23,6 +23,17 @@ const graph = http.createServer((req, res) => {
     calls.push({ method: req.method, path, q, form, raw: body.toString('latin1'), type: req.headers['content-type'] || '' });
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
     // fake Google Gemini and OpenAI
+    if (fake.gemini === 'retired' && /gemini-2\.5-flash/.test(u.pathname + body.toString())) { aiCalls.push({ who: 'gemini', path: u.pathname }); return send(404, { error: { code: 404, message: 'models/gemini-2.5-flash is not found for API version v1beta', status: 'NOT_FOUND' } }); }
+    if (u.pathname === '/v1beta/models' && req.method === 'GET') {
+      aiCalls.push({ who: 'gemini', path: u.pathname });
+      return send(200, { models: ['gemini-4-live', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'text-embedding-005', 'gemini-4-carbon'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: /embed/.test(n) ? ['embedContent'] : ['generateContent'] })) });
+    }
+    if (u.pathname === '/v1beta/interactions') {
+      const b = JSON.parse(body.toString());
+      aiCalls.push({ who: 'gemini', path: u.pathname, key: req.headers['x-goog-api-key'], body: b });
+      if (fake.gemini === 'quota') return send(429, { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } });
+      return send(200, { id: 'i1', object: 'interaction', status: 'completed', model: b.model, steps: [{ type: 'user_input', content: [{ type: 'text', text: b.input }] }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ headline: 'Hydrogen headline', caption: 'Written by Gemini 4', hashtags: ['coins'] }) }] }] });
+    }
     if (/^\/v1beta\/models\/[^/]+:generateContent$/.test(u.pathname)) {
       aiCalls.push({ who: 'gemini', path: u.pathname, key: req.headers['x-goog-api-key'], body: JSON.parse(body.toString()) });
       if (fake.gemini === 'quota') return send(429, { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } });
@@ -307,6 +318,22 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   assert.equal(oc.key, 'Bearer sk-proj-' + 'o'.repeat(40));
   assert.equal(oc.body.model, 'gpt-4o-mini');
   assert.equal(oc.body.response_format.type, 'json_object');
+
+  // Google retired the saved model ("model not found") → a working one is found from Google's list, used and saved
+  fake.gemini = 'retired';
+  await owner.put('/api/admin/agent', { order: ['gemini', 'openai', 'claude'] });
+  aiCalls.length = 0;
+  w = await write();
+  assert.equal(w.provider, 'gemini');
+  assert.match(w.caption, /^Written by Gemini 4/);
+  assert.equal(w.modelChanged, 'gemini-4-hydrogen');
+  const ic = aiCalls.find((c) => c.path === '/v1beta/interactions' && c.body);
+  assert.equal(ic.body.model, 'gemini-4-hydrogen');
+  assert.match(ic.body.system_instruction, /\S/);
+  assert.equal((await owner.get('/api/admin/agent')).data.ai.gemini.model, 'gemini-4-hydrogen');
+  aiCalls.length = 0;
+  assert.equal((await write()).modelChanged, undefined, 'next time the saved model is used straight away');
+  assert.equal(aiCalls.length, 1);
 
   // the order can be changed: ChatGPT first
   fake.gemini = 'ok';

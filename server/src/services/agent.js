@@ -34,6 +34,10 @@ let claudeFactory = (apiKey) => new Anthropic({ apiKey, timeout: 60_000, maxRetr
 /** Tests replace the client. */
 function setClaudeFactory(fn) { claudeFactory = fn; }
 
+const GEMINI_DEFAULT = 'gemini-4-hydrogen';
+/** Fast text models, best first. Used when the saved Gemini model is retired ("model not found"). */
+const GEMINI_PREFER = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-4-neon', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-4-carbon', 'gemini-2.5-flash-lite'];
+
 /** The AI services that have a key, in the order they are tried. */
 async function aiConfig() {
   const s = await settings.get('ai');
@@ -43,7 +47,7 @@ async function aiConfig() {
     gemini: dec(s.geminiKeyEnc) || process.env.GEMINI_API_KEY || '',
     openai: dec(s.openaiKeyEnc) || process.env.OPENAI_API_KEY || ''
   };
-  const models = { claude: s.model || 'claude-opus-5-5', gemini: s.geminiModel || 'gemini-2.5-flash', openai: s.openaiModel || 'gpt-4o-mini' };
+  const models = { claude: s.model || 'claude-opus-5-5', gemini: s.geminiModel || GEMINI_DEFAULT, openai: s.openaiModel || 'gpt-4o-mini' };
   const order = [...new Set([...(Array.isArray(s.order) ? s.order : []), 'claude', 'gemini', 'openai'])].filter((p) => PROVIDERS[p]);
   const providers = order.filter((p) => keys[p]).map((p) => ({ id: p, name: PROVIDERS[p].name, key: keys[p], model: models[p], effort: s.effort || 'low' }));
   return { providers, order, models, key: keys.claude, model: models.claude, effort: s.effort || 'low' };
@@ -70,6 +74,82 @@ async function postJson(url, headers, body) {
   return j;
 }
 
+/** Gemini: newer models (gemini-4-…) answer on the Interactions API, older ones on generateContent; try both. */
+async function geminiOnce(key, model, system, prompt) {
+  const head = { 'x-goog-api-key': key };
+  const viaGenerate = async () => {
+    const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(model)}:generateContent`, head, {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json' }
+    });
+    const c = (j.candidates || [])[0];
+    if (!c) throw new Error((j.promptFeedback && j.promptFeedback.blockReason) ? 'declined to write this post' : 'empty answer');
+    return ((c.content && c.content.parts) || []).map((x) => x.text || '').join('');
+  };
+  const viaInteractions = async () => {
+    const j = await postJson(`${cfg.geminiBase}/v1beta/interactions`, head, { model, input: prompt, system_instruction: system, store: false });
+    if (j.status === 'failed') throw new Error((j.error && j.error.message) || 'could not write the post');
+    return interactionText(j);
+  };
+  const order = /^gemini-[4-9]/.test(model) ? [viaInteractions, viaGenerate] : [viaGenerate, viaInteractions];
+  try { return await order[0](); } catch (e) {
+    // 404 = this model does not answer on that API (or is gone); 400 can mean "method not supported"
+    if (e.status !== 404 && !(e.status === 400 && /not supported|unsupported|interaction/i.test(e.message))) throw e;
+    try { return await order[1](); } catch (e2) { throw e.status === 404 && e2.status !== 404 ? e2 : e; }
+  }
+}
+
+/** The text of an Interactions API answer (steps → model_output → content[].text; other shapes as fall-back). */
+function interactionText(j) {
+  if (typeof j.output_text === 'string') return j.output_text;
+  const out = [];
+  const walk = (list) => (Array.isArray(list) ? list : []).forEach((x) => {
+    if (!x || typeof x !== 'object') return;
+    if (x.type === 'text' && typeof x.text === 'string') out.push(x.text);
+    else if (typeof x.text === 'string' && !x.type) out.push(x.text);
+    walk(x.content); walk(x.parts);
+  });
+  const steps = Array.isArray(j.steps) ? j.steps : [];
+  const answer = steps.filter((x) => x && x.type === 'model_output');
+  walk(answer.length ? answer.slice(-1) : steps);
+  if (!out.length) walk(j.outputs);
+  if (!out.length) throw new Error('empty answer');
+  return out.join('');
+}
+
+/** The text models this key may use, best first (from the service's own list). */
+async function geminiModels(key) {
+  let names = [];
+  try {
+    const res = await fetch(`${cfg.geminiBase}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(20_000) });
+    if (res.ok) {
+      const j = await res.json();
+      names = (j.models || [])
+        .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.some((x) => /generateContent|interaction/i.test(x)))
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter((n) => /^gemini-/.test(n) && !/live|tts|image|embed|audio|vision|robotics|computer|native|exp|thinking|learnlm/i.test(n));
+    }
+  } catch (e) { /* use the built-in list */ }
+  const rank = (n) => { const i = GEMINI_PREFER.indexOf(n); return i >= 0 ? i : /flash/.test(n) ? 50 : 80; };
+  const list = names.length ? [...new Set(names)].sort((a, b) => rank(a) - rank(b) || b.localeCompare(a)) : GEMINI_PREFER;
+  return list.slice(0, 6);
+}
+
+/** Writes with the saved model; if Google says "model not found", finds a working one and saves it. */
+async function geminiWrite(p, system, prompt) {
+  try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e) {
+    if (e.status !== 404) throw e;
+    for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model)) {
+      let text;
+      try { text = await geminiOnce(p.key, m, system, prompt); } catch (e2) { if (e2.status === 404) continue; throw e2; }
+      await settings.set('ai', { geminiModel: m }).catch(() => {});
+      return { text, model: m };
+    }
+    throw e;
+  }
+}
+
 /** Calls one service; returns the parsed JSON {headline, caption, hashtags}. Throws Error(message for the owner). */
 async function callProvider(p, system, user) {
   const name = PROVIDERS[p.id].name;
@@ -94,14 +174,9 @@ async function callProvider(p, system, user) {
       if (res.stop_reason === 'refusal') throw new Error('declined to write this post');
       text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
     } else if (p.id === 'gemini') {
-      const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(p.model)}:generateContent`, { 'x-goog-api-key': p.key }, {
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user + '\nAnswer only with JSON: {"headline": string, "caption": string, "hashtags": [string]}' }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.8 }
-      });
-      const c = (j.candidates || [])[0];
-      if (!c) throw new Error((j.promptFeedback && j.promptFeedback.blockReason) ? 'declined to write this post' : 'empty answer');
-      text = ((c.content && c.content.parts) || []).map((x) => x.text || '').join('');
+      const g = await geminiWrite(p, system, user + '\nAnswer only with JSON: {"headline": string, "caption": string, "hashtags": [string]}');
+      text = g.text;
+      p.usedModel = g.model;
     } else if (p.id === 'openai') {
       const j = await postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
         model: p.model,
@@ -175,7 +250,7 @@ ${opts.occasion ? 'Occasion / theme: ' + String(opts.occasion).slice(0, 120) + '
       return {
         headline: String(out.headline || '').slice(0, 80),
         caption: joinCaption(String(out.caption || '').trim(), link, tags),
-        source: 'ai', provider: p.id, providerName: PROVIDERS[p.id].name,
+        source: 'ai', provider: p.id, providerName: PROVIDERS[p.id].name, model: p.usedModel || p.model, ...(p.usedModel && p.usedModel !== p.model ? { modelChanged: p.usedModel } : {}),
         ...(errors.length ? { warning: errors.join(' ') + ` Written by ${PROVIDERS[p.id].name} instead.` } : {})
       };
     } catch (e) { errors.push(e.message); }

@@ -2,7 +2,7 @@
 
 The domain is `369numis.shop`, served from 103.14.120.208. The DNS A record must point to that address.
 
-**Moved from `seetaramhisab.panditbazar.com`:** the installer adds `369numis.shop` to the same IIS site, gets its SSL certificate with win-acme, and changes `PUBLIC_URL` in `config.env` to the new address. The old address keeps working (old links and the Android app installed before 3.0.0 still open). The folder `C:\SeetaramHisab`, the IIS site and the scheduled task keep their old names, so no data moves.
+**Moved from `seetaramhisab.panditbazar.com`:** the installer adds `369numis.shop` to the same IIS site, gets its SSL certificate with win-acme, and changes `PUBLIC_URL` in `config.env` to the new address. The old address is then removed from IIS (http and https binding), so only `369numis.shop` answers. The Android app 3.0.0 opens the new address; the old app (2.x) must be updated. To stop win-acme renewing the old certificate: run `wacs.exe`, choose **Manage renewals**, pick the old address and **Cancel renewal**. The folder `C:\SeetaramHisab`, the IIS site and the scheduled task keep their old names, so no data moves.
 
 ## What `install-server.bat` does
 
