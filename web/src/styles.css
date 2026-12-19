@@ -757,3 +757,4 @@ body { overflow-wrap: break-word; }
 .quick-who { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 4px; }
 .quick-who .user-avatar { box-shadow: 0 0 0 4px rgba(var(--primary-rgb), .15); }
 .quick-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.secret-input { -webkit-text-security: disc; font-family: monospace; }

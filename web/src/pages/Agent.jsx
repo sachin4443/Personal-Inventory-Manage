@@ -466,6 +466,8 @@ function FacebookSetup({ meta, onDone }) {
   const toast = useToast();
   const [busy, run] = useAction();
   const [f, setF] = useState({ appId: meta.appId || '', appSecret: '' });
+  const idOk = /^\d{6,20}$/.test(f.appId);
+  const secretOk = /^[A-Za-z0-9]{24,64}$/.test(f.appSecret);
   const host = (meta.siteUrl || '').replace(/^https?:\/\//, '');
   const copy = async (t) => { await copyText(t); toast('Copied', 'ok'); };
   const open = (u) => { window.open(u, '_blank', 'noopener'); };
@@ -486,10 +488,12 @@ function FacebookSetup({ meta, onDone }) {
         <li>
           <b>Paste the App ID and App secret</b> from <b>App settings → Basic</b> (tap “Show” next to the secret).
           <div className="row2 mt-s">
-            <Input label="App ID" inputMode="numeric" value={f.appId} onChange={(e) => setF({ ...f, appId: e.target.value.trim() })} />
-            <Input label="App secret" type="password" autoComplete="off" value={f.appSecret} onChange={(e) => setF({ ...f, appSecret: e.target.value.trim() })} />
+            <Input label="App ID" inputMode="numeric" name="fb_app_id" autoComplete="off" data-lpignore="true" data-1p-ignore placeholder="e.g. 1234567890123456" value={f.appId}
+              onChange={(e) => setF({ ...f, appId: e.target.value.trim() })} hint={f.appId && !idOk ? 'The App ID is only digits (15–16 numbers), not your email.' : ''} />
+            <Input label="App secret" type="text" className="secret-input" name="fb_app_secret" autoComplete="off" spellCheck={false} data-lpignore="true" data-1p-ignore placeholder="32 letters / numbers" value={f.appSecret}
+              onChange={(e) => setF({ ...f, appSecret: e.target.value.trim() })} hint={f.appSecret && !secretOk ? 'The App secret is 32 letters and numbers from App settings → Basic – not your Facebook password.' : ''} />
           </div>
-          <Btn busy={busy} disabled={!f.appId || !f.appSecret} onClick={async () => { if (await run(() => put('/admin/agent', { appId: f.appId, appSecret: f.appSecret }), 'Saved – now tap Continue with Facebook')) onDone(); }}>Save</Btn>
+          <Btn busy={busy} disabled={!idOk || !secretOk} onClick={async () => { if (await run(() => put('/admin/agent', { appId: f.appId, appSecret: f.appSecret }), 'Saved – now tap Continue with Facebook')) onDone(); }}>Save</Btn>
         </li>
       </ol>
       <div className="tiny t-muted">Keep the app in <b>Development</b> mode: you (the app’s admin) can post to your own page without Facebook’s app review. Your password is never asked here.</div>
@@ -738,8 +742,8 @@ export function AdminAgentSettings({ Section }) {
 
       <b className="small">Facebook app (Meta for Developers)</b>
       <div className="row2 mt-s">
-        <Input label="App ID" inputMode="numeric" value={f.appId} onChange={(e) => setF({ ...f, appId: e.target.value.trim() })} />
-        <Input label={'App secret' + (d.meta.hasSecret ? ' – saved ✓' : '')} type="password" autoComplete="off" placeholder={d.meta.hasSecret ? '•••••••• (type to replace)' : ''} value={f.appSecret} onChange={(e) => setF({ ...f, appSecret: e.target.value })} />
+        <Input label="App ID" inputMode="numeric" name="fb_app_id" autoComplete="off" data-lpignore="true" data-1p-ignore value={f.appId} onChange={(e) => setF({ ...f, appId: e.target.value.trim() })} />
+        <Input label={'App secret' + (d.meta.hasSecret ? ' – saved ✓' : '')} type="text" className="secret-input" name="fb_app_secret" spellCheck={false} data-lpignore="true" data-1p-ignore autoComplete="off" placeholder={d.meta.hasSecret ? '•••••••• (type to replace)' : ''} value={f.appSecret} onChange={(e) => setF({ ...f, appSecret: e.target.value })} />
       </div>
       <div className="row2">
         <Input label="Graph API version" value={f.graphVersion} onChange={(e) => setF({ ...f, graphVersion: e.target.value })} />

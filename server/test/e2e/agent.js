@@ -125,7 +125,7 @@ async function productPhoto(browser, label, hue) {
   await page.waitForSelector('text=Switch on “Continue with Facebook”');
   const fs = page.locator('.fb-setup');
   await fs.getByLabel('App ID').fill('123456789012');
-  await fs.getByLabel('App secret').fill('test-app-secret-1234');
+  await fs.getByLabel('App secret').fill('0123456789abcdef0123456789abcdef');
   await fs.getByRole('button', { name: 'Save' }).click();
   await page.waitForSelector('button:has-text("Continue with Facebook")');
   await shot(page, '07b-connections-ready');
