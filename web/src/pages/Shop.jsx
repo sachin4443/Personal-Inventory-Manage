@@ -37,6 +37,33 @@ export function useCart(slug) {
   };
 }
 
+/* every shop's cart together (home page with every partner): each item goes to its own shop's cart; each shop gets its own order */
+const cartSlugs = () => { const out = []; try { for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (key && key.startsWith('sh_cart_')) out.push(key.slice(8)); } } catch (e) { /* ignore */ } return out.sort(); };
+export function useAllCarts() {
+  const [, setV] = useState(0);
+  const bump = () => setV((x) => x + 1);
+  useEffect(() => {
+    const on = (e) => { if (!e.key || e.key.startsWith('sh_cart_')) bump(); };
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  }, []);
+  const carts = cartSlugs().map((slug) => ({ slug, lines: readCart(slug) })).filter((c) => c.lines.length);
+  const lines = carts.flatMap((c) => c.lines.map((l) => ({ ...l, shop: c.slug })));
+  const write = (slug, c) => { try { if (c.length) localStorage.setItem(cartKey(slug), JSON.stringify(c)); else localStorage.removeItem(cartKey(slug)); } catch (e) { /* ignore */ } bump(); };
+  return {
+    carts, cart: lines, count: lines.reduce((s, l) => s + l.qty, 0),
+    has: (i) => lines.some((l) => l.id === i.id && l.shop === i.shop),
+    add(item, qty = 1) {
+      const c = readCart(item.shop); const ex = c.find((l) => l.id === item.id);
+      const max = Math.max(1, Math.floor(item.stock || 1));
+      if (ex) ex.qty = Math.min(max, ex.qty + qty); else c.push({ id: item.id, qty: Math.min(max, qty), name: item.name, price: item.price, photo: item.photos?.[0] || null, code: item.code, stock: item.stock });
+      write(item.shop, c);
+    },
+    remove(slug, id) { write(slug, readCart(slug).filter((l) => l.id !== id)); },
+    setQty(slug, id, qty) { write(slug, readCart(slug).map((l) => (l.id === id ? { ...l, qty: Math.max(1, Math.min(Math.floor(l.stock || qty), qty)) } : l))); }
+  };
+}
+
 export const money = (n, cur = '₹') => cur + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 export const photoUrl = (slug, id, full) => `/api/shop/${slug}/photo/${id}${full ? '?full=1' : ''}`;
 

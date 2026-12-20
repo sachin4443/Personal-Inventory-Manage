@@ -277,7 +277,8 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   assert.equal((await owner.get('/api/items?shop=0')).data.length, 1);
   await owner.post('/api/items/bulk-shop', { ids: [ids.note], inShop: true });
   const home = await anon.get('/', { raw: true });
-  assert.match(home.buf.toString(), /og:title" content="Sita Coins"/);
+  assert.match(home.buf.toString(), /og:title" content="369numis"/, 'home page = every partner: the site name');
+  assert.match((await anon.get('/shop/sita-coins', { raw: true })).buf.toString(), /og:title" content="Sita Coins"/);
   assert.equal((await owner.put('/api/admin/site', { homeShop: 'nope-shop' })).status, 400);
   assert.equal((await owner.put('/api/admin/site', { storefront: false })).ok, true);
   assert.equal((await anon.get('/api/shop')).data.slug, null);

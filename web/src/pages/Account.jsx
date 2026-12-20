@@ -156,19 +156,29 @@ function PartnerBanner({ invite }) {
   );
 }
 
-export function PartnerSheet({ onClose }) {
+export function PartnerSheet({ onClose, planId: plan0 = '' }) {
   const { me, acceptMe } = useApp();
   const p = me.partner?.status === 'pending' ? me.partner : null;
-  const [f, setF] = useState({ name: p?.business_name || '', phone: p?.phone || me.user.phone || '', city: p?.city || '', note: p?.note || '' });
+  const [f, setF] = useState({ name: p?.business_name || '', phone: p?.phone || me.user.phone || '', city: p?.city || '', note: p?.note || '', planId: String(plan0 || p?.plan_id || '') });
+  const plans = useLoad(() => get('/market/plans'), []);
   const [busy, run] = useAction();
   return (
     <Sheet title="Become a partner" onClose={onClose} footer={
-      <Btn className="block" busy={busy} disabled={!f.name.trim()} onClick={async () => { const m = await run(() => post('/auth/businesses', f), 'Request sent to the admin'); if (m) { acceptMe(m); onClose(); } }}>{p ? 'Update request' : 'Send request'}</Btn>}>
+      <Btn className="block" busy={busy} disabled={!f.name.trim()} onClick={async () => { const m = await run(() => post('/auth/businesses', { ...f, planId: f.planId ? Number(f.planId) : undefined }), 'Request sent to the admin'); if (m) { acceptMe(m); onClose(); } }}>{p ? 'Update request' : 'Send request'}</Btn>}>
       <p className="small t-muted" style={{ marginTop: 0 }}>Your business opens after the main admin approves it. You will get an email.</p>
       <Input label="Business / shop name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoFocus />
       <Input label="Mobile number" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} />
       <Input label="City" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} maxLength={80} />
       <Input label="What do you sell? (optional)" as="textarea" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={300} />
+      {(plans.data?.plans || []).length > 0 && (
+        <div className="field"><label htmlFor="ps-plan">Plan</label>
+          <select id="ps-plan" className="input" value={f.planId} onChange={(e) => setF({ ...f, planId: e.target.value })}>
+            <option value="">Decide later</option>
+            {plans.data.plans.map((x) => <option key={x.id} value={x.id}>{x.name} · ₹{Number(x.price).toLocaleString('en-IN')} / {x.days} days{x.max_products ? ` · ${x.max_products} products` : ''}</option>)}
+          </select>
+          <div className="hint">The admin starts the plan when your business is approved.</div>
+        </div>
+      )}
     </Sheet>
   );
 }

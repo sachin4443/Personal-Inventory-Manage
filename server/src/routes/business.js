@@ -96,6 +96,53 @@ module.exports = function businessRoutes(cfg) {
     return { ...row, shop_url: `${cfg.publicUrl}/shop/${row.shop_slug}` };
   }));
 
+  /* ---------------- shop logo (shown with the partner's products on the home page) ---------------- */
+  const logoFile = (id) => require('./shop').shopLogoFile(cfg, id);
+  r.put('/business/logo', requireBiz('owner'), h(async (req) => {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
+    if (!m) throw bad('Choose a logo (JPG or PNG).');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 600 * 1024) throw bad('The logo is too big.');
+    const ok = (buf[0] === 0xff && buf[1] === 0xd8) || buf.slice(0, 4).toString('hex') === '89504e47' || buf.slice(8, 12).toString() === 'WEBP';
+    if (!ok) throw bad('This file is not a picture.');
+    const f = logoFile(req.biz.id);
+    require('fs').mkdirSync(require('path').dirname(f), { recursive: true });
+    require('fs').writeFileSync(f, buf);
+    const row = await db.one('UPDATE businesses SET logo_version = logo_version + 1 WHERE id = $1 RETURNING *', [req.biz.id]);
+    await activity.log(req, 'business.logo', '', '');
+    return { ...row, shop_url: `${cfg.publicUrl}/shop/${row.shop_slug}` };
+  }));
+  r.delete('/business/logo', requireBiz('owner'), h(async (req) => {
+    require('fs').rmSync(logoFile(req.biz.id), { force: true });
+    const row = await db.one('UPDATE businesses SET logo_version = 0 WHERE id = $1 RETURNING *', [req.biz.id]);
+    return { ...row, shop_url: `${cfg.publicUrl}/shop/${row.shop_slug}` };
+  }));
+
+  /* ---------------- my plan (subscription) ---------------- */
+  r.get('/plan', requireBiz('viewer'), h(async (req) => {
+    const plans = require('../services/plans');
+    return { ...(await plans.statusFor(req.biz.id)), plans: (await plans.listPlans()).map(({ partners, created_at, ...p }) => p) };
+  }));
+  r.post('/plan/request', requireBiz('owner'), h(async (req) => {
+    const plans = require('../services/plans');
+    const planId = v.id((req.body || {}).planId, 'plan');
+    const plan = await db.one('SELECT id, name, price, days FROM plans WHERE id = $1 AND active', [planId]);
+    if (!plan) throw bad('This plan is not available.');
+    const note = v.str((req.body || {}).note, { field: 'Note', max: 300 });
+    await db.q(`INSERT INTO plan_requests(business_id, plan_id, user_id, note) VALUES ($1,$2,$3,$4)
+      ON CONFLICT (business_id) WHERE status = 'pending' DO UPDATE SET plan_id = EXCLUDED.plan_id, note = EXCLUDED.note, user_id = EXCLUDED.user_id, created_at = now()`, [req.biz.id, planId, req.user.id, note]);
+    const admins = await db.many(`SELECT id, email FROM users WHERE is_admin AND status = 'active'`);
+    const title = `⭐ ${req.biz.name} wants the plan "${plan.name}"`;
+    const body = `${req.user.name || req.user.email} asked for ${plan.name} (${req.biz.currency || '₹'}${Number(plan.price).toLocaleString('en-IN')}, ${plan.days} days).${note ? ' Note: ' + note : ''} Give it in Admin → Partners & plans.`;
+    for (const a of admins) await db.q('INSERT INTO notifications(user_id, title, body, link) VALUES ($1,$2,$3,$4)', [a.id, title, body, '/admin/market']);
+    try {
+      const mailer = require('../services/mailer');
+      if (admins.length && await mailer.isConfigured()) await mailer.send({ to: admins.map((a) => a.email).join(', '), subject: title, text: body, html: await mailer.layout('Plan request', `<p>${mailer.esc(body)}</p>`) });
+    } catch (e) { /* ignore */ }
+    await activity.log(req, 'plan.request', plan.name, '');
+    return plans.statusFor(req.biz.id);
+  }));
+
   /* ---------------- team ---------------- */
   r.get('/team', requireBiz('viewer'), h(async (req) => ({
     members: await db.many(`SELECT u.id, u.email, u.name, m.role, m.created_at, u.last_login_at FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.business_id = $1 ORDER BY (m.role='owner') DESC, u.name`, [req.biz.id]),

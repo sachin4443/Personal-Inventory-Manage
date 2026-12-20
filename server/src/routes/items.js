@@ -126,6 +126,7 @@ async function newCode(c, bizId, categoryName, region, prefixes) {
 }
 
 async function createItem(c, bizId, userId, b, opts = {}) {
+  await require('../services/plans').checkLimit(c, bizId, 1);
   const o = itemInput(b, false);
   await checkCategories(c, bizId, o, null);
   const catName = o.category_id ? ((await c.one('SELECT name FROM categories WHERE id = $1', [o.category_id])) || {}).name : '';

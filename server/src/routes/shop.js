@@ -45,7 +45,8 @@ async function shopBySlug(slug) {
   if (!b || !b.shop_enabled) throw notFound('This shop is closed.');
   return b;
 }
-const shopInfo = (b, cfg) => ({ slug: b.shop_slug, name: b.name, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
+const shopLogoFile = (cfg, id) => path.join(cfg.dataDir, 'shoplogos', `${Number(id)}.img`);
+const shopInfo = (b, cfg) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
   note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}` });
 const shopItem = (i) => ({ ...i, price: i.sale_price, inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined });
 
@@ -80,6 +81,38 @@ const STATUS_TEXT = { new: 'waiting for confirmation', confirmed: 'confirmed', s
 const pdfName = (n) => `${String(n).replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`;
 const button = (href, text) => `<p><a href="${mailer.esc(href)}" style="display:inline-block;background:#1F4FD8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">${mailer.esc(text)}</a></p>`;
 const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+
+/** The home page: every partner's published products together (GET /api/market). */
+function marketRoutes(cfg) {
+  const r = express.Router();
+  const plans = require('../services/plans');
+  r.get('/', h(async (req) => {
+    limit(req, 'shop:' + req.ip, 240, 60e3);
+    const m = await settings.get('market');
+    const site = await settings.get('site');
+    if (site.storefront === false || m.enabled === false) return { enabled: false };
+    const shops = await plans.marketShops();
+    if (!shops.length) return { enabled: true, shops: [], items: [], categories: [], subcategories: {} };
+    const items = await plans.marketItems(shops, m.order);
+    const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort();
+    const subcategories = {};
+    for (const i of items) if (i.category && i.subcategory) { const l = (subcategories[i.category] = subcategories[i.category] || []); if (!l.includes(i.subcategory)) l.push(i.subcategory); }
+    for (const k of Object.keys(subcategories)) subcategories[k].sort();
+    const s = await settings.all();
+    return {
+      enabled: true, order: m.order, name: s.branding.appName, tagline: s.branding.tagline,
+      shops: shops.map((b) => ({ ...plans.shopCard(b), whatsapp: b.whatsapp, phone: b.phone, address: b.address })).filter((b) => b.products > 0),
+      categories, subcategories, items
+    };
+  }));
+  // plans shown under "Become a partner" (anyone)
+  r.get('/plans', h(async () => {
+    const m = await settings.get('market');
+    if (m.showPlans === false) return { plans: [] };
+    return { plans: (await plans.listPlans()).map(({ partners, created_at, ...p }) => p) };
+  }));
+  return r;
+}
 
 module.exports = function shopRoutes(cfg) {
   const r = express.Router();
@@ -151,6 +184,17 @@ module.exports = function shopRoutes(cfg) {
     const it = await db.one(`SELECT ${SHOP_ITEM} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, v.id(req.params.id)]);
     if (!it) throw notFound('This product is no longer available.');
     return { shop: shopInfo(b, cfg), item: shopItem(it) };
+  }));
+
+  // the partner's shop logo (Business details → Shop logo)
+  r.get('/:slug/logo', h(async (req, res) => {
+    const b = await shopBySlug(req.params.slug);
+    const f = shopLogoFile(cfg, b.id);
+    if (!b.logo_version || !fs.existsSync(f)) throw notFound();
+    const buf = fs.readFileSync(f);
+    res.setHeader('Content-Type', buf[0] === 0x89 ? 'image/png' : buf.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.end(buf);
   }));
 
   r.get('/:slug/photo/:fileId', h(async (req, res) => {
@@ -448,3 +492,5 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
   return r;
 };
 module.exports.homeShopSlug = homeShopSlug;
+module.exports.marketRoutes = marketRoutes;
+module.exports.shopLogoFile = shopLogoFile;

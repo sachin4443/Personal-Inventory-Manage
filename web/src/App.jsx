@@ -17,7 +17,9 @@ import { ProfilePage, SecurityPage, BusinessPage, TeamPage, DataPage } from './p
 import AdminPage, { AdminUsers, AdminBusinesses, AdminAnalytics, AdminPartners } from './pages/Admin';
 import { ShopCart, MyOrders } from './pages/Shop';
 import Account from './pages/Account';
-import { Storefront, StoreHome } from './pages/Store';
+import { StoreHome, ShopOrMarket } from './pages/Store';
+import { AllCartsPage, BecomePartnerPage, MyPlanPage } from './pages/Market';
+import { AdminMarket } from './pages/AdminMarket';
 import { OrdersPage, OrderDetail } from './pages/Orders';
 import PublicCatalog from './pages/Public';
 import { AgentPage, PostEditor, PostDetail, ConnectionsPage, ApprovePostPage, AgentConnectedPage } from './pages/Agent';
@@ -57,7 +59,7 @@ function useTrack() {
 
 function StoreRoute() {
   const { slug, id } = useParams();
-  return <Storefront slug={slug} productId={id} />;
+  return <ShopOrMarket key={id ? 'p' : slug} slug={slug} productId={id} />;
 }
 
 function MyOrdersRedirect() {
@@ -98,6 +100,8 @@ export default function App() {
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it
     if (loc.pathname === '/') return <StoreHome fallback={<Login />} />;
+    if (loc.pathname === '/cart') return <AllCartsPage />;
+    if (loc.pathname === '/partner') return <BecomePartnerPage />;
     return <Login />;
   }
   if (!me.business) {
@@ -106,6 +110,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<StoreHome fallback={<Account />} />} />
         <Route path="/account" element={<Account />} />
+        <Route path="/cart" element={<AllCartsPage />} />
+        <Route path="/partner" element={<BecomePartnerPage />} />
         <Route path="/account/:tab" element={<Account />} />
         <Route path="/account/:tab/:id" element={<Account />} />
         <Route path="/my-orders" element={<Navigate to="/account/orders" replace />} />
@@ -145,6 +151,9 @@ export default function App() {
       <Route path="/reports" element={<ReportsPage />} />
       <Route path="/reports/:type" element={<ReportView />} />
       <Route path="/more" element={<MorePage />} />
+      <Route path="/cart" element={<AllCartsPage />} />
+      <Route path="/partner" element={<BecomePartnerPage />} />
+      <Route path="/settings/plan" element={<MyPlanPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/categories" element={<CategoriesPage />} />
       <Route path="/links" element={<LinksPage />} />
@@ -159,6 +168,8 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
       {me.user.is_admin && <Route path="/admin/businesses" element={<AdminBusinesses />} />}
       {me.user.is_admin && <Route path="/admin/partners" element={<AdminPartners />} />}
+      {me.user.is_admin && <Route path="/admin/market" element={<AdminMarket />} />}
+      {me.user.is_admin && <Route path="/admin/market/:tab" element={<AdminMarket />} />}
       {me.user.is_admin && <Route path="/admin/activity" element={<ActivityPage admin />} />}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

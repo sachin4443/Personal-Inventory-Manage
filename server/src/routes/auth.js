@@ -112,6 +112,7 @@ module.exports = function authRoutes(cfg) {
       payload.phone = v.str(req.body.phone, { field: 'Phone', max: 20 });
       payload.city = customer ? '' : v.str(req.body.city, { field: 'City', max: 80 });
       payload.note = customer ? '' : v.str(req.body.note, { field: 'Note', max: 300 });
+      payload.planId = customer || !req.body.planId ? null : v.id(req.body.planId, 'plan');
     }
     const last = await db.one(`SELECT created_at FROM otp_codes WHERE email = $1 AND purpose = $2 ORDER BY id DESC LIMIT 1`, [email, purpose]);
     if (last && Date.now() - new Date(last.created_at).getTime() < 30e3) throw tooMany('Please wait 30 seconds before asking for a new code.');
@@ -152,7 +153,7 @@ module.exports = function authRoutes(cfg) {
         if (wantsBusiness && first) await biz.createBusiness(c, u.id, otp.payload.businessName || otp.payload.name || 'My Business', { email });
         else if (wantsBusiness) {
           if (!accepted) await c.q(`UPDATE users SET account_type = 'customer' WHERE id = $1`, [u.id]);
-          u.partnerRequest = await partners.create(c, u.id, { businessName: otp.payload.businessName || otp.payload.name || 'My Business', phone: otp.payload.phone, city: otp.payload.city, note: otp.payload.note });
+          u.partnerRequest = await partners.create(c, u.id, { businessName: otp.payload.businessName || otp.payload.name || 'My Business', phone: otp.payload.phone, city: otp.payload.city, note: otp.payload.note, planId: otp.payload.planId || null });
         }
         return u;
       });
@@ -400,7 +401,7 @@ module.exports = function authRoutes(cfg) {
 
   r.post('/businesses', requireAuth, h(async (req) => {
     const name = v.str(req.body.name, { field: 'Business name', max: 120, required: true });
-    const extra = { businessName: name, phone: v.str(req.body.phone, { field: 'Phone', max: 20 }), city: v.str(req.body.city, { field: 'City', max: 80 }), note: v.str(req.body.note, { field: 'Note', max: 300 }) };
+    const extra = { businessName: name, phone: v.str(req.body.phone, { field: 'Phone', max: 20 }), city: v.str(req.body.city, { field: 'City', max: 80 }), note: v.str(req.body.note, { field: 'Note', max: 300 }), planId: req.body.planId ? v.id(req.body.planId, 'plan') : null };
     const pending = await db.tx(async (c) => {
       // a new partner waits for the site admin; admins and existing owners can open more businesses at once
       if (await partners.needsApproval(c, req.user)) return partners.create(c, req.user.id, extra);

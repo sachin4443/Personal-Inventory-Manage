@@ -201,6 +201,7 @@ export default function AdminPage() {
 
         <div className="section-title"><h2>Manage</h2></div>
         <div className="list">
+          <button className="row" onClick={() => nav('/admin/market')}><div className="icon-circle c-orange"><Crown size={18} /></div><div className="grow"><div className="title">Partners & plans</div><div className="sub">Home page order with preview, plans, product limits, report</div></div>{s.data?.planRequests > 0 && <span className="pill orange">{s.data.planRequests} plan request{s.data.planRequests === 1 ? '' : 's'}</span>}<ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/partners')}><div className="icon-circle c-orange"><Handshake size={18} /></div><div className="grow"><div className="title">Partner requests</div><div className="sub">Approve new businesses before they get access</div></div>{s.data?.pendingPartners > 0 && <span className="pill orange">{s.data.pendingPartners} waiting</span>}<ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/analytics')}><div className="icon-circle c-green"><BarChart3 size={18} /></div><div className="grow"><div className="title">Website analytics</div><div className="sub">Visitors, visits, registrations, orders</div></div><ChevronRight size={18} className="t-muted" /></button>
           <button className="row" onClick={() => nav('/admin/users')}><div className="icon-circle c-blue"><Users size={18} /></div><div className="grow"><div className="title">Users</div><div className="sub">Disable accounts, make admins</div></div><ChevronRight size={18} className="t-muted" /></button>
@@ -321,6 +322,7 @@ export function AdminPartners() {
                 <><dt>Mobile</dt><dd>{p.phone || p.user_phone || '—'}</dd></>
                 {p.city && <><dt>City</dt><dd>{p.city}</dd></>}
                 {p.note && <><dt>Note</dt><dd>{p.note}</dd></>}
+                {p.plan_name && <><dt>Plan</dt><dd>{p.plan_name} · ₹{Number(p.plan_price).toLocaleString('en-IN')} / {p.plan_days} days</dd></>}
                 {p.status === 'rejected' && p.reason && <><dt>Reason</dt><dd>{p.reason}</dd></>}
                 {p.status === 'approved' && <><dt>Business</dt><dd>{p.business || p.business_name}</dd></>}
               </dl>
@@ -342,16 +344,27 @@ export function AdminPartners() {
 function PartnerDecision({ p, kind, onClose, onDone }) {
   const [name, setName] = useState(p.business_name);
   const [reason, setReason] = useState('');
+  const [planId, setPlanId] = useState(String(p.plan_id || ''));
+  const [paid, setPaid] = useState(false);
+  const plans = useLoad(() => get('/admin/plans'), []);
   const [busy, run] = useAction();
   const approve = kind === 'approve';
   return (
     <Sheet title={approve ? 'Approve partner' : 'Reject request'} onClose={onClose} footer={
       <Btn className={'block' + (approve ? ' green' : ' danger')} busy={busy} disabled={approve && !name.trim()} onClick={async () => {
-        if (await run(() => post(`/admin/partners/${p.id}/${kind}`, approve ? { businessName: name } : { reason }), approve ? 'Approved – the business is open' : 'Rejected')) onDone();
+        if (await run(() => post(`/admin/partners/${p.id}/${kind}`, approve ? { businessName: name, planId: planId ? Number(planId) : undefined, paid } : { reason }), approve ? 'Approved – the business is open' : 'Rejected')) onDone();
       }}>{approve ? 'Approve & open the business' : 'Reject'}</Btn>}>
       <p className="small" style={{ marginTop: 0 }}><b>{p.name}</b> ({p.email})</p>
       {approve
-        ? <><Input label="Business name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /><p className="small t-muted">They become the owner of this business and get an email. They can add their own staff later.</p></>
+        ? <><Input label="Business name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+          <div className="field"><label htmlFor="pd-plan">Plan</label>
+            <select id="pd-plan" className="input" value={planId} onChange={(e) => setPlanId(e.target.value)}>
+              <option value="">No plan now (give one later)</option>
+              {(plans.data || []).filter((x) => x.active || String(x.id) === planId).map((x) => <option key={x.id} value={x.id}>{x.name} · ₹{Number(x.price).toLocaleString('en-IN')} · {x.days} days · {x.max_products || 'no'} limit{String(x.id) === String(p.plan_id) ? ' (asked for)' : ''}</option>)}
+            </select>
+          </div>
+          {planId && <Switch checked={paid} onChange={setPaid} label="Payment received" />}
+          <p className="small t-muted">They become the owner of this business and get an email. They can add their own staff later.</p></>
         : <Input label="Reason (sent to them, optional)" as="textarea" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />}
     </Sheet>
   );

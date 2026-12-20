@@ -43,7 +43,8 @@ module.exports = function adminRoutes(cfg) {
       shops: await db.many(`SELECT id, name, shop_slug, shop_enabled FROM businesses ORDER BY id`),
       smtp: { ...smtp, hasPassword: !!passEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
       mailConfigured: await mailer.isConfigured(),
-      pendingPartners: Number((await db.one(`SELECT count(*)::int AS n FROM partner_requests WHERE status = 'pending'`)).n)
+      pendingPartners: Number((await db.one(`SELECT count(*)::int AS n FROM partner_requests WHERE status = 'pending'`)).n),
+      planRequests: Number((await db.one(`SELECT count(*)::int AS n FROM plan_requests WHERE status = 'pending'`)).n)
     };
   }));
 
@@ -233,8 +234,10 @@ module.exports = function adminRoutes(cfg) {
   /* ---- partner (business) requests: nobody gets a business until the admin approves ---- */
   r.get('/partners', h((req) => require('../services/partners').list(v.oneOf(req.query.status, ['', 'pending', 'approved', 'rejected'], { field: 'status', def: '' }))));
   r.post('/partners/:id/approve', h(async (req) => {
-    const name = v.str(req.body && req.body.businessName, { field: 'Business name', max: 120 });
-    const row = await require('../services/partners').approve(req.user.id, v.id(req.params.id), name);
+    const b = req.body || {};
+    const name = v.str(b.businessName, { field: 'Business name', max: 120 });
+    const plan = b.planId ? { planId: v.id(b.planId, 'plan'), paid: v.bool(b.paid, false) } : null;
+    const row = await require('../services/partners').approve(req.user.id, v.id(req.params.id), name, plan);
     if (!row) throw notFound();
     if (row.already) throw bad(`This request is already ${row.status}.`);
     await activity.log(req, 'admin.partner.approve', row.business_name, '', null);
@@ -253,6 +256,8 @@ module.exports = function adminRoutes(cfg) {
       (SELECT count(*)::int FROM items i WHERE i.business_id = b.id) AS items,
       (SELECT count(*)::int FROM txns t WHERE t.business_id = b.id) AS bills
     FROM businesses b JOIN users u ON u.id = b.owner_user_id ORDER BY b.id`)));
+
+  require('./market-admin').mount(r, cfg);
 
   r.get('/analytics', h((req) => require('./analytics').adminAnalytics(req)));
   r.get('/system', h(async () => {

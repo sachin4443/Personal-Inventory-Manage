@@ -1,3 +1,4 @@
+import { ShopLogoPicker } from './Market';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { KeyRound, Fingerprint, Smartphone, Monitor, Trash2, LogOut, Mail, UserPlus, Users, Database, Download, Upload, RotateCcw, AlertTriangle, Plus, Sun, Moon, Laptop, FileSpreadsheet, Building2 } from 'lucide-react';
@@ -256,6 +257,7 @@ export function BusinessPage() {
             </div>
             <div className="section-title"><h2>Online shop</h2></div>
             <div className="card pad">
+              {b.data && <ShopLogoPicker biz={b.data} onChange={(x) => b.setData(x)} />}
               <Switch label="Shop is open" hint="Customers can see your active items with a photo link and order online." checked={f.shopEnabled} onChange={(x) => setF({ ...f, shopEnabled: x })} />
               <Input label="Shop link" value={f.shopSlug} onChange={(e) => setF({ ...f, shopSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} maxLength={40} hint={`${location.origin}/shop/${f.shopSlug}`} />
               <Input label="Message on the shop page" as="textarea" value={f.shopNote} onChange={set('shopNote')} maxLength={500} placeholder="e.g. Free delivery above ₹999. Payment by UPI." />

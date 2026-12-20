@@ -8,7 +8,7 @@ const biz = require('./business');
 let publicUrl = '';
 function init(cfg) { publicUrl = cfg.publicUrl || ''; }
 
-const COLS = 'id, business_name, phone, city, note, status, reason, business_id, created_at, decided_at';
+const COLS = 'id, business_name, phone, city, note, status, reason, business_id, plan_id, created_at, decided_at';
 
 /** Latest request of a user (or null). */
 async function mine(userId) {
@@ -23,10 +23,11 @@ async function needsApproval(c, user) {
 }
 
 /** Creates (or updates the pending) request inside transaction c. */
-async function create(c, userId, { businessName, phone = '', city = '', note = '' }) {
+async function create(c, userId, { businessName, phone = '', city = '', note = '', planId = null }) {
+  if (planId && !await c.one('SELECT 1 FROM plans WHERE id = $1 AND active', [planId])) planId = null;
   const open = await c.one(`SELECT id FROM partner_requests WHERE user_id = $1 AND status = 'pending'`, [userId]);
-  if (open) return c.one(`UPDATE partner_requests SET business_name = $2, phone = $3, city = $4, note = $5 WHERE id = $1 RETURNING ${COLS}`, [open.id, businessName, phone, city, note]);
-  return c.one(`INSERT INTO partner_requests(user_id, business_name, phone, city, note) VALUES ($1,$2,$3,$4,$5) RETURNING ${COLS}`, [userId, businessName, phone, city, note]);
+  if (open) return c.one(`UPDATE partner_requests SET business_name = $2, phone = $3, city = $4, note = $5, plan_id = COALESCE($6, plan_id) WHERE id = $1 RETURNING ${COLS}`, [open.id, businessName, phone, city, note, planId]);
+  return c.one(`INSERT INTO partner_requests(user_id, business_name, phone, city, note, plan_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING ${COLS}`, [userId, businessName, phone, city, note, planId]);
 }
 
 /** Tells the site admins (bell + email). Never throws. */
@@ -60,7 +61,7 @@ async function tellUser(userId, approved, row) {
   } catch (e) { /* ignore */ }
 }
 
-async function approve(adminId, id, name) {
+async function approve(adminId, id, name, plan = null) {
   const row = await db.tx(async (c) => {
     const r = await c.one(`SELECT * FROM partner_requests WHERE id = $1 FOR UPDATE`, [id]);
     if (!r) return null;
@@ -68,10 +69,14 @@ async function approve(adminId, id, name) {
     const u = await c.one('SELECT * FROM users WHERE id = $1', [r.user_id]);
     const b = await biz.createBusiness(c, u.id, name || r.business_name, { email: u.email, phone: r.phone || u.phone });
     await c.q(`UPDATE users SET account_type = 'business' WHERE id = $1`, [u.id]);
+    if (plan) await require('./plans').assign(c, adminId, b.id, plan.planId, { paid: plan.paid });
     return c.one(`UPDATE partner_requests SET status = 'approved', business_name = $2, business_id = $3, decided_by = $4, decided_at = now() WHERE id = $1 RETURNING ${COLS}, user_id`,
       [id, name || r.business_name, b.id, adminId]);
   });
-  if (row && !row.already) await tellUser(row.user_id, true, row);
+  if (row && !row.already) {
+    await tellUser(row.user_id, true, row);
+    if (plan) { const sub = await require('./plans').current(null, row.business_id); if (sub) await require('./plans').tellOwner(row.business_id, sub, publicUrl); }
+  }
   return row;
 }
 
@@ -82,8 +87,8 @@ async function reject(adminId, id, reason) {
 }
 
 async function list(status) {
-  return db.many(`SELECT p.${COLS.split(', ').join(', p.')}, u.id AS user_id, u.email, u.name, u.phone AS user_phone, u.created_at AS user_created_at, b.name AS business
-    FROM partner_requests p JOIN users u ON u.id = p.user_id LEFT JOIN businesses b ON b.id = p.business_id
+  return db.many(`SELECT p.${COLS.split(', ').join(', p.')}, pl.name AS plan_name, pl.price AS plan_price, pl.days AS plan_days, u.id AS user_id, u.email, u.name, u.phone AS user_phone, u.created_at AS user_created_at, b.name AS business
+    FROM partner_requests p JOIN users u ON u.id = p.user_id LEFT JOIN businesses b ON b.id = p.business_id LEFT JOIN plans pl ON pl.id = p.plan_id
     WHERE ($1 = '' OR p.status = $1) ORDER BY (p.status = 'pending') DESC, p.id DESC LIMIT 500`, [status || '']);
 }
 

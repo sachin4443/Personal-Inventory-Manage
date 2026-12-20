@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, User, Store, Phone, KeyRound, Fingerprint, ArrowLeft, Delete, ShieldCheck, ShoppingBag, Briefcase, MapPin, Clock } from 'lucide-react';
 import { startAuthentication } from '@simplewebauthn/browser';
-import { post } from '../api';
+import { post, get } from '../api';
 import { useApp } from '../store';
-import { Btn, Input, OtpInput, useToast, KeepSignedIn } from '../ui';
+import { Btn, Input, OtpInput, useToast, KeepSignedIn, useLoad } from '../ui';
 import { bio, isApp, webauthnSupported } from '../native';
 import { CustomerAuth } from './Shop';
 import { UserAvatar } from '../components';
@@ -19,14 +19,18 @@ export default function Login() {
   const { settings, acceptMe } = useApp();
   const toast = useToast();
   const setup = !!settings?.setup;
-  const [mode, setMode] = useState(setup ? 'register' : lastEmail() ? 'login' : (settings?.auth?.registrationOpen ? 'register' : 'login'));
-  const [step, setStep] = useState(() => (!settings?.setup && quickReady(settings?.auth || {}) ? 'quick' : 'start')); // quick | start | otp | pin
+  const [mode, setMode] = useState(setup ? 'register' : new URLSearchParams(window.location.search).get('partner') ? 'register' : lastEmail() ? 'login' : (settings?.auth?.registrationOpen ? 'register' : 'login'));
+  const [step, setStep] = useState(() => (!settings?.setup && !new URLSearchParams(window.location.search).get('partner') && quickReady(settings?.auth || {}) ? 'quick' : 'start')); // quick | start | otp | pin
   const [email, setEmail] = useState(lastEmail());
   const [name, setName] = useState('');
   const [bizName, setBizName] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
-  const [who, setWhoState] = useState(() => { try { return localStorage.getItem('sh_login_who') || (isApp() ? 'partner' : 'customer'); } catch (e) { return 'customer'; } });
+  // "Become a partner" → a plan: /login?partner=1&plan=3
+  const qs = new URLSearchParams(window.location.search);
+  const [planId, setPlanId] = useState(() => qs.get('plan') || '');
+  const plansList = useLoad(() => (qs.get('partner') || qs.get('plan') ? get('/market/plans') : Promise.resolve({ plans: [] })), []);
+  const [who, setWhoState] = useState(() => { if (new URLSearchParams(window.location.search).get('partner')) return 'partner'; try { return localStorage.getItem('sh_login_who') || (isApp() ? 'partner' : 'customer'); } catch (e) { return 'customer'; } });
   const setWho = (w) => { setWhoState(w); try { localStorage.setItem('sh_login_who', w); } catch (e) { /* ignore */ } };
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState('');
@@ -50,7 +54,7 @@ export default function Login() {
 
   const sendCode = () => run(async () => {
     const purpose = mode === 'register' ? 'register' : 'login';
-    const r = await post('/auth/otp/send', { email, purpose, name, businessName: bizName, phone, city });
+    const r = await post('/auth/otp/send', { email, purpose, name, businessName: bizName, phone, city, planId: mode === 'register' && planId ? Number(planId) : undefined });
     setStep('otp'); setCode(''); setTimer(r.resendAfter || 30);
     setSentTo(r.to || email);
     toast(`Code sent to ${r.to || email}`, 'ok');
@@ -188,6 +192,15 @@ export default function Login() {
             <Input icon={Phone} label="Mobile" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
             <Input icon={MapPin} label="City (optional)" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} />
             <Input icon={Mail} label="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} required />
+            {!setup && (plansList.data?.plans || []).length > 0 && (
+              <div className="field"><label htmlFor="reg-plan">Plan</label>
+                <select id="reg-plan" className="input" value={planId} onChange={(e) => setPlanId(e.target.value)}>
+                  <option value="">Decide later</option>
+                  {plansList.data.plans.map((p) => <option key={p.id} value={p.id}>{p.name} · ₹{Number(p.price).toLocaleString('en-IN')} / {p.days} days{p.max_products ? ` · ${p.max_products} products` : ''}</option>)}
+                </select>
+                <div className="hint">The admin starts the plan when your business is approved.</div>
+              </div>
+            )}
             <Btn className="block" busy={busy} type="submit" disabled={!email || !name}><ShieldCheck size={18} />{setup ? 'Verify email & register' : 'Verify email & send request'}</Btn>
           </form>
         )}

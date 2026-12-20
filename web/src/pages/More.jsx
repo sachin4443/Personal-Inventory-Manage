@@ -61,9 +61,11 @@ export default function MorePage() {
           <Row icon={Shield} c="c-green" title="Sign-in & security" sub="PIN, fingerprint, devices" to="/settings/security" />
           {can('owner') && <Row icon={Settings} c="c-blue" title="Business details" sub="Name, address, GSTIN, invoice settings" to="/settings/business" />}
           <Row icon={Users} c="c-purple" title="Team" sub="Invite staff, set roles" to="/settings/team" />
+          {!u.is_admin && <Row icon={Crown} c="c-orange" title="My plan" sub="Plan, days left, product limit" to="/settings/plan" />}
           {can('owner') && <Row icon={Database} c="c-orange" title="Backup & data" sub="Backup, restore, import / export, clear" to="/settings/data" />}
           {can('manager') && <Row icon={History} c="c-teal" title="Activity log" to="/activity" />}
           {u.is_admin && <Row icon={Crown} c="c-red" title="Admin" sub="Logo, name, theme, email (SMTP), users" to="/admin" />}
+          {u.is_admin && <Row icon={Store} c="c-orange" title="Partners & plans" sub="Home page order, plans, product limits, report" to="/admin/market" />}
           <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="How to use everything, step by step" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), '369numis-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />
           {!isApp() && <Row icon={Download} c="c-green" title="Android app" sub="Download the APK" onClick={() => { window.location.href = '/download/android'; }} />}
           <SignOutRow />

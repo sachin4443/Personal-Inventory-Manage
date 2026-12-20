@@ -67,6 +67,7 @@ function createApp(cfg) {
   api.use('/data', require('./routes/data')());
   api.use('/shop', require('./routes/shop')(cfg));
   api.use('/orders', require('./routes/shop').orderRoutes(cfg));
+  api.use('/market', require('./routes/shop').marketRoutes(cfg));
   api.use('/track', require('./routes/analytics')(cfg));
   api.use('/admin', requireAuth, require('./routes/admin')(cfg));
   api.use('/', require('./routes/business')(cfg));
@@ -147,6 +148,10 @@ function createApp(cfg) {
 /** Link-preview tags (WhatsApp, Facebook) for shop and product pages: title, price and the first photo. */
 async function shopMeta(p, s, cfg) {
   let m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15}))?\/?$/.exec(p);
+  if (!m && p === '/' && (await settings.get('market')).enabled !== false && (await settings.get('site')).storefront !== false) {
+    return { type: 'website', title: s.branding.appName, description: s.branding.tagline || `Shop online at ${s.branding.appName}`, url: cfg.publicUrl + '/',
+      image: `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}` };
+  }
   if (!m && p === '/') {
     const slug = await require('./routes/shop').homeShopSlug();
     if (slug) m = [p, slug, undefined];
