@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
-  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound
+  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store
 } from 'lucide-react';
 import { useApp, applyTheme } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel } from './api';
@@ -40,7 +40,11 @@ export function Layout({ children }) {
         <NavLink to="/links"><Link2 size={19} />Public links</NavLink>
         <NavLink to="/settings/data"><Database size={19} />Backup & data</NavLink>
         <NavLink to="/activity"><History size={19} />Activity</NavLink>
-        {me?.user?.is_admin && <NavLink to="/admin"><Crown size={19} />Admin</NavLink>}
+        {me?.user?.is_admin && <NavLink to="/admin" end><Crown size={19} />Admin</NavLink>}
+        {me?.user?.is_admin && <NavLink to="/admin/market"><Store size={19} />Partners & plans</NavLink>}
+        {me?.user && !me.user.is_admin && <NavLink to="/settings/plan"><Crown size={19} />My plan</NavLink>}
+        <NavLink to="/more"><MoreHorizontal size={19} />More</NavLink>
+        <SideUser />
       </aside>
       <div className="main">{children}</div>
       <nav className="bottomnav">
@@ -363,6 +367,20 @@ export function PartyPicker({ parties, onPick, onClose, type }) {
         ))}
       </div>
     </Sheet>
+  );
+}
+
+/** Bottom of the computer menu: who is signed in, and Sign out. */
+function SideUser() {
+  const { me, logout } = useApp();
+  const confirm = useConfirm();
+  const u = me?.user;
+  if (!u) return null;
+  return (
+    <div className="side-user">
+      <NavLink to="/settings/profile" className="side-user-me" title="Profile"><UserAvatar user={u} size={34} /><span><b>{u.name || 'My profile'}</b><small>{u.email}</small></span></NavLink>
+      <button type="button" className="side-signout" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You can sign in again with your email code, PIN or fingerprint.', ok: 'Sign out' })) logout(); }}><LogOut size={18} />Sign out</button>
+    </div>
   );
 }
 

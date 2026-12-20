@@ -172,7 +172,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   if (await cp.getByLabel('Full address with PIN code *').inputValue() !== 'MI Road, Jaipur 302001') errors.push('checkout not filled from the account');
   // sign out, sign in again with the PIN from the login page (Customer tab)
   await cp.goto(srv.base + '/account/security');
-  await cp.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await cp.locator('.portal-actions').getByRole('button', { name: 'Sign out' }).click(); // top of "My account"
+  await cp.locator('.modal, [role=dialog]').getByRole('button', { name: 'Sign out' }).click();
   await cp.waitForSelector('a:has-text("Login")');
   await cp.goto(srv.base + '/login');
   // this phone remembers the customer (they have a PIN): only the PIN is asked; "Use another account" shows the full form

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight } from 'lucide-react';
 import { get, post } from '../api';
 import { useApp } from '../store';
-import { Btn, Input, Sheet, useAction, useLoad, Seg } from '../ui';
+import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm } from '../ui';
 import { MyOrders, MyInvoices, money } from './Shop';
 import { PinSheet, UsernameInput, QuickUnlockRow } from './Settings';
 import { UserAvatar, AvatarPicker, ThemeToggle } from '../components';
@@ -18,6 +18,7 @@ const TABS = [
 /** The customer's own portal: orders, invoices, saved details, PIN, and a request to become a partner. */
 export default function Account() {
   const { me, settings, logout, unread } = useApp();
+  const confirm = useConfirm();
   const { tab = 'orders', id } = useParams();
   const nav = useNavigate();
   const stats = useLoad(() => get('/shop/my/orders'), []);
@@ -34,6 +35,7 @@ export default function Account() {
           <ThemeToggle className="icon-btn light" />
           <Link to="/notifications" className="icon-btn light" aria-label="Notifications"><Bell size={19} />{unread > 0 && <span className="badge-dot">{unread}</span>}</Link>
           <Link to="/" className="btn small secondary"><Store size={15} />Shop</Link>
+          <button type="button" className="icon-btn light" aria-label="Sign out" title="Sign out" onClick={async () => { if (await confirm({ title: 'Sign out?', ok: 'Sign out' })) { await logout(); nav('/', { replace: true }); } }}><LogOut size={19} /></button>
         </div>
       </header>
       <div className="portal-hero">

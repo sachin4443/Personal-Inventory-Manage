@@ -855,3 +855,12 @@ body { overflow-wrap: break-word; }
 .rep-table tr.muted td { background: var(--surface-2); }
 .pill.gray { background: var(--surface-2); color: var(--muted); }
 .narrow-wide { max-width: 1100px; }
+
+/* computer menu: signed-in person + Sign out at the bottom */
+.side-user { margin-top: auto; position: sticky; bottom: -14px; background: var(--surface); padding: 10px 0 14px; border-top: 1px solid var(--border); display: grid; gap: 4px; }
+.sidebar a.side-user-me { gap: 10px; padding: 8px; }
+.side-user-me span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.side-user-me b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-user-me small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-signout { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 0; background: none; color: var(--red); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.side-signout:hover { background: var(--red-bg); }
