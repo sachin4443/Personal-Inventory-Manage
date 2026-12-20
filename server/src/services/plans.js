@@ -7,6 +7,7 @@ const db = require('../db');
 const settings = require('./settings');
 const mailer = require('./mailer');
 const { bad } = require('../lib/errors');
+const offers = require('./offers');
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -109,7 +110,7 @@ async function tellOwner(bizId, sub, publicUrl) {
 async function marketShops({ ranks, hidden } = {}) {
   const m = await settings.get('market');
   const today = istToday();
-  const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency,
+  const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency, b.offer_pct, b.offer_label, b.offer_until,
       u.is_admin AS owner_admin,
       EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on >= $1::date) AS has_plan,
       (SELECT count(*)::int FROM items i WHERE i.business_id = b.id AND i.active AND i.in_shop) AS products
@@ -123,7 +124,7 @@ async function marketShops({ ranks, hidden } = {}) {
     .sort((a, b) => (rankOf.size ? (rankOf.get(Number(a.id)) ?? 1e9) - (rankOf.get(Number(b.id)) ?? 1e9) : 0));
 }
 
-const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.stock, i.unit, i.created_at, c.name AS category,
+const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, i.stock, i.unit, i.created_at, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   COALESCE((SELECT json_agg(f.id ORDER BY f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
 
@@ -143,13 +144,13 @@ async function marketItems(shops, order, max = 3000) {
   else rows.sort((a, b) => p(a) - p(b) || inStock(a) - inStock(b) || Number(b.id) - Number(a.id));
   return rows.map((i) => {
     const b = bySlug.get(Number(i.business_id));
-    return { id: i.id, code: i.code, name: i.name, price: Number(i.sale_price), stock: Number(i.stock), inStock: Number(i.stock) > 0, unit: i.unit, created_at: i.created_at,
+    return { id: i.id, code: i.code, name: i.name, ...offers.priced(i.sale_price, i.discount_pct, b), stock: Number(i.stock), inStock: Number(i.stock) > 0, unit: i.unit, created_at: i.created_at,
       category: i.category, subcategory: i.subcategory, country: i.country, denomination: i.denomination, year_series: i.year_series, governor: i.governor,
       serial_no: i.serial_no, fancy_type: i.fancy_type, grade: i.grade, photos: i.photos, shop: b.shop_slug };
   });
 }
 
-const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, note: b.shop_note, products: b.products, currency: b.currency,
+const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, note: b.shop_note, products: b.products, currency: b.currency, offer: offers.shopOffer(b),
   logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null });
 
 module.exports = { istToday, addDays, ymd, listPlans, planOut, PLAN_COLS, current, latest, limitFor, checkLimit, statusFor, assign, tellOwner, marketShops, marketItems, shopCard };

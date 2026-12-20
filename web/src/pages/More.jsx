@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot } from 'lucide-react';
+import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { useCategories } from '../catalog';
@@ -61,6 +61,7 @@ export default function MorePage() {
           <Row icon={Shield} c="c-green" title="Sign-in & security" sub="PIN, fingerprint, devices" to="/settings/security" />
           {can('owner') && <Row icon={Settings} c="c-blue" title="Business details" sub="Name, address, GSTIN, invoice settings" to="/settings/business" />}
           <Row icon={Users} c="c-purple" title="Team" sub="Invite staff, set roles" to="/settings/team" />
+          {can('manager') && <Row icon={Percent} c="c-red" title="Offers" sub="% off on products, sale on the whole shop" to="/settings/offers" />}
           {!u.is_admin && <Row icon={Crown} c="c-orange" title="My plan" sub="Plan, days left, product limit" to="/settings/plan" />}
           {can('owner') && <Row icon={Database} c="c-orange" title="Backup & data" sub="Backup, restore, import / export, clear" to="/settings/data" />}
           {can('manager') && <Row icon={History} c="c-teal" title="Activity log" to="/activity" />}

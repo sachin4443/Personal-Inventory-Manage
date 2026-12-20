@@ -275,14 +275,14 @@ export async function deleteItem(item, { confirm, toast }) {
     ok: 'Delete', danger: true
   });
   if (!ok) return false;
-  try { await del(`/items/${item.id}?force=1`); toast(`${item.code} deleted`, 'ok'); return true; }
+  try { await post(`/items/${item.id}/delete`, { force: true }); toast(`${item.code} deleted`, 'ok'); return true; }
   catch (e) { toast(e, 'err'); return false; }
 }
 
 /* ---------------- change many items at once ---------------- */
 export function BulkEditSheet({ ids, grades, onClose, onDone }) {
   const toast = useToast();
-  const [f, setF] = useState({ cat: false, categoryId: null, subcategoryId: null, salePrice: '', pricePercent: '', costPrice: '', grade: '', region: '', country: '', shop: '', active: '' });
+  const [f, setF] = useState({ cat: false, categoryId: null, subcategoryId: null, salePrice: '', pricePercent: '', discountPct: '', costPrice: '', grade: '', region: '', country: '', shop: '', active: '' });
   const [busy, setBusy] = useState(false);
   const set = useMemo(() => {
     const s = {};
@@ -290,6 +290,7 @@ export function BulkEditSheet({ ids, grades, onClose, onDone }) {
     if (f.salePrice !== '') s.salePrice = f.salePrice;
     if (f.pricePercent !== '') s.pricePercent = f.pricePercent;
     if (f.costPrice !== '') s.costPrice = f.costPrice;
+    if (f.discountPct !== '') s.discountPct = f.discountPct;
     for (const k of ['grade', 'region', 'country']) if (f[k] !== '') s[k] = f[k] === '__clear' ? '' : f[k];
     if (f.shop !== '') s.inShop = f.shop === '1';
     if (f.active !== '') s.active = f.active === '1';
@@ -311,6 +312,7 @@ export function BulkEditSheet({ ids, grades, onClose, onDone }) {
       <div className="grid two-sm">
         <Input label="Set sale price ₹" type="number" inputMode="decimal" min="0" value={f.salePrice} onChange={(e) => setF((p) => ({ ...p, salePrice: e.target.value, pricePercent: '' }))} />
         <Input label="or change price by %" type="number" inputMode="decimal" value={f.pricePercent} onChange={(e) => setF((p) => ({ ...p, pricePercent: e.target.value, salePrice: '' }))} placeholder="+10 or -5" />
+ <Input label="Offer % off (0 = no offer)" type="number" inputMode="decimal" min="0" max="90" value={f.discountPct} onChange={(e) => setF((p) => ({ ...p, discountPct: e.target.value }))} placeholder="No change" />
         <Input label="Set cost price ₹" type="number" inputMode="decimal" min="0" value={f.costPrice} onChange={(e) => setF((p) => ({ ...p, costPrice: e.target.value }))} />
         <Select label="Grade" value={f.grade} onChange={(e) => setF((p) => ({ ...p, grade: e.target.value }))} options={[{ value: '', label: 'No change' }, ...(grades || []).map((g) => ({ value: g, label: g })), { value: '__clear', label: '— Remove grade —' }]} />
         <Input label="Region" value={f.region} onChange={(e) => setF((p) => ({ ...p, region: e.target.value }))} placeholder="No change" />

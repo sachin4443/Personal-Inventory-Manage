@@ -68,6 +68,15 @@ function createApp(cfg) {
   api.use('/shop', require('./routes/shop')(cfg));
   api.use('/orders', require('./routes/shop').orderRoutes(cfg));
   api.use('/market', require('./routes/shop').marketRoutes(cfg));
+  // festival offer picture (Admin → Offers); public, cached by its ?v=
+  api.get('/festival/image', (req, res) => {
+    const f = path.join(cfg.dataDir, 'festival.img');
+    if (!fs.existsSync(f)) return res.status(404).end();
+    const buf = fs.readFileSync(f);
+    res.setHeader('Content-Type', require('./routes/files').sniff(buf) || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.end(buf);
+  });
   api.use('/track', require('./routes/analytics')(cfg));
   api.use('/admin', requireAuth, require('./routes/admin')(cfg));
   api.use('/', require('./routes/business')(cfg));
@@ -157,16 +166,18 @@ async function shopMeta(p, s, cfg) {
     if (slug) m = [p, slug, undefined];
   }
   if (!m) return null;
-  const b = await db.one('SELECT id, name, currency, shop_slug, shop_note, address FROM businesses WHERE shop_slug = $1 AND shop_enabled', [m[1]]);
+  const b = await db.one('SELECT id, name, currency, shop_slug, shop_note, address, offer_pct, offer_label, offer_until FROM businesses WHERE shop_slug = $1 AND shop_enabled', [m[1]]);
   if (!b) return null;
   const base = `${cfg.publicUrl}/shop/${b.shop_slug}`;
   const logo = `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`;
   if (!m[2]) return { type: 'website', title: b.name, description: b.shop_note || `Shop online at ${b.name}`, url: p === '/' ? cfg.publicUrl + '/' : base, image: logo };
-  const it = await db.one(`SELECT i.id, i.name, i.code, i.sale_price, i.stock, i.grade, i.year_series, i.country, i.description,
+  const it = await db.one(`SELECT i.id, i.name, i.code, i.sale_price, i.discount_pct, i.stock, i.grade, i.year_series, i.country, i.description,
       (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo
     FROM items i WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, Number(m[2])]);
   if (!it) return null;
-  const price = `${b.currency || '₹'}${Number(it.sale_price).toLocaleString('en-IN')}`;
+  const pr = require('./services/offers').priced(it.sale_price, it.discount_pct, b);
+  const cur = b.currency || '₹';
+  const price = `${cur}${pr.price.toLocaleString('en-IN')}` + (pr.off ? ` (${pr.off}% OFF, was ${cur}${pr.mrp.toLocaleString('en-IN')})` : '');
   const bits = [price, it.grade, it.year_series, it.country, Number(it.stock) > 0 ? 'In stock' : 'Sold out'].filter(Boolean).join(' · ');
   return { type: 'product', title: `${it.name} – ${b.name}`, description: (bits + (it.description ? ' — ' + it.description : '')).slice(0, 300), url: `${base}/p/${it.id}`,
     image: it.photo ? `${cfg.publicUrl}/api/shop/${b.shop_slug}/photo/${it.photo}?full=1` : logo };

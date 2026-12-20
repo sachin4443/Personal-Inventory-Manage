@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle } from 'lucide-react';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
 import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, Seg, useAction, Sheet } from '../ui';
 import { dateTime, relTime } from '../format';
 import { AdminAgentSettings } from './Agent';
+import { FestivalAdmin } from './Offers';
 
 function Section({ icon: Icon, c, title, children }) {
   return (
@@ -121,7 +122,7 @@ export default function AdminPage() {
         <Section icon={Palette} c="c-orange" title="Theme">
           <div className="grid two">
             {Object.entries(presets).map(([k, p]) => (
-              <button key={k} type="button" className={'preset' + (theme.preset === k ? ' on' : '')} onClick={() => previewTheme({ ...theme, preset: k, primary: p.primary, accent: p.accent })}>
+              <button key={k} type="button" className={'preset' + (theme.preset === k ? ' on' : '')} onClick={() => previewTheme({ ...theme, preset: k, primary: p.primary, accent: p.accent, glass: !!p.glass })}>
                 <span className="sw"><i style={{ background: p.primary }} /><i style={{ background: p.accent }} /></span><span className="small bold">{p.name}</span>
               </button>
             ))}
@@ -131,10 +132,15 @@ export default function AdminPage() {
             <div className="field"><label>Highlight colour</label><input type="color" className="input" style={{ padding: 4, height: 44 }} value={theme.accent} onChange={(e) => previewTheme({ ...theme, preset: 'custom', accent: e.target.value })} /></div>
           </div>
           <div className="field"><label>Corner roundness: {theme.radius}px</label><input type="range" min="4" max="22" value={theme.radius} onChange={(e) => previewTheme({ ...theme, radius: Number(e.target.value) })} style={{ width: '100%' }} /></div>
+          <Switch checked={theme.glass !== false} onChange={(g) => previewTheme({ ...theme, glass: g })} label="Glass look" hint="See-through frosted cards and bars over a soft royal background" />
           <div className="field"><label>Default mode for new users</label>
             <Seg value={theme.defaultMode} onChange={(m) => setTheme({ ...theme, defaultMode: m })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Auto' }]} />
           </div>
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/theme', theme), 'Theme saved for everyone')) after(); }}>Save theme</Btn>
+        </Section>
+
+        <Section icon={Gift} c="c-red" title="Festival offer (home page pop-up)">
+          <FestivalAdmin />
         </Section>
 
         <Section icon={Mail} c="c-blue" title="Email (SMTP)">

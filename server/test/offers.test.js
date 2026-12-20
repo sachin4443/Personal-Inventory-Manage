@@ -1,0 +1,102 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, Client2, register } = require('./helpers');
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+let srv; let owner;
+
+test.before(async () => {
+  srv = await startServer();
+  owner = new Client2(srv.base);
+  await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
+  await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins' });
+});
+test.after(async () => { await srv.stop(); });
+
+test('a product offer and a shop-wide sale change the price everywhere, and the order uses it', async () => {
+  const a = (await owner.post('/api/items', { name: 'Note A', salePrice: 1000, discountPct: 10, openingStock: 2 })).data;
+  const b = (await owner.post('/api/items', { name: 'Note B', salePrice: 500, openingStock: 2 })).data;
+  assert.equal(Number(a.discount_pct), 10);
+  assert.equal((await owner.post('/api/items', { name: 'X', salePrice: 5, discountPct: 95 })).status, 400, 'at most 90%');
+  const anon = new Client2(srv.base);
+  let shop = (await anon.get('/api/shop/sita-coins')).data;
+  let A = shop.items.find((i) => i.id === a.id); let B = shop.items.find((i) => i.id === b.id);
+  assert.deepEqual([A.price, A.mrp, A.off], [900, 1000, 10]);
+  assert.deepEqual([B.price, B.mrp, B.off], [500, null, 0]);
+  assert.equal(A.discount_pct, undefined);
+
+  // 20% off everything; the product's own 10% wins
+  const so = await owner.put('/api/business/offer', { on: true, pct: 20, label: 'Diwali sale', until: '2099-12-31' });
+  assert.equal(so.status, 200, JSON.stringify(so));
+  shop = (await anon.get('/api/shop/sita-coins')).data;
+  assert.deepEqual(shop.shop.offer, { pct: 20, label: 'Diwali sale', until: '2099-12-31' });
+  A = shop.items.find((i) => i.id === a.id); B = shop.items.find((i) => i.id === b.id);
+  assert.equal(A.price, 900);
+  assert.deepEqual([B.price, B.mrp, B.off], [400, 500, 20]);
+  const m = (await anon.get('/api/market')).data;
+  assert.equal(m.items.find((i) => i.id === b.id).price, 400, 'home page too');
+  assert.equal(m.shops[0].offer.pct, 20);
+  assert.equal((await anon.get(`/api/shop/sita-coins/items/${b.id}`)).data.item.mrp, 500);
+
+  // the order is priced with the offer
+  const cust = new Client2(srv.base);
+  await cust.post('/api/auth/customer/register', { email: 'buyer@example.com', name: 'Mohan', phone: '9876500000' });
+  const o = await cust.post('/api/shop/sita-coins/orders', { lines: [{ itemId: a.id, qty: 1 }, { itemId: b.id, qty: 2 }], name: 'Mohan', phone: '9876500000', address: 'Jaipur' });
+  assert.equal(o.status, 200, JSON.stringify(o));
+  assert.equal(Number(o.data.total), 900 + 800);
+
+  // many products at once, and an ended sale is not used
+  await owner.post('/api/items/bulk-update', { ids: [a.id, b.id], set: { discountPct: 0 } });
+  await owner.put('/api/business/offer', { on: true, pct: 20, until: '2001-01-01' });
+  shop = (await anon.get('/api/shop/sita-coins')).data;
+  assert.equal(shop.shop.offer, null);
+  assert.equal(shop.items.find((i) => i.id === a.id).price, 1000);
+  await owner.put('/api/business/offer', { on: false });
+  assert.equal(Number((await owner.get('/api/business')).data.offer_pct), 0);
+});
+
+test('festival offer: admin sets picture, text and times; shown only while it runs', async () => {
+  const pub = () => new Client2(srv.base).get('/api/settings/public');
+  assert.equal((await pub()).data.festival, null);
+  assert.equal((await owner.put('/api/admin/festival', { on: true })).status, 400, 'needs a picture or a title');
+  const img = await owner.put('/api/admin/festival/image', { image: PNG });
+  assert.equal(img.status, 200, JSON.stringify(img));
+  const later = new Date(Date.now() + 3 * 864e5).toISOString();
+  let r = await owner.put('/api/admin/festival', { on: true, title: 'Diwali Dhamaka', text: '20% off', code: 'diwali20', endsAt: later });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.equal(r.data.running, true);
+  const f = (await pub()).data.festival;
+  assert.equal(f.title, 'Diwali Dhamaka');
+  assert.equal(f.code, 'DIWALI20');
+  assert.match(f.image, /^\/api\/festival\/image\?v=1$/);
+  assert.equal((await new Client2(srv.base).get('/api/festival/image', { raw: true })).status, 200);
+  // starts tomorrow: not shown yet
+  r = await owner.put('/api/admin/festival', { on: true, title: 'Diwali Dhamaka', startsAt: new Date(Date.now() + 864e5).toISOString(), endsAt: later });
+  assert.equal(r.data.running, false);
+  assert.equal((await pub()).data.festival, null);
+  assert.equal((await owner.put('/api/admin/festival', { on: true, title: 'x', startsAt: later, endsAt: new Date().toISOString() })).status, 400);
+  // a customer cannot change it
+  const c = new Client2(srv.base);
+  await c.post('/api/auth/customer/register', { email: 'c2@example.com', name: 'C', phone: '9876500001' });
+  assert.equal((await c.put('/api/admin/festival', { on: false })).status, 403);
+});
+
+test('theme: royal glass is the default and the admin can switch glass off', async () => {
+  const t = (await new Client2(srv.base).get('/api/settings/public')).data;
+  assert.equal(t.theme.preset, 'royal-glass');
+  assert.equal(t.theme.glass, true);
+  assert.ok(t.presets['royal-glass']);
+  const r = await owner.put('/api/admin/theme', { preset: 'royal-glass', radius: 16, defaultMode: 'light', glass: false });
+  assert.equal(r.data.glass, false);
+  const r2 = await owner.put('/api/admin/theme', { preset: 'saffron', radius: 16, defaultMode: 'light' });
+  assert.equal(r2.data.glass, false, 'a classic preset has no glass');
+});
+
+test('delete an item with POST (for phones that hold back DELETE)', async () => {
+  const x = (await owner.post('/api/items', { name: 'Gone soon', salePrice: 10 })).data;
+  const r = await owner.post(`/api/items/${x.id}/delete`, { force: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.deleted, 1);
+  assert.equal((await owner.get('/api/items/' + x.id)).status, 404);
+});

@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
-  ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter
+  ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles
 } from 'lucide-react';
+import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp } from '../store';
 import { Spinner, useLoad, useToast } from '../ui';
@@ -19,6 +20,17 @@ import { useCart, useAllCarts, money, photoUrl, Closed } from './Shop';
 const SPECS = [['Code', 'code'], ['Category', 'category'], ['Type', 'subcategory'], ['Country', 'country'], ['Denomination', 'denomination'], ['Year / series', 'year_series'],
   ['Governor', 'governor'], ['Serial no.', 'serial_no'], ['Fancy number', 'fancy_type'], ['Grade', 'grade']];
 const PAGE = 40;
+
+/** Price with the old price struck through and the % off, when there is an offer. */
+export function Price({ i, cur, big }) {
+  return (
+    <span className={'price-wrap' + (big ? ' big' : '')}>
+      <b className={big ? 'pv-price' : 'p-price'}>{money(i.price, cur)}</b>
+      {i.mrp ? <><s>{money(i.mrp, cur)}</s><em className="off">{i.off}% OFF</em></> : null}
+    </span>
+  );
+}
+const offerText = (o) => `${o.label ? o.label + ': ' : ''}${o.pct}% off on every product${o.until ? ` · till ${new Date(o.until + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}`;
 
 function useScrollLock(on) {
   useEffect(() => {
@@ -136,6 +148,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   const heroShop = market ? focus : raw.shop;
   const cur = (heroShop || shops[0] || {}).currency || '₹';
+  const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
 
   return (
     <div className="store">
@@ -154,9 +167,10 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               </>
             ) : (
               <>
-                <span className="hero-kicker"><BadgeCheck size={15} /> {shops.length} trusted partner{shops.length === 1 ? '' : 's'}</span>
+                <span className="hero-kicker"><Sparkles size={15} /> Genuine notes &amp; coins · {shops.length} trusted partner{shops.length === 1 ? '' : 's'}</span>
                 <h1>{siteName}</h1>
                 <p>{settings?.branding?.tagline || raw.tagline || 'Genuine notes and coins from trusted dealers.'}</p>
+                <div className="hero-stats"><span><b>{items.length}</b>products</span><span><b>{shops.length}</b>partner{shops.length === 1 ? '' : 's'}</span>{cats.length > 0 && <span><b>{cats.length}</b>categor{cats.length === 1 ? 'y' : 'ies'}</span>}</div>
               </>
             )}
             <div className="hero-actions">
@@ -167,6 +181,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               {market && heroShop && many && <button className="btn hero-ghost" onClick={() => pickShop('')}><Store size={17} />All partners</button>}
             </div>
           </div>
+          {!heroShop && <img className="hero-art" src={`/brand/logo.png?v=${settings?.branding?.logoVersion || 0}`} alt="" />}
           <div className="hero-perks">
             <div data-t="Checked items"><ShieldCheck size={20} /><span><b>Checked items</b>Clear photos of every piece</span></div>
             <div data-t="Safe delivery"><Truck size={20} /><span><b>Safe delivery</b>Packed with care</span></div>
@@ -174,6 +189,18 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           </div>
         </div>
       </section>
+
+      {offerShops.length > 0 && (
+        <section className="offer-ribbon" aria-label="Offers">
+          <div className="offer-ribbon-in">
+            {offerShops.map((x) => (
+              <button key={x.slug || 'shop'} className="offer-pill" onClick={() => { if (market && x.slug) pickShop(x.slug); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                <Percent size={16} /><span>{market && !heroShop ? <b>{x.name}: </b> : null}{offerText(x.offer)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {many && (
         <section className="partner-strip" aria-label="Partners">
@@ -263,6 +290,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
       </footer>
 
+      {!productId && <FestivalOffer />}
       {picked.size > 0 ? <PickBar cart={cart} picked={picked} cur={cur} clear={() => setPicked(new Map())} />
         : cart.count > 0 && !productId && <CartFloat cart={cart} cur={cur} link={cartLink} />}
 
@@ -319,6 +347,7 @@ function ProductCard({ i, shop, showShop, cart, picked, onPick, onOpen, onShop }
           </>
         ) : <Package size={42} />}
         {!i.inStock && <span className="p-tag red">Sold out</span>}
+        {i.inStock && i.off > 0 && <span className="p-tag off">{i.off}% OFF</span>}
         {i.fancy_type && i.inStock && <span className="p-tag gold">{i.fancy_type}</span>}
         {i.photos.length > 1 && <span className="p-count">{i.photos.length} photos</span>}
       </button>
@@ -333,7 +362,7 @@ function ProductCard({ i, shop, showShop, cart, picked, onPick, onOpen, onShop }
         <button type="button" className="p-name" onClick={() => onOpen(i)}>{i.name}</button>
         {meta && <span className="p-meta">{meta}</span>}
         <div className="p-foot">
-          <b className="p-price">{money(i.price, shop.currency)}</b>
+          <Price i={i} cur={shop.currency} />
           {i.inStock && <button className="p-add" aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); toast('Added to cart', 'ok'); }}><ShoppingCart size={16} /><span>Add</span></button>}
         </div>
       </div>
@@ -444,7 +473,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
             <h1 className="pv-name">{i.name}</h1>
             {market && shop.name && <Link className="pv-seller" to={`/shop/${slug}`} replace><ShopLogo shop={shop} size={26} /><span>Sold by <b>{shop.name}</b></span><ChevronRight size={16} /></Link>}
             <div className="pv-price-row">
-              <span className="pv-price">{money(i.price, shop.currency)}</span>
+              <Price i={i} cur={shop.currency} big />
               {i.inStock ? <span className="pv-stock in"><Check size={14} /> In stock{i.stock > 1 ? ` · ${i.stock} available` : ''}</span> : <span className="pv-stock out">Sold out</span>}
             </div>
             {specs.length > 0 && <dl className="pv-specs">{specs.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
@@ -481,7 +510,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
                 <button key={x.id} className="sim-card" onClick={() => go(x)}>
                   <span className="img">{x.photos.length ? <img src={photoUrl(x.shop, x.photos[0])} alt="" loading="lazy" /> : <Package size={28} />}</span>
                   <span className="tiny bold clamp2">{x.name}</span>
-                  <b className="small">{money(x.price, shop.currency)}</b>
+                  <b className="small">{money(x.price, shop.currency)}{x.off ? <em className="off sm">{x.off}%</em> : null}</b>
                 </button>
               ))}
             </div>

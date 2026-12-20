@@ -83,6 +83,49 @@ module.exports = function adminRoutes(cfg) {
     return out;
   }));
 
+  /* ---------------- festival / special offer (picture + text, shown on the home page between two times) ---------------- */
+  const festivalFile = () => path.join(cfg.dataDir, 'festival.img');
+  r.get('/festival', h(async () => ({ ...(await settings.get('festival')), running: !!settings.festivalNow(await settings.get('festival')) })));
+  r.put('/festival', h(async (req) => {
+    const b = req.body || {};
+    const when = (x, field) => {
+      if (!x) return '';
+      const t = Date.parse(x);
+      if (Number.isNaN(t)) throw bad(`${field}: choose a date and time.`);
+      return new Date(t).toISOString();
+    };
+    const startsAt = when(b.startsAt, 'Start'); const endsAt = when(b.endsAt, 'End');
+    if (startsAt && endsAt && endsAt <= startsAt) throw bad('The offer must end after it starts.');
+    const link = v.str(b.link, { field: 'Link', max: 300 });
+    if (link && !/^(\/|https:\/\/)/.test(link)) throw bad('Link: start with / (a page of this site) or https://');
+    const cur = await settings.get('festival');
+    const fields = { on: v.bool(b.on, false), title: v.str(b.title, { field: 'Title', max: 80 }), text: v.str(b.text, { field: 'Offer text', max: 300 }),
+      button: v.str(b.button, { field: 'Button', max: 30 }) || 'Shop now', link, code: v.str(b.code, { field: 'Coupon code', max: 30 }).toUpperCase(), startsAt, endsAt };
+    if (fields.on && !fields.title && !cur.imageVersion) throw bad('Add a picture or a title for the offer.');
+    // a changed offer is shown again (big) to everyone
+    const changed = ['title', 'text', 'startsAt', 'endsAt'].some((k) => fields[k] !== cur[k]) || (fields.on && !cur.on);
+    const out = await settings.set('festival', { ...fields, version: (Number(cur.version) || 0) + (changed ? 1 : 0) });
+    await activity.log(req, 'admin.festival', fields.on ? 'on' : 'off', fields.title, null);
+    return { ...out, running: !!settings.festivalNow(out) };
+  }));
+  r.put('/festival/image', h(async (req) => {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
+    if (!m) throw bad('Choose a picture (JPG or PNG).');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 1100 * 1024) throw bad('The picture is too big.');
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(sniff(buf)) && buf.slice(8, 12).toString() !== 'WEBP') throw bad('This file is not a picture.');
+    fs.mkdirSync(cfg.dataDir, { recursive: true });
+    fs.writeFileSync(festivalFile(), buf);
+    const cur = await settings.get('festival');
+    const out = await settings.set('festival', { imageVersion: (Number(cur.imageVersion) || 0) + 1, version: (Number(cur.version) || 0) + 1 });
+    return { ...out, running: !!settings.festivalNow(out) };
+  }));
+  r.delete('/festival/image', h(async () => {
+    fs.rmSync(festivalFile(), { force: true });
+    const out = await settings.set('festival', { imageVersion: 0 });
+    return { ...out, running: !!settings.festivalNow(out) };
+  }));
+
   r.put('/theme', h(async (req) => {
     const b = req.body || {};
     const preset = settings.THEME_PRESETS[b.preset] ? b.preset : 'custom';
@@ -92,7 +135,8 @@ module.exports = function adminRoutes(cfg) {
       primary: v.color(b.primary, base.primary || '#1F4FD8'),
       accent: v.color(b.accent, base.accent || '#F59E0B'),
       radius: v.num(b.radius, { field: 'Corner radius', min: 0, max: 24, def: 14, int: true }),
-      defaultMode: v.oneOf(b.defaultMode, ['light', 'dark', 'system'], { field: 'Default mode', def: 'light' })
+      defaultMode: v.oneOf(b.defaultMode, ['light', 'dark', 'system'], { field: 'Default mode', def: 'light' }),
+      glass: b.glass === undefined ? !!base.glass : v.bool(b.glass, true)
     });
     await activity.log(req, 'admin.theme', preset, out.primary, null);
     return out;

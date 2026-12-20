@@ -21,9 +21,10 @@ const branding = require('../services/branding');
 const mailer = require('../services/mailer');
 const pdf = require('../services/pdf');
 const { nextNumber } = require('../services/business');
+const offers = require('../services/offers');
 const { getTxn, applyStock, totals } = require('./txns');
 
-const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.stock, i.unit, c.name AS category,
+const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.stock, i.unit, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   COALESCE((SELECT json_agg(f.id ORDER BY f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
@@ -47,8 +48,9 @@ async function shopBySlug(slug) {
 }
 const shopLogoFile = (cfg, id) => path.join(cfg.dataDir, 'shoplogos', `${Number(id)}.img`);
 const shopInfo = (b, cfg) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
-  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}` });
-const shopItem = (i) => ({ ...i, price: i.sale_price, inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined });
+  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b) });
+// price = what the customer pays (after an offer), mrp = the price before it
+const shopItem = (i, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b), inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined, discount_pct: undefined });
 
 const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.items_total, o.created_at, o.updated_at, o.txn_id, o.party_id,
   o.invoiced_at, o.published_at, o.cancel_reason, o.cancelled_at, t.number AS invoice_number, t.paid, t.total - t.paid AS due`;
@@ -175,7 +177,7 @@ module.exports = function shopRoutes(cfg) {
       WHERE i.business_id = $1 AND i.active AND i.in_shop ORDER BY 1, 2`, [b.id]);
     const subcategories = {};
     for (const x of subRows) (subcategories[x.cat] = subcategories[x.cat] || []).push(x.sub);
-    return { shop: shopInfo(b, cfg), categories, subcategories, items: items.map(shopItem) };
+    return { shop: shopInfo(b, cfg), categories, subcategories, items: items.map((i) => shopItem(i, b)) };
   }));
 
   r.get('/:slug/items/:id', h(async (req) => {
@@ -183,7 +185,7 @@ module.exports = function shopRoutes(cfg) {
     const b = await shopBySlug(req.params.slug);
     const it = await db.one(`SELECT ${SHOP_ITEM} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, v.id(req.params.id)]);
     if (!it) throw notFound('This product is no longer available.');
-    return { shop: shopInfo(b, cfg), item: shopItem(it) };
+    return { shop: shopInfo(b, cfg), item: shopItem(it, b) };
   }));
 
   // the partner's shop logo (Business details → Shop logo)
@@ -232,10 +234,11 @@ module.exports = function shopRoutes(cfg) {
       }
       const lines = [];
       for (const [id, qty] of per) {
-        const it = await c.one('SELECT id, code, name, sale_price, stock FROM items WHERE business_id = $1 AND id = $2 AND active AND in_shop', [b.id, id]);
+        const it = await c.one('SELECT id, code, name, sale_price, discount_pct, stock FROM items WHERE business_id = $1 AND id = $2 AND active AND in_shop', [b.id, id]);
         if (!it) throw bad('A product in your cart is no longer available. Please remove it.', { code: 'UNAVAILABLE', itemId: id });
         if (Number(it.stock) < qty) throw bad(Number(it.stock) > 0 ? `Only ${Number(it.stock)} of "${it.name}" left.` : `"${it.name}" is sold out.`, { code: 'STOCK', itemId: id, stock: Number(it.stock) });
-        lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty, rate: Number(it.sale_price), amount: v.round2(qty * Number(it.sale_price)) });
+        const rate = offers.priced(it.sale_price, it.discount_pct, b).price;
+        lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty, rate, amount: v.round2(qty * rate) });
       }
       const total = v.round2(lines.reduce((s, l) => s + l.amount, 0));
       // customer party for this business, linked to the account

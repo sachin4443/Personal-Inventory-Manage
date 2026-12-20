@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
-  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store
+  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent
 } from 'lucide-react';
 import { useApp, applyTheme } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel } from './api';
@@ -42,6 +42,7 @@ export function Layout({ children }) {
         <NavLink to="/activity"><History size={19} />Activity</NavLink>
         {me?.user?.is_admin && <NavLink to="/admin" end><Crown size={19} />Admin</NavLink>}
         {me?.user?.is_admin && <NavLink to="/admin/market"><Store size={19} />Partners & plans</NavLink>}
+        <NavLink to="/settings/offers"><Percent size={19} />Offers</NavLink>
         {me?.user && !me.user.is_admin && <NavLink to="/settings/plan"><Crown size={19} />My plan</NavLink>}
         <NavLink to="/more"><MoreHorizontal size={19} />More</NavLink>
         <SideUser />

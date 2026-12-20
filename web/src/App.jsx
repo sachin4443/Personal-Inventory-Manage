@@ -23,6 +23,7 @@ import { AdminMarket } from './pages/AdminMarket';
 import { OrdersPage, OrderDetail } from './pages/Orders';
 import PublicCatalog from './pages/Public';
 import { AgentPage, PostEditor, PostDetail, ConnectionsPage, ApprovePostPage, AgentConnectedPage } from './pages/Agent';
+import { OffersPage } from './pages/Offers';
 import { startUpdateCheck, reloadIfStale } from './update';
 
 startUpdateCheck();
@@ -154,6 +155,7 @@ export default function App() {
       <Route path="/cart" element={<AllCartsPage />} />
       <Route path="/partner" element={<BecomePartnerPage />} />
       <Route path="/settings/plan" element={<MyPlanPage />} />
+      <Route path="/settings/offers" element={<OffersPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/categories" element={<CategoriesPage />} />
       <Route path="/links" element={<LinksPage />} />

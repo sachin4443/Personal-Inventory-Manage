@@ -487,6 +487,37 @@ exports.SECTIONS = [
         <p>Partner <b>More → Business details → Shop logo</b> mein apna logo daalta hai. Logo na ho to naam ke pehle akshar rangeen gol mein dikhte hain.</p>`)}`
   },
   {
+    title: 'Offers aur festival offer',
+    html: (img) => `
+      ${two(img, 'offers', 'More → Offers', `
+        <h3>Product par offer</h3>
+        <ul>
+          <li>Item kholiye → <b>Edit</b> → <b>Offer % off</b> (jaise 10). Ya 5 / 10 / 15 / 20% chip dabaiye.</li>
+          <li>Website par product ke upar laal <b>10% OFF</b>, purana price kata hua aur naya price dikhta hai.</li>
+          <li>Kai products ek saath: Items → <b>☑ Select</b> → <b>Edit</b> → <b>Offer % off</b>. 0 likhne se offer hat jaata hai.</li>
+          <li><b>More → Offers</b> mein product dhoondh kar seedha offer de sakte hain, aur saare offer wale products ki list dekh sakte hain.</li>
+        </ul>
+        <h3>Poori shop par sale</h3>
+        <ul>
+          <li>More → Offers → <b>Sale on all products</b> on kariye. % chuniye, naam (jaise "Diwali sale") aur aakhri din (optional).</li>
+          <li>Har product par ye sale lagti hai. Jis product ka apna offer hai, us par uska apna offer lagta hai.</li>
+          <li>Aakhri din ke baad sale apne aap band ho jaati hai.</li>
+        </ul>
+        <div class="box">Customer jo price dekhta hai wahi order mein lagta hai. Invoice banate waqt aap rate badal bhi sakte hain.</div>`)}
+      ${two(img, 'festival-home', 'Website: festival offer', `
+        <h3>Festival offer (admin)</h3>
+        <ul>
+          <li><b>Admin → Festival offer</b>: poster (photo), title, text, button, coupon code (optional), button ka link (optional).</li>
+          <li><b>Starts / Ends</b>: kab se kab tak chalega. Khaali = abhi se / jab tak band na karein.</li>
+          <li>"Show this offer on the home page" on karke <b>Save offer</b> dabaiye.</li>
+          <li>Har visitor ko home page par ye ek baar <b>bada</b> dikhta hai. Band karne ke baad kone mein <b>chhota card</b> rehta hai, jis par tap karke dobara dekh sakte hain.</li>
+          <li>Offer badalne par sabko phir se ek baar bada dikhta hai.</li>
+        </ul>`)}
+      ${two(img, 'festival-admin', 'Admin → Festival offer', `
+        <h3>Theme</h3>
+        <p>Naya <b>Royal Glass</b> theme logo ke rang (gehra purple + gold) mein hai, sheeshe jaisa (glass) look ke saath. <b>Admin → Theme</b> mein dusre themes, apna rang aur "Glass look" on/off kar sakte hain.</p>`)}`
+  },
+  {
     title: 'Team, backup aur admin settings',
     html: (img) => `
       ${two(img, 'data', 'More → Backup & data', `

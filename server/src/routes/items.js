@@ -11,7 +11,7 @@ const { nextNumber } = require('../services/business');
 const numis = require('../lib/numis');
 
 const ITEM_COLS = `i.id, i.code, i.name, i.category_id, c.name AS category, i.subcategory_id,
-  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price,
+  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct,
   i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
@@ -79,6 +79,7 @@ function itemInput(b, partial) {
   if (!partial || b.description !== undefined) o.description = v.str(b.description, { field: 'Description', max: 2000 });
   if (!partial || b.costPrice !== undefined) o.cost_price = v.round2(v.num(b.costPrice, { field: 'Cost price', min: 0 }));
   if (!partial || b.salePrice !== undefined) o.sale_price = v.round2(v.num(b.salePrice, { field: 'Sale price', min: 0 }));
+  if (!partial || b.discountPct !== undefined) o.discount_pct = v.round2(v.num(b.discountPct === '' || b.discountPct === null ? 0 : b.discountPct, { field: 'Offer %', min: 0, max: 90 }));
   if (!partial || b.minStock !== undefined) o.min_stock = v.round3(v.num(b.minStock, { field: 'Low-stock alert', min: 0 }));
   if (!partial || b.location !== undefined) o.location = v.str(b.location, { field: 'Location', max: 120 });
   if (!partial || b.notes !== undefined) o.notes = v.str(b.notes, { field: 'Notes', max: 2000 });
@@ -137,10 +138,10 @@ async function createItem(c, bizId, userId, b, opts = {}) {
   if (await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [bizId, code])) throw conflict(`Item code "${code}" is already used.`);
   const opening = v.round3(v.num(b.openingStock, { field: 'Opening stock', min: 0 }));
   const item = await c.one(`INSERT INTO items(business_id, code, name, category_id, unit, description, cost_price, sale_price, stock, min_stock, location, notes,
-      active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
+      active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id, discount_pct)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
   [bizId, code, o.name, o.category_id, o.unit, o.description, o.cost_price, o.sale_price, opening, o.min_stock, o.location, o.notes,
-    o.active, o.in_shop, o.region, o.country, o.denomination, o.year_series, o.governor, o.serial_no, o.fancy_type, o.grade, o.image_ref, o.subcategory_id]);
+    o.active, o.in_shop, o.region, o.country, o.denomination, o.year_series, o.governor, o.serial_no, o.fancy_type, o.grade, o.image_ref, o.subcategory_id, o.discount_pct]);
   if (opening) await c.q(`INSERT INTO stock_adjustments(business_id, item_id, qty, reason, date, created_by) VALUES ($1,$2,$3,'Opening stock', CURRENT_DATE, $4)`, [bizId, item.id, opening, userId]);
   return item.id;
 }
@@ -247,6 +248,8 @@ module.exports = function itemRoutes() {
   }
 
   r.delete('/:id', requireBiz('manager'), h((req) => deleteItems(req, [v.id(req.params.id)])));
+  // same as DELETE, as a POST: some phones / proxies hold back DELETE requests
+  r.post('/:id/delete', requireBiz('manager'), h((req) => deleteItems(req, [v.id(req.params.id)])));
   r.post('/bulk-active', requireBiz('manager'), h(async (req) => {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
     if (!ids.length) throw bad('Select at least one item.');
@@ -269,7 +272,7 @@ module.exports = function itemRoutes() {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
     if (!ids.length) throw bad('Select at least one item.');
     const set = req.body.set || {};
-    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop'];
+    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop', 'discountPct'];
     const given = Object.fromEntries(Object.entries(set).filter(([k]) => allowed.includes(k)));
     const o = itemInput(given, true);
     // price change by percent (e.g. +10 or -5), rounded to the rupee

@@ -75,7 +75,7 @@ export function ConfirmProvider({ children }) {
         <Sheet title={state.title || 'Are you sure?'} onClose={() => done(false)}
           footer={<>
             <button className="btn secondary" onClick={() => done(false)}>{state.cancel || 'Cancel'}</button>
-            <button className={'btn ' + (state.danger ? 'danger' : '')} onClick={() => done(true)} autoFocus>{state.ok || 'OK'}</button>
+            <button className={'btn ' + (state.danger ? 'danger' : '')} onClick={() => done(true)}>{state.ok || 'OK'}</button>
           </>}>
           <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{state.message}</p>
         </Sheet>

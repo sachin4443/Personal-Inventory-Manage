@@ -96,6 +96,17 @@ module.exports = function businessRoutes(cfg) {
     return { ...row, shop_url: `${cfg.publicUrl}/shop/${row.shop_slug}` };
   }));
 
+  /* ---------------- shop-wide offer: X% off every product (a product's own offer wins) ---------------- */
+  r.put('/business/offer', requireBiz('manager'), h(async (req) => {
+    const b = req.body || {};
+    const pct = b.on === false ? 0 : v.round2(v.num(b.pct, { field: 'Offer %', min: 0, max: 90 }));
+    const until = b.until ? v.date(b.until) : null;
+    const row = await db.one('UPDATE businesses SET offer_pct = $2, offer_label = $3, offer_until = $4 WHERE id = $1 RETURNING offer_pct, offer_label, offer_until',
+      [req.biz.id, pct, v.str(b.label, { field: 'Offer name', max: 60 }), until]);
+    await activity.log(req, 'business.offer', String(pct), row.offer_label || '');
+    return { pct: Number(row.offer_pct), label: row.offer_label, until: row.offer_until ? require('../services/plans').ymd(row.offer_until) : null };
+  }));
+
   /* ---------------- shop logo (shown with the partner's products on the home page) ---------------- */
   const logoFile = (id) => require('./shop').shopLogoFile(cfg, id);
   r.put('/business/logo', requireBiz('owner'), h(async (req) => {

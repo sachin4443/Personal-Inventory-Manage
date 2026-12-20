@@ -283,6 +283,15 @@ const W = 390; const H = 844;
   await snap('market-plans', '/admin/market/plans', async (pg) => { await pg.waitForSelector('.plan-card'); });
   await snap('market-report', '/admin/market/report', async (pg) => { await pg.waitForSelector('.rep-table'); });
   { const anon = await browser.newContext(ctxOpts); await p2(anon, 'become-partner', '/partner', async (pg) => { await pg.waitForSelector('.plan-card'); await pg.locator('.section-title', { hasText: 'Plans' }).scrollIntoViewIfNeeded(); }); await anon.close(); }
+  // offers + festival pop-up
+  await owner.put('/api/business/offer', { on: true, pct: 10, label: 'Diwali sale' });
+  await owner.put('/api/items/' + by('IND-000002').id, { discountPct: 15 });
+  await snap('offers', '/settings/offers', async (pg) => { await pg.waitForSelector('.offer-card'); });
+  await owner.put('/api/admin/festival/image', { image: 'data:image/png;base64,' + require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'server', 'assets', 'brand', 'logo.png')).toString('base64') });
+  await owner.put('/api/admin/festival', { on: true, title: 'Diwali Dhamaka', text: 'Extra 10% off on every note and coin', code: 'DIWALI', endsAt: new Date(Date.now() + 3 * 864e5).toISOString() });
+  await snap('festival-admin', '/admin', async (pg) => { await pg.locator('.section-title', { hasText: 'Festival offer' }).scrollIntoViewIfNeeded(); });
+  { const v = await browser.newContext(ctxOpts); await p2(v, 'festival-home', '/', async (pg) => { await pg.waitForSelector('.fest-card'); await pg.waitForTimeout(600); }); await v.close(); }
+  await owner.put('/api/admin/festival', { on: false, title: 'Diwali Dhamaka' });
   await snap('admin-agent', '/admin', async (pg) => { await pg.locator('.section-title', { hasText: 'AI Agent' }).scrollIntoViewIfNeeded(); await pg.evaluate(() => window.scrollBy(0, 300)); });
   {
     const m = srv.mailer.outbox.filter((x) => /Approve post/.test(x.subject)).pop();

@@ -3,7 +3,10 @@
 const db = require('../db');
 
 const THEME_PRESETS = {
-  '369numis': { name: '369numis', primary: '#3B1F9E', accent: '#F77B07' },
+  'royal-glass': { name: 'Royal Glass (logo)', primary: '#3B1F9E', accent: '#D4A537', glass: true },
+  'royal-night': { name: 'Royal Night', primary: '#24124F', accent: '#E9C46A', glass: true },
+  'amethyst': { name: 'Amethyst Glass', primary: '#6D28D9', accent: '#F4B740', glass: true },
+  '369numis': { name: '369numis classic', primary: '#3B1F9E', accent: '#F77B07' },
   'royal-blue': { name: 'Royal Blue', primary: '#1F4FD8', accent: '#F59E0B' },
   'seetaram-maroon': { name: 'Seetaram Maroon', primary: '#7A1E3A', accent: '#D4A537' },
   'emerald': { name: 'Emerald', primary: '#0F7B5F', accent: '#F2B705' },
@@ -14,7 +17,9 @@ const THEME_PRESETS = {
 
 const DEFAULTS = {
   branding: { appName: '369numis', shortName: '369numis', tagline: 'Keep yesterday alive', logoVersion: 0 },
-  theme: { preset: '369numis', primary: '#3B1F9E', accent: '#F77B07', radius: 14, defaultMode: 'light' },
+  theme: { preset: 'royal-glass', primary: '#3B1F9E', accent: '#D4A537', radius: 16, defaultMode: 'light', glass: true },
+  // festival / special offer: a big picture once per visitor on the home page, then a small corner card, between startsAt and endsAt
+  festival: { on: false, title: '', text: '', button: 'Shop now', link: '', code: '', startsAt: '', endsAt: '', imageVersion: 0, version: 0 },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
@@ -53,6 +58,16 @@ async function set(key, patch) {
 
 function invalidate() { cache = null; }
 
+/** The festival offer when it is switched on and running now (times are ISO strings), else null. */
+function festivalNow(f) {
+  if (!f || !f.on || !(f.title || f.imageVersion)) return null;
+  const now = Date.now();
+  if (f.startsAt && Date.parse(f.startsAt) > now) return null;
+  if (f.endsAt && Date.parse(f.endsAt) < now) return null;
+  return { id: `${f.version || 0}`, title: f.title, text: f.text, button: f.button || 'Shop now', link: f.link || '', code: f.code || '', endsAt: f.endsAt || '',
+    image: f.imageVersion ? `/api/festival/image?v=${f.imageVersion}` : null };
+}
+
 /** What every visitor (even signed out) may see. */
 async function publicView() {
   const s = await all();
@@ -60,10 +75,11 @@ async function publicView() {
     branding: s.branding,
     theme: s.theme,
     presets: THEME_PRESETS,
+    festival: festivalNow(s.festival),
     auth: { registrationOpen: !!s.auth.registrationOpen, allowPin: !!s.auth.allowPin, allowBiometric: !!s.auth.allowBiometric, otpMinutes: s.auth.otpMinutes },
     // no account yet: the first visitor sets up the site (admin + first business)
     setup: !(await db.one('SELECT 1 FROM users LIMIT 1'))
   };
 }
 
-module.exports = { all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };
+module.exports = { festivalNow, all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };

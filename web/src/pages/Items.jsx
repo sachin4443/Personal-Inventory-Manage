@@ -279,7 +279,7 @@ export function LinkSheet({ ids, onClose, onDone }) {
 }
 
 const UNITS = ['pcs', 'note', 'coin', 'set', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'pair', 'bag'];
-const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pcs', costPrice: '', salePrice: '', openingStock: '', minStock: '', location: '', description: '', notes: '',
+const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pcs', costPrice: '', salePrice: '', discountPct: '', openingStock: '', minStock: '', location: '', description: '', notes: '',
   region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true };
 
 export function ItemForm() {
@@ -300,7 +300,7 @@ export function ItemForm() {
   useEffect(() => {
     if (existing.data) {
       const i = existing.data;
-      setF({ name: i.name, code: i.code, categoryId: i.category_id || '', subcategoryId: i.subcategory_id || '', unit: i.unit, costPrice: i.cost_price, salePrice: i.sale_price, openingStock: '', minStock: i.min_stock || '', location: i.location, description: i.description, notes: i.notes,
+      setF({ name: i.name, code: i.code, categoryId: i.category_id || '', subcategoryId: i.subcategory_id || '', unit: i.unit, costPrice: i.cost_price, salePrice: i.sale_price, discountPct: Number(i.discount_pct) ? Number(i.discount_pct) : '', openingStock: '', minStock: i.min_stock || '', location: i.location, description: i.description, notes: i.notes,
         region: i.region || '', country: i.country || '', denomination: i.denomination || '', yearSeries: i.year_series || '', governor: i.governor || '', serialNo: i.serial_no || '', fancyType: i.fancy_type || '', grade: i.grade || '', imageRef: i.image_ref || '', active: i.active, inShop: i.in_shop });
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
@@ -345,6 +345,11 @@ export function ItemForm() {
           <div className="row2">
             <Input label="Purchase (cost) price" type="number" inputMode="decimal" step="0.01" min="0" value={f.costPrice} onChange={set('costPrice')} />
             <Input label="Sale price" type="number" inputMode="decimal" step="0.01" min="0" value={f.salePrice} onChange={set('salePrice')} hint={f.salePrice && f.costPrice ? `Margin ${money(margin)}` : ''} />
+          </div>
+          <div className="offer-field">
+            <Input label="Offer % off (optional)" type="number" inputMode="decimal" step="0.5" min="0" max="90" value={f.discountPct} onChange={set('discountPct')} placeholder="e.g. 10"
+              hint={Number(f.discountPct) > 0 && Number(f.salePrice) > 0 ? `Customers pay ${money(Math.round(Number(f.salePrice) * (100 - Number(f.discountPct)) / 100))} instead of ${money(f.salePrice)}` : 'Shown on the website as “10% OFF” with the old price struck through'} />
+            <div className="flex gap wrap">{[5, 10, 15, 20].map((x) => <button key={x} type="button" className={'chip' + (Number(f.discountPct) === x ? ' on' : '')} onClick={() => setF((p) => ({ ...p, discountPct: Number(p.discountPct) === x ? '' : x }))}>{x}%</button>)}</div>
           </div>
           <div className="row2">
             {isNew ? <Input label="Opening stock (qty)" type="number" inputMode="decimal" step="any" min="0" value={f.openingStock} onChange={set('openingStock')} hint="Stock you already have" /> : <div className="field"><label>Stock</label><div className="muted-box">{qty(existing.data.stock)} {existing.data.unit} — change it with “Adjust stock”, a purchase or a sale.</div></div>}
@@ -418,7 +423,10 @@ export function ItemDetail() {
   const i = it.data;
   // one confirmation, one request (the server keeps old bills readable)
   async function remove() {
-    if (await deleteItem(i, { confirm, toast })) nav('/items', { replace: true });
+    if (!await deleteItem(i, { confirm, toast })) return;
+    // came from the list: step back to it (no second list page left behind); else open the list
+    const idx = window.history.state && window.history.state.idx;
+    if (idx > 0) nav(-1); else nav('/items', { replace: true });
   }
   async function patch(body, msg) {
     try { const r = await put('/items/' + id, body); it.setData((d) => ({ ...d, ...r })); toast(msg, 'ok'); } catch (e) { toast(e, 'err'); }
