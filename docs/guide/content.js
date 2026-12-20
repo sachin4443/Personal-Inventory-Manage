@@ -453,6 +453,40 @@ exports.SECTIONS = [
       <div class="box">Koi personal data save nahi hota – sirf ek random id. Google aur WhatsApp ke bots gine nahi jaate.</div>`)
   },
   {
+    title: 'Partners & plans: sab partners ke products, order, plan, report',
+    html: (img) => `
+      ${two(img, 'market-admin', 'Admin → Partners & plans → Home page', `
+        <p>Website ke home page par ab <b>sab partners ke products</b> ek saath dikhte hain. Har product par partner ka <b>logo aur shop ka naam</b> hota hai. Upar partners ki patti hai: kisi partner par tap karne se sirf uske products dikhte hain. <b>Filters</b> mein partner, price (jaise ₹500 – 2,000 ya apni range) aur "In stock only" hai.</p>
+        <h3>Partners ka order (admin)</h3>
+        <ul>
+          <li>More → <b>Partners &amp; plans</b> → <b>Home page</b>.</li>
+          <li><b>↑ ↓</b> se partner upar-neeche kariye. 👁 se partner ko home page par dikhaiye ya chhupaiye.</li>
+          <li>Teen tareeke: <b>Partner order</b> (pehle partner ke saare products, phir agla), <b>Mixed</b> (har partner ka ek-ek product baari-baari), <b>Newest first</b>.</li>
+          <li>Right side mein <b>Preview</b> turant badalta hai. Theek lage to <b>Save home page</b>.</li>
+        </ul>
+        <div class="box">Customer ek saath do shops ke product cart mein daal sakta hai. Cart mein har shop alag dikhti hai aur har shop ka alag order banta hai, kyunki invoice har partner khud bhejta hai.</div>`)}
+      ${two(img, 'market-plans', 'Partners & plans → Plans', `
+        <h3>Plans (subscription)</h3>
+        <ul>
+          <li><b>New plan</b>: naam, price, kitne din, <b>product limit</b> (0 = koi limit nahi), services (har line ek service), "Popular" nishaan.</li>
+          <li>Plans website par <b>Sell with us / Become a partner</b> page par dikhte hain. Naya partner register karte waqt plan chun sakta hai.</li>
+          <li>Partner approve karte waqt plan chuniye aur "Payment received" lagaiye. Ya baad mein partner ke aage 👑 dabakar plan dijiye: start date, din, limit aur price badal sakte hain, "current plan ke baad shuru" bhi kar sakte hain.</li>
+          <li>Partner limit se zyada product nahi daal sakta. Aapke apne business par koi limit nahi.</li>
+          <li>Plan khatam hone par products chhupane hon to "Hide products when a partner’s plan ends" on kariye.</li>
+          <li>Partner app mein <b>More → My plan</b> mein apna plan, bache din aur kitne products bache dekhta hai, aur bada plan maang sakta hai. Aapko notification aur email aata hai.</li>
+        </ul>`)}
+      ${two(img, 'market-report', 'Partners & plans → Report', `
+        <h3>Report</h3>
+        <ul>
+          <li>Tareekh chuniye. Upar: kitne partners, kiske plan 7 din mein khatam, plan ki payment (kitni baaki), online orders, products, plan requests.</li>
+          <li>Table: har partner ke products (limit ke saath), orders, online sale, kul sale, plan aur uski aakhri tareekh.</li>
+          <li>Neeche mahine ke hisaab se diye gaye plans aur payment.</li>
+        </ul>`)}
+      ${two(img, 'become-partner', 'Website → Sell with us', `
+        <h3>Partner ka logo</h3>
+        <p>Partner <b>More → Business details → Shop logo</b> mein apna logo daalta hai. Logo na ho to naam ke pehle akshar rangeen gol mein dikhte hain.</p>`)}`
+  },
+  {
     title: 'Team, backup aur admin settings',
     html: (img) => `
       ${two(img, 'data', 'More → Backup & data', `

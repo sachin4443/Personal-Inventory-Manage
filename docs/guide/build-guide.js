@@ -276,6 +276,13 @@ const W = 390; const H = 844;
   await page.waitForURL(/\/agent\/\d+$/);
   await snap('agent-detail', null, async (pg) => { await pg.waitForSelector('text=Waiting approval'); await pg.waitForTimeout(2500); await pg.getByRole('button', { name: 'Approve' }).scrollIntoViewIfNeeded(); });
   await snap('agent-connect', '/agent/connections');
+  // partners & plans
+  await owner.post('/api/admin/plans', { name: 'Starter', price: 499, days: 30, maxProducts: 100, features: 'Own shop page with logo\nProducts on the home page', sort: 1 });
+  await owner.post('/api/admin/plans', { name: 'Pro', price: 3999, days: 365, maxProducts: 0, features: 'Unlimited products\nAI posts on Facebook & Instagram\nTop of the home page', highlight: true, sort: 2 });
+  await snap('market-admin', '/admin/market', async (pg) => { await pg.waitForSelector('.ma-preview'); await pg.waitForTimeout(800); });
+  await snap('market-plans', '/admin/market/plans', async (pg) => { await pg.waitForSelector('.plan-card'); });
+  await snap('market-report', '/admin/market/report', async (pg) => { await pg.waitForSelector('.rep-table'); });
+  { const anon = await browser.newContext(ctxOpts); await p2(anon, 'become-partner', '/partner', async (pg) => { await pg.waitForSelector('.plan-card'); await pg.locator('.section-title', { hasText: 'Plans' }).scrollIntoViewIfNeeded(); }); await anon.close(); }
   await snap('admin-agent', '/admin', async (pg) => { await pg.locator('.section-title', { hasText: 'AI Agent' }).scrollIntoViewIfNeeded(); await pg.evaluate(() => window.scrollBy(0, 300)); });
   {
     const m = srv.mailer.outbox.filter((x) => /Approve post/.test(x.subject)).pop();
