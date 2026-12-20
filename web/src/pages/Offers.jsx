@@ -104,7 +104,7 @@ export function OffersPage() {
     <Layout>
       <TopBar title="Offers" back="/more" />
       <div className="page narrow">
-        <div className="card mb offer-card">
+        <div className="card pad mb offer-card">
           <div className="flex gap" style={{ alignItems: 'center' }}><span className="icon-circle c-orange sm"><Percent size={20} /></span><div className="grow"><b>Sale on all products</b><div className="tiny t-muted">Every product of your shop shows the old price struck through and “{p || 'X'}% OFF”. A product’s own offer wins.</div></div></div>
           <div className="mt"><Switch checked={f.on} onChange={(on) => setF({ ...f, on })} label="Sale is on" /></div>
           {f.on && (
@@ -123,7 +123,7 @@ export function OffersPage() {
           <Btn busy={busy} onClick={() => run(async () => { const r = await put('/business/offer', { on: f.on, pct: f.pct, label: f.label, until: f.until || null }); biz.setData((d) => ({ ...d, offer_pct: r.pct, offer_label: r.label, offer_until: r.until })); }, f.on ? 'Sale saved' : 'Sale switched off')}>Save</Btn>
         </div>
 
-        <div className="card mb">
+        <div className="card pad mb">
           <div className="flex gap" style={{ alignItems: 'center' }}><span className="icon-circle c-purple sm"><Tag size={20} /></span><div className="grow"><b>Offer on one product</b><div className="tiny t-muted">Find a product and give it its own % off. Many at once: Items → ☑ Select → Edit → Offer %.</div></div></div>
           <div className="row2 mt">
             <Input icon={Search} placeholder="Search name or code" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" />

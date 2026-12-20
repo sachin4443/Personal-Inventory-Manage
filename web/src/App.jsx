@@ -24,6 +24,7 @@ import { OrdersPage, OrderDetail } from './pages/Orders';
 import PublicCatalog from './pages/Public';
 import { AgentPage, PostEditor, PostDetail, ConnectionsPage, ApprovePostPage, AgentConnectedPage } from './pages/Agent';
 import { OffersPage } from './pages/Offers';
+import { InfoPage } from './pages/InfoPages';
 import { startUpdateCheck, reloadIfStale } from './update';
 
 startUpdateCheck();
@@ -97,6 +98,7 @@ export default function App() {
       </Routes>
     );
   }
+  if (loc.pathname === '/help' || loc.pathname === '/terms') return <InfoPage kind={loc.pathname.slice(1)} />;
   if (!ready) return <div className="boot"><img src="/brand/logo.png" alt="" width="150" /><Spinner /></div>;
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it

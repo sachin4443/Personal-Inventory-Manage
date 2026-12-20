@@ -55,6 +55,21 @@ const POSTER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFc
   if (!/₹1,000/.test(await pg.locator('.pv-price-row').innerText())) errors.push('old price not struck in product view');
   await pg.screenshot({ path: path.join(OUT, 'offers-03-product.png') });
 
+  // ---- Help and T&C from the top of the home page
+  await pg.goto(srv.base + '/');
+  await pg.waitForSelector('.store-util');
+  await pg.locator('.store-util a', { hasText: 'T&C' }).tap();
+  await pg.waitForURL((u) => u.pathname === '/terms');
+  await pg.waitForSelector('.rich h2');
+  if (!/Returns/.test(await pg.locator('.rich').innerText())) errors.push('default terms text missing');
+  await pg.screenshot({ path: path.join(OUT, 'offers-08-terms.png') });
+  await owner.put('/api/admin/pages', { terms: '# Our rules\n- Pay after the invoice' });
+  await pg.reload();
+  await pg.waitForSelector('text=Our rules');
+  await pg.locator('.info-tabs a', { hasText: 'Help' }).tap();
+  await pg.waitForURL((u) => u.pathname === '/help');
+  await pg.waitForSelector('text=How to buy');
+
   // ---- desktop home (top of the page)
   const desk = await browser.newContext({ viewport: { width: 1366, height: 860 } });
   const dp = await desk.newPage(); watch(dp);
@@ -63,6 +78,16 @@ const POSTER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFc
   await dp.getByRole('button', { name: 'Close offer' }).click();
   await dp.waitForTimeout(700);
   await dp.screenshot({ path: path.join(OUT, 'offers-04-home-desktop.png') });
+
+  // ---- owner on a computer: sidebar + offers page
+  const dOwn = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+  await dOwn.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);
+  const dop = await dOwn.newPage(); watch(dop);
+  await dop.goto(srv.base + '/settings/offers');
+  await dop.waitForSelector('.offer-card');
+  if (await dop.evaluate(() => { const s = document.querySelector('.sidebar'); return s.scrollWidth > s.clientWidth + 1 || s.scrollLeft > 0; })) errors.push('sidebar scrolls sideways');
+  await dop.screenshot({ path: path.join(OUT, 'offers-07-offers-desktop.png') });
+  await dOwn.close();
 
   // ---- owner on a phone: offers page, item form, one-tap delete
   const own = await browser.newContext({ ...devices['Pixel 7'] });

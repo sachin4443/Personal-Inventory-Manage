@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
-  ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles
+  ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText
 } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
@@ -167,10 +167,10 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               </>
             ) : (
               <>
-                <span className="hero-kicker"><Sparkles size={15} /> Genuine notes &amp; coins · {shops.length} trusted partner{shops.length === 1 ? '' : 's'}</span>
+                <span className="hero-kicker"><Sparkles size={14} /> {items.length} products · {shops.length} trusted partner{shops.length === 1 ? '' : 's'}{cats.length ? ` · ${cats.length} categories` : ''}</span>
                 <h1>{siteName}</h1>
                 <p>{settings?.branding?.tagline || raw.tagline || 'Genuine notes and coins from trusted dealers.'}</p>
-                <div className="hero-stats"><span><b>{items.length}</b>products</span><span><b>{shops.length}</b>partner{shops.length === 1 ? '' : 's'}</span>{cats.length > 0 && <span><b>{cats.length}</b>categor{cats.length === 1 ? 'y' : 'ies'}</span>}</div>
+
               </>
             )}
             <div className="hero-actions">
@@ -181,7 +181,6 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               {market && heroShop && many && <button className="btn hero-ghost" onClick={() => pickShop('')}><Store size={17} />All partners</button>}
             </div>
           </div>
-          {!heroShop && <img className="hero-art" src={`/brand/logo.png?v=${settings?.branding?.logoVersion || 0}`} alt="" />}
           <div className="hero-perks">
             <div data-t="Checked items"><ShieldCheck size={20} /><span><b>Checked items</b>Clear photos of every piece</span></div>
             <div data-t="Safe delivery"><Truck size={20} /><span><b>Safe delivery</b>Packed with care</span></div>
@@ -318,6 +317,13 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ }) {
       : <Link to="/account" className="store-login"><User size={17} /><span>My account</span></Link>;
   return (
     <header className="store-top">
+      <div className="store-util">
+        <div className="store-util-in">
+          <span className="store-util-msg">{settings?.branding?.tagline || ''}</span>
+          <Link to="/help"><HelpCircle size={14} />Help</Link>
+          <Link to="/terms"><FileText size={14} />T&amp;C</Link>
+        </div>
+      </div>
       <div className="store-top-in">
         <Link to={base} className="store-brand" onClick={() => window.scrollTo(0, 0)}>
           {shop?.logo ? <img src={shop.logo} alt="" /> : <img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" />}

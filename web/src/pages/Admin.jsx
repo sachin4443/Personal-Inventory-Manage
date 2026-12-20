@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift } from 'lucide-react';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -8,6 +8,7 @@ import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, S
 import { dateTime, relTime } from '../format';
 import { AdminAgentSettings } from './Agent';
 import { FestivalAdmin } from './Offers';
+import { PagesAdmin } from './InfoPages';
 
 function Section({ icon: Icon, c, title, children }) {
   return (
@@ -141,6 +142,10 @@ export default function AdminPage() {
 
         <Section icon={Gift} c="c-red" title="Festival offer (home page pop-up)">
           <FestivalAdmin />
+        </Section>
+
+        <Section icon={HelpCircle} c="c-teal" title="Help & T&C pages (website)">
+          <PagesAdmin />
         </Section>
 
         <Section icon={Mail} c="c-blue" title="Email (SMTP)">

@@ -18,6 +18,8 @@ const THEME_PRESETS = {
 const DEFAULTS = {
   branding: { appName: '369numis', shortName: '369numis', tagline: 'Keep yesterday alive', logoVersion: 0 },
   theme: { preset: 'royal-glass', primary: '#3B1F9E', accent: '#D4A537', radius: 16, defaultMode: 'light', glass: true },
+  // Help and Terms & Conditions pages of the website (Admin → Help & T&C). Empty = the built-in text.
+  pages: { help: '', terms: '', updatedAt: '' },
   // festival / special offer: a big picture once per visitor on the home page, then a small corner card, between startsAt and endsAt
   festival: { on: false, title: '', text: '', button: 'Shop now', link: '', code: '', startsAt: '', endsAt: '', imageVersion: 0, version: 0 },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },

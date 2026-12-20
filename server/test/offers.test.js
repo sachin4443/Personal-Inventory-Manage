@@ -100,3 +100,13 @@ test('delete an item with POST (for phones that hold back DELETE)', async () => 
   assert.equal(r.data.deleted, 1);
   assert.equal((await owner.get('/api/items/' + x.id)).status, 404);
 });
+
+test('Help and T&C pages: built-in text until the admin writes their own', async () => {
+  const anon = new Client2(srv.base);
+  assert.equal((await anon.get('/api/pages/help')).data.text, '');
+  assert.equal((await anon.get('/api/pages/other')).status, 404);
+  const r = await owner.put('/api/admin/pages', { help: '# Help\n- Call us', terms: '# Terms\nBe nice' });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.equal((await anon.get('/api/pages/terms')).data.text, '# Terms\nBe nice');
+  assert.equal((await anon.put('/api/admin/pages', { help: 'x' })).status, 401);
+});

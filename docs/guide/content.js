@@ -515,7 +515,9 @@ exports.SECTIONS = [
         </ul>`)}
       ${two(img, 'festival-admin', 'Admin → Festival offer', `
         <h3>Theme</h3>
-        <p>Naya <b>Royal Glass</b> theme logo ke rang (gehra purple + gold) mein hai, sheeshe jaisa (glass) look ke saath. <b>Admin → Theme</b> mein dusre themes, apna rang aur "Glass look" on/off kar sakte hain.</p>`)}`
+        <p>Naya <b>Royal Glass</b> theme logo ke rang (gehra purple + gold) mein hai, sheeshe jaisa (glass) look ke saath. <b>Admin → Theme</b> mein dusre themes, apna rang aur "Glass look" on/off kar sakte hain.</p>
+        <h3>Help aur T&amp;C</h3>
+        <p>Website ke sabse upar <b>Help</b> aur <b>T&amp;C</b> ke link hain. Inka text <b>Admin → Help &amp; T&amp;C pages</b> mein badal sakte hain: "# " se heading, "- " se point, khaali line se naya paragraph. <b>Default text</b> button se pehle wala text wapas aa jaata hai.</p>`)}`
   },
   {
     title: 'Team, backup aur admin settings',

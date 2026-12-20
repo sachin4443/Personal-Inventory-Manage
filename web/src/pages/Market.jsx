@@ -15,7 +15,7 @@ import { ShopLogo } from './Store';
 const fmtDate = (d) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
-function PlainTop({ title, back = '/' }) {
+export function PlainTop({ title, back = '/' }) {
   const nav = useNavigate();
   return (
     <header className="shop-top">

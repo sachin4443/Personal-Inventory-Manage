@@ -126,6 +126,17 @@ module.exports = function adminRoutes(cfg) {
     return { ...out, running: !!settings.festivalNow(out) };
   }));
 
+  /* ---------------- Help and Terms & Conditions pages ---------------- */
+  r.put('/pages', h(async (req) => {
+    const b = req.body || {};
+    const patch = { updatedAt: new Date().toISOString() };
+    if (b.help !== undefined) patch.help = v.str(b.help, { field: 'Help', max: 20000 });
+    if (b.terms !== undefined) patch.terms = v.str(b.terms, { field: 'Terms & Conditions', max: 20000 });
+    const out = await settings.set('pages', patch);
+    await activity.log(req, 'admin.pages', '', '', null);
+    return out;
+  }));
+
   r.put('/theme', h(async (req) => {
     const b = req.body || {};
     const preset = settings.THEME_PRESETS[b.preset] ? b.preset : 'custom';

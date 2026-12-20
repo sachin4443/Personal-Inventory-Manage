@@ -1,0 +1,131 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { HelpCircle, FileText, MessageCircle, Mail, RotateCcw } from 'lucide-react';
+import { get, put } from '../api';
+import { useApp } from '../store';
+import { Btn, Input, Spinner, useLoad, useAction, Seg } from '../ui';
+import { PlainTop } from './Market';
+
+/* Help and Terms & Conditions pages of the website. The admin can rewrite them (Admin → Help & T&C);
+   until then the text below is shown. Simple format: "# " heading, "- " point, empty line = new paragraph. */
+
+export const DEFAULT_PAGES = {
+  help: `# How to buy
+- Open a product, tap **Add** (or **Buy now**). To buy many, tap the round (+) on each product and then **Buy all**.
+- Open the cart and tap **Checkout**. Enter your name, mobile and address. Your account is made with your email.
+- The shop checks your order and sends the invoice with delivery charge. You see it in **My account → Orders**.
+- Pay by UPI after you get the invoice. Then the shop sends your order.
+
+# Payment
+- You pay only after the shop confirms the order and sends the invoice.
+- Pay by UPI from the invoice page, or as the shop tells you on WhatsApp / phone.
+
+# Delivery
+- Items are packed with care and sent by post / courier. The delivery charge is shown on the invoice.
+- You can see the order status (Confirmed, Shipped, Delivered) in My account.
+
+# My account
+- Sign in with your email and PIN (or the code sent to your email).
+- See your orders and invoices, download invoices, and change your address in **My account**.
+
+# Need help?
+- Message the shop on WhatsApp from any product page, or call the number on the shop page.`,
+  terms: `# Terms & Conditions
+By using this website and placing an order you agree to these terms.
+
+# Products
+- Notes and coins are collectibles. Photos show the actual piece or a piece of the same kind; small differences in colour can happen.
+- Grades (like UNC, XF, VF) are the seller's honest opinion.
+
+# Orders and prices
+- An order is a request. It is final only when the shop confirms it and sends the invoice.
+- The shop may cancel an order if the item is not available, the price is wrong, or payment is not received. Any money paid is returned.
+- Prices are in Indian Rupees. Offers are valid only for the time shown.
+
+# Payment
+- Pay only to the UPI ID / account shown on the invoice.
+
+# Delivery
+- Delivery time depends on the courier and your location. The shop is not responsible for delays by the courier.
+- Please check the parcel when you receive it and tell the shop within 48 hours if something is wrong.
+
+# Returns
+- Collectibles are returned only if the item is different from the one ordered or damaged in transit. Send an unboxing video within 48 hours.
+
+# Partners
+- Products are sold by partner shops. Each partner sends its own invoice and is responsible for its products.
+
+# Privacy
+- We keep your name, email, mobile and address only to deliver your orders. We do not sell your data.
+
+# Contact
+- For any question, message the shop on WhatsApp or email us.`
+};
+
+/** Shows the simple text format: "# " heading, "- " point, **bold**. */
+export function RichText({ text }) {
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n{2,}|\n(?=# )/);
+  const inline = (s) => s.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (/^\*\*.+\*\*$/.test(p) ? <b key={i}>{p.slice(2, -2)}</b> : p));
+  return (
+    <div className="rich">
+      {blocks.map((b, i) => {
+        const lines = b.split('\n').filter((l) => l.trim());
+        const out = [];
+        let pts = [];
+        const flush = () => { if (pts.length) { out.push(<ul key={'u' + out.length}>{pts.map((p, k) => <li key={k}>{inline(p)}</li>)}</ul>); pts = []; } };
+        for (const l of lines) {
+          if (/^#\s/.test(l)) { flush(); out.push(<h2 key={'h' + out.length}>{inline(l.replace(/^#\s+/, ''))}</h2>); }
+          else if (/^[-•]\s/.test(l)) pts.push(l.replace(/^[-•]\s+/, ''));
+          else { flush(); out.push(<p key={'p' + out.length}>{inline(l)}</p>); }
+        }
+        flush();
+        return <React.Fragment key={i}>{out}</React.Fragment>;
+      })}
+    </div>
+  );
+}
+
+export function InfoPage({ kind }) {
+  const { settings } = useApp();
+  const d = useLoad(() => get('/pages/' + kind), [kind]);
+  const title = kind === 'help' ? 'Help' : 'Terms & Conditions';
+  const name = settings?.branding?.appName || '';
+  useEffect(() => { document.title = `${title} – ${name}`; window.scrollTo(0, 0); }, [title, name]);
+  return (
+    <div className="info-page">
+      <PlainTop title={title} />
+      <div className="info-tabs">
+        <Link to="/help" replace className={kind === 'help' ? 'on' : ''}><HelpCircle size={16} />Help</Link>
+        <Link to="/terms" replace className={kind === 'terms' ? 'on' : ''}><FileText size={16} />Terms &amp; Conditions</Link>
+      </div>
+      <main className="info-body card pad">
+        {!d.data && !d.error ? <Spinner /> : <RichText text={(d.data && d.data.text) || DEFAULT_PAGES[kind]} />}
+        {d.data?.updatedAt && <div className="tiny t-muted mt2">Last updated {new Date(d.data.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>}
+      </main>
+      <div className="center mt mb"><Link className="btn secondary" to="/">Back to shop</Link></div>
+    </div>
+  );
+}
+
+/** Admin → Help & T&C */
+export function PagesAdmin() {
+  const [kind, setKind] = useState('help');
+  const [text, setText] = useState({ help: null, terms: null });
+  const [busy, run] = useAction();
+  const h = useLoad(() => get('/pages/help'), []);
+  const t = useLoad(() => get('/pages/terms'), []);
+  useEffect(() => { if (h.data && t.data && text.help === null) setText({ help: h.data.text || DEFAULT_PAGES.help, terms: t.data.text || DEFAULT_PAGES.terms }); }, [h.data, t.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (text.help === null) return <Spinner />;
+  return (
+    <div>
+      <Seg value={kind} onChange={setKind} options={[{ value: 'help', label: 'Help' }, { value: 'terms', label: 'T&C' }]} />
+      <Input as="textarea" rows={14} className="mono-area mt" label={kind === 'help' ? 'Help page' : 'Terms & Conditions page'} value={text[kind]} onChange={(e) => setText({ ...text, [kind]: e.target.value })}
+        hint={'"# " at the start = heading, "- " = point, **word** = bold, empty line = new paragraph.'} />
+      <div className="flex gap wrap">
+        <Btn busy={busy} onClick={() => run(() => put('/admin/pages', text), 'Pages saved')}>Save pages</Btn>
+        <a className="btn secondary" href={kind === 'help' ? '/help' : '/terms'} target="_blank" rel="noreferrer">Open page</a>
+        <button type="button" className="btn ghost" onClick={() => setText({ ...text, [kind]: DEFAULT_PAGES[kind] })}><RotateCcw size={16} />Default text</button>
+      </div>
+    </div>
+  );
+}
