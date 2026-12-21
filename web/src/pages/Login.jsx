@@ -25,16 +25,26 @@ const okPhone = (p) => String(p).replace(/\D/g, '').length >= 7;
 const mask = (e) => { const [u, d] = String(e).split('@'); return d ? `${u[0]}${'*'.repeat(Math.max(2, Math.min(6, u.length - 1)))}@${d}` : e; };
 
 /** The shared screen: backdrop, logo, title and the glass card at the bottom. */
-function Screen({ kicker, title, sub, chips, children, foot, wide }) {
+export const LOOK = { photo: true, glass: 35, blur: 18, shade: 45 };
+/** CSS variables for the wallpaper and the glass (Admin → Sign-in screen). */
+export function lookStyle(look, bgVersion) {
+  const l = { ...LOOK, ...(look || {}) };
+  const photo = bgVersion ? `url(/api/login-bg?v=${bgVersion})` : l.photo ? 'url(/img/login-bg.jpg)' : 'none';
+  return { '--ax-photo': photo, '--ax-glass': l.glass / 100, '--ax-blur': l.blur + 'px', '--ax-shade': l.shade / 100 };
+}
+
+function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look, bgVersion, preview }) {
   const { settings } = useApp();
   const b = settings?.branding || {};
-  const bg = b.loginBgVersion ? `url(/api/login-bg?v=${b.loginBgVersion})` : null;
+  const lk = look || settings?.loginLook;
+  const ver = bgVersion !== undefined ? bgVersion : b.loginBgVersion;
+  const hasPhoto = !!ver || (lk ? lk.photo !== false : true);
   return (
-    <div className="ax" style={bg ? { '--ax-photo': bg } : undefined}>
+    <div className={'ax' + (hasPhoto ? ' has-photo' : '') + (preview ? ' preview' : '')} style={lookStyle(lk, ver)}>
       <div className="ax-col">
         <header className="ax-head">
           {kicker}
-          <img className="ax-logo" src={`/brand/icon-192.png?v=${b.logoVersion || 0}`} alt={b.appName || ''} />
+          {!noLogo && <img className="ax-logo" src={`/brand/icon-192.png?v=${b.logoVersion || 0}`} alt={b.appName || ''} />}
           <h1>{title}</h1>
           {sub && <p>{sub}</p>}
           {chips}
@@ -167,7 +177,8 @@ export default function Login() {
     const dots = Math.max(want || 4, pin.length);
     return (
       <Screen title={quick ? `Welcome back${lastName() ? ', ' + lastName().split(' ')[0] : ''}` : 'Quick PIN Vault'} sub={quick ? 'Instant unlock for your collection & orders' : email}
-        kicker={quick ? <div className="ax-me"><UserAvatar user={{ avatarData: ls('sh_last_avatar') }} size={58} /></div> : null}
+        kicker={quick && ls('sh_last_avatar') ? <div className="ax-me"><UserAvatar user={{ avatarData: ls('sh_last_avatar') }} size={64} /></div> : null}
+        noLogo={quick && !!ls('sh_last_avatar')}
         foot={quick ? <a href="/" className="ax-link center"><ArrowLeft size={15} /> Back to the shop</a> : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" aria-label={`${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
         <p className="ax-hint">Enter your {want ? `${want}-digit ` : ''}PIN</p>
@@ -268,5 +279,22 @@ export default function Login() {
       <KeepSignedIn />
       {isPartner && <p className="ax-tiny"><BadgeCheck size={13} /> Partner accounts are checked and approved by 369numis.</p>}
     </Screen>
+  );
+}
+
+
+/** Admin: a live copy of the sign-in screen with the chosen wallpaper and glass. */
+export function LoginLookPreview({ look, bgVersion }) {
+  return (
+    <div className="ax-preview-frame" aria-hidden="true">
+      <Screen preview look={look} bgVersion={bgVersion} title="Welcome back, Collector" sub="Buy & sell rare coins, vintage notes & world currency" chips={CHIPS}
+        foot={<div className="ax-pill"><em>Partner</em><span>Dealer &amp; Consignor Login</span><ChevronRight size={16} /></div>}>
+        <div className="ax-seg"><button type="button" className="on">Email OTP</button><button type="button">PIN</button></div>
+        <label className="ax-label">Email address</label>
+        <div className="ax-field"><Mail size={16} /><input className="ax-input" readOnly placeholder="you@gmail.com" tabIndex={-1} /></div>
+        <div className="btn ax-go block">Continue with Email OTP <ArrowRight size={17} /></div>
+        <div className="ax-ghost block"><Fingerprint size={18} />Fingerprint Login</div>
+      </Screen>
+    </div>
   );
 }

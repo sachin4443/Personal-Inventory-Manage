@@ -230,7 +230,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await shot(pp, '16-partner-waiting');
   if (await pp.evaluate(() => fetch('/api/items', { headers: { 'X-SH': '1' } }).then((r) => r.status)) === 200) errors.push('pending partner can read items');
   await page.goto(srv.base + '/admin');
-  await page.waitForSelector('text=1 waiting');
+  await page.waitForSelector('.adm-tile:has-text("Partner requests") .pill:has-text("1")');
   await page.goto(srv.base + '/admin/partners');
   await page.waitForSelector('text=Ravi Coins');
   await shot(page, '17-admin-partners');

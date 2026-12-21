@@ -17,6 +17,8 @@ const THEME_PRESETS = {
 
 const DEFAULTS = {
   branding: { appName: '369numis', shortName: '369numis', tagline: 'Keep yesterday alive', logoVersion: 0 },
+  // sign-in / sign-up screens (Admin → Sign-in screen): wallpaper on/off, how see-through the glass is, how dark the photo is
+  loginLook: { photo: true, glass: 35, blur: 18, shade: 45 },
   theme: { preset: 'royal-glass', primary: '#3B1F9E', accent: '#D4A537', radius: 16, defaultMode: 'light', glass: true },
   // Help and Terms & Conditions pages of the website (Admin → Help & T&C). Empty = the built-in text.
   pages: { help: '', terms: '', updatedAt: '' },
@@ -75,6 +77,7 @@ async function publicView() {
   const s = await all();
   return {
     branding: s.branding,
+    loginLook: s.loginLook,
     theme: s.theme,
     presets: THEME_PRESETS,
     festival: festivalNow(s.festival),

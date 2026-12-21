@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle } from 'lucide-react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -9,8 +9,13 @@ import { dateTime, relTime } from '../format';
 import { AdminAgentSettings } from './Agent';
 import { FestivalAdmin } from './Offers';
 import { PagesAdmin } from './InfoPages';
+import { LoginLookPreview, LOOK } from './Login';
 
-function Section({ icon: Icon, c, title, children }) {
+const OpenCtx = createContext(null);
+/** One admin setting. Only the one picked from the cards is shown (?s=id); without an id it always shows (used inside a picked pane). */
+function Section({ id, icon: Icon, c, title, children }) {
+  const open = useContext(OpenCtx);
+  if (id && open !== id) return null;
   return (
     <>
       <div className="section-title"><h2 className="flex gap" style={{ alignItems: 'center' }}><span className={'icon-circle ' + c} style={{ width: 30, height: 30 }}><Icon size={16} /></span>{title}</h2></div>
@@ -89,18 +94,55 @@ export default function AdminPage() {
     if (!await confirm({ title: 'Use the original logo again?', ok: 'Reset' })) return;
     if (await run(() => del('/admin/branding/logo'), 'Original logo restored')) after();
   }
+  const [sp] = useSearchParams();
+  const open = sp.get('s');
+  const pick = (id) => nav('/admin?s=' + id);
   const previewTheme = (t) => { setTheme(t); applyTheme(t, document.documentElement.getAttribute('data-theme')); };
 
+  const TILES = [
+    { g: 'Business', id: 'market', icon: Crown, c: 'c-orange', t: 'Partners & plans', sub: 'Order, plans, limits', go: '/admin/market', n: s.data?.planRequests },
+    { g: 'Business', id: 'partners', icon: Handshake, c: 'c-orange', t: 'Partner requests', sub: 'Approve new partners', go: '/admin/partners', n: s.data?.pendingPartners },
+    { g: 'Business', id: 'analytics', icon: BarChart3, c: 'c-green', t: 'Website analytics', sub: 'Visitors & orders', go: '/admin/analytics' },
+    { g: 'Business', id: 'users', icon: Users, c: 'c-blue', t: 'Users', sub: 'Disable, make admin', go: '/admin/users' },
+    { g: 'Business', id: 'biz', icon: Building2, c: 'c-purple', t: 'Businesses', go: '/admin/businesses' },
+    { g: 'Look', id: 'logo', icon: ImageIcon, c: 'c-purple', t: 'Logo & name' },
+    { g: 'Look', id: 'signin', icon: Smartphone, c: 'c-blue', t: 'Sign-in screen', sub: 'Wallpaper & glass' },
+    { g: 'Look', id: 'theme', icon: Palette, c: 'c-orange', t: 'Theme', sub: 'Colours, glass' },
+    { g: 'Website', id: 'home', icon: Globe, c: 'c-blue', t: 'Home page', sub: 'Which shop opens' },
+    { g: 'Website', id: 'festival', icon: Gift, c: 'c-red', t: 'Festival offer', sub: 'Home page pop-up' },
+    { g: 'Website', id: 'pages', icon: HelpCircle, c: 'c-teal', t: 'Help & T&C', sub: 'Website pages' },
+    { g: 'Website', id: 'ai', icon: Bot, c: 'c-purple', t: 'AI Agent', sub: 'AI keys, Facebook' },
+    { g: 'System', id: 'email', icon: Mail, c: 'c-blue', t: 'Email (SMTP)', sub: s.data?.mailConfigured ? 'Working' : 'Not set up', warn: !s.data?.mailConfigured },
+    { g: 'System', id: 'rules', icon: ShieldCheck, c: 'c-green', t: 'Sign-in rules', sub: 'PIN, logout time' },
+    { g: 'System', id: 'features', icon: Sliders, c: 'c-teal', t: 'Features', sub: 'Backups, reminders' },
+    { g: 'System', id: 'system', icon: Server, c: 'c-red', t: 'System', sub: 'Version, database' },
+    { g: 'System', id: 'activity', icon: History, c: 'c-teal', t: 'Admin activity', go: '/admin/activity' },
+    { g: 'System', id: 'apk', icon: Download, c: 'c-green', t: 'Android app', sub: 'APK link', href: '/download/android' }
+  ];
+  const cur = TILES.find((x) => x.id === open);
   if (s.error) return <Layout><TopBar title="Admin" back="/more" /><div className="page"><ErrorBox error={s.error} onRetry={s.reload} /></div></Layout>;
   if (!brand) return <Layout><TopBar title="Admin" back="/more" /><Spinner /></Layout>;
   const presets = s.data.presets;
   return (
     <Layout>
-      <TopBar title="Admin" back="/more" />
-      <div className="page narrow">
-        {!s.data.mailConfigured && <div className="warn-box small mb"><b>Email is not set up.</b> Sign-in codes cannot be sent until you fill in the Email (SMTP) section below.</div>}
+      <TopBar title={cur ? cur.t : 'Admin'} back={cur ? '/admin' : '/more'} />
+      <OpenCtx.Provider value={open}>
+      <div className={'page ' + (open === 'signin' ? '' : 'narrow')}>
+        {!cur && !s.data.mailConfigured && <div className="warn-box small mb"><b>Email is not set up.</b> Sign-in codes cannot be sent until you fill in <button type="button" className="linkish" onClick={() => pick('email')}>Email (SMTP)</button>.</div>}
+        {!cur && ['Business', 'Look', 'Website', 'System'].map((g) => (
+          <div key={g}>
+            <div className="adm-group">{g}</div>
+            <div className="adm-grid">
+              {TILES.filter((x) => x.g === g).map((x) => {
+                const inner = <><span className={'icon-circle ' + x.c}><x.icon size={20} /></span><b>{x.t}</b>{x.sub && <small className={x.warn ? 't-red' : ''}>{x.sub}</small>}{x.n > 0 && <span className="pill orange">{x.n}</span>}</>;
+                return x.href ? <a key={x.id} className="adm-tile" href={x.href}>{inner}</a>
+                  : <button key={x.id} type="button" className="adm-tile" onClick={() => (x.go ? nav(x.go) : pick(x.id))}>{inner}</button>;
+              })}
+            </div>
+          </div>
+        ))}
 
-        <Section icon={ImageIcon} c="c-purple" title="Logo & name">
+        <Section icon={ImageIcon} c="c-purple" title="Logo & name" id="logo">
           <div className="flex gap" style={{ alignItems: 'center' }}>
             <img className="logo-preview" src={`/brand/logo.png?v=${s.data.branding.logoVersion || 0}`} alt="Logo" />
             <div style={{ flex: 1 }}>
@@ -120,11 +162,11 @@ export default function AdminPage() {
           </div>
         </Section>
 
-        <Section icon={ImageIcon} c="c-blue" title="Sign-in screen photo">
-          <LoginBgPicker version={s.data.branding.loginBgVersion || 0} after={after} />
+        <Section icon={ImageIcon} c="c-blue" title="Sign-in screen" id="signin">
+          <LoginLook version={s.data.branding.loginBgVersion || 0} look={s.data.loginLook} after={after} />
         </Section>
 
-        <Section icon={Palette} c="c-orange" title="Theme">
+        <Section icon={Palette} c="c-orange" title="Theme" id="theme">
           <div className="grid two">
             {Object.entries(presets).map(([k, p]) => (
               <button key={k} type="button" className={'preset' + (theme.preset === k ? ' on' : '')} onClick={() => previewTheme({ ...theme, preset: k, primary: p.primary, accent: p.accent, glass: !!p.glass })}>
@@ -144,15 +186,15 @@ export default function AdminPage() {
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/theme', theme), 'Theme saved for everyone')) after(); }}>Save theme</Btn>
         </Section>
 
-        <Section icon={Gift} c="c-red" title="Festival offer (home page pop-up)">
+        <Section icon={Gift} c="c-red" title="Festival offer (home page pop-up)" id="festival">
           <FestivalAdmin />
         </Section>
 
-        <Section icon={HelpCircle} c="c-teal" title="Help & T&C pages (website)">
+        <Section icon={HelpCircle} c="c-teal" title="Help & T&C pages (website)" id="pages">
           <PagesAdmin />
         </Section>
 
-        <Section icon={Mail} c="c-blue" title="Email (SMTP)">
+        <Section icon={Mail} c="c-blue" title="Email (SMTP)" id="email">
           {smtp.fromConfigFile && <div className="muted-box small mb">Now using the email from the server’s config file ({smtp.fileUser || smtp.fileHost}). Fill this in to override it.</div>}
           <div className="flex gap wrap mb">
             <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.gmail.com', port: 587, secure: false })}>Gmail</button>
@@ -178,7 +220,7 @@ export default function AdminPage() {
           </div>
         </Section>
 
-        <Section icon={ShieldCheck} c="c-green" title="Sign-in rules">
+        <Section icon={ShieldCheck} c="c-green" title="Sign-in rules" id="rules">
           <Switch checked={auth.registrationOpen} onChange={(x) => setAuth({ ...auth, registrationOpen: x })} label="Anyone can register" hint="Off: only invited people can register." />
           <Switch checked={auth.allowPin} onChange={(x) => setAuth({ ...auth, allowPin: x })} label="Allow PIN sign-in" />
           <Switch checked={auth.allowBiometric} onChange={(x) => setAuth({ ...auth, allowBiometric: x })} label="Allow fingerprint / passkey sign-in" />
@@ -191,7 +233,7 @@ export default function AdminPage() {
         </Section>
 
         {site && (
-          <Section icon={Globe} c="c-blue" title="Website home page">
+          <Section icon={Globe} c="c-blue" title="Website home page" id="home">
             <Switch checked={site.storefront !== false} onChange={(x) => setSite({ ...site, storefront: x })} label="Open the website on the online shop" hint="Visitors see your products first, with a Login button at the top. Off: the website opens on the sign-in page. The Android app always opens on sign-in." />
             {site.storefront !== false && (
               <div className="field"><label htmlFor="home-shop">Shop shown on the home page</label>
@@ -205,27 +247,16 @@ export default function AdminPage() {
           </Section>
         )}
 
-        <AdminAgentSettings Section={Section} />
+        {open === 'ai' && <AdminAgentSettings Section={Section} />}
 
-        <Section icon={Sliders} c="c-teal" title="Features">
+        <Section icon={Sliders} c="c-teal" title="Features" id="features">
           <Switch checked={feat.reminderEmails} onChange={(x) => setFeat({ ...feat, reminderEmails: x })} label="Send reminder emails" />
           <Switch checked={feat.dailyBackup} onChange={(x) => setFeat({ ...feat, dailyBackup: x })} label="Automatic nightly backup (2:30 AM)" />
           <Input label="Automatic backups to keep (per business)" type="number" min="3" max="90" value={feat.backupKeep} onChange={(e) => setFeat({ ...feat, backupKeep: e.target.value })} />
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/features', feat), 'Saved')) after(); }}>Save</Btn>
         </Section>
 
-        <div className="section-title"><h2>Manage</h2></div>
-        <div className="list">
-          <button className="row" onClick={() => nav('/admin/market')}><div className="icon-circle c-orange"><Crown size={18} /></div><div className="grow"><div className="title">Partners & plans</div><div className="sub">Home page order with preview, plans, product limits, report</div></div>{s.data?.planRequests > 0 && <span className="pill orange">{s.data.planRequests} plan request{s.data.planRequests === 1 ? '' : 's'}</span>}<ChevronRight size={18} className="t-muted" /></button>
-          <button className="row" onClick={() => nav('/admin/partners')}><div className="icon-circle c-orange"><Handshake size={18} /></div><div className="grow"><div className="title">Partner requests</div><div className="sub">Approve new businesses before they get access</div></div>{s.data?.pendingPartners > 0 && <span className="pill orange">{s.data.pendingPartners} waiting</span>}<ChevronRight size={18} className="t-muted" /></button>
-          <button className="row" onClick={() => nav('/admin/analytics')}><div className="icon-circle c-green"><BarChart3 size={18} /></div><div className="grow"><div className="title">Website analytics</div><div className="sub">Visitors, visits, registrations, orders</div></div><ChevronRight size={18} className="t-muted" /></button>
-          <button className="row" onClick={() => nav('/admin/users')}><div className="icon-circle c-blue"><Users size={18} /></div><div className="grow"><div className="title">Users</div><div className="sub">Disable accounts, make admins</div></div><ChevronRight size={18} className="t-muted" /></button>
-          <button className="row" onClick={() => nav('/admin/businesses')}><div className="icon-circle c-purple"><Building2 size={18} /></div><div className="grow"><div className="title">Businesses</div></div><ChevronRight size={18} className="t-muted" /></button>
-          <button className="row" onClick={() => nav('/admin/activity')}><div className="icon-circle c-teal"><History size={18} /></div><div className="grow"><div className="title">Admin activity</div></div><ChevronRight size={18} className="t-muted" /></button>
-          <a className="row" href="/download/android"><div className="icon-circle c-green"><Download size={18} /></div><div className="grow"><div className="title">Android app (APK)</div><div className="sub">Share this link with your staff</div></div></a>
-        </div>
-
-        <Section icon={Server} c="c-red" title="System">
+        <Section icon={Server} c="c-red" title="System" id="system">
           {!sys.data ? <Spinner /> : (
             <div className="kv small">
               <div><span>App version</span><b>{sys.data.app}</b></div>
@@ -243,6 +274,7 @@ export default function AdminPage() {
           )}
         </Section>
       </div>
+      </OpenCtx.Provider>
     </Layout>
   );
 }
@@ -447,11 +479,14 @@ export function AdminAnalytics() {
   );
 }
 
-/** Admin → the photo behind the sign-in / sign-up screens (dark glass on top). */
-function LoginBgPicker({ version, after }) {
+/** Admin → Sign-in screen: wallpaper (built-in or your own photo), glass and darkness, with a live preview beside it. */
+function LoginLook({ version, look, after }) {
   const toast = useToast();
   const ref = useRef(null);
   const [busy, setBusy] = useState(false);
+  const [l, setL] = useState({ ...LOOK, ...(look || {}) });
+  const [ver, setVer] = useState(version);
+  useEffect(() => setVer(version), [version]);
   async function pick(file) {
     if (!file) return;
     setBusy(true);
@@ -463,18 +498,46 @@ function LoginBgPicker({ version, after }) {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       await put('/admin/login-bg', { image: c.toDataURL('image/jpeg', 0.82) });
-      await after(); toast('Photo saved', 'ok');
+      setL({ ...l, photo: true });
+      await after(); toast('Wallpaper saved', 'ok');
     } catch (e) { toast(e, 'err'); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
   }
+  async function save() {
+    setBusy(true);
+    try { await put('/admin/login-look', l); await after(); toast('Sign-in screen saved', 'ok'); } catch (e) { toast(e, 'err'); } finally { setBusy(false); }
+  }
+  const range = ({ k, label, min, max, unit = '%', hint }) => (
+    <div className="range-row">
+      <label htmlFor={'lk-' + k}>{label}</label><b>{l[k]}{unit}</b>
+      <input id={'lk-' + k} type="range" min={min} max={max} value={l[k]} onChange={(e) => setL({ ...l, [k]: Number(e.target.value) })} />
+      {hint && <span className="tiny t-muted" style={{ gridColumn: '1 / -1' }}>{hint}</span>}
+    </div>
+  );
   return (
-    <div className="flex gap" style={{ alignItems: 'center' }}>
-      <div className="login-bg-prev" style={version ? { backgroundImage: `url(/api/login-bg?v=${version})` } : undefined}>{!version && <span className="tiny">Default</span>}</div>
-      <div style={{ flex: 1 }}>
-        <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pick(e.target.files[0])} />
-        <Btn className="small" busy={busy} onClick={() => ref.current.click()}><Upload size={16} />{version ? 'Change photo' : 'Add photo'}</Btn>
-        {!!version && <button className="btn ghost small mt" onClick={async () => { try { await del('/admin/login-bg'); await after(); } catch (e) { toast(e, 'err'); } }}><RotateCcw size={16} />Default backdrop</button>}
-        <div className="tiny t-muted mt">A photo of notes / coins, tall (phone) size works best. It is darkened so the text stays readable.</div>
+    <div className="look-grid">
+      <div>
+        <b className="small">Wallpaper</b>
+        <div className="flex gap mt mb" style={{ alignItems: 'center' }}>
+          <div className="login-bg-prev" style={ver ? { backgroundImage: `url(/api/login-bg?v=${ver})` } : (l.photo ? undefined : { backgroundImage: 'none' })}>{!ver && !l.photo && <span className="tiny">None</span>}</div>
+          <div style={{ flex: 1 }}>
+            <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pick(e.target.files[0])} />
+            <Btn className="small" busy={busy} onClick={() => ref.current.click()}><Upload size={16} />{ver ? 'Change wallpaper' : 'Upload your own'}</Btn>
+            {!!ver && <button className="btn ghost small mt" onClick={async () => { try { await del('/admin/login-bg'); await after(); } catch (e) { toast(e, 'err'); } }}><RotateCcw size={16} />Use the built-in wallpaper</button>}
+            <div className="tiny t-muted mt">{ver ? 'Your own photo is shown.' : 'Built-in: old notes & coins.'} A tall (phone size) photo works best.</div>
+          </div>
+        </div>
+        {!ver && <Switch checked={l.photo} onChange={(x) => setL({ ...l, photo: x })} label="Photo wallpaper" hint="Off: plain purple-gold background." />}
+        {range({ k: 'glass', label: "Glass fill", min: 5, max: 90, hint: "Low = more see-through card, high = more solid." })}
+        {range({ k: 'blur', label: "Glass blur", min: 0, max: 40, unit: 'px', hint: "How much the wallpaper behind the card is blurred." })}
+        {range({ k: 'shade', label: "Darken wallpaper", min: 0, max: 90, hint: "More dark = text easier to read." })}
+        <div className="flex gap wrap">
+          <Btn busy={busy} onClick={save}>Save</Btn>
+          <button type="button" className="btn ghost" onClick={() => setL({ ...LOOK })}><RotateCcw size={16} />Default</button>
+        </div>
+        <div className="tiny t-muted mt">The preview changes as you move the sliders. Customers see it after you press Save.</div>
       </div>
+      <LoginLookPreview look={l} bgVersion={ver} />
     </div>
   );
 }
+

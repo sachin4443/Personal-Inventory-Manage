@@ -39,7 +39,7 @@ module.exports = function adminRoutes(cfg) {
     const { passEnc, ...smtp } = s.smtp;
     const envSmtp = !s.smtp.host && !!cfg.smtp.host;
     return {
-      branding: s.branding, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features, site: s.site,
+      branding: s.branding, loginLook: s.loginLook, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features, site: s.site,
       shops: await db.many(`SELECT id, name, shop_slug, shop_enabled FROM businesses ORDER BY id`),
       smtp: { ...smtp, hasPassword: !!passEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
       mailConfigured: await mailer.isConfigured(),
@@ -138,6 +138,13 @@ module.exports = function adminRoutes(cfg) {
     fs.writeFileSync(loginBgFile(), buf);
     const cur = await settings.get('branding');
     return settings.set('branding', { loginBgVersion: (Number(cur.loginBgVersion) || 0) + 1 });
+  }));
+  r.put('/login-look', h(async (req) => {
+    const b = req.body || {};
+    const num = (x, lo, hi, d) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+    const out = await settings.set('loginLook', { photo: b.photo !== false, glass: num(b.glass, 5, 90, 35), blur: num(b.blur, 0, 40, 18), shade: num(b.shade, 0, 90, 45) });
+    await activity.log(req, 'admin.login_look', '', '', null);
+    return out;
   }));
   r.delete('/login-bg', h(async () => { fs.rmSync(loginBgFile(), { force: true }); return settings.set('branding', { loginBgVersion: 0 }); }));
 

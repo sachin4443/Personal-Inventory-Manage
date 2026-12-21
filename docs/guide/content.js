@@ -12,7 +12,7 @@ exports.SECTIONS = [
           <li>Login page pehle <b>Collector (customer)</b> ke liye khulta hai: shopping aur apne orders. Neeche <b>"Partner – Dealer &amp; Consignor Login"</b> se partner / staff login khulta hai (stock, bills, khata). Wapas jaane ke liye "Back to Collector Login".</li>
           <li>Dono mein upar <b>Email OTP</b> / <b>PIN</b> chuniye, email (partner: email ya username) likhiye, aur <b>Continue</b> dabaiye. Fingerprint juda ho to <b>Fingerprint Login</b>.</li>
           <li>Email code (OTP) aur PIN, dono ke liye screen par number pad aata hai. PIN bhool gaye to <b>Forgot PIN?</b> → email par code aata hai, phir Sign-in &amp; security mein naya PIN rakhiye.</li>
-          <li><b>Login screen ki photo</b>: Admin → <b>Sign-in screen photo</b> se peeche ki photo badal sakte hain (jaise notes / coins ki photo).</li>
+          <li><b>Login screen ka wallpaper</b>: Admin → <b>Sign-in screen</b> se photo aur glass badal sakte hain, live preview ke saath.</li>
           <li>PIN: More → Sign-in &amp; security. Fingerprint: Android app mein wahi se "Turn on".</li>
           <li><b>Username</b>: More → Profile mein apna username rakhiye (jaise sachin369). Login par email ki jagah username bhi likh sakte hain.</li>
           <li><b>Sirf PIN se login</b>: PIN set karne ke baad ye phone / computer aapko yaad rakhta hai. Agli baar login screen par aapki photo aur naam ke saath seedha PIN pad aata hai – email nahi likhna padta. Band karna ho to Sign-in &amp; security → <b>Quick sign-in on this device</b>. Doosra account: "Use another account".</li>
@@ -536,8 +536,10 @@ exports.SECTIONS = [
         <p>More → Team → email se invite: <b>manager</b> (sab kuch, settings chhod kar), <b>staff</b> (entry), <b>viewer</b> (sirf dekhna).</p>`)}
       ${two(img, 'admin', 'Admin', `
         <h3>Admin</h3>
+        <p>Admin kholte hi chhote <b>icon cards</b> dikhte hain (Business, Look, Website, System). Jis card par tap karenge sirf wahi setting khulti hai; peeche (←) dabane par wapas cards.</p>
         <ul>
           <li><b>Logo aur naam</b> – naya logo daalte hi icon aur favicon apne aap.</li>
+          <li><b>Sign-in screen</b> – login screen ka wallpaper (built-in notes &amp; coins wali photo, ya apni photo upload), <b>Glass fill</b>, <b>Glass blur</b> aur <b>Darken wallpaper</b> sliders. Bagal mein phone jaisa live preview badalta rehta hai; <b>Save</b> ke baad sabko dikhta hai.</li>
           <li><b>Theme</b> – rang.</li>
           <li><b>Email (SMTP)</b> – Gmail aur app password; <b>Test</b> se check.</li>
           <li><b>Sign-in rules</b>, users, businesses, system info.</li>

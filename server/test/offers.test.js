@@ -126,3 +126,14 @@ test('sign-in screen photo: admin uploads it, everyone can load it, admin can re
   assert.equal((await anon.get('/api/settings/public')).data.branding.loginBgVersion, 0);
   assert.equal((await fetch(srv.base + '/api/login-bg')).status, 404);
 });
+
+test('sign-in screen look: wallpaper on by default, glass and darkness are kept in range', async () => {
+  const anon = new Client2(srv.base);
+  const d = (await anon.get('/api/settings/public')).data.loginLook;
+  assert.equal(d.photo, true);
+  const r = await owner.put('/api/admin/login-look', { photo: false, glass: 999, blur: 12, shade: -5 });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  const l = (await anon.get('/api/settings/public')).data.loginLook;
+  assert.deepEqual([l.photo, l.glass, l.blur, l.shade], [false, 90, 12, 0]);
+  assert.equal((await anon.put('/api/admin/login-look', { glass: 10 })).status, 401);
+});

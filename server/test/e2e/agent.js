@@ -130,9 +130,8 @@ async function productPhoto(browser, label, hue) {
   await page.waitForSelector('button:has-text("Continue with Facebook")');
   await shot(page, '07b-connections-ready');
   await page.goto(srv.base + '/admin');
-  const sec = page.locator('.section-title', { hasText: 'AI Agent' });
-  await sec.scrollIntoViewIfNeeded();
-  await page.evaluate(() => window.scrollBy(0, -80));
+  await page.locator('.adm-tile', { hasText: 'AI Agent' }).click();
+  await page.locator('.section-title', { hasText: 'AI Agent' }).waitFor();
   await shot(page, '08-admin');
   await page.getByLabel(/^Claude API key/).fill('sk-ant-api03-' + 'x'.repeat(40));
   await page.getByLabel(/^Google Gemini API key/).fill('AIzaSy' + 'g'.repeat(33));
