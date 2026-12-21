@@ -543,7 +543,7 @@ exports.SECTIONS = [
           <li><b>Logo aur naam</b> – naya logo daalte hi icon aur favicon apne aap.</li>
           <li><b>Sign-in screen</b> – login screen ka wallpaper (built-in notes &amp; coins wali photo, ya apni photo upload), <b>Glass fill</b>, <b>Glass blur</b> aur <b>Darken wallpaper</b> sliders. Bagal mein phone jaisa live preview badalta rehta hai; <b>Save</b> ke baad sabko dikhta hai.</li>
           <li><b>Theme</b> – rang.</li>
-          <li><b>Home page</b> – kaunsi shop khule, aur <b>Home page style</b>: <b>Aurora</b> (default: safed glass, chamakte logo rang), Classic, Vault (notes &amp; coins photo) ya Sunrise (logo gradient). "Preview this style" se bina save kiye dekh sakte hain.</li>
+          <li><b>Home page</b> – kaunsi shop khule, aur <b>Home page style</b>: <b>Aurora</b> (default: safed glass, chamakte logo rang), Classic, Vault (notes &amp; coins photo), Sunrise (logo gradient), Midnight (dark glass), Ivory (cream-gold, royal), Heritage (purana kagaz, maroon), Emerald (hara-gold), Ocean (neela-teal) ya Rose (gulabi). Har style ke saath rang, cards aur layout apne aap badal jaate hain. "Preview this style" se bina save kiye dekh sakte hain.</li>
           <li><b>Email (SMTP)</b> – Gmail aur app password; <b>Test</b> se check.</li>
           <li><b>Sign-in rules</b>, users, businesses, system info.</li>
         </ul>`)}`

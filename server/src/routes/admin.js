@@ -222,7 +222,7 @@ module.exports = function adminRoutes(cfg) {
     const b = req.body || {};
     const homeShop = String(b.homeShop || '').trim();
     if (homeShop && !await db.one('SELECT 1 FROM businesses WHERE shop_slug = $1', [homeShop])) throw bad('Choose a business for the home page.');
-    const homeSkin = ['classic', 'aurora', 'vault', 'sunrise'].includes(b.homeSkin) ? b.homeSkin : undefined;
+    const homeSkin = ['classic', 'aurora', 'vault', 'sunrise', 'midnight', 'ivory', 'heritage', 'emerald', 'ocean', 'rose'].includes(b.homeSkin) ? b.homeSkin : undefined;
     return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true), ...(homeSkin ? { homeSkin } : {}) });
   }));
 

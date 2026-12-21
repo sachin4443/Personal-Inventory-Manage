@@ -245,7 +245,9 @@ export default function AdminPage() {
             )}
             <div className="field"><label>Home page style</label>
               <div className="skin-pick">
-                {[['classic', 'Classic', 'Royal purple top'], ['aurora', 'Aurora', 'Pearl white, glowing colours'], ['vault', 'Vault', 'Notes & coins photo, gold'], ['sunrise', 'Sunrise', 'Logo gradient, shine']].map(([k, n, d]) => (
+                {[['aurora', 'Aurora', 'Pearl white, glowing colours (default)'], ['classic', 'Classic', 'Royal purple top'], ['vault', 'Vault', 'Notes & coins photo, gold'], ['sunrise', 'Sunrise', 'Logo gradient, shine'],
+                  ['midnight', 'Midnight', 'Dark glass, glowing colours'], ['ivory', 'Ivory', 'Cream & gold, classic serif'], ['heritage', 'Heritage', 'Old paper, maroon'], ['emerald', 'Emerald', 'Currency green & gold'],
+                  ['ocean', 'Ocean', 'Teal-blue, floating search'], ['rose', 'Rose', 'Soft blush, rounded']].map(([k, n, d]) => (
                   <button key={k} type="button" className={'skin-opt sk-' + k + ((site.homeSkin || 'aurora') === k ? ' on' : '')} onClick={() => setSite({ ...site, homeSkin: k })}>
                     <i /><b>{n}</b><small>{d}</small>
                   </button>

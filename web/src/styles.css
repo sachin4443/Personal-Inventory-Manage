@@ -1265,3 +1265,101 @@ select.ax-input option { color: #111; }
 .consent.dark .rich, .consent.dark .rich * { color: rgba(255, 255, 255, .92) !important; } .consent.dark .rich strong, .consent.dark .rich b { color: #F7C26B !important; }
 @media (max-width: 1280px) { :root:not([data-theme="dark"]) .store.sk-aurora .store-hero-in { margin: 12px 12px 4px; } }
 :root:not([data-theme="dark"]) .store[class*="sk-"] .cat-chip.on { box-shadow: none; }
+
+/* ---------- more home page styles: each sets its colours; the shared rules above give glass header, gradient buttons, prices ---------- */
+.store.sk-midnight { --sk-o: #FF8A1F; --sk-m: #E0457B; --sk-i: #7C5CFF; --sk-grad: linear-gradient(110deg, #FF8A1F, #E0457B 55%, #7C5CFF); }
+.store.sk-ivory { --sk-o: #B8862B; --sk-m: #8C5E14; --sk-i: #2B2118; --sk-grad: linear-gradient(110deg, #C9A04A, #8C5E14); }
+.store.sk-heritage { --sk-o: #A8442A; --sk-m: #7A1F2B; --sk-i: #3A2416; --sk-grad: linear-gradient(110deg, #B5552F, #7A1F2B); }
+.store.sk-emerald { --sk-o: #D4A537; --sk-m: #0F7A55; --sk-i: #0B3D2E; --sk-grad: linear-gradient(110deg, #129466, #0B5A40 60%, #0B3D2E); }
+.store.sk-ocean { --sk-o: #12B5CB; --sk-m: #1E6FD9; --sk-i: #12235A; --sk-grad: linear-gradient(110deg, #14C2C9, #1E6FD9 55%, #3B2BB5); }
+.store.sk-rose { --sk-o: #FF7A8A; --sk-m: #D6285A; --sk-i: #6B1F4F; --sk-grad: linear-gradient(110deg, #FF8FA3, #E0457B 55%, #9B2C7A); }
+
+/* 5 · Midnight: dark glass page with glowing logo colours */
+.store.sk-midnight { background: #0d0a1f; color: #ece8ff; position: relative; isolation: isolate; }
+.store.sk-midnight::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(460px 340px at 90% 4%, rgba(255, 138, 31, .3), transparent 70%), radial-gradient(520px 400px at 4% 40%, rgba(124, 92, 255, .3), transparent 70%), radial-gradient(400px 300px at 70% 80%, rgba(224, 69, 123, .18), transparent 70%); }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-top, :root:not(.zz) .store.sk-midnight.sk-midnight .store-tools { background: rgba(18, 13, 40, .66); color: #fff; border-color: rgba(255, 255, 255, .08); }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-util { background: transparent; color: rgba(255, 255, 255, .7); } .store.sk-midnight .store-util a { color: #fff; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-login, :root:not(.zz) .store.sk-midnight.sk-midnight .store-cart { color: #fff; border-color: rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .06); }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-hero { background: transparent; color: #fff; } .store.sk-midnight .store-hero::after { display: none; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-hero-in { margin: 12px auto 4px; max-width: 1248px; border-radius: 26px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+@media (max-width: 1280px) { :root:not(.zz) .store.sk-midnight.sk-midnight .store-hero-in { margin: 12px 12px 4px; } }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-hero h1 { background: linear-gradient(100deg, #fff 0%, #ffd27a 30%, #fff 50%, #ffb0c8 70%, #fff 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 6s linear infinite; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .hero-kicker { color: #ffcf8a; background: rgba(255, 138, 31, .12); border-color: rgba(255, 138, 31, .35); }
+:root:not(.zz) .store.sk-midnight.sk-midnight .hero-ghost { color: #fff; border-color: rgba(255, 255, 255, .3); background: transparent; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .hero-perks > div { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .1); color: #fff; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .p-card { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .1); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+:root:not(.zz) .store.sk-midnight.sk-midnight .p-img { background: rgba(255, 255, 255, .04); }
+:root:not(.zz) .store.sk-midnight.sk-midnight .p-name, :root:not(.zz) .store.sk-midnight.sk-midnight .p-meta, :root:not(.zz) .store.sk-midnight.sk-midnight .p-cat, :root:not(.zz) .store.sk-midnight.sk-midnight .store-main, :root:not(.zz) .store.sk-midnight.sk-midnight .store-tools { color: #ece8ff; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-search, :root:not(.zz) .store.sk-midnight.sk-midnight .cat-chip:not(.on), :root:not(.zz) .store.sk-midnight.sk-midnight .partner-chip { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .14); color: #fff; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-search input { color: #fff; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .store-foot { background: rgba(255, 255, 255, .04); color: #ece8ff; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .partner-strip, :root:not(.zz) .store.sk-midnight.sk-midnight .offer-ribbon { background: transparent; }
+
+/* 6 · Ivory: quiet luxury, cream and gold, serif names, square cards, 3 per row on wide phones */
+:root:not([data-theme="dark"]) .store.sk-ivory { background: #fbf8f1; }
+:root:not([data-theme="dark"]) .store.sk-ivory .store-hero { background: #fbf8f1; color: #2b2118; border-bottom: 1px solid #e9dfc8; } .store.sk-ivory .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-ivory .store-hero h1, :root:not([data-theme="dark"]) .store.sk-ivory .p-name, :root:not([data-theme="dark"]) .store.sk-ivory .store-brand span { font-family: Georgia, "Times New Roman", serif; letter-spacing: 0; }
+:root:not([data-theme="dark"]) .store.sk-ivory .store-hero h1 { background: linear-gradient(100deg, #2b2118 0%, #8c5e14 40%, #e8c675 50%, #8c5e14 60%, #2b2118 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 8s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-ivory .hero-kicker { color: #8c5e14; background: transparent; border-color: #d9c28c; }
+:root:not([data-theme="dark"]) .store.sk-ivory .hero-ghost { color: #2b2118; border-color: #d9c28c; }
+:root:not([data-theme="dark"]) .store.sk-ivory .hero-perks > div { background: #fff; border-color: #ecdfc0; color: #2b2118; } .store.sk-ivory .hero-perks svg { color: #b8862b; }
+:root:not([data-theme="dark"]) .store.sk-ivory .p-card { border-radius: 6px; border: 1px solid #e6d9b8; box-shadow: none; background: #fff; }
+:root:not([data-theme="dark"]) .store.sk-ivory .p-card:hover { box-shadow: 0 10px 26px rgba(140, 94, 20, .14); }
+:root:not([data-theme="dark"]) .store.sk-ivory .p-img { background: #f7f1e3; }
+:root:not([data-theme="dark"]) .store.sk-ivory .p-add, :root:not([data-theme="dark"]) .store.sk-ivory .hero-btn { border-radius: 4px; }
+@media (min-width: 520px) and (max-width: 859px) { .store.sk-ivory .store-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* 7 · Heritage: old paper, maroon and brown, stamped edges */
+:root:not([data-theme="dark"]) .store.sk-heritage { background: #f4ead6 radial-gradient(rgba(122, 31, 43, .05) 1px, transparent 1px) 0 0 / 18px 18px; }
+:root:not([data-theme="dark"]) .store.sk-heritage .store-hero { color: #f8eedb; background: radial-gradient(600px 240px at 80% 0, rgba(232, 180, 90, .3), transparent 70%), linear-gradient(135deg, #5a1a22, #3a2416); } .store.sk-heritage .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-heritage .store-hero h1 { font-family: Georgia, serif; background: linear-gradient(100deg, #f8eedb 0%, #e8b45a 40%, #fff3d0 50%, #e8b45a 60%, #f8eedb 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 8s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-heritage .hero-kicker { color: #f3d08f; border-color: rgba(243, 208, 143, .5); background: rgba(0, 0, 0, .15); }
+:root:not([data-theme="dark"]) .store.sk-heritage .hero-perks > div { background: rgba(255, 255, 255, .08); border-color: rgba(243, 208, 143, .3); color: #f8eedb; }
+:root:not([data-theme="dark"]) .store.sk-heritage .p-card { background: #fffaf0; border: 1px dashed #c9a46a; border-radius: 10px; box-shadow: 0 4px 0 #e5d3ae; }
+:root:not([data-theme="dark"]) .store.sk-heritage .p-img { background: #f3e6c9; }
+:root:not([data-theme="dark"]) .store.sk-heritage .p-name { font-family: Georgia, serif; color: #3a2416; }
+:root:not([data-theme="dark"]) .store.sk-heritage .store-tools, :root:not([data-theme="dark"]) .store.sk-heritage .partner-strip { background: rgba(244, 234, 214, .85); }
+
+/* 8 · Emerald: currency green and gold */
+:root:not([data-theme="dark"]) .store.sk-emerald { background: #f3f8f5; }
+:root:not([data-theme="dark"]) .store.sk-emerald .store-hero { color: #fff; background: radial-gradient(520px 260px at 90% 0, rgba(212, 165, 55, .35), transparent 70%), repeating-linear-gradient(45deg, rgba(255, 255, 255, .04) 0 2px, transparent 2px 14px), linear-gradient(135deg, #0f7a55, #0b3d2e); } .store.sk-emerald .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-emerald .store-hero h1 { background: linear-gradient(100deg, #fff 0%, #f3d98f 40%, #fff 50%, #f3d98f 60%, #fff 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 7s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-emerald .hero-kicker { color: #f3d98f; border-color: rgba(243, 217, 143, .45); background: rgba(0, 0, 0, .12); }
+:root:not([data-theme="dark"]) .store.sk-emerald .hero-btn { background: linear-gradient(110deg, #f3d98f, #d4a537); color: #0b3d2e; }
+:root:not([data-theme="dark"]) .store.sk-emerald .hero-perks > div { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .2); color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-emerald .p-card { border-color: rgba(15, 122, 85, .15); border-top: 3px solid #d4a537; }
+:root:not([data-theme="dark"]) .store.sk-emerald .p-price { background: none; color: #0f7a55; }
+
+/* 9 · Ocean: cool teal-blue glass */
+:root:not([data-theme="dark"]) .store.sk-ocean { background: linear-gradient(180deg, #eefbfd 0, #f2f6ff 500px); }
+:root:not([data-theme="dark"]) .store.sk-ocean .store-hero { color: #fff; background: radial-gradient(500px 260px at 85% 0, rgba(255, 255, 255, .3), transparent 70%), linear-gradient(120deg, #14c2c9, #1e6fd9 55%, #3b2bb5); } .store.sk-ocean .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-ocean .store-hero-in { padding-bottom: 46px; }
+:root:not([data-theme="dark"]) .store.sk-ocean .hero-kicker { color: #fff; background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .35); }
+:root:not([data-theme="dark"]) .store.sk-ocean .hero-btn { background: #fff; color: #1e3f9e; }
+:root:not([data-theme="dark"]) .store.sk-ocean .hero-perks > div { background: rgba(255, 255, 255, .15); border-color: rgba(255, 255, 255, .3); color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-ocean .store-tools { background: transparent; border: 0; padding-top: 10px; }
+:root:not([data-theme="dark"]) .store.sk-ocean .store-tools-in { background: rgba(255, 255, 255, .85); border-radius: 18px; box-shadow: 0 10px 30px rgba(18, 35, 90, .12); margin: 0 12px; padding: 8px 12px; backdrop-filter: blur(16px); }
+:root:not([data-theme="dark"]) .store.sk-ocean .p-card { border-radius: 24px; }
+:root:not([data-theme="dark"]) .store.sk-ocean .p-img { border-radius: 18px; margin: 8px 8px 0; }
+
+/* 10 · Rose: soft blush pastel, rounded */
+:root:not([data-theme="dark"]) .store.sk-rose { background: linear-gradient(180deg, #fff1f4 0, #fdf4fb 520px, #fbf7fb 100%); }
+:root:not([data-theme="dark"]) .store.sk-rose .store-hero { background: transparent; color: #4a1636; } .store.sk-rose .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-rose .store-hero-in { margin: 12px auto 4px; max-width: 1248px; border-radius: 30px; background: linear-gradient(135deg, #ffe0e7, #f6dcf3); box-shadow: 0 16px 40px rgba(214, 40, 90, .12); }
+@media (max-width: 1280px) { :root:not([data-theme="dark"]) .store.sk-rose .store-hero-in { margin: 12px 12px 4px; } }
+:root:not([data-theme="dark"]) .store.sk-rose .store-hero h1 { background: linear-gradient(100deg, #9b2c7a 0%, #e0457b 40%, #fff 50%, #e0457b 60%, #9b2c7a 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 6s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-rose .hero-kicker { color: #c42a62; background: rgba(255, 255, 255, .6); border-color: rgba(214, 40, 90, .2); }
+:root:not([data-theme="dark"]) .store.sk-rose .hero-ghost { color: #6b1f4f; border-color: rgba(107, 31, 79, .25); }
+:root:not([data-theme="dark"]) .store.sk-rose .hero-perks > div { background: rgba(255, 255, 255, .7); border-color: rgba(214, 40, 90, .12); color: #4a1636; }
+:root:not([data-theme="dark"]) .store.sk-rose .p-card { border-radius: 26px; }
+:root:not([data-theme="dark"]) .store.sk-rose .p-add, :root:not([data-theme="dark"]) .store.sk-rose .cat-chip, :root:not([data-theme="dark"]) .store.sk-rose .hero-btn { border-radius: 999px; }
+:root:not([data-theme="dark"]) .store.sk-rose .store-tools, :root:not([data-theme="dark"]) .store.sk-rose .partner-strip, :root:not([data-theme="dark"]) .store.sk-rose .offer-ribbon { background: transparent; }
+
+.skin-opt.sk-midnight i { background: radial-gradient(50px 30px at 85% 10%, rgba(255, 138, 31, .6), transparent), radial-gradient(60px 40px at 10% 80%, rgba(124, 92, 255, .6), transparent), #0d0a1f; }
+.skin-opt.sk-ivory i { background: linear-gradient(#fbf8f1, #fbf8f1) padding-box, linear-gradient(110deg, #c9a04a, #8c5e14) border-box; border: 2px solid transparent; }
+.skin-opt.sk-heritage i { background: linear-gradient(135deg, #5a1a22, #3a2416); box-shadow: inset 0 -12px 0 #f4ead6; }
+.skin-opt.sk-emerald i { background: linear-gradient(135deg, #0f7a55, #0b3d2e); box-shadow: inset 0 -5px 0 #d4a537; }
+.skin-opt.sk-ocean i { background: linear-gradient(120deg, #14c2c9, #1e6fd9 55%, #3b2bb5); }
+.skin-opt.sk-rose i { background: linear-gradient(135deg, #ffe0e7, #f6dcf3); border: 1px solid #f5cddd; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .filter-btn, :root:not(.zz) .store.sk-midnight.sk-midnight .sort-box, :root:not(.zz) .store.sk-midnight.sk-midnight .sort-box select { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .16); color: #fff; }
+:root:not(.zz) .store.sk-midnight.sk-midnight .sort-box select option { color: #111; }
