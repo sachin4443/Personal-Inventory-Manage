@@ -251,7 +251,7 @@ test('team: invite, roles enforced, invited user registers into the business', a
   assert.equal(pend.partner.status, 'pending');
   assert.equal(pend.partner.business_name, 'Other Shop');
   assert.notEqual((await other.get('/api/items')).status, 200);
-  assert.equal((await other.post('/api/auth/businesses', { name: 'Sneaky' })).data.business, null, 'cannot skip the approval');
+  assert.equal((await other.post('/api/auth/businesses', { name: 'Sneaky', consent: true })).data.business, null, 'cannot skip the approval');
   assert.ok(srv.mailer.outbox.some((m) => m.to.includes('owner@example.com') && /partner request/i.test(m.subject)), 'admin is told');
   const reqs = await owner.get('/api/admin/partners?status=pending');
   assert.equal(reqs.data.length, 1);

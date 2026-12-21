@@ -21,13 +21,13 @@ const DEFAULTS = {
   loginLook: { photo: true, glass: 35, blur: 18, shade: 45 },
   theme: { preset: 'royal-glass', primary: '#3B1F9E', accent: '#D4A537', radius: 16, defaultMode: 'light', glass: true },
   // Help and Terms & Conditions pages of the website (Admin → Help & T&C). Empty = the built-in text.
-  pages: { help: '', terms: '', updatedAt: '' },
+  pages: { help: '', terms: '', consent: '', updatedAt: '' },
   // festival / special offer: a big picture once per visitor on the home page, then a small corner card, between startsAt and endsAt
   festival: { on: false, title: '', text: '', button: 'Shop now', link: '', code: '', startsAt: '', endsAt: '', imageVersion: 0, version: 0 },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
-  site: { homeShop: '', storefront: true },
+  site: { homeShop: '', storefront: true, homeSkin: 'classic' },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
   market: { enabled: true, order: 'partner', defaultLimit: 0, hideExpired: false, showPlans: true, currency: '₹' },
@@ -78,6 +78,7 @@ async function publicView() {
   return {
     branding: s.branding,
     loginLook: s.loginLook,
+    site: { homeSkin: s.site.homeSkin || 'classic' },
     theme: s.theme,
     presets: THEME_PRESETS,
     festival: festivalNow(s.festival),

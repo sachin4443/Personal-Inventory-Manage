@@ -137,3 +137,20 @@ test('sign-in screen look: wallpaper on by default, glass and darkness are kept 
   assert.deepEqual([l.photo, l.glass, l.blur, l.shade], [false, 90, 12, 0]);
   assert.equal((await anon.put('/api/admin/login-look', { glass: 10 })).status, 401);
 });
+
+test('partner consent letter: must be accepted; the signed copy is kept for the admin', async () => {
+  const p = new Client2(srv.base);
+  const no = await p.post('/api/auth/otp/send', { email: 'consent@example.com', purpose: 'register', name: 'Vikas', businessName: 'Vikas Coins' });
+  assert.equal(no.status, 400);
+  assert.match(no.error.message, /consent letter/);
+  await owner.put('/api/admin/pages', { consent: '# Agreement\nI, {name} of {business}, agree to sell only genuine items on {site}.' });
+  assert.equal((await p.post('/api/auth/otp/send', { email: 'consent@example.com', purpose: 'register', name: 'Vikas', businessName: 'Vikas Coins', consent: true })).status, 200);
+  const { lastCode } = require('./helpers');
+  assert.equal((await p.post('/api/auth/otp/verify', { email: 'consent@example.com', purpose: 'register', code: lastCode(srv.mailer, 'consent@example.com') })).status, 200);
+  const row = (await owner.get('/api/admin/partners?status=pending')).data.find((x) => x.business_name === 'Vikas Coins');
+  assert.ok(row.consent_at);
+  const c = (await owner.get(`/api/admin/partners/${row.id}/consent`)).data;
+  assert.match(c.text, /I, Vikas of Vikas Coins, agree to sell only genuine items on /);
+  const pub = (await new Client2(srv.base).get('/api/pages/consent')).data;
+  assert.match(pub.defaultText, /Partner Consent Letter/);
+});

@@ -8,7 +8,36 @@ const biz = require('./business');
 let publicUrl = '';
 function init(cfg) { publicUrl = cfg.publicUrl || ''; }
 
-const COLS = 'id, business_name, phone, city, note, status, reason, business_id, plan_id, created_at, decided_at';
+const COLS = 'id, business_name, phone, city, note, status, reason, business_id, plan_id, created_at, decided_at, consent_at';
+
+/** Built-in partner consent letter (Admin → Help & T&C → Partner consent can replace it). {name}, {business}, {date}, {site} are filled in. */
+const DEFAULT_CONSENT = `# Partner Consent Letter
+
+To, {site}
+
+I, **{name}**, on behalf of **{business}**, request to join {site} as a selling partner (dealer / consignor), on {date}.
+
+# I confirm and agree that
+- All notes, coins and other items I list are genuine and legally mine (or I am allowed to sell them). I will not list fake, replica or stolen items.
+- Photos, descriptions, grade, year and price I give are true and not misleading.
+- I will keep my stock, prices and availability up to date, and pack and send confirmed orders on time.
+- {site} may check my listings, hide or remove any item, and suspend my account if these rules are broken or a customer complains with proof.
+- Orders, invoices and payments go through the {site} system. Fees and limits are as per the plan I choose.
+- Buyers can return an item that is not as described, as per the {site} Terms & Conditions.
+- {site} may use my shop name, logo and product photos to show and promote my items on the website, the app and social media.
+- My name, mobile, email and business details are kept by {site} for orders, invoices and contact. They are not sold to anyone.
+- I am responsible for my own taxes (GST etc.) and for following the law that applies to my business.
+- Either side can end this partnership with notice. Open orders must still be completed.
+
+I have read this letter and the Terms & Conditions, and I agree to them.
+
+**{name}** · {business}`;
+
+/** The letter with the partner's details filled in. */
+function consentFor(text, { name = '', business = '', site = '369numis', date = new Date() } = {}) {
+  const d = new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  return String(text || DEFAULT_CONSENT).replace(/\{name\}/g, name || '—').replace(/\{business\}/g, business || '—').replace(/\{site\}/g, site).replace(/\{date\}/g, d);
+}
 
 /** Latest request of a user (or null). */
 async function mine(userId) {
@@ -23,11 +52,18 @@ async function needsApproval(c, user) {
 }
 
 /** Creates (or updates the pending) request inside transaction c. */
-async function create(c, userId, { businessName, phone = '', city = '', note = '', planId = null }) {
+async function create(c, userId, { businessName, phone = '', city = '', note = '', planId = null, consent = '' }) {
   if (planId && !await c.one('SELECT 1 FROM plans WHERE id = $1 AND active', [planId])) planId = null;
   const open = await c.one(`SELECT id FROM partner_requests WHERE user_id = $1 AND status = 'pending'`, [userId]);
-  if (open) return c.one(`UPDATE partner_requests SET business_name = $2, phone = $3, city = $4, note = $5, plan_id = COALESCE($6, plan_id) WHERE id = $1 RETURNING ${COLS}`, [open.id, businessName, phone, city, note, planId]);
-  return c.one(`INSERT INTO partner_requests(user_id, business_name, phone, city, note, plan_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING ${COLS}`, [userId, businessName, phone, city, note, planId]);
+  if (open) return c.one(`UPDATE partner_requests SET business_name = $2, phone = $3, city = $4, note = $5, plan_id = COALESCE($6, plan_id),
+      consent_text = CASE WHEN $7 <> '' THEN $7 ELSE consent_text END, consent_at = CASE WHEN $7 <> '' THEN now() ELSE consent_at END WHERE id = $1 RETURNING ${COLS}`, [open.id, businessName, phone, city, note, planId, consent]);
+  return c.one(`INSERT INTO partner_requests(user_id, business_name, phone, city, note, plan_id, consent_text, consent_at) VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 <> '' THEN now() END) RETURNING ${COLS}`, [userId, businessName, phone, city, note, planId, consent]);
+}
+
+/** The signed letter for a partner request, filled in with the text the admin has set now. */
+async function signedConsent(settings, { name, business }) {
+  const [p, b] = [await settings.get('pages'), await settings.get('branding')];
+  return consentFor(p.consent, { name, business, site: b.appName || '369numis' });
 }
 
 /** Tells the site admins (bell + email). Never throws. */
@@ -92,4 +128,4 @@ async function list(status) {
     WHERE ($1 = '' OR p.status = $1) ORDER BY (p.status = 'pending') DESC, p.id DESC LIMIT 500`, [status || '']);
 }
 
-module.exports = { init, mine, needsApproval, create, tellAdmins, approve, reject, list };
+module.exports = { init, mine, needsApproval, create, tellAdmins, approve, reject, list, DEFAULT_CONSENT, consentFor, signedConsent };

@@ -36,7 +36,7 @@ async function addItem(c, browser, name, price, cat, bg) {
   for (const [n, p, c, bg] of [['1 Rupee 1985 Coin', 40, 'Coin', '#8a6d1d'], ['10 Rupees 786 Note', 350, 'Banknote', '#0e7a5f'], ['5 Rupees Tractor Note', 1200, 'Banknote', '#7a2e0e']]) await addItem(admin, browser, n, p, c, bg);
 
   const partner = new Client2(srv.base);
-  await partner.post('/api/auth/otp/send', { email: 'ravi@example.com', purpose: 'register', name: 'Ravi', businessName: 'Ravi Numismatics', planId: basic.id });
+  await partner.post('/api/auth/otp/send', { email: 'ravi@example.com', purpose: 'register', name: 'Ravi', businessName: 'Ravi Numismatics', planId: basic.id, consent: true });
   await partner.post('/api/auth/otp/verify', { email: 'ravi@example.com', purpose: 'register', code: lastCode(srv.mailer, 'ravi@example.com') });
   const req = (await admin.get('/api/admin/partners?status=pending')).data[0];
   await admin.post(`/api/admin/partners/${req.id}/approve`, { planId: basic.id, paid: true });

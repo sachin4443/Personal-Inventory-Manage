@@ -319,7 +319,7 @@ test('checkout sign-up with address + PIN; customer asks to become a partner, ad
   assert.equal((await new Client2(srv.base).post('/api/auth/customer/register', { email: 'q2@example.com', name: 'G', phone: '9876511112', pin: '1111' })).status, 400, 'weak PIN refused');
   assert.equal((await quick.post('/api/auth/me', { address: 'Malviya Nagar' })).data.user.address, 'Malviya Nagar');
   // a customer asking to become a partner waits; the admin can reject
-  const pr = await quick.post('/api/auth/businesses', { name: 'Geeta Store', city: 'Jaipur' });
+  const pr = await quick.post('/api/auth/businesses', { name: 'Geeta Store', city: 'Jaipur', consent: true });
   assert.equal(pr.data.business, null);
   assert.equal(pr.data.partner.status, 'pending');
   const list = await owner.get('/api/admin/partners');

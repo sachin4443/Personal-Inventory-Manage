@@ -219,7 +219,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await pp.getByLabel('Business / shop name').fill('Ravi Coins');
   await pp.getByLabel('Mobile').fill('9811122233');
   await pp.getByLabel('Email address').fill('ravi@example.com');
-  await pp.locator('.ax-agree input').check();
+  await pp.locator('.consent-ok input').check();
   await shot(pp, '15-partner-register');
   await pp.getByRole('button', { name: /send request/ }).click();
   await pp.waitForSelector('text=Verify Email OTP');

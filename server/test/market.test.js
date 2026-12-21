@@ -30,7 +30,7 @@ test('plans: admin makes plans; anyone sees them under "Become a partner"', asyn
 test('partner registers with a plan; admin approves and the plan starts', async () => {
   const plans = (await new Client2(srv.base).get('/api/market/plans')).data.plans;
   partner = new Client2(srv.base);
-  const s = await partner.post('/api/auth/otp/send', { email: 'dealer@example.com', purpose: 'register', name: 'Ravi', businessName: 'Ravi Coins', planId: plans[0].id });
+  const s = await partner.post('/api/auth/otp/send', { email: 'dealer@example.com', purpose: 'register', name: 'Ravi', businessName: 'Ravi Coins', planId: plans[0].id, consent: true });
   assert.equal(s.status, 200, JSON.stringify(s));
   const { lastCode } = require('./helpers');
   const m = await partner.post('/api/auth/otp/verify', { email: 'dealer@example.com', purpose: 'register', code: lastCode(srv.mailer, 'dealer@example.com') });

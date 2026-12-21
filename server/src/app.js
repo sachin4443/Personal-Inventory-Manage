@@ -70,9 +70,11 @@ function createApp(cfg) {
   api.use('/market', require('./routes/shop').marketRoutes(cfg));
   // Help / Terms & Conditions text (Admin → Help & T&C); empty = the website's built-in text
   api.get('/pages/:key', h(async (req) => {
-    if (!['help', 'terms'].includes(req.params.key)) throw require('./lib/errors').notFound('Page not found.');
+    if (!['help', 'terms', 'consent'].includes(req.params.key)) throw require('./lib/errors').notFound('Page not found.');
     const p = await settings.get('pages');
-    return { key: req.params.key, text: p[req.params.key] || '', updatedAt: p.updatedAt || '' };
+    const out = { key: req.params.key, text: p[req.params.key] || '', updatedAt: p.updatedAt || '' };
+    if (req.params.key === 'consent') out.defaultText = require('./services/partners').DEFAULT_CONSENT;
+    return out;
   }));
   api.get('/login-bg', (req, res) => {
     const f = path.join(cfg.dataDir, 'login-bg.img');

@@ -6,6 +6,7 @@ import { useApp } from '../store';
 import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm } from '../ui';
 import { MyOrders, MyInvoices, money } from './Shop';
 import { PinSheet, UsernameInput, QuickUnlockRow } from './Settings';
+import { ConsentLetter } from './InfoPages';
 import { UserAvatar, AvatarPicker, ThemeToggle } from '../components';
 
 const TABS = [
@@ -166,7 +167,7 @@ export function PartnerSheet({ onClose, planId: plan0 = '' }) {
   const [busy, run] = useAction();
   return (
     <Sheet title="Become a partner" onClose={onClose} footer={
-      <Btn className="block" busy={busy} disabled={!f.name.trim()} onClick={async () => { const m = await run(() => post('/auth/businesses', { ...f, planId: f.planId ? Number(f.planId) : undefined }), 'Request sent to the admin'); if (m) { acceptMe(m); onClose(); } }}>{p ? 'Update request' : 'Send request'}</Btn>}>
+      <Btn className="block" busy={busy} disabled={!f.name.trim() || !f.consent} onClick={async () => { const m = await run(() => post('/auth/businesses', { ...f, planId: f.planId ? Number(f.planId) : undefined, consent: !!f.consent }), 'Request sent to the admin'); if (m) { acceptMe(m); onClose(); } }}>{p ? 'Update request' : 'Send request'}</Btn>}>
       <p className="small t-muted" style={{ marginTop: 0 }}>Your business opens after the main admin approves it. You will get an email.</p>
       <Input label="Business / shop name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoFocus />
       <Input label="Mobile number" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} />
@@ -181,6 +182,7 @@ export function PartnerSheet({ onClose, planId: plan0 = '' }) {
           <div className="hint">The admin starts the plan when your business is approved.</div>
         </div>
       )}
+      <ConsentLetter name={me.user.name || me.user.email} business={f.name} checked={f.consent} onChange={(x) => setF({ ...f, consent: x })} />
     </Sheet>
   );
 }

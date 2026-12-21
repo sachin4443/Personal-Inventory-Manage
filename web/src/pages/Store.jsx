@@ -149,9 +149,11 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const heroShop = market ? focus : raw.shop;
   const cur = (heroShop || shops[0] || {}).currency || '₹';
   const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
+  // home page style (Admin → Home page); ?skin=… tries one without saving
+  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'classic';
 
   return (
-    <div className="store">
+    <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '')}>
       <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} />
       <section className="store-hero">
         <div className="store-hero-in">

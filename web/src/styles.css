@@ -1153,3 +1153,113 @@ select.ax-input option { color: #111; }
   .adm-tile b { font-size: 11px; font-weight: 700; }
   .adm-tile small { display: none; }
 }
+
+/* round number pad, sitting low on the screen (thumb zone) */
+.ax-col > .ax-space.low { flex: 1 1 auto; height: auto; min-height: 14px; }
+.ax-col > .ax-space.low ~ .ax-space2 { flex: 0 0 10px; }
+.ax-keys { grid-template-columns: repeat(3, 68px); justify-content: center; gap: 12px 26px; margin-top: 16px; }
+.ax-keys button { width: 68px; height: 68px; border-radius: 50%; font-size: 24px; font-weight: 600; background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 4px 14px rgba(0, 0, 0, .18); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: transform .08s, background .12s; }
+.ax-keys button:active { transform: scale(.93); background: rgba(247, 162, 58, .35); }
+.ax-keys button[aria-label="Delete"], .ax-keys button[aria-label="Clear"] { background: transparent; border-color: transparent; box-shadow: none; font-size: 18px; }
+.ax-keys .ax-finger { background: rgba(247, 162, 58, .14); }
+@media (max-width: 360px) { .ax-keys { grid-template-columns: repeat(3, 60px); gap: 10px 20px; } .ax-keys button { width: 60px; height: 60px; } }
+
+/* partner consent letter */
+.consent { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); margin: 12px 0; overflow: hidden; }
+.consent-head { display: flex; align-items: center; gap: 6px; padding: 9px 12px; font-weight: 700; font-size: 13px; border-bottom: 1px solid var(--border); }
+.consent-head small { margin-left: auto; font-weight: 500; color: var(--muted); font-size: 11px; }
+.consent-body { max-height: 220px; overflow-y: auto; padding: 6px 14px 10px; font-size: 12.5px; line-height: 1.5; }
+.consent-body h2, .consent-body h3 { font-size: 14px; margin: 10px 0 4px; }
+.consent-body ul { padding-left: 18px; margin: 4px 0; } .consent-body p { margin: 6px 0; }
+.consent-ok { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border-top: 1px solid var(--border); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.consent-ok input { width: 18px; height: 18px; margin-top: 1px; accent-color: #F7650B; flex: 0 0 auto; }
+.consent.dark { border-color: rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .22); color: #fff; }
+.consent.dark .consent-head, .consent.dark .consent-ok { border-color: rgba(255, 255, 255, .14); }
+.consent.dark .consent-head small { color: rgba(255, 255, 255, .6); }
+.consent.dark a { color: #F7A23A; }
+.consent-copy { font-size: 13px; }
+
+/* ================= Home page styles (Admin → Home page → Style). Light, logo colours with a soft shine. ================= */
+.store[class*="sk-"] { --sk-o: #FF6A00; --sk-m: #D6285A; --sk-i: #24065A; --sk-g: #E9B949; --sk-grad: linear-gradient(110deg, var(--sk-o), var(--sk-m) 52%, #6B1FB0 80%, var(--sk-i)); }
+@keyframes sk-shine { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@keyframes sk-float { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(14px, -10px) scale(1.05); } }
+.sk-shine-text { background: linear-gradient(100deg, var(--sk-i) 0%, var(--sk-m) 30%, var(--sk-o) 45%, #ffd27a 50%, var(--sk-o) 55%, var(--sk-m) 70%, var(--sk-i) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 6s linear infinite; }
+
+/* shared light base */
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-top { background: rgba(255, 255, 255, .66); color: #1b1230; border-bottom: 1px solid rgba(36, 6, 90, .08); box-shadow: 0 6px 30px rgba(36, 6, 90, .06); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-brand span { background: var(--sk-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-brand img { box-shadow: 0 0 0 2px #fff, 0 4px 16px rgba(255, 106, 0, .35); border-radius: 50%; }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-login { color: var(--sk-i); border-color: rgba(36, 6, 90, .18); background: rgba(255, 255, 255, .6); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-login.sell { color: #fff; border-color: transparent; background: var(--sk-grad); box-shadow: 0 6px 18px rgba(214, 40, 90, .3); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-cart { color: var(--sk-i); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .cart-count { background: var(--sk-m); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-tools { background: rgba(255, 255, 255, .62); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-bottom-color: rgba(36, 6, 90, .06); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .cat-chip.on { background: var(--sk-grad); border-color: transparent; color: #fff; box-shadow: 0 4px 14px rgba(214, 40, 90, .28); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .p-card { border: 1px solid rgba(36, 6, 90, .07); border-radius: 20px; box-shadow: 0 6px 22px rgba(36, 6, 90, .07); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .p-card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(214, 40, 90, .16); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .p-img { background: linear-gradient(160deg, #fbf8ff, #f4eefc); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .p-price { font-weight: 800; background: linear-gradient(90deg, var(--sk-m), var(--sk-o)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .p-add { border: 0; color: #fff; background: var(--sk-grad); box-shadow: 0 4px 12px rgba(214, 40, 90, .25); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .partner-chip { background: rgba(255, 255, 255, .7); border-color: rgba(36, 6, 90, .1); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .partner-chip.on { border-color: var(--sk-m); box-shadow: 0 0 0 2px rgba(214, 40, 90, .2); background: #fff; }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .hero-btn { position: relative; overflow: hidden; background: var(--sk-grad); color: #fff; border: 0; box-shadow: 0 10px 26px rgba(214, 40, 90, .35); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .hero-btn::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%); background-size: 250% 100%; animation: sk-shine 3.2s ease-in-out infinite; }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .store-foot { background: rgba(255, 255, 255, .7); }
+
+/* A · Aurora: pearl white with floating logo-colour glows, glass hero card */
+:root:not([data-theme="dark"]) .store.sk-aurora { background: #fbf9ff; position: relative; isolation: isolate; }
+:root:not([data-theme="dark"]) .store.sk-aurora::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(420px 320px at 88% 6%, rgba(255, 106, 0, .28), transparent 70%), radial-gradient(480px 380px at 6% 34%, rgba(124, 58, 237, .2), transparent 70%), radial-gradient(420px 360px at 70% 70%, rgba(214, 40, 90, .14), transparent 70%); animation: sk-float 14s ease-in-out infinite; }
+:root:not([data-theme="dark"]) .store.sk-aurora .store-hero { background: transparent; color: #1b1230; }
+:root:not([data-theme="dark"]) .store.sk-aurora .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-aurora .store-hero-in { margin: 14px auto 4px; max-width: 1248px; border-radius: 26px; background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .9); box-shadow: 0 20px 50px rgba(36, 6, 90, .1), inset 0 1px 0 #fff; backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%); }
+:root:not([data-theme="dark"]) .store.sk-aurora .store-hero h1 { background: linear-gradient(100deg, var(--sk-i) 0%, var(--sk-m) 30%, var(--sk-o) 45%, #ffd27a 50%, var(--sk-o) 55%, var(--sk-m) 70%, var(--sk-i) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 6s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-aurora .hero-kicker { color: var(--sk-m); background: rgba(214, 40, 90, .08); border-color: rgba(214, 40, 90, .2); }
+:root:not([data-theme="dark"]) .store.sk-aurora .store-hero p { color: #4a3d63; }
+:root:not([data-theme="dark"]) .store.sk-aurora .hero-ghost { color: var(--sk-i); border-color: rgba(36, 6, 90, .2); background: rgba(255, 255, 255, .6); }
+:root:not([data-theme="dark"]) .store.sk-aurora .hero-perks > div { background: rgba(255, 255, 255, .7); border-color: rgba(36, 6, 90, .08); color: #2a1d45; }
+:root:not([data-theme="dark"]) .store.sk-aurora .hero-perks svg { color: var(--sk-o); }
+:root:not([data-theme="dark"]) .store.sk-aurora .store-tools, :root:not([data-theme="dark"]) .store.sk-aurora .partner-strip, :root:not([data-theme="dark"]) .store.sk-aurora .offer-ribbon { background: transparent; }
+
+/* B · Vault: the notes & coins photo in the hero under dark glass (like the sign-in), warm ivory page, gold lines */
+:root:not([data-theme="dark"]) .store.sk-vault { background: #faf6ef; }
+:root:not([data-theme="dark"]) .store.sk-vault .store-hero { color: #fff; background: linear-gradient(180deg, rgba(20, 8, 40, .55), rgba(20, 8, 40, .72)), url(/img/login-bg.jpg) center 35% / cover; }
+:root:not([data-theme="dark"]) .store.sk-vault .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-vault .store-hero-in { padding-top: 30px; padding-bottom: 32px; }
+:root:not([data-theme="dark"]) .store.sk-vault .hero-text { background: rgba(40, 24, 66, .38); border: 1px solid rgba(255, 255, 255, .18); border-radius: 22px; padding: 18px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 18px 40px rgba(0, 0, 0, .3); }
+:root:not([data-theme="dark"]) .store.sk-vault .store-hero h1 { background: linear-gradient(100deg, #fff 0%, #ffe3a6 40%, #fff 50%, #ffe3a6 60%, #fff 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 7s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-vault .hero-kicker { color: #ffd894; background: rgba(255, 216, 148, .12); border-color: rgba(255, 216, 148, .4); }
+:root:not([data-theme="dark"]) .store.sk-vault .p-card { border: 1px solid rgba(233, 185, 73, .35); box-shadow: 0 6px 22px rgba(80, 50, 10, .07); }
+:root:not([data-theme="dark"]) .store.sk-vault .p-img { background: linear-gradient(160deg, #fffaf0, #f5ecdc); }
+:root:not([data-theme="dark"]) .store.sk-vault .store-tools, :root:not([data-theme="dark"]) .store.sk-vault .partner-strip { background: rgba(250, 246, 239, .8); }
+
+/* C · Sunrise: logo gradient header band with a moving shine, soft lavender page, gradient-edged cards */
+:root:not([data-theme="dark"]) .store.sk-sunrise { background: linear-gradient(180deg, #fff6f0 0, #f7f2ff 420px, #f7f5fb 100%); }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-util { background: var(--sk-grad); background-size: 200% 100%; animation: sk-shine 10s linear infinite; color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-util a, :root:not([data-theme="dark"]) .store.sk-sunrise .store-util span { color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-hero { background: transparent; color: #1b1230; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-hero h1 { font-weight: 900; background: linear-gradient(100deg, var(--sk-o) 0%, var(--sk-m) 35%, #fff2c4 50%, var(--sk-m) 65%, var(--sk-i) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 5s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .hero-kicker { color: #fff; background: var(--sk-grad); border-color: transparent; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-hero p { color: #4a3d63; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .hero-ghost { color: var(--sk-i); border-color: rgba(36, 6, 90, .22); }
+:root:not([data-theme="dark"]) .store.sk-sunrise .hero-perks > div { background: #fff; border: 1px solid transparent; background-image: linear-gradient(#fff, #fff), var(--sk-grad); background-origin: border-box; background-clip: padding-box, border-box; color: #2a1d45; box-shadow: 0 8px 22px rgba(214, 40, 90, .1); }
+:root:not([data-theme="dark"]) .store.sk-sunrise .hero-perks svg { color: var(--sk-m); }
+:root:not([data-theme="dark"]) .store.sk-sunrise .p-card { border: 1.5px solid transparent; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(160deg, rgba(255, 106, 0, .45), rgba(214, 40, 90, .3), rgba(36, 6, 90, .25)) border-box; }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-tools, :root:not([data-theme="dark"]) .store.sk-sunrise .partner-strip, :root:not([data-theme="dark"]) .store.sk-sunrise .offer-ribbon { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .store[class*="sk-"] *, .store[class*="sk-"]::before { animation: none !important; } }
+.skin-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.skin-opt { display: grid; gap: 2px; text-align: left; padding: 8px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--surface); cursor: pointer; font: inherit; color: var(--text); }
+.skin-opt.on { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(var(--primary-rgb), .2); }
+.skin-opt i { height: 46px; border-radius: 9px; margin-bottom: 4px; }
+.skin-opt small { color: var(--muted); font-size: 11px; }
+.skin-opt.sk-classic i { background: linear-gradient(135deg, #3B1F9E, #24124f); }
+.skin-opt.sk-aurora i { background: radial-gradient(60px 40px at 85% 10%, rgba(255, 106, 0, .55), transparent), radial-gradient(70px 50px at 10% 80%, rgba(124, 58, 237, .4), transparent), #fbf9ff; border: 1px solid #eee; }
+.skin-opt.sk-vault i { background: linear-gradient(rgba(20, 8, 40, .5), rgba(20, 8, 40, .6)), url(/img/login-bg.jpg) center / cover; }
+.skin-opt.sk-sunrise i { background: linear-gradient(110deg, #FF6A00, #D6285A 52%, #6B1FB0 80%, #24065A); }
+.ax-foot-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding: 0 6px; }
+.ax-foot-row .ax-link { margin: 0; }
+.consent.dark .consent-body, .consent.dark .consent-body p, .consent.dark .consent-body li, .consent.dark .consent-body h2, .consent.dark .consent-body h3 { color: rgba(255, 255, 255, .92); }
+:root:not([data-theme="dark"]) .store.sk-sunrise .store-util { background: linear-gradient(110deg, #FF6A00, #D6285A 25%, #6B1FB0 50%, #D6285A 75%, #FF6A00); background-size: 200% 100%; }
+.consent.dark .rich, .consent.dark .rich * { color: rgba(255, 255, 255, .92) !important; } .consent.dark .rich strong, .consent.dark .rich b { color: #F7C26B !important; }

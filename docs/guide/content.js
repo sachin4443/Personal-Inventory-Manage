@@ -31,7 +31,9 @@ exports.SECTIONS = [
       ${two(img, 'partner-register', 'Naya partner: admin approval ke baad hi business khulta hai', `
         <h3>Naya partner (business) register</h3>
         <ol>
-          <li><b>Dealer &amp; Consignor Login</b> → <b>Register as partner</b> → naam, business ka naam, mobile, city, email, plan, T&amp;C par ✔.</li>
+          <li><b>Dealer &amp; Consignor Login</b> → <b>Register as partner</b> → naam, business ka naam, mobile, city, email, plan.</li>
+          <li>Neeche <b>Partner consent letter</b> dikhta hai, jismein unka naam aur business ka naam apne aap bhara hota hai. Use padh kar <b>"I have read… and I agree"</b> par ✔ lagaye bina request nahi jaati. Sign kiya hua letter aapko Admin → Partner requests mein <b>Signed consent letter</b> button se dikhta hai.</li>
+          <li>Letter ka text aap Admin → <b>Help &amp; T&amp;C</b> → <b>Partner consent</b> mein badal sakte hain ({name}, {business}, {date}, {site} apne aap bhar jaate hain).</li>
           <li>Email ka code daaliye. Account ban jaata hai, <b>lekin business abhi nahi khulta</b>.</li>
           <li>Unhe <b>"Partner request: waiting for approval"</b> dikhta hai. Tab tak woh sirf customer ki tarah shopping kar sakte hain – stock, bills, khata, admin kuch nahi.</li>
           <li>Aap (Admin) approve karenge tab business khulega – section "Partner requests" dekhiye.</li>
@@ -541,6 +543,7 @@ exports.SECTIONS = [
           <li><b>Logo aur naam</b> – naya logo daalte hi icon aur favicon apne aap.</li>
           <li><b>Sign-in screen</b> – login screen ka wallpaper (built-in notes &amp; coins wali photo, ya apni photo upload), <b>Glass fill</b>, <b>Glass blur</b> aur <b>Darken wallpaper</b> sliders. Bagal mein phone jaisa live preview badalta rehta hai; <b>Save</b> ke baad sabko dikhta hai.</li>
           <li><b>Theme</b> – rang.</li>
+          <li><b>Home page</b> – kaunsi shop khule, aur <b>Home page style</b>: Classic, Aurora (safed glass, chamakte logo rang), Vault (notes &amp; coins photo) ya Sunrise (logo gradient). "Preview this style" se bina save kiye dekh sakte hain.</li>
           <li><b>Email (SMTP)</b> – Gmail aur app password; <b>Test</b> se check.</li>
           <li><b>Sign-in rules</b>, users, businesses, system info.</li>
         </ul>`)}`

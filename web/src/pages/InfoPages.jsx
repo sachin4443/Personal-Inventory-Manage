@@ -110,22 +110,43 @@ export function InfoPage({ kind }) {
 /** Admin → Help & T&C */
 export function PagesAdmin() {
   const [kind, setKind] = useState('help');
-  const [text, setText] = useState({ help: null, terms: null });
+  const [text, setText] = useState({ help: null, terms: null, consent: null });
   const [busy, run] = useAction();
   const h = useLoad(() => get('/pages/help'), []);
   const t = useLoad(() => get('/pages/terms'), []);
-  useEffect(() => { if (h.data && t.data && text.help === null) setText({ help: h.data.text || DEFAULT_PAGES.help, terms: t.data.text || DEFAULT_PAGES.terms }); }, [h.data, t.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cs = useLoad(() => get('/pages/consent'), []);
+  const defaults = { ...DEFAULT_PAGES, consent: cs.data?.defaultText || '' };
+  useEffect(() => { if (h.data && t.data && cs.data && text.help === null) setText({ help: h.data.text || DEFAULT_PAGES.help, terms: t.data.text || DEFAULT_PAGES.terms, consent: cs.data.text || cs.data.defaultText }); }, [h.data, t.data, cs.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (text.help === null) return <Spinner />;
   return (
     <div>
-      <Seg value={kind} onChange={setKind} options={[{ value: 'help', label: 'Help' }, { value: 'terms', label: 'T&C' }]} />
-      <Input as="textarea" rows={14} className="mono-area mt" label={kind === 'help' ? 'Help page' : 'Terms & Conditions page'} value={text[kind]} onChange={(e) => setText({ ...text, [kind]: e.target.value })}
+      <Seg value={kind} onChange={setKind} options={[{ value: 'help', label: 'Help' }, { value: 'terms', label: 'T&C' }, { value: 'consent', label: 'Partner consent' }]} />
+      {kind === 'consent' && <p className="small t-muted">New partners must tick “I agree” under this letter when they register. The signed copy is kept with their request (Admin → Partner requests). <b>{'{name}'}</b>, <b>{'{business}'}</b>, <b>{'{date}'}</b> and <b>{'{site}'}</b> are filled in automatically.</p>}
+      <Input as="textarea" rows={14} className="mono-area mt" label={kind === 'help' ? 'Help page' : kind === 'terms' ? 'Terms & Conditions page' : 'Partner consent letter'} value={text[kind]} onChange={(e) => setText({ ...text, [kind]: e.target.value })}
         hint={'"# " at the start = heading, "- " = point, **word** = bold, empty line = new paragraph.'} />
+      {kind === 'consent' && <div className="consent mb"><div className="consent-head"><FileText size={15} />Preview</div><div className="consent-body"><RichText text={text.consent.replace(/\{name\}/g, 'Ravi Kumar').replace(/\{business\}/g, 'Ravi Coins').replace(/\{site\}/g, '369numis').replace(/\{date\}/g, new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }))} /></div></div>}
       <div className="flex gap wrap">
         <Btn busy={busy} onClick={() => run(() => put('/admin/pages', text), 'Pages saved')}>Save pages</Btn>
-        <a className="btn secondary" href={kind === 'help' ? '/help' : '/terms'} target="_blank" rel="noreferrer">Open page</a>
-        <button type="button" className="btn ghost" onClick={() => setText({ ...text, [kind]: DEFAULT_PAGES[kind] })}><RotateCcw size={16} />Default text</button>
+        {kind !== 'consent' && <a className="btn secondary" href={kind === 'help' ? '/help' : '/terms'} target="_blank" rel="noreferrer">Open page</a>}
+        <button type="button" className="btn ghost" onClick={() => setText({ ...text, [kind]: defaults[kind] })}><RotateCcw size={16} />Default text</button>
       </div>
+    </div>
+  );
+}
+
+/** The partner consent letter, filled in with the partner's name and business, with the "I agree" tick. */
+export function ConsentLetter({ name, business, checked, onChange, dark }) {
+  const { settings } = useApp();
+  const c = useLoad(() => get('/pages/consent'), []);
+  const site = settings?.branding?.appName || '369numis';
+  const raw = c.data ? (c.data.text || c.data.defaultText || '') : '';
+  const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  const text = raw.replace(/\{name\}/g, name || '(your name)').replace(/\{business\}/g, business || '(your business)').replace(/\{site\}/g, site).replace(/\{date\}/g, date);
+  return (
+    <div className={'consent' + (dark ? ' dark' : '')}>
+      <div className="consent-head"><FileText size={15} />Partner consent letter <small>please read</small></div>
+      <div className="consent-body" tabIndex={0}>{c.data ? <RichText text={text} /> : <Spinner />}</div>
+      <label className="consent-ok"><input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} /><span>I have read this consent letter and the <Link to="/terms" target="_blank">Terms &amp; Conditions</Link>, and I agree.</span></label>
     </div>
   );
 }

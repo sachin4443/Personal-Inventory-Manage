@@ -154,6 +154,7 @@ module.exports = function adminRoutes(cfg) {
     const patch = { updatedAt: new Date().toISOString() };
     if (b.help !== undefined) patch.help = v.str(b.help, { field: 'Help', max: 20000 });
     if (b.terms !== undefined) patch.terms = v.str(b.terms, { field: 'Terms & Conditions', max: 20000 });
+    if (b.consent !== undefined) patch.consent = v.str(b.consent, { field: 'Partner consent letter', max: 20000 });
     const out = await settings.set('pages', patch);
     await activity.log(req, 'admin.pages', '', '', null);
     return out;
@@ -221,7 +222,8 @@ module.exports = function adminRoutes(cfg) {
     const b = req.body || {};
     const homeShop = String(b.homeShop || '').trim();
     if (homeShop && !await db.one('SELECT 1 FROM businesses WHERE shop_slug = $1', [homeShop])) throw bad('Choose a business for the home page.');
-    return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true) });
+    const homeSkin = ['classic', 'aurora', 'vault', 'sunrise'].includes(b.homeSkin) ? b.homeSkin : undefined;
+    return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true), ...(homeSkin ? { homeSkin } : {}) });
   }));
 
   /* AI Agent: keys for Claude, Google Gemini and OpenAI (captions), and the Facebook app (for "Connect with Facebook").
@@ -310,6 +312,11 @@ module.exports = function adminRoutes(cfg) {
 
   /* ---- partner (business) requests: nobody gets a business until the admin approves ---- */
   r.get('/partners', h((req) => require('../services/partners').list(v.oneOf(req.query.status, ['', 'pending', 'approved', 'rejected'], { field: 'status', def: '' }))));
+  r.get('/partners/:id/consent', h(async (req) => {
+    const row = await db.one('SELECT consent_text, consent_at FROM partner_requests WHERE id = $1', [v.id(req.params.id)]);
+    if (!row) throw notFound('Request not found.');
+    return { text: row.consent_text, at: row.consent_at };
+  }));
   r.post('/partners/:id/approve', h(async (req) => {
     const b = req.body || {};
     const name = v.str(b.businessName, { field: 'Business name', max: 120 });

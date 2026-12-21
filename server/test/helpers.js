@@ -71,7 +71,7 @@ function lastCode(mailer, email) {
 
 /** Registers (or signs in) through the real OTP flow. */
 async function register(srv, client, email, name, businessName) {
-  const s = await client.post('/api/auth/otp/send', { email, purpose: 'register', name, businessName });
+  const s = await client.post('/api/auth/otp/send', { email, purpose: 'register', name, businessName, consent: true });
   if (!s.ok) throw new Error('otp send failed: ' + JSON.stringify(s));
   const v = await client.post('/api/auth/otp/verify', { email, purpose: 'register', code: lastCode(srv.mailer, email) });
   if (!v.ok) throw new Error('otp verify failed: ' + JSON.stringify(v));

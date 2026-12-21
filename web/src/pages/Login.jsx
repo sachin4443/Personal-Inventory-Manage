@@ -5,6 +5,7 @@ import { startAuthentication } from '@simplewebauthn/browser';
 import { post, get } from '../api';
 import { useApp } from '../store';
 import { Btn, OtpInput, useToast, KeepSignedIn, useLoad } from '../ui';
+import { ConsentLetter } from './InfoPages';
 import { bio, isApp, webauthnSupported } from '../native';
 import { UserAvatar } from '../components';
 
@@ -33,7 +34,7 @@ export function lookStyle(look, bgVersion) {
   return { '--ax-photo': photo, '--ax-glass': l.glass / 100, '--ax-blur': l.blur + 'px', '--ax-shade': l.shade / 100 };
 }
 
-function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look, bgVersion, preview }) {
+function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look, bgVersion, preview, low }) {
   const { settings } = useApp();
   const b = settings?.branding || {};
   const lk = look || settings?.loginLook;
@@ -49,7 +50,7 @@ function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look,
           {sub && <p>{sub}</p>}
           {chips}
         </header>
-        <div className="ax-space" />
+        <div className={'ax-space' + (low ? ' low' : '')} />
         <main className={'ax-card' + (wide ? ' wide' : '')}>{children}</main>
         <div className="ax-space2" />
         {foot}
@@ -114,7 +115,7 @@ export default function Login() {
 
   const sendCode = (p = 'login') => run(async () => {
     const r = await post('/auth/otp/send', p === 'register'
-      ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined }
+      ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined, consent: isPartner && !setup ? !!f.agree : undefined }
       : { email, purpose: 'login' });
     setPurpose(p); setView('otp'); setCode(''); setTimer(r.resendAfter || 30); setSentTo(r.to || email);
     toast(`Code sent to ${r.to || email}`, 'ok');
@@ -157,7 +158,7 @@ export default function Login() {
   if (view === 'otp') {
     const add = (d) => { if (code.length >= 6) return; const c = code + d; setCode(c); if (c.length === 6) verify(c); };
     return (
-      <Screen title="Verify Email OTP" sub={<>Enter the 6-digit code sent to <b className="ax-hl">{mask(sentTo || email)}</b> <button type="button" className="ax-edit" onClick={() => setView(purpose === 'register' ? 'register' : 'login')}>Edit</button></>}
+      <Screen low title="Verify Email OTP" sub={<>Enter the 6-digit code sent to <b className="ax-hl">{mask(sentTo || email)}</b> <button type="button" className="ax-edit" onClick={() => setView(purpose === 'register' ? 'register' : 'login')}>Edit</button></>}
         foot={<button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <OtpInput value={code} onChange={setCode} onComplete={(c) => verify(c)} autoFocus={!isApp()} />
         <div className="ax-resend">{timer > 0 ? <>Resend in <b>00:{String(timer).padStart(2, '0')}</b></> : <button type="button" onClick={() => sendCode(purpose)} disabled={busy}>Resend code</button>}</div>
@@ -176,10 +177,12 @@ export default function Login() {
     const finger = auth.allowBiometric !== false && ((isApp() && bioState.enrolled) || (!isApp() && webauthnSupported() && ls('sh_last_passkey') === '1'));
     const dots = Math.max(want || 4, pin.length);
     return (
-      <Screen title={quick ? `Welcome back${lastName() ? ', ' + lastName().split(' ')[0] : ''}` : 'Quick PIN Vault'} sub={quick ? 'Instant unlock for your collection & orders' : email}
+      <Screen low title={quick ? `Welcome back${lastName() ? ', ' + lastName().split(' ')[0] : ''}` : 'Quick PIN Vault'} sub={quick ? 'Instant unlock for your collection & orders' : email}
         kicker={quick && ls('sh_last_avatar') ? <div className="ax-me"><UserAvatar user={{ avatarData: ls('sh_last_avatar') }} size={64} /></div> : null}
         noLogo={quick && !!ls('sh_last_avatar')}
-        foot={quick ? <a href="/" className="ax-link center"><ArrowLeft size={15} /> Back to the shop</a> : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
+        foot={quick
+          ? <div className="ax-foot-row"><a href="/" className="ax-link"><ArrowLeft size={15} /> Shop</a><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button></div>
+          : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" aria-label={`${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
         <p className="ax-hint">Enter your {want ? `${want}-digit ` : ''}PIN</p>
         <div className="ax-row-links">
@@ -189,10 +192,9 @@ export default function Login() {
         <input className="ax-input ax-type" type="password" inputMode="numeric" autoComplete="current-password" placeholder="or type PIN here" value={pin} maxLength={6}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter' && pin.length >= 4) pinLogin(); }} />
         {pin.length >= 4 && !(want && pin.length === want) && <Btn className="ax-go block" busy={busy} onClick={() => pinLogin()}>Unlock <ArrowRight size={17} /></Btn>}
+        {quick && <KeepSignedIn />}
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
           left={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
-        {quick && <KeepSignedIn />}
-        {quick && <button type="button" className="ax-link center" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button>}
       </Screen>
     );
   }
@@ -245,7 +247,8 @@ export default function Login() {
                 {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · ₹{Number(p.price).toLocaleString('en-IN')} / {p.days} days{p.max_products ? ` · ${p.max_products} products` : ''}</option>)}
               </select></>
           )}
-          {!setup && <label className="ax-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>I agree to the <Link to="/terms" target="_blank">Terms &amp; Conditions</Link></span></label>}
+          {!setup && isPartner && <ConsentLetter dark name={f.name} business={f.bizName || f.name} checked={f.agree} onChange={(x) => setF({ ...f, agree: x })} />}
+          {!setup && !isPartner && <label className="ax-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>I agree to the <Link to="/terms" target="_blank">Terms &amp; Conditions</Link></span></label>}
           <Btn className="ax-go block" busy={busy} type="submit" disabled={!ok}><ShieldCheck size={17} />{setup ? 'Verify email & register' : isPartner ? 'Verify email & send request' : 'Create Account'}</Btn>
           {!isPartner && <p className="ax-tiny">No email code needed. Your details are saved for your orders.</p>}
           {!isPartner && <KeepSignedIn />}

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone } from 'lucide-react';
+import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone, FileText } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -8,7 +8,7 @@ import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, S
 import { dateTime, relTime } from '../format';
 import { AdminAgentSettings } from './Agent';
 import { FestivalAdmin } from './Offers';
-import { PagesAdmin } from './InfoPages';
+import { PagesAdmin, RichText } from './InfoPages';
 import { LoginLookPreview, LOOK } from './Login';
 
 const OpenCtx = createContext(null);
@@ -243,6 +243,16 @@ export default function AdminPage() {
                 </select>
               </div>
             )}
+            <div className="field"><label>Home page style</label>
+              <div className="skin-pick">
+                {[['classic', 'Classic', 'Royal purple top'], ['aurora', 'Aurora', 'Pearl white, glowing colours'], ['vault', 'Vault', 'Notes & coins photo, gold'], ['sunrise', 'Sunrise', 'Logo gradient, shine']].map(([k, n, d]) => (
+                  <button key={k} type="button" className={'skin-opt sk-' + k + ((site.homeSkin || 'classic') === k ? ' on' : '')} onClick={() => setSite({ ...site, homeSkin: k })}>
+                    <i /><b>{n}</b><small>{d}</small>
+                  </button>
+                ))}
+              </div>
+              <a className="small" href={'/?skin=' + (site.homeSkin || 'classic')} target="_blank" rel="noreferrer">Preview this style ↗</a>
+            </div>
             <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/site', site), 'Saved')) after(); }}>Save</Btn>
           </Section>
         )}
@@ -373,6 +383,7 @@ export function AdminPartners() {
                 {p.status === 'rejected' && p.reason && <><dt>Reason</dt><dd>{p.reason}</dd></>}
                 {p.status === 'approved' && <><dt>Business</dt><dd>{p.business || p.business_name}</dd></>}
               </dl>
+              {p.consent_at && <button type="button" className="btn ghost small mt" onClick={() => setAct({ p, kind: 'consent' })}><FileText size={15} />Signed consent letter · {dateTime(p.consent_at)}</button>}
               {p.status === 'pending' && (
                 <div className="grid two mt">
                   <button className="btn green" onClick={() => setAct({ p, kind: 'approve' })}><CheckCircle2 size={17} />Approve</button>
@@ -383,8 +394,18 @@ export function AdminPartners() {
           );
         })}
       </div>
-      {act && <PartnerDecision {...act} onClose={() => setAct(null)} onDone={() => { setAct(null); list.reload(); }} />}
+      {act?.kind === 'consent' && <ConsentView p={act.p} onClose={() => setAct(null)} />}
+      {act && act.kind !== 'consent' && <PartnerDecision {...act} onClose={() => setAct(null)} onDone={() => { setAct(null); list.reload(); }} />}
     </Layout>
+  );
+}
+
+function ConsentView({ p, onClose }) {
+  const c = useLoad(() => get(`/admin/partners/${p.id}/consent`), [p.id]);
+  return (
+    <Sheet title={`Consent letter · ${p.business_name}`} onClose={onClose}>
+      {!c.data ? <Spinner /> : <><div className="tiny t-muted mb">Accepted by {p.name || p.email} on {dateTime(c.data.at)}</div><div className="info-page consent-copy"><RichText text={c.data.text} /></div></>}
+    </Sheet>
   );
 }
 
