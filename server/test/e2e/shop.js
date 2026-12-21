@@ -183,7 +183,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.locator('#ax-login').fill('buyer@example.com');
   await shot(cp, '13c-login-customer');
   await cp.getByRole('button', { name: /Continue with PIN/ }).click();
-  await cp.locator('input[placeholder="or type PIN here"]').fill('4826');
+  await cp.waitForSelector('.ax-dots');
+  await cp.keyboard.type('4826');
   await cp.keyboard.press('Enter');
   await cp.waitForSelector('text=My account');
 

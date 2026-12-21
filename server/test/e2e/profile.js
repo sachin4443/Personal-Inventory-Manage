@@ -86,8 +86,9 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.getByRole('tab', { name: 'PIN' }).click();
   await page.locator('#ax-login').fill('sachin369');
   await page.getByRole('button', { name: /Continue with PIN/ }).click();
-  await page.locator('input[placeholder="or type PIN here"]').fill('4826');
-  await page.keyboard.press('Enter');
+  await page.waitForSelector('.ax-dots');
+  await page.keyboard.type('4826');
+  if (await page.locator('.ax-dots').count()) await page.keyboard.press('Enter');
   await page.waitForSelector('text=Quick Actions');
 
   await browser.close(); await srv.stop();

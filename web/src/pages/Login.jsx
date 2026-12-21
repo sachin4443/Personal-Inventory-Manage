@@ -124,6 +124,24 @@ export default function Login() {
   const pinLogin = (p = pin) => run(async () => {
     try { done(await post('/auth/pin/login', { email, pin: p })); lsSet('sh_pin_len', String(p.length)); } catch (e) { setPin(''); throw e; }
   });
+  // the PIN goes straight into the dots: number pad on the screen, or the keyboard
+  useEffect(() => {
+    if (view !== 'pin' && view !== 'quick') return undefined;
+    const want = Number(ls('sh_pin_len')) || 0;
+    const onKey = (e) => {
+      if (busy || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) && t.type !== 'checkbox') return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        if (pin.length >= 6) return;
+        const p = pin + e.key; setPin(p);
+        if ((want && p.length === want) || p.length === 6) pinLogin(p);
+      } else if (e.key === 'Backspace') { e.preventDefault(); setPin(pin.slice(0, -1)); } else if (e.key === 'Enter' && pin.length >= 4) { e.preventDefault(); pinLogin(); } else if (e.key === 'Escape') setPin('');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [view, pin, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const fingerprint = () => run(async () => {
     if (isApp()) {
       let key;
@@ -183,14 +201,12 @@ export default function Login() {
         foot={quick
           ? <div className="ax-foot-row"><a href="/" className="ax-link"><ArrowLeft size={15} /> Shop</a><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button></div>
           : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
-        <div className="ax-dots" aria-label={`${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
+        <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
         <p className="ax-hint">Enter your {want ? `${want}-digit ` : ''}PIN</p>
         <div className="ax-row-links">
           <button type="button" onClick={() => setPin('')}>Clear PIN</button>
           <button type="button" className="hl" onClick={() => { setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>Forgot PIN? Use Email OTP</button>
         </div>
-        <input className="ax-input ax-type" type="password" inputMode="numeric" autoComplete="current-password" placeholder="or type PIN here" value={pin} maxLength={6}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter' && pin.length >= 4) pinLogin(); }} />
         {pin.length >= 4 && !(want && pin.length === want) && <Btn className="ax-go block" busy={busy} onClick={() => pinLogin()}>Unlock <ArrowRight size={17} /></Btn>}
         {quick && <KeepSignedIn />}
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
