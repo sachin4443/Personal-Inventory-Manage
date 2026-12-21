@@ -246,12 +246,12 @@ export default function AdminPage() {
             <div className="field"><label>Home page style</label>
               <div className="skin-pick">
                 {[['classic', 'Classic', 'Royal purple top'], ['aurora', 'Aurora', 'Pearl white, glowing colours'], ['vault', 'Vault', 'Notes & coins photo, gold'], ['sunrise', 'Sunrise', 'Logo gradient, shine']].map(([k, n, d]) => (
-                  <button key={k} type="button" className={'skin-opt sk-' + k + ((site.homeSkin || 'classic') === k ? ' on' : '')} onClick={() => setSite({ ...site, homeSkin: k })}>
+                  <button key={k} type="button" className={'skin-opt sk-' + k + ((site.homeSkin || 'aurora') === k ? ' on' : '')} onClick={() => setSite({ ...site, homeSkin: k })}>
                     <i /><b>{n}</b><small>{d}</small>
                   </button>
                 ))}
               </div>
-              <a className="small" href={'/?skin=' + (site.homeSkin || 'classic')} target="_blank" rel="noreferrer">Preview this style ↗</a>
+              <a className="small" href={'/?skin=' + (site.homeSkin || 'aurora')} target="_blank" rel="noreferrer">Preview this style ↗</a>
             </div>
             <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/site', site), 'Saved')) after(); }}>Save</Btn>
           </Section>

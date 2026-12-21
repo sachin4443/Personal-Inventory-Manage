@@ -1263,3 +1263,5 @@ select.ax-input option { color: #111; }
 .consent.dark .consent-body, .consent.dark .consent-body p, .consent.dark .consent-body li, .consent.dark .consent-body h2, .consent.dark .consent-body h3 { color: rgba(255, 255, 255, .92); }
 :root:not([data-theme="dark"]) .store.sk-sunrise .store-util { background: linear-gradient(110deg, #FF6A00, #D6285A 25%, #6B1FB0 50%, #D6285A 75%, #FF6A00); background-size: 200% 100%; }
 .consent.dark .rich, .consent.dark .rich * { color: rgba(255, 255, 255, .92) !important; } .consent.dark .rich strong, .consent.dark .rich b { color: #F7C26B !important; }
+@media (max-width: 1280px) { :root:not([data-theme="dark"]) .store.sk-aurora .store-hero-in { margin: 12px 12px 4px; } }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .cat-chip.on { box-shadow: none; }

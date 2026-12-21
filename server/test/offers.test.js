@@ -154,3 +154,13 @@ test('partner consent letter: must be accepted; the signed copy is kept for the 
   const pub = (await new Client2(srv.base).get('/api/pages/consent')).data;
   assert.match(pub.defaultText, /Partner Consent Letter/);
 });
+
+test('home page style: Aurora by default, the admin can change it', async () => {
+  const anon = new Client2(srv.base);
+  assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'aurora');
+  await owner.put('/api/admin/site', { storefront: true, homeSkin: 'vault' });
+  assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'vault');
+  await owner.put('/api/admin/site', { storefront: true, homeSkin: 'nonsense' });
+  assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'vault');
+  await owner.put('/api/admin/site', { storefront: true, homeSkin: 'aurora' });
+});

@@ -27,7 +27,7 @@ const DEFAULTS = {
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
-  site: { homeShop: '', storefront: true, homeSkin: 'classic' },
+  site: { homeShop: '', storefront: true, homeSkin: 'aurora' },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
   market: { enabled: true, order: 'partner', defaultLimit: 0, hideExpired: false, showPlans: true, currency: '₹' },
@@ -78,7 +78,7 @@ async function publicView() {
   return {
     branding: s.branding,
     loginLook: s.loginLook,
-    site: { homeSkin: s.site.homeSkin || 'classic' },
+    site: { homeSkin: s.site.homeSkin || 'aurora' },
     theme: s.theme,
     presets: THEME_PRESETS,
     festival: festivalNow(s.festival),

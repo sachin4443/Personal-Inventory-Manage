@@ -150,7 +150,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const cur = (heroShop || shops[0] || {}).currency || '₹';
   const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
   // home page style (Admin → Home page); ?skin=… tries one without saving
-  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'classic';
+  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'aurora';
 
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '')}>
