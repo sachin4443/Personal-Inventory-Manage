@@ -85,16 +85,17 @@ export function QuickUnlockRow() {
 }
 
 /* ---------------- Sign-in & security ---------------- */
-export function PinSheet({ hasPin, onClose, onDone }) {
+export function PinSheet({ hasPin, onClose, onDone, note }) {
   const [cur, setCur] = useState('');
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
   const [busy, run] = useAction();
-  const ok = /^\d{4,6}$/.test(pin) && pin === pin2 && (!hasPin || cur.length >= 4);
+  const ok = /^\d{6}$/.test(pin) && pin === pin2 && (!hasPin || cur.length >= 4);
   const numeric = (fn) => (e) => fn(e.target.value.replace(/\D/g, '').slice(0, 6));
   return (
     <Sheet title={hasPin ? 'Change PIN' : 'Set a PIN'} onClose={onClose} footer={<Btn className="block" busy={busy} disabled={!ok} onClick={async () => { if (await run(() => post('/auth/pin', { pin, currentPin: cur }), 'PIN saved')) onDone(); }}>Save PIN</Btn>}>
-      <p className="small t-muted" style={{ marginTop: 0 }}>4 to 6 digits. Don’t use 1234, 0000 or your birth year.</p>
+      {note && <p className="small" style={{ marginTop: 0, fontWeight: 600 }}>{note}</p>}
+      <p className="small t-muted" style={{ marginTop: 0 }}>6 digits. Don’t use 123456, 000000 or your birth date.</p>
       {hasPin && <Input label="Current PIN" type="password" inputMode="numeric" autoComplete="current-password" value={cur} onChange={numeric(setCur)} />}
       <Input label="New PIN" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={numeric(setPin)} autoFocus={!hasPin} />
       <Input label="Repeat new PIN" type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={numeric(setPin2)} hint={pin2 && pin !== pin2 ? 'The PINs do not match.' : ''} />

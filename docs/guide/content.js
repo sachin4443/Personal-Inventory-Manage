@@ -13,7 +13,7 @@ exports.SECTIONS = [
           <li>Dono mein upar <b>Email OTP</b> / <b>PIN</b> chuniye, email (partner: email ya username) likhiye, aur <b>Continue</b> dabaiye. Fingerprint juda ho to <b>Fingerprint Login</b>.</li>
           <li>Email code (OTP) aur PIN, dono ke liye screen par number pad aata hai. PIN bhool gaye to <b>Forgot PIN?</b> → email par code aata hai, phir Sign-in &amp; security mein naya PIN rakhiye.</li>
           <li><b>Login screen ka wallpaper</b>: Admin → <b>Sign-in screen</b> se photo aur glass badal sakte hain, live preview ke saath.</li>
-          <li>PIN: More → Sign-in &amp; security. Fingerprint: Android app mein wahi se "Turn on".</li>
+          <li>PIN: More → Sign-in &amp; security. PIN ab <b>6 ank</b> ka hota hai; 6 ank poore hote hi login apne aap ho jaata hai. Purane 4 ank ke PIN se login karne par ek baar naya 6 ank ka PIN rakhne ko kaha jaata hai. Fingerprint: Android app mein wahi se "Turn on".</li>
           <li><b>Username</b>: More → Profile mein apna username rakhiye (jaise sachin369). Login par email ki jagah username bhi likh sakte hain.</li>
           <li><b>Sirf PIN se login</b>: PIN set karne ke baad ye phone / computer aapko yaad rakhta hai. Agli baar login screen par aapki photo aur naam ke saath seedha PIN pad aata hai – email nahi likhna padta. Band karna ho to Sign-in &amp; security → <b>Quick sign-in on this device</b>. Doosra account: "Use another account".</li>
           <li><b>Profile photo</b>: More → Profile → photo par tap karke apni photo lagaiye. Photo na ho to ek default user icon dikhta hai.</li>

@@ -12,7 +12,7 @@ async function signUp(email, remember) {
   const res = await fetch(srv.base + '/api/auth/customer/register', {
     method: 'POST',
     headers: { 'X-SH': '1', 'Content-Type': 'application/json', ...(remember ? { 'X-Remember': '1' } : {}) },
-    body: JSON.stringify({ email, name: 'Buyer', phone: '9876500000', pin: '4826' })
+    body: JSON.stringify({ email, name: 'Buyer', phone: '9876500000', pin: '482613' })
   });
   assert.equal(res.status, 200);
   const sc = res.headers.get('set-cookie');
@@ -55,9 +55,9 @@ test('username: set in profile, then sign in with it (PIN and email code)', asyn
 
   const fresh = new Client2(srv.base);
   assert.equal((await fresh.post('/api/auth/pin/login', { email: 'collector_369', pin: '1111' })).status, 400, 'wrong PIN');
-  const ok = await fresh.post('/api/auth/pin/login', { email: 'COLLECTOR_369', pin: '4826' });
+  const ok = await fresh.post('/api/auth/pin/login', { email: 'COLLECTOR_369', pin: '482613' });
   assert.equal(ok.data.user.email, 'd@example.com');
-  assert.equal((await fresh.post('/api/auth/pin/login', { email: 'nobody_here', pin: '4826' })).status, 404);
+  assert.equal((await fresh.post('/api/auth/pin/login', { email: 'nobody_here', pin: '482613' })).status, 404);
 
   // email code with the username: sent to the account's email, shown masked
   const s = await new Client2(srv.base).post('/api/auth/otp/send', { email: 'collector_369', purpose: 'login' });

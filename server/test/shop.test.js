@@ -162,8 +162,8 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   const again = await new Client2(srv.base).post('/api/auth/customer/register', { email: 'buyer@example.com', name: 'X', phone: '9000000000' });
   assert.equal(again.status, 409);
   assert.equal((await new Client2(srv.base).post('/api/auth/customer/register', { email: 'owner2@example.com', name: 'X' })).status, 400, 'mobile needed');
-  assert.equal((await customer.post('/api/auth/pin', { pin: '4826' })).ok, true, 'customer can set a PIN later');
-  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'buyer@example.com', pin: '4826' })).ok, true);
+  assert.equal((await customer.post('/api/auth/pin', { pin: '482613' })).ok, true, 'customer can set a PIN later');
+  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'buyer@example.com', pin: '482613' })).ok, true);
 
   const tooMany = await customer.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 2 }], name: 'Mohan', phone: '9876500000', address: 'Jaipur' });
   assert.equal(tooMany.status, 400);
@@ -313,10 +313,10 @@ test('visitor tracking and admin analytics', async () => {
 test('checkout sign-up with address + PIN; customer asks to become a partner, admin rejects', async () => {
   // checkout sign-up with address and a PIN in one step
   const quick = new Client2(srv.base);
-  const q = await quick.post('/api/auth/customer/register', { email: 'quick@example.com', name: 'Geeta', phone: '9876511111', address: 'C-Scheme, Jaipur', pin: '5831' });
+  const q = await quick.post('/api/auth/customer/register', { email: 'quick@example.com', name: 'Geeta', phone: '9876511111', address: 'C-Scheme, Jaipur', pin: '583172' });
   assert.equal(q.data.user.address, 'C-Scheme, Jaipur');
   assert.equal(q.data.user.has_pin, true);
-  assert.equal((await new Client2(srv.base).post('/api/auth/customer/register', { email: 'q2@example.com', name: 'G', phone: '9876511112', pin: '1111' })).status, 400, 'weak PIN refused');
+  assert.equal((await new Client2(srv.base).post('/api/auth/customer/register', { email: 'q2@example.com', name: 'G', phone: '9876511112', pin: '111111' })).status, 400, 'weak PIN refused');
   assert.equal((await quick.post('/api/auth/me', { address: 'Malviya Nagar' })).data.user.address, 'Malviya Nagar');
   // a customer asking to become a partner waits; the admin can reject
   const pr = await quick.post('/api/auth/businesses', { name: 'Geeta Store', city: 'Jaipur', consent: true });

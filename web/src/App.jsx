@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useApp } from './store';
-import { post } from './api';
+import { post, get } from './api';
 import { closeTopSheet, Spinner } from './ui';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -13,7 +13,7 @@ import ExpensesPage from './pages/Expenses';
 import RemindersPage from './pages/Reminders';
 import ReportsPage, { ReportView } from './pages/Reports';
 import MorePage, { NotificationsPage, CategoriesPage, LinksPage, ActivityPage } from './pages/More';
-import { ProfilePage, SecurityPage, BusinessPage, TeamPage, DataPage } from './pages/Settings';
+import { ProfilePage, SecurityPage, BusinessPage, TeamPage, DataPage, PinSheet } from './pages/Settings';
 import AdminPage, { AdminUsers, AdminBusinesses, AdminAnalytics, AdminPartners } from './pages/Admin';
 import { ShopCart, MyOrders } from './pages/Shop';
 import Account from './pages/Account';
@@ -80,6 +80,16 @@ function MyOrdersPage() {
   );
 }
 
+// someone who signed in with an old 4/5-digit PIN is asked once for a new 6-digit one
+function PinUpgrade() {
+  const { acceptMe } = useApp();
+  const [open, setOpen] = React.useState(() => { try { return localStorage.getItem('sh_pin6') === '1'; } catch { return false; } });
+  if (!open) return null;
+  const close = () => { try { localStorage.removeItem('sh_pin6'); } catch { /* ignore */ } setOpen(false); };
+  return <PinSheet hasPin note="For better security PINs are now 6 digits. Please set a new 6-digit PIN." onClose={close}
+    onDone={async () => { close(); try { localStorage.setItem('sh_pin_len', '6'); } catch { /* ignore */ } acceptMe(await get('/auth/me')); }} />;
+}
+
 export default function App() {
   const { ready, me } = useApp();
   const loc = useLocation();
@@ -110,6 +120,8 @@ export default function App() {
   if (!me.business) {
     // customers (and partners waiting for approval): the shop and their own portal
     return (
+      <>
+      <PinUpgrade />
       <Routes>
         <Route path="/" element={<StoreHome fallback={<Account />} />} />
         <Route path="/account" element={<Account />} />
@@ -124,9 +136,12 @@ export default function App() {
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/account" replace />} />
       </Routes>
+      </>
     );
   }
   return (
+    <>
+    <PinUpgrade />
     <Routes>
       <Route path="/orders" element={<OrdersPage />} />
       <Route path="/orders/:id" element={<OrderDetail />} />
@@ -177,5 +192,6 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin/activity" element={<ActivityPage admin />} />}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

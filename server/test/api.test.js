@@ -185,17 +185,18 @@ test('reminders: due reminder creates a notification + email; repeating one roll
 });
 
 test('PIN sign-in: set, wrong PIN, correct PIN, lock after 5 wrong', async () => {
-  assert.equal((await owner.post('/api/auth/pin', { pin: '1234' })).status, 400, 'too easy');
-  assert.equal((await owner.post('/api/auth/pin', { pin: '4826' })).ok, true);
-  assert.equal((await owner.post('/api/auth/pin', { pin: '5931' })).status, 400, 'needs current PIN');
+  assert.equal((await owner.post('/api/auth/pin', { pin: '123456' })).status, 400, 'too easy');
+  assert.equal((await owner.post('/api/auth/pin', { pin: '4826' })).status, 400, 'a 4-digit PIN is refused');
+  assert.equal((await owner.post('/api/auth/pin', { pin: '482613' })).ok, true);
+  assert.equal((await owner.post('/api/auth/pin', { pin: '593172' })).status, 400, 'needs current PIN');
   const c = new Client2(srv.base);
   const w = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '0000' });
   assert.equal(w.status, 400);
-  const ok = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '4826' });
+  const ok = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '482613' });
   assert.equal(ok.ok, true);
   assert.equal(ok.data.user.has_pin, true);
   for (let i = 0; i < 5; i++) await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '9999' });
-  const locked = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '4826' });
+  const locked = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '482613' });
   assert.equal(locked.status, 429);
   await srv.db.q('UPDATE users SET pin_locked_until = NULL, pin_failed = 0');
 });

@@ -98,7 +98,7 @@ const W = 390; const H = 844;
 
   // a shop customer orders, and a few visits are counted
   const cust = new Client2(srv.base);
-  await cust.post('/api/auth/customer/register', { email: 'mohan@example.com', name: 'Mohan Lal', phone: '9876500000', address: '12, MI Road, Jaipur 302001', pin: '4826' });
+  await cust.post('/api/auth/customer/register', { email: 'mohan@example.com', name: 'Mohan Lal', phone: '9876500000', address: '12, MI Road, Jaipur 302001', pin: '482613' });
   await cust.post('/api/shop/seetaram/orders', { lines: [{ itemId: by('IND-000001').id, qty: 1 }, { itemId: by('INBC-000001').id, qty: 2 }], name: 'Mohan Lal', phone: '9876500000', address: '12, MI Road, Jaipur 302001', note: 'Please pack well' });
   // the owner makes order 1's invoice (GST 18% + delivery) and publishes it; order 2 waits
   await owner.post('/api/orders/1/invoice', { lines: [{ itemId: by('IND-000001').id, qty: 1, rate: 350 }, { itemId: by('INBC-000001').id, qty: 2, rate: 75 }], taxType: 'gst', taxPercent: 18, delivery: 80 });

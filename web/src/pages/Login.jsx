@@ -78,6 +78,9 @@ function Keypad({ onDigit, onBack, left, disabled }) {
   );
 }
 
+// new PINs are 6 digits; a phone that last signed in with an older, shorter PIN still unlocks with it (then asks for a new one)
+const pinGoal = (want) => (want >= 4 && want < 6 ? want : 6);
+
 export default function Login() {
   const { settings, acceptMe } = useApp();
   const toast = useToast();
@@ -122,7 +125,7 @@ export default function Login() {
   });
   const verify = (c = code) => run(async () => { done(await post('/auth/otp/verify', { email, purpose, code: c })); });
   const pinLogin = (p = pin) => run(async () => {
-    try { done(await post('/auth/pin/login', { email, pin: p })); lsSet('sh_pin_len', String(p.length)); } catch (e) { setPin(''); throw e; }
+    try { const m = await post('/auth/pin/login', { email, pin: p }); lsSet('sh_pin_len', String(p.length)); if (p.length < 6) lsSet('sh_pin6', '1'); done(m); } catch (e) { setPin(''); throw e; }
   });
   // the PIN goes straight into the dots: number pad on the screen, or the keyboard
   useEffect(() => {
@@ -136,8 +139,8 @@ export default function Login() {
         e.preventDefault();
         if (pin.length >= 6) return;
         const p = pin + e.key; setPin(p);
-        if ((want && p.length === want) || p.length === 6) pinLogin(p);
-      } else if (e.key === 'Backspace') { e.preventDefault(); setPin(pin.slice(0, -1)); } else if (e.key === 'Enter' && pin.length >= 4) { e.preventDefault(); pinLogin(); } else if (e.key === 'Escape') setPin('');
+        if (p.length === pinGoal(want)) pinLogin(p);
+      } else if (e.key === 'Backspace') { e.preventDefault(); setPin(pin.slice(0, -1)); } else if (e.key === 'Escape') setPin('');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -191,9 +194,10 @@ export default function Login() {
   if (view === 'pin' || view === 'quick') {
     const quick = view === 'quick';
     const want = Number(ls('sh_pin_len')) || 0;
-    const add = (d) => { if (pin.length >= 6) return; const p = pin + d; setPin(p); if ((want && p.length === want) || p.length === 6) pinLogin(p); };
+    const goal = pinGoal(want);
+    const add = (d) => { if (pin.length >= goal || busy) return; const p = pin + d; setPin(p); if (p.length === goal) pinLogin(p); };
     const finger = auth.allowBiometric !== false && ((isApp() && bioState.enrolled) || (!isApp() && webauthnSupported() && ls('sh_last_passkey') === '1'));
-    const dots = Math.max(want || 4, pin.length);
+    const dots = goal;
     return (
       <Screen low title={quick ? `Welcome back${lastName() ? ', ' + lastName().split(' ')[0] : ''}` : 'Quick PIN Vault'} sub={quick ? 'Instant unlock for your collection & orders' : email}
         kicker={quick && ls('sh_last_avatar') ? <div className="ax-me"><UserAvatar user={{ avatarData: ls('sh_last_avatar') }} size={64} /></div> : null}
@@ -202,8 +206,7 @@ export default function Login() {
           ? <div className="ax-foot-row"><a href="/" className="ax-link"><ArrowLeft size={15} /> Shop</a><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button></div>
           : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
-        <p className="ax-hint">Enter your {want ? `${want}-digit ` : ''}PIN</p>
-        {pin.length >= 4 && !(want && pin.length === want) && <Btn className="ax-go block" busy={busy} onClick={() => pinLogin()}>Unlock <ArrowRight size={17} /></Btn>}
+        <p className="ax-hint">Enter your {goal}-digit PIN</p>
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
           left={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
         <div className="ax-pin-under">
@@ -232,7 +235,7 @@ export default function Login() {
   if (view === 'register') {
     const set = (k) => (e) => setF({ ...f, [k]: k === 'pin' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value });
     const plans = plansList.data?.plans || [];
-    const ok = f.name.trim() && okEmail(email) && (setup || f.agree) && (isPartner || (okPhone(f.phone) && (!f.pin || f.pin.length >= 4)));
+    const ok = f.name.trim() && okEmail(email) && (setup || f.agree) && (isPartner || (okPhone(f.phone) && (!f.pin || f.pin.length === 6)));
     return (
       <Screen kicker={partnerKicker} wide
         title={setup ? 'Set up 369numis' : isPartner ? 'Become a Partner' : 'Create Collector Account'}
@@ -253,7 +256,7 @@ export default function Login() {
             <div><label className="ax-label" htmlFor="ax-phone">Mobile</label><div className="ax-field"><Phone size={16} /><input id="ax-phone" className="ax-input" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set('phone')} maxLength={20} placeholder="98xxxxxxxx" required={!isPartner} /></div></div>
             {isPartner
               ? <div><label className="ax-label" htmlFor="ax-city">City</label><div className="ax-field"><MapPin size={16} /><input id="ax-city" className="ax-input" value={f.city} onChange={set('city')} maxLength={80} /></div></div>
-              : <div><label className="ax-label" htmlFor="ax-pin">PIN <small>4–6 digits, optional</small></label><div className="ax-field"><KeyRound size={16} /><input id="ax-pin" className="ax-input" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} placeholder="Create a PIN" /></div></div>}
+              : <div><label className="ax-label" htmlFor="ax-pin">PIN <small>6 digits, optional</small></label><div className="ax-field"><KeyRound size={16} /><input id="ax-pin" className="ax-input" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} placeholder="Create a PIN" /></div></div>}
           </div>
           {isPartner && !setup && plans.length > 0 && (
             <><label className="ax-label" htmlFor="reg-plan">Plan</label>

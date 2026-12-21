@@ -101,7 +101,7 @@ export function CustomerSignIn({ note, startEmail }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (startEmail) setEmail(startEmail); }, [startEmail]);
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); } };
-  const pinLogin = () => run(async () => { try { acceptMe(await post('/auth/pin/login', { email, pin })); } catch (e) { setPin(''); throw e; } });
+  const pinLogin = () => run(async () => { try { const m = await post('/auth/pin/login', { email, pin }); if (pin.length < 6) { try { localStorage.setItem('sh_pin6', '1'); } catch { /* private mode */ } } acceptMe(m); } catch (e) { setPin(''); throw e; } });
   const [to, setTo] = useState('');
   const sendCode = () => run(async () => { const r = await post('/auth/otp/send', { email, purpose: 'login' }); setTo(r.to || email); setSent(true); setCode(''); toast(`Code sent to ${r.to || email}`, 'ok'); });
   const verify = (c = code) => run(async () => { acceptMe(await post('/auth/otp/verify', { email, purpose: 'login', code: c })); });
@@ -138,11 +138,11 @@ function CustomerFields({ f, setF, withAddress, addressRequired }) {
       </div>
       <Input label="Email *" type="email" inputMode="email" value={f.email} onChange={set('email')} required autoComplete="email" placeholder="you@gmail.com" hint="Your account is made with this email. Order updates and invoices come here." />
       {withAddress && <Input label={`Full address with PIN code${addressRequired ? ' *' : ''}`} as="textarea" value={f.address} onChange={set('address')} maxLength={500} required={addressRequired} autoComplete="street-address" />}
-      <Input label="Create a PIN (optional)" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} hint="4–6 digits, to sign in again on any phone. You can also set it later." />
+      <Input label="Create a PIN (optional)" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} hint="6 digits, to sign in again on any phone. You can also set it later." />
     </>
   );
 }
-const fieldsOk = (f, needAddress) => f.name.trim() && okPhone(f.phone) && okEmail(f.email) && (!needAddress || f.address.trim()) && (!f.pin || f.pin.length >= 4);
+const fieldsOk = (f, needAddress) => f.name.trim() && okPhone(f.phone) && okEmail(f.email) && (!needAddress || f.address.trim()) && (!f.pin || f.pin.length === 6);
 
 export function CustomerAuth({ title = 'Your details', startNew }) {
   const { acceptMe } = useApp();

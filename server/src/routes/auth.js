@@ -68,7 +68,7 @@ module.exports = function authRoutes(cfg) {
   }
 
   function checkPin(pin) {
-    if (!/^\d{4,6}$/.test(pin)) throw bad('The PIN must be 4 to 6 digits.');
+    if (!/^\d{6}$/.test(pin)) throw bad('The PIN must be 6 digits.');
     if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) throw bad('This PIN is too easy to guess. Choose another.');
     return pin;
   }

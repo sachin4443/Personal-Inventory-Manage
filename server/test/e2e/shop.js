@@ -119,7 +119,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.getByLabel('Mobile number *').fill('9876500000');
   await cp.getByLabel('Email *').fill('buyer@example.com');
   await cp.getByLabel('Full address with PIN code *').fill('MI Road, Jaipur 302001');
-  await cp.getByLabel('Create a PIN (optional)').fill('4826');
+  await cp.getByLabel('Create a PIN (optional)').fill('482613');
   await shot(cp, '07-checkout');
   await cp.getByRole('button', { name: /Create account & place order/ }).click();
   await cp.waitForSelector('text=Order ORD-0001 placed');
@@ -184,7 +184,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await shot(cp, '13c-login-customer');
   await cp.getByRole('button', { name: /Continue with PIN/ }).click();
   await cp.waitForSelector('.ax-dots');
-  await cp.keyboard.type('4826');
+  await cp.keyboard.type('482613');
   await cp.keyboard.press('Enter');
   await cp.waitForSelector('text=My account');
 

@@ -61,8 +61,8 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   // PIN + quick sign-in switch in Security
   await page.goto(srv.base + '/settings/security');
   await page.getByRole('button', { name: 'Set PIN' }).click();
-  await page.getByLabel('New PIN', { exact: true }).fill('4826');
-  await page.getByLabel('Repeat new PIN').fill('4826');
+  await page.getByLabel('New PIN', { exact: true }).fill('482613');
+  await page.getByLabel('Repeat new PIN').fill('482613');
   await page.getByRole('button', { name: 'Save PIN' }).click();
   await page.waitForSelector('text=Only your PIN');
   await shot('03-security');
@@ -74,8 +74,7 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.waitForSelector('text=Welcome back, Sachin');
   if (!(await page.locator('.ax-me img').count())) errors.push('quick screen has no photo');
   await shot('04-quick-pin');
-  for (const d of '4826') await page.locator('.ax-keys button', { hasText: d }).first().click();
-  await page.getByRole('button', { name: /Unlock/ }).click();
+  for (const d of '482613') await page.locator('.ax-keys button', { hasText: d }).first().click();
   await page.waitForSelector('text=Quick Actions');
 
   // another account: email or username
@@ -87,7 +86,7 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.locator('#ax-login').fill('sachin369');
   await page.getByRole('button', { name: /Continue with PIN/ }).click();
   await page.waitForSelector('.ax-dots');
-  await page.keyboard.type('4826');
+  await page.keyboard.type('482613');
   if (await page.locator('.ax-dots').count()) await page.keyboard.press('Enter');
   await page.waitForSelector('text=Quick Actions');
 
