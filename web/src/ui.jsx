@@ -231,8 +231,14 @@ export function ErrorBox({ error, onRetry }) {
 }
 
 /** Tick box on sign-in screens: stay signed in, or sign out when the app / browser is closed. */
-export function KeepSignedIn() {
+export function KeepSignedIn({ compact }) {
   const [on, setOn] = React.useState(keepSignedIn());
+  if (compact) return (
+    <label className="keep-signed compact" title={on ? 'Stays signed in on this device' : 'Signed out when you close the app'}>
+      <input type="checkbox" checked={on} onChange={(e) => { setKeepSignedIn(e.target.checked); setOn(e.target.checked); }} />
+      <span>Keep me signed in</span>
+    </label>
+  );
   return (
     <label className="keep-signed">
       <input type="checkbox" checked={on} onChange={(e) => { setKeepSignedIn(e.target.checked); setOn(e.target.checked); }} />

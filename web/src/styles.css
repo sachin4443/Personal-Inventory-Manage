@@ -1363,3 +1363,10 @@ select.ax-input option { color: #111; }
 .skin-opt.sk-rose i { background: linear-gradient(135deg, #ffe0e7, #f6dcf3); border: 1px solid #f5cddd; }
 :root:not(.zz) .store.sk-midnight.sk-midnight .filter-btn, :root:not(.zz) .store.sk-midnight.sk-midnight .sort-box, :root:not(.zz) .store.sk-midnight.sk-midnight .sort-box select { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .16); color: #fff; }
 :root:not(.zz) .store.sk-midnight.sk-midnight .sort-box select option { color: #111; }
+/* quick PIN: compact, centred */
+.ax-pin-under { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; }
+.ax-pin-under .hl { background: none; border: 0; color: #F7A23A; font-weight: 700; font-size: 13px; cursor: pointer; padding: 2px 0; }
+.keep-signed.compact { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 0; color: rgba(255, 255, 255, .85); font-size: 13px; }
+.keep-signed.compact input { width: 16px; height: 16px; margin: 0; }
+.ax-dots + .ax-hint { margin-bottom: 2px; }
+@media (max-height: 760px) { .ax-keys { gap: 10px 22px; margin-top: 12px; } .ax-keys button { width: 60px; height: 60px; } }

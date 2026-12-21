@@ -203,14 +203,13 @@ export default function Login() {
           : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
         <p className="ax-hint">Enter your {want ? `${want}-digit ` : ''}PIN</p>
-        <div className="ax-row-links">
-          <button type="button" onClick={() => setPin('')}>Clear PIN</button>
-          <button type="button" className="hl" onClick={() => { setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>Forgot PIN? Use Email OTP</button>
-        </div>
         {pin.length >= 4 && !(want && pin.length === want) && <Btn className="ax-go block" busy={busy} onClick={() => pinLogin()}>Unlock <ArrowRight size={17} /></Btn>}
-        {quick && <KeepSignedIn />}
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
           left={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
+        <div className="ax-pin-under">
+          <button type="button" className="hl" onClick={() => { setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>Forgot PIN? Use Email OTP</button>
+          {quick && <KeepSignedIn compact />}
+        </div>
       </Screen>
     );
   }
