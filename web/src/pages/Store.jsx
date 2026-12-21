@@ -264,7 +264,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           <div className="store-grid">
             {list.slice(0, shown).map((i) => <ProductCard key={`${i.shop}:${i.id}`} i={i} shop={shopBy.get(i.shop) || {}} showShop={many && !shopSel} cart={cart} picked={picked.has(`${i.shop}:${i.id}`)} onPick={toggle} onOpen={open} onShop={pickShop} />)}
           </div>
-        ) : <div className="store-empty"><Package size={40} /><p>No products found.</p>{(q || cat || inStock || filtersOn) && <button className="btn secondary" onClick={clearAll}>Show all products</button>}</div>}
+        ) : <div className="store-empty"><Package size={40} /><p>No products found.</p>{!!(q || cat || inStock || filtersOn) && <button className="btn secondary" onClick={clearAll}>Show all products</button>}</div>}
         {shown < list.length && <div ref={more} className="center mt"><button className="btn secondary" onClick={() => setShown(shown + PAGE)}>Show more</button></div>}
       </main>
 

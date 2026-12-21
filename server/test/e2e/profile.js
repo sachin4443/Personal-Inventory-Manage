@@ -18,12 +18,12 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   const shot = async (n) => { await page.waitForTimeout(350); await page.screenshot({ path: `${OUT}/profile-${n}.png` }); };
 
   await page.goto(srv.base + '/');
-  await page.waitForSelector('text=Create your account');
-  await page.getByLabel('Your name').fill('Sachin Sharma');
+  await page.waitForSelector('text=Set up 369numis');
+  await page.getByLabel('Full name').fill('Sachin Sharma');
   await page.getByLabel('Business / shop name').fill('369numis');
-  await page.getByLabel('Email').fill('owner@example.com');
+  await page.getByLabel('Email address').fill('owner@example.com');
   await page.click('text=Verify email & register');
-  await page.waitForSelector('text=Enter the 6-digit code');
+  await page.waitForSelector('text=Verify Email OTP');
   await page.keyboard.type(code());
   await page.waitForSelector('text=Quick Actions');
 
@@ -72,19 +72,20 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }));
   await page.goto(srv.base + '/login');
   await page.waitForSelector('text=Welcome back, Sachin');
-  if (!(await page.locator('.quick-who img').count())) errors.push('quick screen has no photo');
+  if (!(await page.locator('.ax-me img').count())) errors.push('quick screen has no photo');
   await shot('04-quick-pin');
-  for (const d of '4826') await page.locator('.keypad button', { hasText: d }).first().click();
-  await page.locator('.keypad button[aria-label="Sign in"]').click();
+  for (const d of '4826') await page.locator('.ax-keys button', { hasText: d }).first().click();
+  await page.getByRole('button', { name: /Unlock/ }).click();
   await page.waitForSelector('text=Quick Actions');
 
   // another account: email or username
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }));
   await page.goto(srv.base + '/login');
   await page.getByRole('button', { name: 'Use another account' }).click();
-  await page.getByRole('tab', { name: /Partner/ }).click();
-  await page.getByPlaceholder('Email or username').fill('sachin369');
-  await page.locator('.method-btn', { hasText: 'PIN' }).click();
+  if (await page.locator('.ax-pill').count()) await page.locator('.ax-pill').click();
+  await page.getByRole('tab', { name: 'PIN' }).click();
+  await page.locator('#ax-login').fill('sachin369');
+  await page.getByRole('button', { name: /Continue with PIN/ }).click();
   await page.locator('input[placeholder="or type PIN here"]').fill('4826');
   await page.keyboard.press('Enter');
   await page.waitForSelector('text=Quick Actions');

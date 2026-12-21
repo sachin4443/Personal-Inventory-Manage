@@ -74,6 +74,14 @@ function createApp(cfg) {
     const p = await settings.get('pages');
     return { key: req.params.key, text: p[req.params.key] || '', updatedAt: p.updatedAt || '' };
   }));
+  api.get('/login-bg', (req, res) => {
+    const f = path.join(cfg.dataDir, 'login-bg.img');
+    if (!fs.existsSync(f)) return res.status(404).end();
+    const buf = fs.readFileSync(f);
+    res.setHeader('Content-Type', require('./routes/files').sniff(buf) || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.end(buf);
+  });
   // festival offer picture (Admin → Offers); public, cached by its ?v=
   api.get('/festival/image', (req, res) => {
     const f = path.join(cfg.dataDir, 'festival.img');

@@ -126,6 +126,21 @@ module.exports = function adminRoutes(cfg) {
     return { ...out, running: !!settings.festivalNow(out) };
   }));
 
+  /* ---------------- sign-in screen background photo ---------------- */
+  const loginBgFile = () => path.join(cfg.dataDir, 'login-bg.img');
+  r.put('/login-bg', h(async (req) => {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
+    if (!m) throw bad('Choose a photo (JPG or PNG).');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 1100 * 1024) throw bad('The photo is too big.');
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(sniff(buf)) && buf.slice(8, 12).toString() !== 'WEBP') throw bad('This file is not a picture.');
+    fs.mkdirSync(cfg.dataDir, { recursive: true });
+    fs.writeFileSync(loginBgFile(), buf);
+    const cur = await settings.get('branding');
+    return settings.set('branding', { loginBgVersion: (Number(cur.loginBgVersion) || 0) + 1 });
+  }));
+  r.delete('/login-bg', h(async () => { fs.rmSync(loginBgFile(), { force: true }); return settings.set('branding', { loginBgVersion: 0 }); }));
+
   /* ---------------- Help and Terms & Conditions pages ---------------- */
   r.put('/pages', h(async (req) => {
     const b = req.body || {};

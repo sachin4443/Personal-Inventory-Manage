@@ -179,13 +179,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   // this phone remembers the customer (they have a PIN): only the PIN is asked; "Use another account" shows the full form
   await cp.waitForSelector('text=Welcome back, Mohan');
   await cp.getByRole('button', { name: 'Use another account' }).click();
-  await cp.getByRole('tab', { name: /Customer/ }).click();
-  await cp.getByRole('tab', { name: 'I have an account' }).click();
-  await cp.getByLabel('Email or username').fill('buyer@example.com');
-  await cp.getByRole('tab', { name: 'I have an account' }).click();
-  await cp.getByLabel('PIN').fill('4826');
+  await cp.getByRole('tab', { name: 'PIN' }).click();
+  await cp.locator('#ax-login').fill('buyer@example.com');
   await shot(cp, '13c-login-customer');
-  await cp.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await cp.getByRole('button', { name: /Continue with PIN/ }).click();
+  await cp.locator('input[placeholder="or type PIN here"]').fill('4826');
+  await cp.keyboard.press('Enter');
   await cp.waitForSelector('text=My account');
 
   // 5b. the deal is not done: the owner cancels from the orders list with a reason; the customer sees it; the owner reopens
@@ -214,15 +213,16 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   const pp = await browser.newPage({ viewport: { width: 400, height: 860 } });
   pp.on('pageerror', (e) => errors.push('partner page error: ' + e.message));
   await pp.goto(srv.base + '/login');
-  await pp.getByRole('tab', { name: /Partner/ }).click();
-  if (await pp.getByText('Register as a partner').count() === 0) await pp.getByRole('button', { name: 'Register' }).click();
-  await pp.getByLabel('Your name').fill('Ravi Dealer');
+  await pp.locator('.ax-pill').click();
+  await pp.getByRole('button', { name: 'Register as partner' }).click();
+  await pp.getByLabel('Full name').fill('Ravi Dealer');
   await pp.getByLabel('Business / shop name').fill('Ravi Coins');
   await pp.getByLabel('Mobile').fill('9811122233');
-  await pp.getByLabel('Email').fill('ravi@example.com');
+  await pp.getByLabel('Email address').fill('ravi@example.com');
+  await pp.locator('.ax-agree input').check();
   await shot(pp, '15-partner-register');
   await pp.getByRole('button', { name: /send request/ }).click();
-  await pp.waitForSelector('text=Enter the 6-digit code');
+  await pp.waitForSelector('text=Verify Email OTP');
   const code = lastCode(srv.mailer, 'ravi@example.com');
   await pp.locator('input').first().click();
   await pp.keyboard.type(code);

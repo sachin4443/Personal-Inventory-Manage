@@ -110,3 +110,19 @@ test('Help and T&C pages: built-in text until the admin writes their own', async
   assert.equal((await anon.get('/api/pages/terms')).data.text, '# Terms\nBe nice');
   assert.equal((await anon.put('/api/admin/pages', { help: 'x' })).status, 401);
 });
+
+test('sign-in screen photo: admin uploads it, everyone can load it, admin can remove it', async () => {
+  const anon = new Client2(srv.base);
+  assert.equal((await anon.put('/api/admin/login-bg', { image: PNG })).status, 401);
+  assert.equal((await owner.put('/api/admin/login-bg', { image: 'data:text/plain;base64,aGk=' })).status, 400);
+  const r = await owner.put('/api/admin/login-bg', { image: PNG });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  const v = (await anon.get('/api/settings/public')).data.branding.loginBgVersion;
+  assert.ok(v >= 1);
+  const img = await fetch(srv.base + '/api/login-bg?v=' + v);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/png');
+  await owner.del('/api/admin/login-bg');
+  assert.equal((await anon.get('/api/settings/public')).data.branding.loginBgVersion, 0);
+  assert.equal((await fetch(srv.base + '/api/login-bg')).status, 404);
+});

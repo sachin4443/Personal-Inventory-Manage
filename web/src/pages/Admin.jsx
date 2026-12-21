@@ -120,6 +120,10 @@ export default function AdminPage() {
           </div>
         </Section>
 
+        <Section icon={ImageIcon} c="c-blue" title="Sign-in screen photo">
+          <LoginBgPicker version={s.data.branding.loginBgVersion || 0} after={after} />
+        </Section>
+
         <Section icon={Palette} c="c-orange" title="Theme">
           <div className="grid two">
             {Object.entries(presets).map(([k, p]) => (
@@ -440,5 +444,37 @@ export function AdminAnalytics() {
         )}
       </div>
     </Layout>
+  );
+}
+
+/** Admin → the photo behind the sign-in / sign-up screens (dark glass on top). */
+function LoginBgPicker({ version, after }) {
+  const toast = useToast();
+  const ref = useRef(null);
+  const [busy, setBusy] = useState(false);
+  async function pick(file) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('This file is not a picture.')); i.src = url; });
+      const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      await put('/admin/login-bg', { image: c.toDataURL('image/jpeg', 0.82) });
+      await after(); toast('Photo saved', 'ok');
+    } catch (e) { toast(e, 'err'); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
+  }
+  return (
+    <div className="flex gap" style={{ alignItems: 'center' }}>
+      <div className="login-bg-prev" style={version ? { backgroundImage: `url(/api/login-bg?v=${version})` } : undefined}>{!version && <span className="tiny">Default</span>}</div>
+      <div style={{ flex: 1 }}>
+        <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pick(e.target.files[0])} />
+        <Btn className="small" busy={busy} onClick={() => ref.current.click()}><Upload size={16} />{version ? 'Change photo' : 'Add photo'}</Btn>
+        {!!version && <button className="btn ghost small mt" onClick={async () => { try { await del('/admin/login-bg'); await after(); } catch (e) { toast(e, 'err'); } }}><RotateCcw size={16} />Default backdrop</button>}
+        <div className="tiny t-muted mt">A photo of notes / coins, tall (phone) size works best. It is darkened so the text stays readable.</div>
+      </div>
+    </div>
   );
 }

@@ -1032,3 +1032,82 @@ em.off.sm { font-size: 10px; padding: 1px 5px; margin-left: 4px; }
 .rich h2 { font-size: 19px; margin: 18px 0 8px; } .rich h2:first-child { margin-top: 0; }
 .rich p { margin: 0 0 10px; color: var(--text); } .rich ul { margin: 0 0 10px; padding-left: 20px; } .rich li { margin: 4px 0; }
 .mono-area textarea, textarea.mono-area { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+
+/* ======================= sign in / sign up: glass over a photo ======================= */
+.ax { --ax-photo: none; min-height: 100vh; min-height: 100dvh; color: #fff; position: relative; isolation: isolate;
+  background:
+    linear-gradient(180deg, rgba(20, 8, 40, .55) 0%, rgba(20, 8, 40, .35) 35%, rgba(14, 6, 30, .82) 70%, #0d0620 100%),
+    var(--ax-photo) center / cover no-repeat,
+    radial-gradient(520px 380px at 85% 8%, rgba(247, 123, 7, .45), transparent 70%),
+    radial-gradient(600px 460px at 0% 40%, rgba(124, 58, 237, .45), transparent 70%),
+    repeating-linear-gradient(118deg, rgba(255, 220, 160, .06) 0 2px, transparent 2px 46px),
+    repeating-linear-gradient(28deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 22px),
+    linear-gradient(160deg, #3a1d62 0%, #22103f 50%, #120828 100%); }
+.ax::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 200, 120, .14), transparent) 15% 18% / 280px 160px no-repeat, radial-gradient(closest-side, rgba(255, 255, 255, .08), transparent) 80% 32% / 320px 180px no-repeat; }
+.ax-col { width: 100%; max-width: 440px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding: calc(18px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+.ax-head { text-align: center; display: grid; justify-items: center; gap: 6px; padding-top: 8px; }
+.ax-logo { width: 64px; height: 64px; border-radius: 50%; background: #fff; padding: 4px; box-shadow: 0 0 0 4px rgba(255, 255, 255, .14), 0 10px 30px rgba(247, 123, 7, .35); }
+.ax-head h1 { font-size: 22px; font-weight: 800; letter-spacing: -.2px; margin: 4px 0 0; color: #fff; }
+.ax-head p { margin: 0; font-size: 13px; color: rgba(255, 255, 255, .78); max-width: 320px; }
+.ax-hl { color: #F7A23A; }
+.ax-edit { background: none; border: 0; color: #fff; text-decoration: underline; font-size: 12px; cursor: pointer; padding: 0 2px; }
+.ax-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #F6D38A; border: 1px solid rgba(246, 211, 138, .5); background: rgba(246, 211, 138, .1); padding: 4px 10px; border-radius: 999px; margin-bottom: 4px; }
+.ax-badge i { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; }
+.ax-me { margin-bottom: 2px; } .ax-me .user-avatar, .ax-me img { box-shadow: 0 0 0 3px rgba(255, 255, 255, .25); }
+.ax-lock { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22); backdrop-filter: blur(10px); color: #F7A23A; margin-bottom: 4px; }
+.ax-chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.ax-chips span { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 6px; align-items: center; text-align: left; padding: 5px 9px 5px 5px; border-radius: 10px;
+  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ax-chips i { grid-row: span 2; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: #fff; }
+.ax-chips i.c1 { background: linear-gradient(135deg, #8b5a2b, #c9954c); } .ax-chips i.c2 { background: linear-gradient(135deg, #9aa3b5, #dfe4ee); color: #333; } .ax-chips i.c3 { background: linear-gradient(135deg, #1e6f7a, #48b5a8); }
+.ax-chips b { font-size: 11px; line-height: 1.1; } .ax-chips small { font-size: 9.5px; color: #F6C27A; line-height: 1.1; }
+.ax-space { flex: 1; min-height: 20px; }
+.ax-card { border-radius: 22px; padding: 16px; background: rgba(40, 26, 66, .5); border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); box-shadow: 0 20px 50px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .12); }
+.ax-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 255, 255, .1); margin-bottom: 12px; }
+.ax-seg button { border: 0; border-radius: 9px; padding: 8px; background: transparent; color: rgba(255, 255, 255, .8); font-weight: 700; font-size: 13px; cursor: pointer; }
+.ax-seg button.on { background: linear-gradient(135deg, #F7650B, #F79A2B); color: #fff; box-shadow: 0 4px 14px rgba(247, 101, 11, .4); }
+.ax-label { display: block; font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, .82); margin: 10px 0 5px; }
+.ax-label small { font-weight: 500; color: rgba(255, 255, 255, .55); margin-left: 4px; }
+.ax-field { position: relative; } .ax-field > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #F7A23A; pointer-events: none; }
+.ax-input { width: 100%; height: 44px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .1); color: #fff; padding: 0 12px; font-size: 15px; outline: none; }
+.ax-field .ax-input { padding-left: 36px; }
+.ax-input::placeholder { color: rgba(255, 255, 255, .45); }
+.ax-input:focus { border-color: #F7A23A; box-shadow: 0 0 0 3px rgba(247, 162, 58, .22); background: rgba(255, 255, 255, .14); }
+select.ax-input option { color: #111; }
+.ax-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ax .btn.ax-go { margin-top: 12px; height: 46px; border: 0; border-radius: 12px; font-weight: 800; color: #fff; background: linear-gradient(100deg, #F7650B 0%, #E0446A 50%, #7B2FD0 100%) !important; box-shadow: 0 10px 24px rgba(224, 68, 106, .35); }
+.ax .btn.ax-go:disabled { opacity: .55; box-shadow: none; }
+.ax-ghost { margin-top: 10px; height: 44px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; width: 100%; }
+.ax-row-links { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
+.ax-row-links button { background: none; border: 0; color: rgba(255, 255, 255, .78); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }
+.ax-row-links button.hl { color: #F7A23A; font-weight: 700; }
+.ax-note { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: #fde7c4; background: rgba(247, 162, 58, .12); border: 1px solid rgba(247, 162, 58, .3); border-radius: 10px; padding: 8px 10px; margin-bottom: 4px; }
+.ax-note svg { flex: none; margin-top: 2px; }
+.ax-agree { display: flex; gap: 8px; align-items: center; font-size: 12.5px; margin-top: 12px; color: rgba(255, 255, 255, .85); }
+.ax-agree input { width: 17px; height: 17px; accent-color: #F7650B; } .ax-agree a { color: #F7A23A; font-weight: 700; }
+.ax-tiny { font-size: 11.5px; color: rgba(255, 255, 255, .6); text-align: center; margin: 10px 0 0; display: flex; gap: 5px; justify-content: center; align-items: center; }
+.ax .keep-signed { color: rgba(255, 255, 255, .85); margin-top: 10px; } .ax .keep-signed small { color: rgba(255, 255, 255, .55); }
+.ax-pill { margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .08); color: #fff; font-weight: 700; font-size: 13.5px; cursor: pointer; backdrop-filter: blur(12px); }
+.ax-pill em { font-style: normal; font-size: 9.5px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; background: linear-gradient(135deg, #F7650B, #E0446A); padding: 3px 6px; border-radius: 5px; }
+.ax-link { background: none; border: 0; color: rgba(255, 255, 255, .75); font-size: 12.5px; display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 12px; cursor: pointer; width: 100%; }
+.ax-foot-text { text-align: center; font-size: 12.5px; color: rgba(255, 255, 255, .7); margin: 12px 0 0; } .ax-foot-text button { background: none; border: 0; color: #F7A23A; font-weight: 800; cursor: pointer; }
+/* OTP + keypad */
+.ax .otp input { width: 44px; height: 50px; border-radius: 11px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22); color: #fff; }
+.ax .otp input:focus { border-color: #F7A23A; box-shadow: 0 0 0 3px rgba(247, 162, 58, .22); }
+.ax-resend { text-align: center; font-size: 12.5px; margin-top: 10px; color: rgba(255, 255, 255, .7); } .ax-resend b { color: #F7A23A; } .ax-resend button { background: none; border: 0; color: #F7A23A; font-weight: 800; cursor: pointer; }
+.ax-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.ax-keys button { height: 50px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .1); color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; display: grid; place-items: center; }
+.ax-keys button:active { background: rgba(247, 162, 58, .3); }
+.ax-keys .ax-finger { border-color: #F7A23A; color: #F7A23A; }
+.ax-dots { display: flex; gap: 14px; justify-content: center; margin: 4px 0 6px; }
+.ax-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); }
+.ax-dots i.on { background: #F7A23A; border-color: #F7A23A; box-shadow: 0 0 10px rgba(247, 162, 58, .7); }
+.ax-hint { text-align: center; color: #F7A23A; font-size: 12px; margin: 0; }
+.ax-type { margin-top: 10px; height: 38px; font-size: 14px; text-align: center; }
+@media (min-width: 720px) { .ax-col { justify-content: center; } .ax-space { flex: 0 0 22px; } }
+@media (max-height: 700px) { .ax-chips { display: none; } }
+.login-bg-prev { width: 72px; height: 110px; border-radius: 12px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(160deg, #3a1d62, #120828) center / cover; box-shadow: inset 0 -40px 40px rgba(0,0,0,.35); }
+.ax-col > .ax-space { flex: 0 0 auto; height: clamp(14px, 4vh, 36px); }
+.ax-col > .ax-space2 { flex: 1 1 auto; min-height: 12px; }

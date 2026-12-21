@@ -9,8 +9,10 @@ exports.SECTIONS = [
         <h3>Login page</h3>
         <ul>
           <li>Website ya Android app kholte hi <b>shop</b> dikhti hai. Upar <b>Login</b> dabaiye.</li>
-          <li>Login page par do button: <b>Customer</b> (shopping, apne orders) aur <b>Partner / Staff</b> (stock, bills, khata).</li>
-          <li><b>Partner / Staff</b> login: <b>Email code (OTP)</b>, <b>PIN</b> ya <b>Fingerprint</b>.</li>
+          <li>Login page pehle <b>Collector (customer)</b> ke liye khulta hai: shopping aur apne orders. Neeche <b>"Partner – Dealer &amp; Consignor Login"</b> se partner / staff login khulta hai (stock, bills, khata). Wapas jaane ke liye "Back to Collector Login".</li>
+          <li>Dono mein upar <b>Email OTP</b> / <b>PIN</b> chuniye, email (partner: email ya username) likhiye, aur <b>Continue</b> dabaiye. Fingerprint juda ho to <b>Fingerprint Login</b>.</li>
+          <li>Email code (OTP) aur PIN, dono ke liye screen par number pad aata hai. PIN bhool gaye to <b>Forgot PIN?</b> → email par code aata hai, phir Sign-in &amp; security mein naya PIN rakhiye.</li>
+          <li><b>Login screen ki photo</b>: Admin → <b>Sign-in screen photo</b> se peeche ki photo badal sakte hain (jaise notes / coins ki photo).</li>
           <li>PIN: More → Sign-in &amp; security. Fingerprint: Android app mein wahi se "Turn on".</li>
           <li><b>Username</b>: More → Profile mein apna username rakhiye (jaise sachin369). Login par email ki jagah username bhi likh sakte hain.</li>
           <li><b>Sirf PIN se login</b>: PIN set karne ke baad ye phone / computer aapko yaad rakhta hai. Agli baar login screen par aapki photo aur naam ke saath seedha PIN pad aata hai – email nahi likhna padta. Band karna ho to Sign-in &amp; security → <b>Quick sign-in on this device</b>. Doosra account: "Use another account".</li>
@@ -23,13 +25,13 @@ exports.SECTIONS = [
       ${two(img, 'login-customer', 'Customer login: email + PIN', `
         <h3>Customer login</h3>
         <ul>
-          <li><b>I have an account</b> → email + <b>PIN</b>. PIN nahi hai to <b>"Get a code by email"</b>.</li>
-          <li><b>New customer</b> → naam, mobile, email, address (aur chahein to PIN). Koi code nahi.</li>
+          <li>Email likhiye, <b>PIN</b> chun kar PIN daaliye. PIN nahi hai to <b>Email OTP</b> se code mangaiye.</li>
+          <li><b>Create Account</b> → naam, email, mobile (aur chahein to PIN), T&amp;C par ✔. Koi code nahi.</li>
         </ul>`)}
       ${two(img, 'partner-register', 'Naya partner: admin approval ke baad hi business khulta hai', `
         <h3>Naya partner (business) register</h3>
         <ol>
-          <li>Partner / Staff → <b>Register</b> → naam, business ka naam, mobile, city, email.</li>
+          <li><b>Dealer &amp; Consignor Login</b> → <b>Register as partner</b> → naam, business ka naam, mobile, city, email, plan, T&amp;C par ✔.</li>
           <li>Email ka code daaliye. Account ban jaata hai, <b>lekin business abhi nahi khulta</b>.</li>
           <li>Unhe <b>"Partner request: waiting for approval"</b> dikhta hai. Tab tak woh sirf customer ki tarah shopping kar sakte hain – stock, bills, khata, admin kuch nahi.</li>
           <li>Aap (Admin) approve karenge tab business khulega – section "Partner requests" dekhiye.</li>

@@ -28,12 +28,12 @@ window.SHAndroid = { postMessage(s) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(srv.base + '/');
-  await page.getByLabel('Your name').fill('Ram');
+  await page.getByLabel('Full name').fill('Ram');
   await page.getByLabel('Business / shop name').fill('Shop');
-  await page.getByLabel('Email').fill('ram@example.com');
+  await page.getByLabel('Email address').fill('ram@example.com');
   await page.click('text=Verify email & register');
-  await page.waitForSelector('text=Enter the 6-digit code');
-  await page.keyboard.type(code());
+  await page.waitForSelector('text=Verify Email OTP');
+  for (const d of code()) await page.locator('.ax-keys').getByRole('button', { name: d, exact: true }).click();
   await page.waitForSelector('text=Quick Actions');
   const kinds = await page.evaluate(() => window.__sent.map((m) => m.t));
   console.log('app-ready sent:', kinds.includes('app-ready'), 'theme sent:', kinds.includes('theme'), 'reminders sent:', kinds.includes('reminders'));
@@ -44,9 +44,11 @@ window.SHAndroid = { postMessage(s) {
   console.log('stored credential:', await page.evaluate(() => !!(window.__store && window.__store.secret)));
   // sign out, then sign in with fingerprint
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }));
-  await page.goto(srv.base + '/');
-  await page.waitForSelector('text=Fingerprint');
-  await page.click('button:has-text("Fingerprint")');
+  await page.goto(srv.base + '/login');
+  const fp = page.locator('button[aria-label="Use fingerprint"], button:has-text("Fingerprint")').first();
+  await fp.waitFor();
+  await page.screenshot({ path: (process.env.SHOTS || require('os').tmpdir()) + '/app-quick-pin.png' });
+  await fp.click();
   await page.waitForSelector('text=Quick Actions', { timeout: 8000 });
   console.log('fingerprint login: OK');
   await page.screenshot({ path: (process.env.SHOTS || require('os').tmpdir()) + '/app-home.png' });
