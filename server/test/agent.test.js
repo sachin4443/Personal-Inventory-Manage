@@ -24,6 +24,7 @@ const graph = http.createServer((req, res) => {
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
     // fake Google Gemini and OpenAI
     if (fake.gemini === 'retired' && /gemini-2\.5-flash/.test(u.pathname + body.toString())) { aiCalls.push({ who: 'gemini', path: u.pathname }); return send(404, { error: { code: 404, message: 'models/gemini-2.5-flash is not found for API version v1beta', status: 'NOT_FOUND' } }); }
+    if (fake.gemini === 'busy' && /gemini-2\.5-flash/.test(u.pathname + body.toString())) { aiCalls.push({ who: 'gemini', path: u.pathname, busy: true }); return send(503, { error: { code: 503, message: 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', status: 'UNAVAILABLE' } }); }
     if (u.pathname === '/v1beta/models' && req.method === 'GET') {
       aiCalls.push({ who: 'gemini', path: u.pathname });
       return send(200, { models: ['gemini-4-live', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'text-embedding-005', 'gemini-4-carbon'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: /embed/.test(n) ? ['embedContent'] : ['generateContent'] })) });
@@ -396,6 +397,15 @@ test('AI Smart Listing: product details from a photo', async () => {
   const sent = aiCalls.find((c) => c.who === 'gemini' && c.body);
   assert.equal(sent.body.contents[0].parts[0].inline_data.data, img, 'the photo is sent to the AI');
   assert.match(JSON.stringify(sent.body), /Republic India/, 'the shop\'s categories are in the prompt');
+  // Gemini busy ("high demand"): wait a moment, then another Gemini model reads it; the saved model is kept
+  agent.setBusyWait(10);
+  fake.gemini = 'busy'; aiCalls.length = 0;
+  r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: img });
+  assert.equal(r.status, 200, JSON.stringify(r.error));
+  assert.equal(aiCalls.filter((c) => c.busy).length, 2, 'tried the saved model twice');
+  assert.match(r.data.by, /Gemini \(gemini-/);
+  assert.equal((await owner.get('/api/admin/agent')).data.ai.gemini.model, 'gemini-2.5-flash');
+  fake.gemini = 'ok';
   // staff of another shop cannot use it without a business
   assert.equal((await new Client2(srv.base).post('/api/items/ai-listing', { mime: 'image/jpeg', image: img })).status, 401);
   await owner.put('/api/admin/agent', { clearGeminiKey: true });

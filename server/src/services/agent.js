@@ -59,6 +59,7 @@ function aiError(name, status, msg) {
   if (status === 401 || status === 403) return `${name}: the API key was refused – check it in Admin → AI Agent.`;
   if (status === 402 || /quota|credit|billing|balance|exceeded/i.test(m)) return `${name}: credit / free limit is used up.`;
   if (status === 429) return `${name}: too many requests or the free limit is used up – try again later.`;
+  if (status === 503 || status === 500 || /high demand|overloaded|unavailable/i.test(m)) return `${name}: busy right now (too many users) – try again in a few minutes.`;
   if (status === 404) return `${name}: model not found – check the model name in Admin → AI Agent.`;
   return `${name}: ${status ? '(' + status + ') ' : ''}${m || 'could not write the post'}`;
 }
@@ -136,14 +137,20 @@ async function geminiModels(key) {
   return list.slice(0, 6);
 }
 
+/** Google says the model is overloaded ("high demand") – usually for a short while. */
+const GEMINI_BUSY = (e) => e && (e.status === 503 || e.status === 500 || /high demand|overloaded|unavailable/i.test(e.message || ''));
+let BUSY_WAIT = 1500;
+
 /** Writes with the saved model; if Google says "model not found", finds a working one and saves it. */
 async function geminiWrite(p, system, prompt) {
   try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e) {
-    if (e.status !== 404) throw e;
-    for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model)) {
+    const busy = GEMINI_BUSY(e);
+    if (e.status !== 404 && !busy) throw e;
+    if (busy) { await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e1) { if (!GEMINI_BUSY(e1)) throw e1; } }
+    for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model).slice(0, 3)) {
       let text;
-      try { text = await geminiOnce(p.key, m, system, prompt); } catch (e2) { if (e2.status === 404) continue; throw e2; }
-      await settings.set('ai', { geminiModel: m }).catch(() => {});
+      try { text = await geminiOnce(p.key, m, system, prompt); } catch (e2) { if (e2.status === 404 || GEMINI_BUSY(e2)) continue; throw e2; }
+      if (!busy) await settings.set('ai', { geminiModel: m }).catch(() => {}); // a busy model is kept: it is only busy for a while
       return { text, model: m };
     }
     throw e;
@@ -571,10 +578,14 @@ async function visionCall(p, system, prompt, image) {
         }
       };
       try { text = await once(p.model); } catch (e) {
-        if (e.status !== 404) throw e;
+        const busy = GEMINI_BUSY(e);
+        if (e.status !== 404 && !busy) throw e;
         let done = false;
-        for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model)) {
-          try { text = await once(m); done = true; await settings.set('ai', { geminiModel: m }).catch(() => {}); break; } catch (e2) { if (e2.status === 404) continue; throw e2; }
+        if (busy) { await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { text = await once(p.model); done = true; } catch (e1) { if (!GEMINI_BUSY(e1)) throw e1; } }
+        if (!done) {
+          for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model).slice(0, 3)) {
+            try { text = await once(m); done = true; p.usedModel = m; if (!busy) await settings.set('ai', { geminiModel: m }).catch(() => {}); break; } catch (e2) { if (e2.status === 404 || GEMINI_BUSY(e2)) continue; throw e2; }
+          }
         }
         if (!done) throw e;
       }
@@ -629,7 +640,7 @@ async function analyzeItemPhoto(image, lists) {
 }
 
 module.exports = {
-  analyzeItemPhoto,
+  analyzeItemPhoto, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };
