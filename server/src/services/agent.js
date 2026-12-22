@@ -801,7 +801,101 @@ ${writeEmpty ? 'If a description is empty, write a short, factual description (2
   throw err;
 }
 
+/* One item while it is being edited: check (or write) its description and point out details that do not fit together.
+   Nothing is saved here – the page shows the suggestion and the dealer decides. */
+const ONE_SCHEMA = {
+  type: 'object',
+  properties: {
+    changed: { type: 'boolean', description: 'true when the description should be corrected, or was empty and one was written' },
+    description: { type: 'string', description: 'The corrected or written description (full text); the same text when it is fine' },
+    reason: { type: 'string', description: 'Short reason in English, e.g. "spelling", "written from the details"' },
+    notes: { type: 'array', items: { type: 'string' }, description: 'Details that look wrong or do not fit together (e.g. a governor who did not sign in that year), at most 4, short; empty when all is fine' }
+  },
+  required: ['changed', 'description', 'reason', 'notes'],
+  additionalProperties: false
+};
+async function checkOneItem(biz, item) {
+  const conf = await aiConfig();
+  if (!conf.providers.length) { const err = new Error('The AI check needs an AI key (Claude, Gemini or ChatGPT): add one in Admin → AI Agent.'); err.noKey = true; throw err; }
+  const cur = biz.currency || '₹';
+  const system = `You are a careful editor and numismatist for an Indian online shop of collectible banknotes, coins and similar items.
+Check the item's description against its details. Correct only real problems: spelling and grammar, facts that contradict the details, broken or repeated sentences.
+Never invent facts, rarity, history or certificates. Keep the meaning, the language and roughly the length. Keep prices, serial numbers and codes exactly.
+If the description is empty, write a short, factual description (2-3 sentences) from the details only (changed=true, reason "written from the details").
+Also list, in "notes", details that look wrong or do not fit together (for example a year that does not match the governor's term, or a grade written oddly) – only when you are fairly sure.`;
+  const user = 'Item: ' + JSON.stringify({ details: describeItem(item, cur).slice(2), description: String(item.description || '') });
+  const tried = []; let allTransient = true;
+  for (const p of conf.providers) {
+    if (tried.length && timeLeft() < 20_000) break;
+    try {
+      const out = await callProvider(p, system, user, ONE_SCHEMA, '{"changed": boolean, "description": string, "reason": string, "notes": [string]}');
+      const text = String(out.description || '').trim().slice(0, 4000);
+      const same = !text || text === String(item.description || '').trim();
+      return {
+        changed: !!out.changed && !same, description: same ? String(item.description || '') : text,
+        reason: String(out.reason || '').trim().slice(0, 200),
+        notes: (Array.isArray(out.notes) ? out.notes : []).map((x) => String(x).trim().slice(0, 240)).filter(Boolean).slice(0, 4),
+        by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : '')
+      };
+    } catch (e) { tried.push(e.message); if (!e.transient) allTransient = false; }
+  }
+  const err = new Error(tried.join(' · ') || 'The AI could not check this item.'); err.transient = allTransient; throw err;
+}
+
+/* AI HD: Gemini's image model ("Nano Banana") redraws the display photo sharper and cleaner. Only the display photo:
+   the untouched original stays, and the photo it replaces is kept so it can be put back. */
+const IMAGE_PREFER = ['gemini-3-pro-image', 'gemini-3-pro-image-preview', 'gemini-3-flash-image', 'gemini-2.5-flash-image'];
+async function geminiImageModels(key) {
+  let names = [];
+  try {
+    const res = await fetch(`${cfg.geminiBase}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(20_000) });
+    if (res.ok) {
+      const j = await res.json();
+      names = (j.models || []).filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, '')).filter((n) => /^gemini-.*image/.test(n) && !/generation-?only/.test(n));
+    }
+  } catch (e) { /* use the built-in list */ }
+  const rank = (n) => { const i = IMAGE_PREFER.indexOf(n); return i >= 0 ? i : /pro/.test(n) ? 20 : 40; };
+  return (names.length ? names.sort((a, b) => rank(a) - rank(b) || b.localeCompare(a)) : IMAGE_PREFER).slice(0, 4);
+}
+async function enhancePhotoAI(image) {
+  const conf = await aiConfig();
+  const p = conf.providers.find((x) => x.id === 'gemini');
+  if (!p) { const err = new Error('AI HD uses Google Gemini: add a Gemini key in Admin → AI Agent.'); err.noKey = true; throw err; }
+  const prompt = 'This is a product photo of a collectible (banknote, coin or similar) for an online shop. Return the same photo in high quality: '
+    + 'sharper and clearer, less noise and blur, even light, true natural colours, a clean pure white background. '
+    + 'Do NOT change, add, remove, redraw or "fix" anything on the item itself: keep every printed detail, text, number, serial number, signature, '
+    + 'colour, fold, tear, stain and sign of wear exactly as it is. Keep the same position, size, angle and framing. No text, no watermark, no border.';
+  const tried = []; let zero = false; let minute = null;
+  for (const m of await geminiImageModels(p.key)) {
+    if (tried.length && timeLeft() < 25_000) break;
+    try {
+      const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(m)}:generateContent`, { 'x-goog-api-key': p.key }, {
+        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: image.mime, data: image.base64 } }, { text: prompt }] }],
+        generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
+      });
+      const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      const pic = parts.map((x) => x.inlineData || x.inline_data).find((x) => x && x.data);
+      if (!pic) { tried.push(`${m}: no picture in the answer`); continue; }
+      return { buf: Buffer.from(pic.data, 'base64'), mime: pic.mimeType || pic.mime_type || 'image/png', by: `Google Gemini (${m})` };
+    } catch (e) {
+      if (e.status === 429 && /limit:\s*0\b/.test(e.message || '')) { zero = true; tried.push(`${m}: not in the free plan`); continue; }
+      if (e.status === 429) { minute = e; tried.push(`${m}: limit reached`); continue; }
+      if (e.status === 404 || e.status === 400) { tried.push(`${m}: ${e.status}`); continue; }
+      const err = new Error(aiError('Google Gemini', e.status, e.message)); passOn(e, err); throw err;
+    }
+  }
+  if (zero && !minute) {
+    const err = new Error('AI HD needs Gemini\'s image model (Nano Banana), which is not in the free plan of this key (limit 0). '
+      + 'Turn on billing for the key in aistudio.google.com (about ₹3–4 a photo), then try again. The normal HD editing on the phone keeps working without it.');
+    err.billing = true; throw err;
+  }
+  const err = new Error(minute ? aiError('Google Gemini', 429, minute.message) : 'Google Gemini could not make an HD photo (' + tried.join('; ') + ').');
+  err.transient = !!minute; throw err;
+}
+
 module.exports = {
+  checkOneItem, enhancePhotoAI,
   analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, resetGeminiRest: () => { geminiRest.clear(); modelCache.clear(); }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS

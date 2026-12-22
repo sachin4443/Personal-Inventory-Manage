@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Inbox, Check, AlertTriangle } from 'lucide-react';
 import { keepSignedIn, setKeepSignedIn } from './api';
 
@@ -7,17 +8,20 @@ const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }) {
   const [list, setList] = useState([]);
-  const push = useCallback((msg, kind = '') => {
+  // push(msg, kind, { label, onClick, ms }) – an optional button (e.g. Undo)
+  const push = useCallback((msg, kind = '', action) => {
     const id = Math.random();
-    setList((l) => [...l.slice(-2), { id, msg: String(msg && msg.message ? msg.message : msg), kind }]);
-    setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), kind === 'err' ? 5200 : 3200);
+    const close = () => setList((l) => l.filter((t) => t.id !== id));
+    setList((l) => [...l.slice(-2), { id, msg: String(msg && msg.message ? msg.message : msg), kind, action, close }]);
+    setTimeout(close, (action && action.ms) || (kind === 'err' ? 5200 : 3200));
   }, []);
   return (
     <ToastCtx.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {list.map((t) => (
-          <div key={t.id} className={'toast ' + t.kind}>{t.kind === 'ok' ? <Check size={18} /> : t.kind === 'err' ? <AlertTriangle size={18} /> : null}<span>{t.msg}</span></div>
+          <div key={t.id} className={'toast ' + t.kind}>{t.kind === 'ok' ? <Check size={18} /> : t.kind === 'err' ? <AlertTriangle size={18} /> : null}<span>{t.msg}</span>
+            {t.action && <button className="toast-act" onClick={() => { t.close(); t.action.onClick(); }}>{t.action.label}</button>}</div>
         ))}
       </div>
     </ToastCtx.Provider>
@@ -34,7 +38,7 @@ export function closeTopSheet() {
   return false;
 }
 
-export function Sheet({ title, onClose, children, footer, wide }) {
+export function Sheet({ title, onClose, children, footer, wide, center }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -43,14 +47,15 @@ export function Sheet({ title, onClose, children, footer, wide }) {
     const onKey = (e) => { if (e.key === 'Escape' && openSheets[openSheets.length - 1] === fn) fn(); };
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
+    try { const a = document.activeElement; if (a && a !== document.body && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) a.blur(); } catch (e) { /* ignore */ }
     return () => {
       const i = openSheets.indexOf(fn); if (i >= 0) openSheets.splice(i, 1);
       document.removeEventListener('keydown', onKey);
       if (!openSheets.length) document.body.style.overflow = '';
     };
   }, []);
-  return (
-    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose && onClose(); }}>
+  return createPortal(
+    <div className={'overlay' + (center ? ' center' : '')} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose && onClose(); }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} style={wide ? { maxWidth: 760 } : undefined}>
         <div className="sheet-head">
           <h3>{title}</h3>
@@ -59,7 +64,8 @@ export function Sheet({ title, onClose, children, footer, wide }) {
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -74,7 +80,7 @@ export function ConfirmProvider({ children }) {
     <ConfirmCtx.Provider value={ask}>
       {children}
       {state && (
-        <Sheet title={state.title || 'Are you sure?'} onClose={() => done(false)}
+        <Sheet center title={state.title || 'Are you sure?'} onClose={() => done(false)}
           footer={<>
             <button className="btn secondary" onClick={() => done(false)}>{state.cancel || 'Cancel'}</button>
             <button className={'btn ' + (state.danger ? 'danger' : '')} onClick={() => done(true)}>{state.ok || 'OK'}</button>

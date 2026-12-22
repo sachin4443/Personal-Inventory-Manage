@@ -62,7 +62,7 @@ module.exports = function fileRoutes() {
     const om = o ? sniff(o.buffer) : null;
     if (o && (!om || !/^image\//.test(om))) throw bad('The original photo is not a JPG, PNG or WebP file.');
     if (o && !/^image\//.test(mime)) throw bad('Only a photo can have an original.');
-    const count = await db.one(`SELECT count(*)::int AS n FROM files WHERE business_id = $1 AND owner_type = $2 AND owner_id = $3 AND kind <> 'original'`, [req.biz.id, ownerType, ownerId]);
+    const count = await db.one(`SELECT count(*)::int AS n FROM files WHERE business_id = $1 AND owner_type = $2 AND owner_id = $3 AND kind NOT IN ('original', 'replaced')`, [req.biz.id, ownerType, ownerId]);
     if (count.n >= 30) throw bad('This record already has 30 files.');
     let meta = null;
     try { meta = req.body.meta ? JSON.parse(String(req.body.meta).slice(0, 4000)) : null; } catch (e) { meta = null; }
@@ -98,6 +98,58 @@ module.exports = function fileRoutes() {
       }
       throw e;
     }
+  }));
+
+  /**
+   * AI HD: the photo made sharper by Gemini's image model. The new photo takes this one's place (same position,
+   * same original); this one is kept as "replaced" so "Undo AI HD" can put it back.
+   */
+  r.post('/:id/ai-hd', requireBiz('staff'), h(async (req) => {
+    require('../middleware').limit(req, 'ai-hd:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const row = await db.one(`SELECT * FROM files WHERE business_id = $1 AND id = $2 AND kind = 'photo'`, [req.biz.id, v.id(req.params.id)]);
+    if (!row) throw notFound();
+    if (!/^image\/(jpeg|png|webp)$/.test(row.mime)) throw bad('AI HD works on JPG, PNG or WebP photos.');
+    const buf = fs.readFileSync(files.abs(row.path));
+    if (buf.length > 7_000_000) throw bad('This photo is too big for AI HD.');
+    const agent = require('../services/agent');
+    let out;
+    try { out = await agent.withDeadline(100_000, () => agent.enhancePhotoAI({ mime: row.mime, base64: buf.toString('base64') })); } catch (e) {
+      throw bad(e.message, { transient: !!e.transient, billing: !!e.billing });
+    }
+    const mime = sniff(out.buf);
+    if (!mime || !/^image\//.test(mime)) throw bad('Google Gemini did not return a picture. Try again.');
+    const rel = store(req.biz.id, out.buf, ALLOWED[mime] || 'png');
+    try {
+      const made = await db.tx(async (c) => {
+        const n = await c.one(`INSERT INTO files(business_id, owner_type, owner_id, kind, name, mime, size, path, thumb_path, caption, created_by, original_id, position, meta)
+          VALUES ($1,$2,$3,'photo',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, kind, name, mime, size, caption, original_id, meta`,
+          [req.biz.id, row.owner_type, row.owner_id, row.name.replace(/(\.[^.]+)?$/, '_hd$1'), mime, out.buf.length, rel, row.thumb_path, row.caption, req.user.id, row.original_id, row.position,
+            JSON.stringify({ ...(row.meta || {}), aiHd: out.by, prevId: Number(row.id) })]);
+        // the old one is kept aside (not shown); its original now belongs to the new photo
+        await c.q(`UPDATE files SET kind = 'replaced', original_id = NULL, thumb_path = NULL, meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('originalId', $2::bigint, 'thumbPath', $3::text) WHERE id = $1`,
+          [row.id, row.original_id, row.thumb_path]);
+        return n;
+      });
+      await activity.log(req, 'file.ai_hd', String(made.id), out.by);
+      return { ...made, by: out.by };
+    } catch (e) { files.removeQuiet(rel); throw e; }
+  }));
+
+  /** Undo AI HD: the photo from before comes back in its place. */
+  r.post('/:id/ai-hd/undo', requireBiz('staff'), h(async (req) => {
+    const row = await db.one(`SELECT * FROM files WHERE business_id = $1 AND id = $2 AND kind = 'photo'`, [req.biz.id, v.id(req.params.id)]);
+    if (!row || !row.meta || !row.meta.prevId) throw notFound('There is no photo from before AI HD.');
+    const prev = await db.one(`SELECT * FROM files WHERE business_id = $1 AND id = $2 AND kind = 'replaced'`, [req.biz.id, row.meta.prevId]);
+    if (!prev) throw notFound('The photo from before AI HD is gone.');
+    await db.tx(async (c) => {
+      await c.q(`UPDATE files SET kind = 'photo', position = $2, original_id = $3, thumb_path = $4, meta = meta - 'originalId' - 'thumbPath' WHERE id = $1`,
+        [prev.id, row.position, row.original_id, (prev.meta && prev.meta.thumbPath) || null]);
+      await c.q('UPDATE files SET original_id = NULL, thumb_path = NULL WHERE id = $1', [row.id]); // the thumb and the original stay with the old photo
+      await c.q('DELETE FROM files WHERE id = $1', [row.id]);
+    });
+    files.removeQuiet(row.path);
+    await activity.log(req, 'file.ai_hd_undo', String(prev.id), '');
+    return { id: Number(prev.id) };
   }));
 
   /** Makes this photo the main (first) photo of its record. */

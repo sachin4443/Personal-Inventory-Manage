@@ -1,17 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2 } from 'lucide-react';
+import { Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2 } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
 import SmartCamera from '../SmartCamera';
 import { smartShot, releaseShot } from '../smartphoto';
 import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, Switch, useAction } from '../ui';
+import { DiffText } from './Agent';
 import { money, qty, date, today } from '../format';
 import { copyText, share, saveFile } from '../native';
 import { ImportSheet } from '../importer';
 import { useCategories, reloadCategories, CategoryPicker } from '../catalog';
-import { FILTER_KEYS, filterQuery, activeFilters, FilterSheet, ItemTable, BulkEditSheet, PhotoSheet, deleteItem } from './ItemTools';
+import { FILTER_KEYS, filterQuery, activeFilters, FilterSheet, ItemTable, BulkEditSheet, PhotoSheet, deleteItem, pendingDeletes, onDeletesChange } from './ItemTools';
 
 let metaCache = null;
 export function useItemMeta() {
@@ -59,7 +60,9 @@ export function ItemsPage() {
   const qs = filterQuery(sp);
   const items = useLoad(() => get('/items?' + qs), [qs]);
   useEffect(() => { setShown(PAGE); }, [qs, q]);
-  const list = useMemo(() => (items.data || []).filter((i) => !q || [i.name, i.code, i.category, i.subcategory, i.serial_no, i.country, i.denomination, i.year_series, i.grade, i.region].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => onDeletesChange(() => setTick((n) => n + 1)), []);
+  const list = useMemo(() => (items.data || []).filter((i) => !pendingDeletes.has(i.id)).filter((i) => !q || [i.name, i.code, i.category, i.subcategory, i.serial_no, i.country, i.denomination, i.year_series, i.grade, i.region].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = list.slice(0, shown);
   const chips = activeFilters(sp, cats);
   function setParams(patch) {
@@ -83,7 +86,7 @@ export function ItemsPage() {
   async function bulkShop(inShop) {
     try { const r = await post('/items/bulk-shop', { ids: [...sel], inShop }); toast(`${r.updated} item(s) ${inShop ? 'published on the website' : 'made private'}`, 'ok'); setSel(null); items.reload(); } catch (e) { toast(e, 'err'); }
   }
-  async function removeOne(i) { if (await deleteItem(i, { confirm, toast })) items.setData((d) => d.filter((x) => x.id !== i.id)); }
+  async function removeOne(i) { await deleteItem(i, { toast }); }
   async function quickUpload(files) {
     const it = quickFor.current;
     if (!it || !files.length) return;
@@ -397,6 +400,7 @@ export function ItemForm() {
 
         <div className="card pad mt">
           <Input label="Description (shown in the shop)" as="textarea" value={f.description} onChange={set('description')} maxLength={2000} />
+          <AiItemCheck form={f} onUse={(text) => setF((p) => ({ ...p, description: text }))} />
           <Input label="Private notes" as="textarea" value={f.notes} onChange={set('notes')} maxLength={2000} />
           <Switch label="Active" hint="Inactive items are hidden from lists, bills and the shop, but not deleted." checked={f.active} onChange={(x) => setF({ ...f, active: x })} />
           <Switch label="Published on website" hint="On: everyone can see and order it on the website. Off: private (only you see it)." checked={f.inShop} onChange={(x) => setF({ ...f, inShop: x })} />
@@ -499,7 +503,7 @@ export function ItemDetail() {
   const i = it.data;
   // one confirmation, one request (the server keeps old bills readable)
   async function remove() {
-    if (!await deleteItem(i, { confirm, toast })) return;
+    await deleteItem(i, { toast, onUndo: () => nav('/items/' + i.id) });
     // came from the list: step back to it (no second list page left behind); else open the list
     const idx = window.history.state && window.history.state.idx;
     if (idx > 0) nav(-1); else nav('/items', { replace: true });
@@ -600,5 +604,44 @@ export function ItemDetail() {
       )}
       {link && <LinkSheet ids={[Number(id)]} onClose={() => setLink(false)} />}
     </Layout>
+  );
+}
+
+/* AI check while editing: the description (corrected, or written when empty) and details that do not fit together.
+   Nothing changes until "Use this" is pressed; the item is saved with the form as always. */
+function AiItemCheck({ form, onUse }) {
+  const [st, setSt] = useState(null); // { busy } | { result } | { error }
+  async function run() {
+    setSt({ busy: true });
+    try { setSt({ result: await post('/items/ai-check', form), asked: form.description }); } catch (e) { setSt({ error: e.message }); }
+  }
+  const r = st && st.result;
+  const stale = r && st.asked !== form.description; // the text was changed after the check
+  return (
+    <div className="ai-check">
+      <button type="button" className="mini-btn" onClick={run} disabled={st && st.busy}>
+        {st && st.busy ? <span className="spin sm" /> : <Sparkles size={14} />}{form.description.trim() ? 'Check with AI' : 'Write with AI'}
+      </button>
+      {st && st.error && <div className="danger-box small mt">{st.error}</div>}
+      {r && !stale && (
+        <div className="ai-check-box mt">
+          {r.changed ? (
+            <>
+              <div className="small"><b>AI suggests</b>{r.reason ? ` · ${r.reason}` : ''}</div>
+              <DiffText a={st.asked || ''} b={r.description} />
+              <div className="flex gap wrap mt">
+                <button type="button" className="btn sm" onClick={() => { onUse(r.description); setSt(null); }}><Check size={16} />Use this</button>
+                <button type="button" className="btn secondary sm" onClick={() => setSt(null)}>Keep mine</button>
+              </div>
+            </>
+          ) : <div className="small t-green"><Check size={14} /> The description looks fine.</div>}
+          {r.notes.length > 0 && (
+            <div className="mt"><div className="small"><b>Please check these details</b></div>
+              <ul className="ai-notes">{r.notes.map((n, k) => <li key={k}>{n}</li>)}</ul></div>
+          )}
+          <div className="tiny muted mt">{r.by} · nothing is changed until you press Use this and save the item</div>
+        </div>
+      )}
+    </div>
   );
 }

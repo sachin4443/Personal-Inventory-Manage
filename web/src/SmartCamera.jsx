@@ -43,6 +43,8 @@ export default function SmartCamera({ onShot, onRemove, onClose, title = 'Add pr
         const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
         if (stopped) { s.getTracks().forEach((t) => t.stop()); return; }
         streamRef.current = s;
+        // sharp photos: keep focusing on what is in front of the lens, where the phone allows it
+        try { const t = s.getVideoTracks()[0]; const c = t.getCapabilities ? t.getCapabilities() : {}; if (c.focusMode && c.focusMode.includes('continuous')) await t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { /* not offered */ }
         if (videoRef.current) { videoRef.current.srcObject = s; await videoRef.current.play().catch(() => {}); }
         setCam('live');
       } catch (e) {
@@ -92,7 +94,10 @@ export default function SmartCamera({ onShot, onRemove, onClose, title = 'Add pr
     try {
       if (window.ImageCapture && streamRef.current) {
         const ic = new window.ImageCapture(streamRef.current.getVideoTracks()[0]);
-        blob = await ic.takePhoto();
+        // the camera's full photo resolution (often 12 MP or more), not the smaller preview picture
+        let opts;
+        try { const pc = await ic.getPhotoCapabilities(); if (pc && pc.imageWidth && pc.imageWidth.max) opts = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max }; } catch (e) { opts = undefined; }
+        try { blob = await ic.takePhoto(opts); } catch (e) { blob = await ic.takePhoto(); }
       }
     } catch (e) { blob = null; }
     if (!blob) {
@@ -188,7 +193,7 @@ export default function SmartCamera({ onShot, onRemove, onClose, title = 'Add pr
           <div className="scam-row">
             <button type="button" className="scam-side" onClick={() => galInput.current.click()} aria-label="Pick from gallery"><Images size={22} /><span>Gallery</span></button>
             <button type="button" className="scam-shoot" onClick={() => (cam === 'live' ? capture() : camInput.current.click())} aria-label="Take photo"><span /></button>
-            <div className="scam-side" />
+            <button type="button" className="scam-side" onClick={() => camInput.current.click()} aria-label="Phone camera, full quality"><Camera size={22} /><span>HD camera</span></button>
           </div>
         </div>
       )}
@@ -225,6 +230,7 @@ export default function SmartCamera({ onShot, onRemove, onClose, title = 'Add pr
             shot.meta.rotated ? `Straightened ${Math.abs(shot.meta.rotated)}°` : '',
             shot.meta.found === 'item' ? 'Cropped and centred' : shot.meta.found === 'frame' ? 'Cropped to the frame' : '',
             shot.meta.cleaned ? 'Clean background' : '',
+            shot.meta.enhanced ? 'HD: light, colour, sharpness' : '',
             'Original kept untouched'
           ].filter(Boolean)} />
           {shot.warnings.length > 0 && <p className="scam-warn"><AlertTriangle size={14} />{shot.warnings[0]}</p>}

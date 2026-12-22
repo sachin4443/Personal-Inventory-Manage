@@ -266,17 +266,41 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
   );
 }
 
-/** One confirmation, one request: deletes an item (and keeps old bills readable). Returns true when deleted. */
-export async function deleteItem(item, { confirm, toast }) {
-  const used = item.used_in_bills;
-  const ok = await confirm({
-    title: `Delete ${item.code}?`,
-    message: `${item.name}${used ? `\n\nIt is in ${used} bill(s). The bills keep its name and amount.` : ''}\n\nTip: switching “Active” off hides it without deleting.`,
-    ok: 'Delete', danger: true
+/* Deleting an item: one tap, no question. It is gone from the screen at once and a toast offers Undo for a few
+   seconds; only then is it deleted on the server. If the app is closed or hidden meanwhile, it is deleted right away. */
+export const pendingDeletes = new Set();
+const UNDO_MS = 5000;
+const listeners = new Set();
+export function onDeletesChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+const changed = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* ignore */ } });
+const timers = new Map();
+function commit(item, toast) {
+  const t = timers.get(item.id); if (!t) return Promise.resolve();
+  clearTimeout(t.timer); timers.delete(item.id);
+  return post(`/items/${item.id}/delete`, { force: true })
+    .catch((e) => { pendingDeletes.delete(item.id); changed(); toast && toast(`${item.code} was not deleted: ${e.message}`, 'err'); })
+    .then(() => { pendingDeletes.delete(item.id); changed(); });
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    for (const [id, t] of timers) { // the app goes away: delete now (keepalive lets the request finish)
+      clearTimeout(t.timer); timers.delete(id);
+      fetch(`/api/items/${id}/delete`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: t.headers, body: '{"force":true}' }).catch(() => {});
+    }
   });
-  if (!ok) return false;
-  try { await post(`/items/${item.id}/delete`, { force: true }); toast(`${item.code} deleted`, 'ok'); return true; }
-  catch (e) { toast(e, 'err'); return false; }
+}
+/** Returns true at once (the item is to be deleted); Undo in the toast brings it back. */
+export async function deleteItem(item, { toast, onUndo }) {
+  pendingDeletes.add(item.id); changed();
+  const headers = { 'Content-Type': 'application/json', 'X-SH': '1', ...(window.__shBizHeader ? { 'X-Business': window.__shBizHeader } : {}) };
+  const timer = setTimeout(() => commit(item, toast), UNDO_MS);
+  timers.set(item.id, { timer, headers });
+  toast(`${item.code} deleted`, 'ok', {
+    label: 'Undo', ms: UNDO_MS,
+    onClick: () => { const t = timers.get(item.id); if (t) { clearTimeout(t.timer); timers.delete(item.id); } pendingDeletes.delete(item.id); changed(); toast(`${item.code} kept`, 'ok'); onUndo && onUndo(); }
+  });
+  return true;
 }
 
 /* ---------------- change many items at once ---------------- */

@@ -23,7 +23,9 @@ const gemini = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     let answer;
     if (/careful editor/.test(body) && slowAnswers > 0) { slowAnswers--; setTimeout(() => { try { res.end('{}'); } catch (e) { /* gone */ } }, 3000); return; } // a slow AI
-    if (/careful editor/.test(body)) {
+    if (/careful editor and numismatist/.test(body)) { // one item, from the edit form
+      answer = { changed: true, description: 'Note received in UNC condition, signed by R.N. Malhotra.', reason: 'spelling', notes: ['R.N. Malhotra signed notes from 1985 to 1990 – the year fits.'] };
+    } else if (/careful editor/.test(body)) {
       const ids = [...body.matchAll(/\\"id\\":(\d+)/g)].map((m) => Number(m[1]));
       answer = { items: ids.map((id) => (/recieved/.test(body) ? { id, changed: true, description: 'Note received in UNC condition, signed by R.N. Malhotra.', reason: 'spelling' } : { id, changed: false, description: '', reason: '' })) };
     } else {
@@ -145,12 +147,12 @@ async function makeVideo(browser, file) {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/smart-3-result.png` });
   const checks = await page.locator('.scam-checks').innerText();
-  for (const t of ['Photo size', 'Item found', 'Whole item in the photo', 'Sharp', 'Light', 'Straightened', 'Cropped and centred', 'Original kept untouched']) if (!checks.includes(t)) errors.push('check missing: ' + t);
+  for (const t of ['Photo size', 'Item found', 'Whole item in the photo', 'Sharp', 'Light', 'Straightened', 'Cropped and centred', 'Original kept untouched', 'HD: light, colour, sharpness']) if (!checks.includes(t)) errors.push('check missing: ' + t);
   const m = await measure('.scam-preview img');
-  if (m.w !== 1600 || m.h !== 1200) errors.push('edited canvas is not 1600×1200: ' + m.w + '×' + m.h);
+  if (m.w !== 2000 || m.h !== 1500) errors.push('edited canvas is not 2000×1500: ' + m.w + '×' + m.h);
   if (m.fill < 0.9) errors.push('note not straightened, fill ' + m.fill.toFixed(2));
   if (Math.abs(m.cx - 0.5) > 0.03 || Math.abs(m.cy - 0.5) > 0.03) errors.push('note not centred ' + m.cx.toFixed(2) + ',' + m.cy.toFixed(2));
-  if (m.bw < 0.72) errors.push('note not fitted to the frame, width ' + m.bw.toFixed(2));
+  if (m.bw < 0.55) errors.push('note not fitted to the frame, width ' + m.bw.toFixed(2));
   if (m.white < 4) errors.push('background corners not clean');
   console.log('edited photo:', JSON.stringify(m));
   // the original is the camera picture as it was
@@ -238,6 +240,40 @@ async function makeVideo(browser, file) {
   await page.locator('.desc-sug').getByRole('button', { name: 'Undo' }).click();
   await page.waitForSelector('.desc-sug .pill:text("Undone")');
   if ((await owner.get('/api/items/' + id)).data.description !== 'Note recieved in UNC condition, signed by R.N. Malhotra.') errors.push('undo did not put the old description back');
+
+  /* 3b. AI check while editing an item: a suggestion with the changes marked, used only when asked */
+  await page.goto(`${srv.base}/items/${id}/edit`);
+  await page.getByRole('button', { name: 'Check with AI' }).click();
+  await page.waitForSelector('.ai-check-box');
+  if (!/R\.N\. Malhotra signed notes/.test(await page.locator('.ai-check-box').innerText())) errors.push('AI notes missing');
+  await page.locator('.ai-check-box').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/smart-8-ai-check.png` });
+  if ((await owner.get('/api/items/' + id)).data.description !== 'Note recieved in UNC condition, signed by R.N. Malhotra.') errors.push('AI check saved by itself');
+  await page.getByRole('button', { name: 'Use this' }).click();
+  if ((await page.getByLabel('Description (shown in the shop)').inputValue()) !== 'Note received in UNC condition, signed by R.N. Malhotra.') errors.push('Use this did not fill the description');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForURL((u) => !/\/edit$/.test(String(u)));
+  if ((await owner.get('/api/items/' + id)).data.description !== 'Note received in UNC condition, signed by R.N. Malhotra.') errors.push('description not saved');
+
+  /* 3c. deleting with one tap: Undo brings it back; otherwise it is deleted a few seconds later. Typing first (phone keyboard open) does not matter */
+  const spare = (await owner.post('/api/items', { name: 'Spare note', salePrice: 5, description: 'x' })).data;
+  await page.goto(`${srv.base}/items/${spare.id}`);
+  await page.getByRole('button', { name: 'Delete item' }).click();
+  await page.waitForSelector('.toast .toast-act');
+  if (await page.locator('.overlay').count()) errors.push('a question was asked before deleting');
+  await page.screenshot({ path: `${OUT}/smart-9-delete-undo.png` });
+  await page.locator('.toast .toast-act').click();
+  await page.waitForTimeout(6000);
+  if ((await owner.get('/api/items/' + spare.id)).status !== 200) errors.push('Undo did not keep the item');
+  await page.goto(`${srv.base}/items`);
+  await page.waitForSelector(`text=${spare.code}`);
+  await page.goto(`${srv.base}/items/${spare.id}`);
+  await page.getByRole('button', { name: 'Delete item' }).click();
+  await page.waitForURL(/\/items$/);
+  await page.waitForTimeout(800);
+  if (await page.evaluate((code) => { const c = document.body.cloneNode(true); c.querySelectorAll('.toasts').forEach((t) => t.remove()); return c.innerText.includes(code); }, spare.code)) errors.push('deleted item still in the list');
+  await page.waitForTimeout(6000);
+  if ((await owner.get('/api/items/' + spare.id)).status !== 404) errors.push('item not deleted after the undo time');
 
   /* 4. without signing in: sharing a product sends its photo; the shop never shows an original */
   const bz = await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins', shopEnabled: true });

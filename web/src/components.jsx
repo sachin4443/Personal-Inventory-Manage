@@ -276,6 +276,7 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
   const [pick, setPick] = useState(false);
   const [cam, setCam] = useState(false);
   const [orig, setOrig] = useState(false);
+  const [hd, setHd] = useState(false);
   const smart = ownerType === 'item' && kind === 'photo'; // product photos: 369numis AI Smart Photo
   const camRef = useRef(); const galRef = useRef(); const docRef = useRef();
   async function onFiles(list) {
@@ -301,6 +302,18 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
   }
   async function makeMain(f) {
     try { await post(`/files/${f.id}/primary`, {}); toast('Now the main photo', 'ok'); setView(null); onChange && onChange(); } catch (e) { toast(e, 'err'); }
+  }
+  async function aiHd(f) {
+    setHd(true);
+    try {
+      const n = await post(`/files/${f.id}/ai-hd`, {});
+      toast('AI HD photo ready – the shop shows it now', 'ok');
+      setOrig(false); setView({ ...f, ...n, mime: n.mime, id: n.id }); onChange && onChange();
+    } catch (e) { toast(e, 'err'); }
+    finally { setHd(false); }
+  }
+  async function undoHd(f) {
+    try { const o = await post(`/files/${f.id}/ai-hd/undo`, {}); toast('The photo from before AI HD is back', 'ok'); setView(null); onChange && onChange(); return o; } catch (e) { toast(e, 'err'); }
   }
   async function remove(f) {
     if (!await confirm({ title: 'Delete file?', message: f.name, ok: 'Delete', danger: true })) return;
@@ -352,6 +365,8 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
                 <button type="button" role="tab" aria-selected={orig} className={orig ? 'on' : ''} onClick={() => setOrig(true)}>Original</button>
               </div>
             )}
+            {canEdit && smart && !(view.meta && view.meta.aiHd) && <button className="btn small" onClick={() => aiHd(view)} disabled={hd}>{hd ? <span className="spin sm" /> : <Sparkles size={16} />}AI HD</button>}
+            {canEdit && smart && view.meta && view.meta.aiHd && <button className="btn small secondary" onClick={() => undoHd(view)}>Undo AI HD</button>}
             {canEdit && smart && files[0] && files[0].id !== view.id && <button className="btn small secondary" onClick={() => makeMain(view)}><Star size={16} />Main photo</button>}
             <button className="btn small secondary" onClick={() => shareIt(view)}><Share2 size={16} />Share</button>
             <button className="btn small secondary" onClick={() => download(view)}><Download size={16} />Save</button>
@@ -360,6 +375,8 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
           </div>
           <img src={fileUrl(orig && view.original_id ? view.original_id : view.id)} alt={orig ? 'Original photo' : view.name} />
           {orig && <div className="v-note">Original photo, exactly as it was taken – the shop shows the edited one.</div>}
+          {hd && <div className="v-note">AI is making an HD photo… (up to a minute). The original stays untouched.</div>}
+          {!orig && !hd && view.meta && view.meta.aiHd && <div className="v-note">AI HD photo · {view.meta.aiHd}. Check that every detail is right; “Undo AI HD” puts the photo from before back.</div>}
         </div>,
         document.body
       )}

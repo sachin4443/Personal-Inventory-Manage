@@ -8,10 +8,10 @@
  */
 
 export const PHOTO_MIN = 400;
-const WORK_MAX = 2400; // big phone photos are worked on at this size (the original keeps every pixel)
+const WORK_MAX = 3200; // big phone photos are worked on at this size (the original keeps every pixel)
 const SCAN = 480; // the size the item is searched at
 const CLEAN = [255, 255, 255];
-const CANVAS = { landscape: [1600, 1200], portrait: [1200, 1600], square: [1400, 1400] };
+const CANVAS = { landscape: [2000, 1500], portrait: [1500, 2000], square: [1800, 1800] }; // HD for the shop
 const MARGIN = 0.07; // empty space around the item on the canvas
 
 function problem(message, soft, checks) {
@@ -312,13 +312,14 @@ export async function smartShot(file, { strict = true, frame = null } = {}) {
     const expectBg = 1 - (a.fgInBox * boxArea) / (crop.w * crop.h);
     cleaned = cleanBackground(out, { x: dx, y: dy, w: dw, h: dh }, a.bg, a.tol, expectBg);
   }
-  const displayBlob = await toBlob(out, 'image/jpeg', 0.9);
+  const enhanced = enhance(out, { x: dx, y: dy, w: dw, h: dh }, s, a.hasBg ? a.bg : null);
+  const displayBlob = await toBlob(out, 'image/jpeg', 0.93);
   const thumb = await toBlob(scaled(out, 360).c, 'image/jpeg', 0.78);
   const base = (file.name || 'photo').replace(/\.[^.]+$/, '');
   const display = new File([displayBlob], base + '_369.jpg', { type: 'image/jpeg' });
   const original = file instanceof File ? file : new File([file], base + '.jpg', { type: file.type || 'image/jpeg' });
   const meta = {
-    smart: 1, source: [W, H], out: [cw, ch], found, rotated, cleaned,
+    smart: 1, source: [W, H], out: [cw, ch], found, rotated, cleaned, enhanced,
     crop: [crop.x, crop.y, crop.w, crop.h].map((x) => Math.round(x / (work.width / W))),
     sharp: Math.round(sharp), light: Math.round(light.mean)
   };
@@ -326,6 +327,65 @@ export async function smartShot(file, { strict = true, frame = null } = {}) {
     key: newKey(), original, display, thumb, meta, checks, warnings,
     url: URL.createObjectURL(display), originalUrl: URL.createObjectURL(original)
   };
+}
+
+/**
+ * Makes the display photo look its best without changing what is on the item: even light and true colours
+ * (levels per colour, set from the item itself, so a yellow room light turns neutral), a little more colour,
+ * and sharper edges (unsharp mask). Only the item area is touched; the original photo is never changed.
+ */
+function enhance(c, r, scale, bgColor) {
+  const x0 = Math.max(0, Math.round(r.x)); const y0 = Math.max(0, Math.round(r.y));
+  const w = Math.min(c.width - x0, Math.round(r.w)); const h = Math.min(c.height - y0, Math.round(r.h));
+  if (w < 20 || h < 20) return false;
+  const g = ctx2d(c);
+  const img = g.getImageData(x0, y0, w, h); const d = img.data;
+  // 1. true colours: the table / paper under the item should be neutral – its colour cast is taken out (at most ±15%)
+  let wb = [1, 1, 1];
+  if (bgColor) {
+    const m = (bgColor[0] + bgColor[1] + bgColor[2]) / 3;
+    if (m > 60) wb = bgColor.map((v) => Math.max(0.87, Math.min(1.15, m / Math.max(1, v))));
+  }
+  // 2. even light: levels from the item's own brightness (same for every colour, so the item's colours stay)
+  const hist = new Uint32Array(256); let n = 0;
+  for (let i = 0; i < d.length; i += 16) { hist[Math.round(0.299 * d[i] * wb[0] + 0.587 * d[i + 1] * wb[1] + 0.114 * d[i + 2] * wb[2]) & 255]++; n++; }
+  const pct = (p) => { let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= n * p) return v; } return 255; };
+  const lo = pct(0.004); const hi = pct(0.996);
+  const k = Math.min(1.5, 255 / Math.max(1, hi - lo));
+  const half = ((hi - lo) * k) / 2;
+  const mid = Math.max(half, Math.min(255 - half, (hi + lo) / 2 + (k * (hi - lo) >= 254 ? 127.5 - (hi + lo) / 2 : 0)));
+  const lut = [0, 1, 2].map((ch) => {
+    const t = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) t[v] = mid + (v * wb[ch] - (hi + lo) / 2) * k;
+    return t;
+  });
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] >= 250 && d[i + 1] >= 250 && d[i + 2] >= 250) continue; // the clean white background stays pure white
+    let R = lut[0][d[i]]; let G = lut[1][d[i + 1]]; let B = lut[2][d[i + 2]];
+    // 2. a little more colour (8%), never on near-white paper
+    const L = 0.299 * R + 0.587 * G + 0.114 * B;
+    if (L < 235) { R = L + (R - L) * 1.08; G = L + (G - L) * 1.08; B = L + (B - L) * 1.08; }
+    d[i] = R; d[i + 1] = G; d[i + 2] = B;
+  }
+  // 3. sharper edges: unsharp mask (stronger when the photo was enlarged to fit)
+  const src = canvasOf(w, h); ctx2d(src).putImageData(img, 0, 0);
+  const blur = canvasOf(w, h); const bg = ctx2d(blur);
+  const radius = Math.max(0.8, Math.min(2.2, 1.1 * Math.max(1, scale)));
+  try { bg.filter = `blur(${radius}px)`; } catch (e) { /* old browser */ }
+  bg.drawImage(src, 0, 0);
+  const bd = bg.getImageData(0, 0, w, h).data;
+  const amount = scale > 1.2 ? 0.75 : 0.55;
+  if (bg.filter && bg.filter !== 'none') {
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] >= 250 && d[i + 1] >= 250 && d[i + 2] >= 250) continue;
+      for (let ch = 0; ch < 3; ch++) {
+        const diff = d[i + ch] - bd[i + ch];
+        if (diff > 3 || diff < -3) d[i + ch] = d[i + ch] + diff * amount; // small differences are noise: left alone
+      }
+    }
+  }
+  g.putImageData(img, x0, y0);
+  return true;
 }
 
 export function releaseShot(shot) {

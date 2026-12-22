@@ -108,11 +108,11 @@ const POSTER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFc
   await op.locator(`text=${b.name}`).first().tap();
   await op.waitForSelector('text=Delete item');
   await op.getByRole('button', { name: 'Delete item' }).tap();
-  await op.locator('.sheet-foot .btn.danger').tap();
   await op.waitForURL((u) => u.pathname === '/items');
   await op.waitForTimeout(600);
   if (await op.locator(`text=${b.name}`).count()) errors.push('deleted item still in the list');
   if (await op.evaluate(() => history.length) > before + 1) errors.push('delete left an extra page behind (Back would show it)');
+  await op.waitForTimeout(5600);
   if ((await owner.get('/api/items/' + b.id)).status !== 404) errors.push('item not deleted on the server');
 
   await browser.close();

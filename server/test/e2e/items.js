@@ -114,20 +114,19 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   if (cc.category !== 'Coin' || dd.category !== 'Coin') errors.push('bulk category');
   if (Number(dd.sale_price) !== 2750) errors.push('bulk price % ' + dd.sale_price);
 
-  // 7. delete from the table: one confirmation
+  // 7. delete from the table: one tap (Undo for a few seconds)
   await page.getByLabel(`Delete ${b.code}`).click();
-  await page.locator('.sheet-foot .btn.danger').click();
   await page.waitForFunction(() => document.querySelectorAll('.itable tbody tr').length === 4);
+  await page.waitForTimeout(5600);
   if ((await owner.get('/api/items/' + b.id)).status !== 404) errors.push('table delete');
 
-  // 8. delete an item that is in a bill from its own page: one confirmation, back on the list
+  // 8. delete an item that is in a bill from its own page: one tap, back on the list
   await page.goto(srv.base + '/items/' + e.id);
   await page.getByRole('button', { name: 'Delete item' }).click();
-  await page.waitForSelector('text=It is in 1 bill');
-  await page.locator('.sheet-foot .btn.danger').click();
   await page.waitForURL(/\/items$/);
   await page.waitForSelector('.itable');
   if (await page.getByText('Old coin set').count()) errors.push('deleted item still listed');
+  await page.waitForTimeout(5600); // deleted on the server once the Undo time is over
   if ((await owner.get('/api/items/' + e.id)).status !== 404) errors.push('detail delete');
 
   // 9. categories page with sub categories; phone: cards + filter menu
@@ -165,11 +164,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   await tt.locator('.list .row', { hasText: 'Touch delete test' }).tap();
   await tt.waitForURL(/\/items\/\d+$/);
   await tt.getByRole('button', { name: 'Delete item' }).tap();
-  await tt.waitForSelector('text=It is in 1 bill');
-  await tt.locator('.sheet-foot .btn.danger').tap();
   await tt.waitForURL(/\/items$/, { timeout: 5000 }).catch(() => errors.push('touch delete: did not come back to the list (' + tt.url() + ')'));
   await tt.waitForTimeout(500);
   if (await tt.getByText('Touch delete test').count()) errors.push('touch delete: item still listed');
+  await tt.waitForTimeout(5600);
   if ((await owner.get('/api/items/' + f.id)).status !== 404) errors.push('touch delete: item not deleted');
 
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'OK: product manager works without errors');

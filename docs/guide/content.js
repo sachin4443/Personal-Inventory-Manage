@@ -85,7 +85,9 @@ exports.SECTIONS = [
         <ol>
           <li>App ke andar hi camera khulta hai, ek <b>frame</b> ke saath. Neeche <b>Note / Coin / Other</b> chun kar item ko frame ke andar, saade (plain) background par rakhiye aur gol button dabaiye.</li>
           <li>Photo lete hi AI apne aap jaanchta hai: size (kam se kam <b>400×400 px</b>), <b>blur</b>, <b>roshni</b> (andhera / chamak), item mila ya nahi, aur poora item photo mein hai ya nahi. Kuch gadbad ho to saaf message aata hai aur <b>Retake photo</b>. Blur / roshni wali photo zaroorat ho to "Use this photo anyway" se bhi le sakte hain; chhoti photo nahi chalti.</li>
-          <li>Phir AI <b>edited photo</b> banata hai: thoda tircha item seedha karta hai, aas-paas ki khaali jagah kaat-ta hai, item ko standard canvas (note: 1600×1200, coin: 1400×1400) ke beech mein barabar margin ke saath rakhta hai, aur background saaf safed kar deta hai. Kuch bhi haath se crop ya rotate nahi karna padta.</li>
+          <li>Phir AI <b>edited photo</b> banata hai: thoda tircha item seedha karta hai, aas-paas ki khaali jagah kaat-ta hai, item ko HD canvas (note: 2000×1500, coin: 1800×1800) ke beech mein barabar margin ke saath rakhta hai, background saaf safed kar deta hai, aur <b>roshni, rang aur sharpness</b> sudhaar deta hai (peeli bulb ki roshni ka rang bhi theek). Kuch bhi haath se crop ya rotate nahi karna padta.</li>
+          <li><b>HD camera</b> button (shutter ke right): phone ka apna camera poori quality mein khulta hai. Frame wale camera ki photo dhundhli lage to isse lijiye. Frame wala camera bhi ab phone ki poori resolution mein photo leta hai.</li>
+          <li><b>AI HD</b> (photo kholiye → <b>AI HD</b>): Google Gemini ka image model (Nano Banana) photo ko aur saaf aur sharp bana deta hai. Item ki koi detail nahi badalni chahiye, phir bhi ek baar zaroor dekh lijiye; galat lage to <b>Undo AI HD</b>. Original photo tab bhi waisi hi rehti hai. <b>Ye Gemini ke free plan mein nahi hai</b> (limit 0): aistudio.google.com par key ki billing chalu karni padti hai, lagbhag ₹3–4 ek photo. Kuch bhi haath se crop ya rotate nahi karna padta.</li>
           <li><b>Original photo kabhi nahi badalti.</b> Jo photo aapne li, woh waisi ki waisi alag save hoti hai (asli hone ke saboot ke liye). Shop mein sirf edited photo dikhti hai.</li>
           <li>Dono photo <b>apne aap upload</b> ho jaati hain. Net toot jaaye to app khud dobara bhejta hai, aur ek hi photo do baar nahi banti.</li>
           <li>Result screen par: <b>Edited / Original</b> dekhiye, <b>Remove &amp; retake</b>, <b>Next photo</b> ya <b>Done</b>.</li>
@@ -112,7 +114,8 @@ exports.SECTIONS = [
           <li>Kai items ek saath: <b>☑ Select</b> → 🌐 (Publish) ya 🔒 (Private).</li>
           <li>Website ka home page kaunsi shop dikhaye: Admin → <b>Website home page</b>.</li>
         </ul>
-        <div class="box"><b>Delete ab ek hi baar mein:</b> Delete item → ek baar "Delete" dabaiye, item hat jaata hai aur aap seedha Items list par aa jaate hain. Agar item kisi bill mein hai to usi ek sawaal mein bata diya jaata hai (bill waise hi rahega). Bill wale item ko delete ki jagah <b>Inactive</b> karna behtar hai.</div>`)}
+        <div class="box"><b>Delete ek tap mein:</b> Delete item (ya table mein 🗑) dabaate hi item hat jaata hai, koi sawaal nahi. Neeche 5 second ke liye <b>Undo</b> button aata hai, galti se hua ho to wahi dabaiye. Bill mein laga item bhi delete hota hai (bill waise hi rahega), isliye bill wale item ko delete ki jagah <b>Inactive</b> karna behtar hai.</div>
+        <div class="box"><b>✨ Check with AI (item edit mein):</b> Description ke neeche <b>Check with AI</b> dabaiye (description khaali ho to <b>Write with AI</b>). AI spelling aur galtiyan theek karke sujhav deta hai, badle shabd rang se dikhte hain, aur jo details mel nahi khaati (jaise year aur governor) unki list deta hai. Kuch apne aap nahi badalta: <b>Use this</b> dabaiye, phir <b>Save changes</b>. Na chahiye to <b>Keep mine</b>.</div>`)}
       ${two(img, 'items-select', 'Ek saath kai items select', `
         <h3>Ek saath kai items</h3>
         <ol>

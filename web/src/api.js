@@ -2,7 +2,7 @@
 let businessId = null;
 let onUnauthorized = null;
 
-export function setBusiness(id) { businessId = id || null; }
+export function setBusiness(id) { businessId = id || null; try { window.__shBizHeader = businessId ? String(businessId) : ''; } catch (e) { /* no window */ } }
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
 export class ApiError extends Error {

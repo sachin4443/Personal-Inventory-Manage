@@ -773,7 +773,7 @@ const DTABS = [{ value: 'pending', label: 'To review' }, { value: 'done', label:
 const DSTATUS = { approved: ['Approved', 'green'], rejected: ['Rejected', 'red'], stale: ['Not applied – edited meanwhile', 'orange'], undone: ['Undone', 'blue'], pending: ['To review', 'purple'] };
 
 /** Old and new text with the changed words marked. */
-function DiffText({ a, b }) {
+export function DiffText({ a, b }) {
   const A = String(a || '').split(/(\s+)/); const B = String(b || '').split(/(\s+)/);
   // longest common subsequence of words (descriptions are short)
   const n = A.length; const m = B.length;

@@ -11,7 +11,7 @@ const JPEG = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 /* fake Google Gemini: answers the description check */
-const seen = []; const rotateCalls = [];
+const seen = []; const rotateCalls = []; const imageCalls = []; let imageMode = 'ok';
 const ai = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
@@ -27,7 +27,15 @@ const ai = http.createServer((req, res) => {
       if (model === 'gemini-3.8-flash') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5, model: gemini-3.8-flash, quota id: GenerateRequestsPerMinutePerProjectPerModel-FreeTier. Please retry in 30s.' } });
       if (model === 'gemini-4-neon') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded, limit: 0, model: gemini-4-neon, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     }
+    if (/responseModalities/.test(body)) { // AI HD (image model)
+      imageCalls.push(req.url);
+      if (imageMode === 'zero') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3-pro-image' } });
+      return send(200, { candidates: [{ content: { parts: [{ text: 'Here it is' }, { inlineData: { mimeType: 'image/png', data: PNG.toString('base64') } }] } }] });
+    }
     if (/\/interactions/.test(req.url)) return send(404, { error: { code: 404, message: 'not found' } }); // this fake answers only on generateContent
+    if (/careful editor and numismatist/.test(body)) {
+      return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ changed: true, description: 'Note received in UNC condition.', reason: 'spelling', notes: ['Grade looks fine.'] }) }] } }] });
+    }
     if (/DAILY-MODEL/.test(body) && /gemini-2\.5-flash/.test(req.url)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-2.5-flash, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     if (/DAILY-ONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 50, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     if (/SLOW-ONE/.test(body)) { setTimeout(() => { try { send(200, { candidates: [] }); } catch (e) { /* gone */ } }, 3000); return; } // never answers in time
@@ -263,4 +271,51 @@ test('Gemini: a used-up model is switched by itself, and left alone afterwards (
   assert.equal(r.status, 200, JSON.stringify(r.error));
   assert.deepEqual(rotateCalls, ['gemini-helium']);
   agent.resetGeminiRest();
+});
+
+test('AI check of an item being edited: a suggestion and notes, nothing saved', async () => {
+  require('../src/services/agent').resetGeminiRest();
+  await owner.put('/api/admin/agent', { geminiModel: 'gemini-4-hydrogen' });
+  const it = (await owner.post('/api/items', { name: 'Edit check note', salePrice: 50, description: 'Note recieved in UNC condition.' })).data;
+  const r = await owner.post('/api/items/ai-check', { name: it.name, description: it.description, grade: 'UNC' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.changed, true);
+  assert.equal(r.data.description, 'Note received in UNC condition.');
+  assert.deepEqual(r.data.notes, ['Grade looks fine.']);
+  assert.equal((await owner.get('/api/items/' + it.id)).data.description, 'Note recieved in UNC condition.');
+  assert.equal((await owner.post('/api/items/ai-check', {})).status, 400);
+});
+
+test('AI HD: a new display photo from the image model; original kept; undo puts the old one back', async () => {
+  require('../src/services/agent').resetGeminiRest();
+  const it = (await owner.post('/api/items', { name: 'HD note', salePrice: 50 })).data;
+  const up = await owner.post('/api/files', form(it.id, { original: JPEG(7) }));
+  assert.equal(up.status, 200, JSON.stringify(up.data));
+  const photoId = up.data.id; const origId = up.data.original_id;
+  assert.ok(origId);
+  imageMode = 'zero';
+  const z = await owner.post(`/api/files/${photoId}/ai-hd`, {});
+  assert.equal(z.status, 400);
+  assert.match(z.error.message, /billing/);
+  imageMode = 'ok';
+  const hd = await owner.post(`/api/files/${photoId}/ai-hd`, {});
+  assert.equal(hd.status, 200, JSON.stringify(hd.data));
+  assert.equal(hd.data.original_id, origId);
+  assert.match(hd.data.meta.aiHd, /Gemini/);
+  const photos = async () => (await owner.get(`/api/items/${it.id}`)).data.files.filter((f) => f.kind === 'photo');
+  let list = await photos();
+  assert.deepEqual(list.map((f) => f.id), [hd.data.id]);
+  const got = await owner.get(`/api/files/${hd.data.id}`, { raw: true });
+  assert.equal(got.buf.subarray(1, 4).toString(), 'PNG');
+  const og = await owner.get(`/api/files/${origId}`, { raw: true });
+  assert.ok(og.buf.equals(JPEG(7))); // the original is untouched
+  const u = await owner.post(`/api/files/${hd.data.id}/ai-hd/undo`, {});
+  assert.equal(u.status, 200, JSON.stringify(u.data));
+  list = await photos();
+  assert.deepEqual(list.map((f) => [f.id, f.original_id]), [[photoId, origId]]);
+  // AI HD again, then delete the photo: the original and the kept old photo go too
+  const hd2 = await owner.post(`/api/files/${photoId}/ai-hd`, {});
+  assert.equal(hd2.status, 200);
+  assert.equal((await owner.del(`/api/files/${hd2.data.id}`)).status, 200);
+  for (const id of [photoId, origId]) assert.equal((await owner.get(`/api/files/${id}`, { raw: true })).status, 404);
 });

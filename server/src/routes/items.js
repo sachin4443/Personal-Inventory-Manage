@@ -193,6 +193,25 @@ module.exports = function itemRoutes() {
     return { ...item, files: photos, ledger, used_in_bills: used.n };
   }));
 
+  // AI check of the item being edited (the form's current values, nothing is saved): description + details that do not fit
+  r.post('/ai-check', requireBiz('staff'), h(async (req) => {
+    require('../middleware').limit(req, 'ai-check:' + req.biz.id, 120, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const b = req.body || {};
+    const s = (x, n = 300) => String(x == null ? '' : x).slice(0, n);
+    const catName = async (id) => (id ? ((await db.one('SELECT name FROM categories WHERE business_id = $1 AND id = $2', [req.biz.id, Number(id) || 0])) || {}).name || '' : '');
+    const item = {
+      name: s(b.name), code: s(b.code, 40), category: await catName(b.categoryId), subcategory: await catName(b.subcategoryId),
+      denomination: s(b.denomination), country: s(b.country), year_series: s(b.yearSeries), grade: s(b.grade), fancy_type: s(b.fancyType),
+      serial_no: s(b.serialNo), governor: s(b.governor), sale_price: Number(b.salePrice) || 0, stock: 1, notes: s(b.notes, 500), description: s(b.description, 4000)
+    };
+    if (!item.name && !item.description) throw bad('Write the item name (or a description) first.');
+    const agent = require('../services/agent');
+    const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [req.biz.id]);
+    try { return await agent.withDeadline(80_000, () => agent.checkOneItem(biz, item)); } catch (e) {
+      throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient });
+    }
+  }));
+
   // 369numis AI Smart Listing: the details of a product from its photo (a small JPEG, base64)
   r.post('/ai-listing', requireBiz('staff'), h(async (req) => {
     require('../middleware').limit(req, 'ai-listing:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
