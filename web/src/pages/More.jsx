@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent } from 'lucide-react';
+import { TrendingUp, ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { useCategories } from '../catalog';
@@ -43,6 +43,7 @@ export default function MorePage() {
           <Row icon={ShoppingBag} c="c-green" title="Online orders" sub="Orders from your shop, shop visitors" to="/orders" />
           {biz?.shop_url && <Row icon={Store} c="c-blue" title="Share my shop" sub={biz.shop_url} onClick={() => share({ text: `${biz.name} – shop online:\n${biz.shop_url}`, target: 'whatsapp' })} right={<Share2 size={18} className="t-muted" />} />}
           {can('manager') && <Row icon={Bot} c="c-purple" title="AI Agent" sub="Facebook & Instagram posts – made by AI, scheduled, with your approval" to="/agent" />}
+          {can('manager') && <Row icon={TrendingUp} c="c-green" title="Market prices" sub="AI compares your prices with other portals (eBay, Mintage World…)" to="/prices" />}
           <Row icon={Package} c="c-orange" title="My purchases" sub="Orders I placed in shops" to="/my-orders" />
         </div>
 

@@ -22,6 +22,15 @@ const gemini = http.createServer((req, res) => {
   req.on('end', () => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     let answer;
+    if (/google_search/.test(body)) { // market price check
+      const low = /Spare/.test(body) ? 40 : 900;
+      const ans = /Spare/.test(body) ? { found: false, matches: [], note: 'No listing of this exact note was found.' }
+        : { found: true, low, high: 1500, typical: 1200, confidence: 'high', note: 'UNC notes with this signature fetch about double of circulated ones.',
+          matches: [{ site: 'eBay', title: '10 Rupees 1986 Malhotra UNC', price: 1200, currency: 'INR', condition: 'UNC', url: 'https://www.ebay.com/itm/1' },
+            { site: 'Mintage World', title: '10 Rupees 1986 R.N. Malhotra', price: 900, currency: 'INR', condition: 'aUNC', url: 'https://www.mintageworld.com/x' },
+            { site: 'Numista', title: '10 Rupees (1986)', price: 18, currency: 'USD', condition: 'UNC', url: 'https://en.numista.com/y' }] };
+      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(ans) }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/r/1', title: 'ebay.com' } }, { web: { uri: 'https://vertexaisearch.cloud.google.com/r/2', title: 'mintageworld.com' } }] } }] }));
+    }
     if (/careful editor/.test(body) && slowAnswers > 0) { slowAnswers--; setTimeout(() => { try { res.end('{}'); } catch (e) { /* gone */ } }, 3000); return; } // a slow AI
     if (/careful editor and numismatist/.test(body)) { // one item, from the edit form
       answer = { changed: true, description: 'Note received in UNC condition, signed by R.N. Malhotra.', reason: 'spelling', notes: ['R.N. Malhotra signed notes from 1985 to 1990 – the year fits.'] };
@@ -274,6 +283,21 @@ async function makeVideo(browser, file) {
   if (await page.evaluate((code) => { const c = document.body.cloneNode(true); c.querySelectorAll('.toasts').forEach((t) => t.remove()); return c.innerText.includes(code); }, spare.code)) errors.push('deleted item still in the list');
   await page.waitForTimeout(6000);
   if ((await owner.get('/api/items/' + spare.id)).status !== 404) errors.push('item not deleted after the undo time');
+
+  /* 3d. market prices: compare with other portals; nothing changes until "Set price" */
+  await owner.post('/api/items', { name: 'Spare 2 Rupees note', salePrice: 30 });
+  await owner.post(`/api/agent/price-check/${id}/apply`, { price: 500 });
+  await page.goto(`${srv.base}/prices`);
+  await page.getByRole('button', { name: /^Check (all|unchecked)/ }).click();
+  await page.waitForSelector('text=· done', { timeout: 60000 });
+  await page.locator('.price-card.ps-below .price-head').first().click();
+  await page.waitForSelector('.price-matches');
+  await page.screenshot({ path: `${OUT}/smart-10-prices.png` });
+  if (!/not verified/.test(await page.locator('.price-matches').innerText())) errors.push('unverified link not marked');
+  await page.getByRole('button', { name: /Set price/ }).click();
+  await page.locator('.sheet-foot .btn').last().click();
+  await page.waitForSelector('text=Price updated');
+  if (Number((await owner.get('/api/items/' + id)).data.sale_price) !== 1200) errors.push('price not set from the market price');
 
   /* 4. without signing in: sharing a product sends its photo; the shop never shows an original */
   const bz = await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins', shopEnabled: true });

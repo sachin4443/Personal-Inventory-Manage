@@ -894,8 +894,126 @@ async function enhancePhotoAI(image) {
   err.transient = !!minute; throw err;
 }
 
+/* ---------------- Market price check: an AI searches the web for the same item on other portals ---------------- */
+const PRICE_HINT = '{"found": boolean, "low": number, "high": number, "typical": number, "confidence": "high"|"medium"|"low", '
+  + '"matches": [{"site": string, "title": string, "price": number, "currency": string, "condition": string, "url": string}], "note": string}';
+function priceSystem(cur) {
+  return `You are a price researcher for an Indian dealer of collectible banknotes, coins and similar items.
+Search the web for the SAME item for sale or recently sold on other portals: Indian sites (for example Mintage World, Coinbazzar, Todaycoins, Oldcurrencyexchange, Indiancoinmill, Amazon.in, Flipkart, Meesho, OLX) and international ones (eBay, Numista, auction houses such as Classical Numismatic Gallery, Marudhar Arts, Heritage).
+It must really match: same denomination, country and year/series; the same signature (governor) and grade/condition when they are given; a fancy or special serial number changes the price a lot.
+Use only prices you actually found in the search results – never guess, never invent a listing, a site or a link. Give each listing's real page URL.
+Convert every price to Indian rupees (show the original currency in "currency"). low / high / typical are in rupees: typical = the usual price for this item in this condition.
+If you found no real match, answer found=false with empty matches and say why in "note". "note": one or two short sentences in English (what the price depends on, e.g. "UNC fetches about double of circulated").
+Dealer's currency symbol: ${cur}.`;
+}
+function domainOf(u) { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } }
+const num = (x) => { const n = Number(String(x == null ? '' : x).replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; };
+
+/** One web-searching AI call; returns { text, sources: [{url, title}] }. */
+async function searchCall(p, system, prompt) {
+  if (p.id === 'gemini') {
+    const r = await geminiRun(p, async (m) => {
+      const head = { 'x-goog-api-key': p.key };
+      try {
+        const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(m)}:generateContent`, head, {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }]
+        });
+        const c = (j.candidates || [])[0];
+        if (!c) throw new Error('empty answer');
+        const g = c.groundingMetadata || {};
+        return { text: ((c.content && c.content.parts) || []).map((x) => x.text || '').join(''), sources: (g.groundingChunks || []).map((x) => x.web || {}).filter((w) => w.uri).map((w) => ({ url: w.uri, title: w.title || '' })), model: m };
+      } catch (e) {
+        if (e.status !== 404 && !(e.status === 400 && /not supported|unsupported/i.test(e.message))) throw e;
+        const j = await postJson(`${cfg.geminiBase}/v1beta/interactions`, head, { model: m, input: prompt, system_instruction: system, tools: [{ type: 'google_search' }], store: false });
+        if (j.status === 'failed') throw new Error((j.error && j.error.message) || 'the search failed');
+        const sources = [];
+        const walk = (x) => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (typeof x.url === 'string' && /^https?:/.test(x.url)) sources.push({ url: x.url, title: x.title || '' }); Object.values(x).forEach(walk); };
+        walk(j.steps || j.outputs);
+        return { text: interactionText(j), sources, model: m };
+      }
+    });
+    return { ...r.text, model: r.model };
+  }
+  if (p.id === 'claude') {
+    let res;
+    try {
+      res = await claudeFactory(p.key).beta.messages.create({
+        model: p.model, max_tokens: 6000,
+        betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        output_config: { effort: 'low' },
+        system,
+        tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 4 }],
+        messages: [{ role: 'user', content: prompt }]
+      }, { timeout: Math.max(1000, timeLeft()), maxRetries: 0 });
+    } catch (e) {
+      if (e instanceof Anthropic.APIError) { const err = new Error(e.message); err.status = e.status; throw err; }
+      throw new Error('could not reach the service (' + String(e.message || e).slice(0, 120) + ')');
+    }
+    if (res.stop_reason === 'refusal') throw new Error('declined this search');
+    const sources = [];
+    for (const b of res.content || []) {
+      if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach((r) => r.url && sources.push({ url: r.url, title: r.title || '' }));
+      if (b.type === 'text' && Array.isArray(b.citations)) b.citations.forEach((c) => c.url && sources.push({ url: c.url, title: c.title || '' }));
+    }
+    const texts = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text);
+    return { text: texts.join(''), sources };
+  }
+  const j = await postJson(`${cfg.openaiBase}/v1/responses`, { Authorization: 'Bearer ' + p.key }, {
+    model: p.model, tools: [{ type: 'web_search' }], instructions: system, input: prompt
+  });
+  const sources = []; const texts = [];
+  for (const o of j.output || []) for (const c of o.content || []) {
+    if (c.type === 'output_text') { texts.push(c.text || ''); (c.annotations || []).forEach((a) => a.url && sources.push({ url: a.url, title: a.title || '' })); }
+  }
+  return { text: j.output_text || texts.join(''), sources };
+}
+
+/** Market price of one item from other portals. Listings whose site was not in the search results are marked unverified. */
+async function marketPrice(biz, item) {
+  const conf = await aiConfig();
+  if (!conf.providers.length) { const err = new Error('The price check needs an AI key (Gemini, Claude or ChatGPT): add one in Admin → AI Agent.'); err.noKey = true; throw err; }
+  const cur = biz.currency || '₹';
+  const prompt = 'Item: ' + describeItem({ ...item, sale_price: 0, stock: 1, notes: '' }, cur).slice(2) + '\nFind its market price now. Answer only with JSON: ' + PRICE_HINT;
+  const tried = []; let allTransient = true; let lastErr = null;
+  for (const p of conf.providers) {
+    if (tried.length && timeLeft() < 25_000) break;
+    const name = PROVIDERS[p.id].name;
+    try {
+      let out;
+      try { out = await searchCall(p, priceSystem(cur), prompt); } catch (e) { const err = new Error(aiError(name, e.status, e.message)); passOn(e, err); throw err; }
+      const m = /\{[\s\S]*\}/.exec(out.text || '');
+      let j;
+      try { j = JSON.parse(m ? m[0] : out.text); } catch (e) { const err = new Error(`${name}: unexpected answer, try again.`); err.transient = true; throw err; }
+      const seen = new Set(out.sources.map((x) => domainOf(x.url)).concat(out.sources.map((x) => String(x.title || '').toLowerCase().replace(/^www\./, ''))).filter(Boolean));
+      const matches = (Array.isArray(j.matches) ? j.matches : []).slice(0, 8).map((x) => {
+        const url = /^https?:\/\//.test(String(x.url || '')) ? String(x.url).slice(0, 500) : '';
+        const d = domainOf(url);
+        return {
+          site: String(x.site || d || '').slice(0, 60), title: String(x.title || '').slice(0, 160), price: num(x.price),
+          currency: String(x.currency || 'INR').slice(0, 8), condition: String(x.condition || '').slice(0, 60), url,
+          verified: !!d && [...seen].some((s) => s === d || s.endsWith('.' + d) || d.endsWith('.' + s))
+        };
+      }).filter((x) => x.price);
+      let low = num(j.low); let high = num(j.high); let typical = num(j.typical);
+      const prices = matches.map((x) => x.price).sort((a, b) => a - b);
+      if (prices.length) { low = low || prices[0]; high = high || prices[prices.length - 1]; typical = typical || prices[Math.floor(prices.length / 2)]; }
+      const found = !!j.found && !!typical;
+      return {
+        found, low: found ? low : null, high: found ? high : null, typical: found ? typical : null,
+        confidence: ['high', 'medium', 'low'].includes(j.confidence) ? (matches.some((x) => x.verified) ? j.confidence : 'low') : 'low',
+        matches, note: String(j.note || '').slice(0, 400), by: name + (out.model ? ` (${out.model})` : '')
+      };
+    } catch (e) { lastErr = e; tried.push(e.message); if (!e.transient) allTransient = false; }
+  }
+  const err = new Error(tried.join(' · ') || 'The AI could not check the price.');
+  if (lastErr) passOn(lastErr, err);
+  err.transient = allTransient; throw err;
+}
+
 module.exports = {
-  checkOneItem, enhancePhotoAI,
+  checkOneItem, enhancePhotoAI, marketPrice,
   analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, resetGeminiRest: () => { geminiRest.clear(); modelCache.clear(); }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS

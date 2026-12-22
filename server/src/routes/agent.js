@@ -323,6 +323,47 @@ module.exports = function agentRoutes() {
     return { counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), list, items: totals.items, empty: totals.empty, ai: (await agent.aiConfig()).providers.map((p) => agent.PROVIDERS[p.id].name) };
   }));
 
+  /* ---------- Market prices: what the same item sells for on other portals (AI with web search) ---------- */
+  r.get('/price-check', requireBiz('manager'), h(async (req) => {
+    const list = await db.many(`SELECT i.id, i.code, i.name, i.sale_price, i.cost_price, i.grade, i.country, i.denomination, i.year_series,
+        c.name AS category,
+        (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS photo_id,
+        p.found, p.low, p.high, p.typical, p.confidence, p.matches, p.note, p.by, p.our_price, p.checked_at
+      FROM items i LEFT JOIN categories c ON c.id = i.category_id
+      LEFT JOIN price_checks p ON p.business_id = i.business_id AND p.item_id = i.id
+      WHERE i.business_id = $1 AND i.active ORDER BY i.id`, [req.biz.id]);
+    return { list, ai: (await agent.aiConfig()).providers.map((p) => agent.PROVIDERS[p.id].name) };
+  }));
+
+  /** Checks one item; the page calls it item after item. */
+  r.post('/price-check/run', requireBiz('manager'), h(async (req) => {
+    require('../middleware').limit(req, 'price-check:' + req.biz.id, 600, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const it = await db.one(`SELECT i.*, c.name AS category, sc.name AS subcategory FROM items i LEFT JOIN categories c ON c.id = i.category_id
+      LEFT JOIN categories sc ON sc.id = i.subcategory_id WHERE i.business_id = $1 AND i.id = $2`, [req.biz.id, v.id(req.body.id)]);
+    if (!it) throw notFound();
+    const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [req.biz.id]);
+    let out;
+    try { out = await agent.withDeadline(80_000, () => agent.marketPrice(biz, it)); } catch (e) {
+      throw bad(e.message, { transient: !!e.transient, noKey: !!e.noKey, rateLimit: !!e.rateLimit, daily: !!e.daily, retryAfter: e.retryAfter || 0 });
+    }
+    return db.one(`INSERT INTO price_checks(business_id, item_id, found, low, high, typical, confidence, matches, note, by, our_price, checked_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now())
+      ON CONFLICT (business_id, item_id) DO UPDATE SET found = EXCLUDED.found, low = EXCLUDED.low, high = EXCLUDED.high, typical = EXCLUDED.typical,
+        confidence = EXCLUDED.confidence, matches = EXCLUDED.matches, note = EXCLUDED.note, by = EXCLUDED.by, our_price = EXCLUDED.our_price, checked_at = now()
+      RETURNING item_id AS id, found, low, high, typical, confidence, matches, note, by, our_price, checked_at`,
+      [req.biz.id, it.id, out.found, out.low, out.high, out.typical, out.confidence, JSON.stringify(out.matches), out.note, out.by, it.sale_price]);
+  }));
+
+  /** Sets the sale price (only when the dealer presses it). */
+  r.post('/price-check/:id/apply', requireBiz('manager'), h(async (req) => {
+    const price = Number(req.body.price);
+    if (!(price > 0 && price < 1e10)) throw bad('Enter a price.');
+    const row = await db.one('UPDATE items SET sale_price = $3, updated_at = now() WHERE business_id = $1 AND id = $2 RETURNING id, sale_price', [req.biz.id, v.id(req.params.id), Math.round(price * 100) / 100]);
+    if (!row) throw notFound();
+    await require('../services/activity').log(req, 'item.price_from_market', String(row.id), String(row.sale_price));
+    return row;
+  }));
+
   /** Checks the next few items (after = last item id checked). Called again and again by the page until done. */
   r.post('/desc-check/run', requireBiz('manager'), h(async (req) => {
     require('../middleware').limit(req, 'desc-check:' + req.biz.id, 400, 60 * 60e3, 'Too many AI requests. Please wait a while.');

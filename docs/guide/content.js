@@ -354,6 +354,16 @@ exports.SECTIONS = [
           <li>Har ek par <b>Approve</b>, <b>Edit</b> (apne hisaab se sudhaar kar approve) ya <b>Reject</b>. Kai ek saath: ☑ lagakar <b>Approve</b>.</li>
           <li><b>History</b> mein har approve kiya badlaav, kisne aur kab kiya, dikhta hai. Galat lage to <b>Undo</b> – purana description wapas aa jaata hai.</li>
           <li>Agar check ke baad aapne woh description khud badal diya tha, to approve karne par aapka likha nahi mitta ("Not applied – edited meanwhile").</li>
+        </ul>
+        <p><b>📈 Market prices</b> (side menu ya More → <b>Market prices</b>): AI internet par search karke dekhta hai ki aapka wahi item doosre portals (eBay, Mintage World, Coinbazzar, Numista, auctions…) par kitne mein bik raha hai.</p>
+        <ul>
+          <li><b>Check all</b> dabaiye. AI ek-ek item dhoondhta hai, upar progress dikhti hai. Beech mein <b>Stop</b> kar sakte hain; agli baar "Check unchecked" se wahin se aage.</li>
+          <li>Har item par aapka price aur market ka range (kam se kam – zyada se zyada) dikhta hai. Laal patti = aapka price market se <b>kam</b>, narangi = <b>zyada</b>, hari = range mein.</li>
+          <li>Item par tap karke listings dekhiye: site, price, condition aur link. 🛡 nishaan = woh site search mein sach mein mili; <b>not verified</b> = AI ne bataya par search mein nahi mili, us par bharosa kam kariye.</li>
+          <li>Upar filter: Below market, Above market, In range, No price, No match found, Not checked. Sabse upar aapke aur market ke kul daam ka farak.</li>
+          <li><b>Aapka price khud nahi badalta.</b> Badalna ho to <b>Set price</b> dabaiye (ek baar poochta hai).</li>
+          <li>Ye <b>andaza</b> hai: AI galat item ya purana daam bhi utha sakta hai. Faisla lene se pehle link khol kar dekhiye.</li>
+          <li>Web search ke liye Gemini (Google Search), Claude (web search) ya ChatGPT (web search) mein se kisi ek ki key chahiye. Gemini ke free plan mein search ki roz ki limit kam hoti hai; zyada items ke liye billing chalu karni pad sakti hai. Claude mein har search ka thoda alag kharcha lagta hai.</li>
         </ul>`)}
       ${two(img, 'agent-editor', 'Post designer', `
         <ul>

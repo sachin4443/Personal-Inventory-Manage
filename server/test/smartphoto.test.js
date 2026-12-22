@@ -27,6 +27,13 @@ const ai = http.createServer((req, res) => {
       if (model === 'gemini-3.8-flash') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5, model: gemini-3.8-flash, quota id: GenerateRequestsPerMinutePerProjectPerModel-FreeTier. Please retry in 30s.' } });
       if (model === 'gemini-4-neon') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded, limit: 0, model: gemini-4-neon, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     }
+    if (/google_search/.test(body)) { // market price check (web search)
+      if (/NOMATCH-NOTE/.test(body)) return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ found: false, matches: [], note: 'No listing found.' }) }] } }] });
+      const ans = { found: true, low: 900, high: 1500, typical: 1200, confidence: 'high', note: 'UNC fetches more.',
+        matches: [{ site: 'eBay', title: '10 Rupees 1986 UNC', price: 1200, currency: 'INR', condition: 'UNC', url: 'https://www.ebay.com/itm/123' },
+          { site: 'Made up shop', title: 'Same note', price: 1500, currency: 'INR', condition: 'UNC', url: 'https://made-up.example/x' }] };
+      return send(200, { candidates: [{ content: { parts: [{ text: 'Found these.\n' + JSON.stringify(ans) }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', title: 'ebay.com' } }] } }] });
+    }
     if (/responseModalities/.test(body)) { // AI HD (image model)
       imageCalls.push(req.url);
       if (imageMode === 'zero') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3-pro-image' } });
@@ -318,4 +325,28 @@ test('AI HD: a new display photo from the image model; original kept; undo puts 
   assert.equal(hd2.status, 200);
   assert.equal((await owner.del(`/api/files/${hd2.data.id}`)).status, 200);
   for (const id of [photoId, origId]) assert.equal((await owner.get(`/api/files/${id}`, { raw: true })).status, 404);
+});
+
+test('Market prices: the AI searches other portals; unverified links are marked; the price changes only when asked', async () => {
+  require('../src/services/agent').resetGeminiRest();
+  const it = (await owner.post('/api/items', { name: '10 Rupees 1986 note', salePrice: 700, grade: 'UNC' })).data;
+  const other = (await owner.post('/api/items', { name: 'Rare token NOMATCH-NOTE', salePrice: 50 })).data;
+  let r = await owner.post('/api/agent/price-check/run', { id: it.id });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.equal(r.data.found, true);
+  assert.equal(Number(r.data.typical), 1200);
+  assert.deepEqual(r.data.matches.map((m) => [m.site, m.verified]), [['eBay', true], ['Made up shop', false]]);
+  assert.equal((await owner.get('/api/items/' + it.id)).data.sale_price, 700); // nothing changed by itself
+  r = await owner.post('/api/agent/price-check/run', { id: other.id });
+  assert.equal(r.data.found, false);
+  assert.equal(r.data.typical, null);
+  const list = (await owner.get('/api/agent/price-check')).data.list;
+  const row = list.find((x) => x.id === it.id);
+  assert.equal(Number(row.low), 900);
+  assert.equal(Number(row.high), 1500);
+  assert.equal(list.find((x) => x.id === other.id).found, false);
+  r = await owner.post(`/api/agent/price-check/${it.id}/apply`, { price: 1200 });
+  assert.equal(r.status, 200);
+  assert.equal((await owner.get('/api/items/' + it.id)).data.sale_price, 1200);
+  assert.equal((await owner.post(`/api/agent/price-check/${it.id}/apply`, { price: 0 })).status, 400);
 });

@@ -1481,3 +1481,26 @@ select.ax-input option { color: #111; }
 .t-green { color: #067647; }
 .toasts { bottom: calc(var(--nav-h) + 92px + env(safe-area-inset-bottom)); } /* above the + button */
 @media (min-width: 900px) { .toasts { bottom: 28px; } }
+/* Market prices */
+.chips-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chips-scroll::-webkit-scrollbar { display: none; }
+.chips-scroll .chip { flex: none; }
+.search-row { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 0 12px; }
+.search-row svg { color: var(--muted); flex: none; }
+.search-row input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 11px 0; font-size: 15px; color: var(--text); outline: none; }
+.mt-xs { margin-top: 4px; }
+.price-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; }
+.price-sum > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.price-sum b { font-size: 16px; }
+.price-list { display: flex; flex-direction: column; gap: 10px; }
+.price-card { padding: 0; overflow: hidden; border-left: 4px solid transparent; }
+.price-card.ps-below { border-left-color: var(--red); } .price-card.ps-above { border-left-color: var(--orange); } .price-card.ps-fair { border-left-color: var(--green); }
+.price-head { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 12px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.price-head .thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; overflow: hidden; }
+.price-head .thumb img { width: 100%; height: 100%; object-fit: contain; }
+.price-badge { flex: none; }
+.price-body { padding: 0 12px 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+.price-matches { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.price-matches li { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
+.price-matches svg { vertical-align: -2px; }
+.c-green { background: var(--green-bg); color: var(--green); }

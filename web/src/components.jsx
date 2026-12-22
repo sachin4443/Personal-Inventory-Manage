@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
-  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent, Sparkles, Star
+  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent, Sparkles, Star,
+  TrendingUp
 } from 'lucide-react';
 import { useApp, applyTheme } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
@@ -31,6 +32,7 @@ export function Layout({ children }) {
         <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
         {NAV.slice(0, 4).map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
         {can('manager') && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
+        {can('manager') && <NavLink to="/prices"><TrendingUp size={19} />Market prices</NavLink>}
         <NavLink to="/reminders"><AlarmClock size={19} />Reminders</NavLink>
         <NavLink to="/reports"><BarChart3 size={19} />Reports</NavLink>
         <NavLink to="/expenses"><Wallet size={19} />Expenses</NavLink>

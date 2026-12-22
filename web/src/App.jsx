@@ -22,6 +22,7 @@ import { AllCartsPage, BecomePartnerPage, MyPlanPage } from './pages/Market';
 import { AdminMarket } from './pages/AdminMarket';
 import { OrdersPage, OrderDetail } from './pages/Orders';
 import PublicCatalog from './pages/Public';
+import { PricesPage } from './pages/Prices';
 import { AgentPage, PostEditor, PostDetail, ConnectionsPage, ApprovePostPage, AgentConnectedPage, DescCheckPage } from './pages/Agent';
 import { OffersPage } from './pages/Offers';
 import { InfoPage } from './pages/InfoPages';
@@ -169,6 +170,7 @@ export default function App() {
       <Route path="/agent/new" element={<PostEditor key="new" />} />
       <Route path="/agent/connections" element={<ConnectionsPage />} />
       <Route path="/agent/descriptions" element={<DescCheckPage />} />
+      <Route path="/prices" element={<PricesPage />} />
       <Route path="/agent/:id" element={<PostDetail />} />
       <Route path="/agent/:id/edit" element={<PostEditor />} />
       <Route path="/reports" element={<ReportsPage />} />
