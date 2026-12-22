@@ -188,6 +188,7 @@ test('PIN sign-in: set, wrong PIN, correct PIN, lock after 5 wrong', async () =>
   assert.equal((await owner.post('/api/auth/pin', { pin: '123456' })).status, 400, 'too easy');
   assert.equal((await owner.post('/api/auth/pin', { pin: '4826' })).status, 400, 'a 4-digit PIN is refused');
   assert.equal((await owner.post('/api/auth/pin', { pin: '482613' })).ok, true);
+  await require('../src/db').q("UPDATE sessions SET created_at = now() - interval '1 hour'"); // not just signed in with the email code any more
   assert.equal((await owner.post('/api/auth/pin', { pin: '593172' })).status, 400, 'needs current PIN');
   const c = new Client2(srv.base);
   const w = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '0000' });

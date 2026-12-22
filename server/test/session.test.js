@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, Client2, register } = require('./helpers');
+const { startServer, Client2, register, lastCode } = require('./helpers');
 const db = require('../src/db');
 
 let srv;
@@ -83,4 +83,34 @@ test('profile photo: upload, shown only to signed-in users, remove', async () =>
   const r = await c.del('/api/auth/me/avatar');
   assert.equal(r.data.user.avatar_url, null);
   assert.equal((await c.get(m.data.user.avatar_url, { raw: true })).status, 404);
+});
+
+test('6-digit PINs; an old short PIN asks for a new one; "Forgot PIN" via email code needs no old PIN', async () => {
+  const { c } = await signUp('six@example.com', false);
+  assert.equal((await c.get('/api/auth/me')).data.user.pin_upgrade, false);
+  assert.equal((await c.post('/api/auth/pin', { pin: '4826', currentPin: '482613' })).status, 400, '4 digits refused');
+  // an old 4-digit PIN (made before this change) still signs in, and the app is told to ask for a new one
+  const { hashPin } = require('../src/lib/security');
+  await db.q("UPDATE users SET pin_hash = $1, pin_len = NULL WHERE email = 'six@example.com'", [hashPin('4826')]);
+  const old = new Client2(srv.base);
+  assert.equal((await old.post('/api/auth/pin/login', { email: 'six@example.com', pin: '4826' })).ok, true);
+  assert.equal((await old.get('/api/auth/me')).data.user.pin_upgrade, true);
+  assert.equal((await old.post('/api/auth/pin', { pin: '593172' })).status, 400, 'signed in with the PIN: the old PIN is needed');
+  assert.equal((await old.post('/api/auth/pin', { pin: '593172', currentPin: '4826' })).ok, true);
+  assert.equal((await old.get('/api/auth/me')).data.user.pin_upgrade, false);
+  // forgot PIN: email code, then a new PIN without the old one
+  const f = new Client2(srv.base);
+  await f.post('/api/auth/otp/send', { email: 'six@example.com', purpose: 'login' });
+  assert.equal((await f.post('/api/auth/otp/verify', { email: 'six@example.com', purpose: 'login', code: lastCode(srv.mailer, 'six@example.com') })).ok, true);
+  assert.equal((await f.post('/api/auth/pin', { pin: '718293' })).ok, true);
+  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'six@example.com', pin: '718293' })).ok, true);
+});
+
+test('link previews: every page has the site name, tagline and logo, never the old "Inventory…" text', async () => {
+  for (const p of ['/login', '/', '/partner']) {
+    const html = await (await fetch(srv.base + p)).text();
+    assert.doesNotMatch(html, /Inventory, purchases/);
+    assert.match(html, /property="og:image" content="[^"]+icon-512\.png/);
+    assert.equal((html.match(/name="description"/g) || []).length, 1, p + ': one description');
+  }
 });

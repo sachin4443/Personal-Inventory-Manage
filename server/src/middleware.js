@@ -30,13 +30,13 @@ function loadSession() {
       if (!token || !/^[a-f0-9]{64}$/.test(token)) return next();
       // a session without "Keep me signed in" also ends after idleMinutes without use
       const idle = Math.max(5, Math.min(1440, Number(((await settings.get('auth')) || {}).idleMinutes) || 30));
-      const row = await db.one(`SELECT s.id AS sid, s.last_seen_at, s.expires_at, s.method, s.remember, u.*
+      const row = await db.one(`SELECT s.id AS sid, s.last_seen_at, s.expires_at, s.method, s.remember, s.created_at AS s_created_at, u.*
         FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now() AND (s.remember OR s.last_seen_at > now() - make_interval(mins => $2))`, [sha256(token), idle]);
       if (!row || row.status !== 'active') return next();
-      req.session = { id: row.sid, method: row.method, tokenHash: sha256(token) };
+      req.session = { id: row.sid, method: row.method, createdAt: row.s_created_at, tokenHash: sha256(token) };
       const remember = row.remember;
-      delete row.sid; delete row.pin_hash; delete row.remember;
+      delete row.sid; delete row.pin_hash; delete row.remember; delete row.s_created_at;
       req.user = row;
       if (Date.now() - new Date(row.last_seen_at).getTime() > (remember ? 5 * 60e3 : 60e3)) {
         db.q('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [req.session.id]).catch(() => {});

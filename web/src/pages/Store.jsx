@@ -450,6 +450,17 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
   const similar = items.filter((x) => !(x.id === i.id && x.shop === slug) && x.inStock && (x.category === i.category || !i.category)).slice(0, 8);
   async function shareIt() {
     const text = `${i.name} – ${money(i.price, shop.currency)}`;
+    // send the photo itself with the name, price and link (works without signing in: the shop photos are public)
+    if (i.photos && i.photos[0]) {
+      try {
+        const r = await fetch(photoUrl(slug, i.photos[0], true));
+        if (r.ok) {
+          const blob = await r.blob();
+          const how = await share({ text: `${text}\n${url}`, blob, name: `${(i.code || i.name).replace(/[^\w-]+/g, '_')}.jpg`, target: 'whatsapp' });
+          if (how !== 'copied') return;
+        }
+      } catch { /* fall back to the link: its preview shows the photo */ }
+    }
     if (!isApp() && navigator.share) { try { await navigator.share({ title: i.name, text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     await share({ text: `${text}\n${url}`, target: 'whatsapp' });
   }

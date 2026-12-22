@@ -138,8 +138,12 @@ function createApp(cfg) {
     const s = await settings.all();
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     let html = fs.readFileSync(indexFile, 'utf8');
-    const og = await shopMeta(req.path, s, cfg).catch(() => null);
-    if (og) {
+    // every page gets a link preview (WhatsApp, Facebook…): a product, a shop, or else the site's name, tagline and logo
+    const og = (await shopMeta(req.path, s, cfg).catch(() => null)) || {
+      type: 'website', title: s.branding.appName, url: cfg.publicUrl + req.path,
+      description: s.branding.tagline ? `${s.branding.tagline} – old notes, coins & collectibles` : 'Old notes, coins & collectibles',
+      image: `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}` };
+    {
       const tags = [['og:type', og.type], ['og:site_name', s.branding.appName], ['og:title', og.title], ['og:description', og.description], ['og:url', og.url],
         ['og:image', og.image], ['og:image:secure_url', og.image && og.image.startsWith('https') ? og.image : null], ['twitter:card', og.image ? 'summary_large_image' : 'summary']]
         .filter(([, val]) => val).map(([k, val]) => `<meta property="${k}" content="${esc(val)}">`).join('');
@@ -174,7 +178,7 @@ function createApp(cfg) {
 async function shopMeta(p, s, cfg) {
   let m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15}))?\/?$/.exec(p);
   if (!m && p === '/' && (await settings.get('market')).enabled !== false && (await settings.get('site')).storefront !== false) {
-    return { type: 'website', title: s.branding.appName, description: s.branding.tagline || `Shop online at ${s.branding.appName}`, url: cfg.publicUrl + '/',
+    return { type: 'website', title: s.branding.appName, description: s.branding.tagline ? `${s.branding.tagline} – old notes, coins & collectibles` : `Shop online at ${s.branding.appName}`, url: cfg.publicUrl + '/',
       image: `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}` };
   }
   if (!m && p === '/') {

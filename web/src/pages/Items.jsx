@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2 } from 'lucide-react';
+import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2 } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
-import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile } from '../components';
+import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, smartPhotoFile, resizeImage } from '../components';
 import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, Switch, useAction } from '../ui';
 import { money, qty, date, today } from '../format';
 import { copyText, share, saveFile } from '../native';
@@ -332,6 +332,10 @@ export function ItemForm() {
     <Layout>
       <TopBar title={isNew ? 'Add Item' : 'Edit Item'} back />
       <form className="page narrow" onSubmit={save}>
+        <SmartListing isNew={isNew} itemId={id} cats={cats}
+          onPhoto={(file) => setPhotos((ps) => [...ps, { file, url: URL.createObjectURL(file) }].slice(0, 10))}
+          onFill={(x) => { setF((p) => { const n = { ...p }; for (const [k, val] of Object.entries(x)) if (val && !String(p[k] || '').trim()) n[k] = val; return n; }); setNumis(true); }} />
+
         <div className="card pad">
           <Input label={numis ? 'Item name (empty = made from the details)' : 'Item name *'} value={f.name} onChange={set('name')} required={!numis || !f.denomination} maxLength={150} autoFocus={isNew && !numis} placeholder={numis && autoName ? autoName : 'e.g. 10 Rupees note 1986'} />
           <div className="row2">
@@ -399,7 +403,13 @@ export function ItemForm() {
               ))}
               <button type="button" className="g add" style={{ width: 72, height: 72 }} onClick={() => photoRef.current.click()}><Camera size={20} />Add</button>
             </div>
-            <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={(e) => { const add = Array.from(e.target.files).slice(0, 10 - photos.length).map((file) => ({ file, url: URL.createObjectURL(file) })); setPhotos([...photos, ...add]); e.target.value = ''; }} />
+            <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={async (e) => {
+              const picked = Array.from(e.target.files).slice(0, 10 - photos.length); e.target.value = '';
+              const add = [];
+              for (const file of picked) { try { const s = await smartPhotoFile(file); add.push({ file: s, url: URL.createObjectURL(s) }); } catch (err) { toast(`${file.name}: ${err.message}`, 'err'); } }
+              setPhotos((ps) => [...ps, ...add]);
+            }} />
+            <p className="small t-muted" style={{ margin: '8px 0 0' }}>Photos are checked and adjusted automatically (at least 400×400 px; plain background around the item is trimmed).</p>
           </div>
         )}
         <div className="sticky-bar">
@@ -408,6 +418,56 @@ export function ItemForm() {
         </div>
       </form>
     </Layout>
+  );
+}
+
+/* ---------------- 369numis AI Smart Listing ---------------- */
+function SmartListing({ isNew, itemId, cats, onPhoto, onFill }) {
+  const toast = useToast();
+  const ref = useRef(null);
+  const [state, setState] = useState({ step: '', msg: '', by: '', suggest: '' });
+  const [preview, setPreview] = useState('');
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  async function pick(file) {
+    if (!file) return;
+    let adj;
+    setState({ step: 'check', msg: 'Checking and adjusting the photo…' });
+    try { adj = await smartPhotoFile(file); } catch (e) { setState({ step: 'error', msg: e.message }); toast(e.message, 'err'); return; }
+    setPreview(URL.createObjectURL(adj));
+    // keep the photo with the item
+    try {
+      if (isNew) onPhoto(adj);
+      else await uploadFile({ file: adj, ownerType: 'item', ownerId: itemId, kind: 'photo' });
+    } catch (e) { toast(e, 'err'); }
+    setState({ step: 'ai', msg: `Photo ready${adj.smart?.trimmed ? ' (background trimmed)' : ''} · AI is reading the details…` });
+    try {
+      const small = await resizeImage(adj, 1024, 0.85);
+      const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(small); });
+      const r = await post('/items/ai-listing', { mime: 'image/jpeg', image: b64 });
+      onFill(r.fields);
+      setState({ step: 'done', by: r.by, msg: `Details filled by ${r.by} · ${r.confidence} confidence – please check before saving.`, suggest: r.fields.categoryName || '' });
+    } catch (e) {
+      setState({ step: 'error', msg: (e.message || String(e)) + ' The photo is kept; fill the details yourself.' });
+    }
+  }
+  async function addCategory() {
+    try { const c = await post('/categories', { name: state.suggest }); await cats.reload(); onFill({ categoryId: c.id }); setState((s) => ({ ...s, suggest: '' })); toast(`Category “${c.name}” added`, 'ok'); } catch (e) { toast(e, 'err'); }
+  }
+  const busy = state.step === 'check' || state.step === 'ai';
+  return (
+    <div className="card pad ai-smart mb">
+      <div className="ai-smart-row">
+        <div className="ai-smart-ico">{preview ? <img src={preview} alt="" /> : <Sparkles size={22} />}</div>
+        <div className="ai-smart-txt">
+          <b>369numis AI Smart Listing</b>
+          <small>Add a photo – it is adjusted automatically and AI fills in the details.</small>
+        </div>
+        <button type="button" className="btn small ai-smart-btn" disabled={busy} onClick={() => ref.current.click()}>{busy ? <span className="spin sm" /> : <Wand2 size={16} />}{busy ? 'Working…' : preview ? 'Another photo' : 'Photo'}</button>
+      </div>
+      {state.msg && <p className={'ai-smart-msg ' + state.step} role="status">{state.msg}</p>}
+      {state.suggest && <button type="button" className="mini-btn" onClick={addCategory}><Plus size={14} />AI suggests category “{state.suggest}” – add it</button>}
+      <input ref={ref} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; pick(f); }} />
+    </div>
   );
 }
 

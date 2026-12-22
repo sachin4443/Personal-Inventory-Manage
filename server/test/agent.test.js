@@ -37,6 +37,9 @@ const graph = http.createServer((req, res) => {
     if (/^\/v1beta\/models\/[^/]+:generateContent$/.test(u.pathname)) {
       aiCalls.push({ who: 'gemini', path: u.pathname, key: req.headers['x-goog-api-key'], body: JSON.parse(body.toString()) });
       if (fake.gemini === 'quota') return send(429, { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } });
+      if (/inline_data/.test(body.toString())) {
+        return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ name: '10 Rupees 1986 Banknote', category: 'banknote', subcategory: 'Republic India', region: 'indian', country: 'India', denomination: '10 Rupees', yearSeries: '1986', governor: 'R.N. Malhotra', serialNo: '', grade: 'unc', metal: '', description: 'An Indian 10 Rupees note.', confidence: 'High' }) }] } }] });
+      }
       return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ headline: 'Gemini headline', caption: 'Written by Gemini', hashtags: ['coins'] }) }] } }] });
     }
     if (u.pathname === '/v1/chat/completions') {
@@ -361,4 +364,39 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   assert.equal(w.source, 'template');
   assert.equal(w.warning, undefined, 'no AI set up: no warning');
   assert.equal((await owner.get('/api/agent/status')).data.ai.configured, false);
+});
+
+test('AI Smart Listing: product details from a photo', async () => {
+  const img = Buffer.alloc(3000, 9).toString('base64');
+  // no AI key: a clear message
+  await owner.put('/api/admin/agent', { clearGeminiKey: true, clearOpenaiKey: true, clearKey: true });
+  let r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: img });
+  assert.equal(r.status, 400);
+  assert.match(r.error.message, /needs an AI key/);
+  // bad input
+  assert.equal((await owner.post('/api/items/ai-listing', { mime: 'image/gif', image: img })).status, 400);
+  assert.equal((await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: 'abc' })).status, 400);
+  // Gemini reads the photo; category, sub category, grade, region and governor are matched to the shop's own lists
+  const cat = (await owner.post('/api/categories', { name: 'Banknote' })).data;
+  const sub = (await owner.post('/api/categories', { name: 'Republic India', parentId: cat.id })).data;
+  fake.gemini = 'ok';
+  await owner.put('/api/admin/agent', { geminiKey: 'AIzaSy' + 'g'.repeat(33), geminiModel: 'gemini-2.5-flash', order: ['gemini', 'openai', 'claude'] });
+  aiCalls.length = 0;
+  r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: img });
+  assert.equal(r.status, 200, JSON.stringify(r.error));
+  const f = r.data.fields;
+  assert.equal(f.categoryId, cat.id);
+  assert.equal(f.subcategoryId, sub.id);
+  assert.equal(f.grade, 'UNC');
+  assert.equal(f.region, 'Indian');
+  assert.equal(f.governor, 'R.N. Malhotra');
+  assert.equal(f.denomination, '10 Rupees');
+  assert.equal(r.data.confidence, 'high');
+  assert.match(r.data.by, /Gemini/);
+  const sent = aiCalls.find((c) => c.who === 'gemini' && c.body);
+  assert.equal(sent.body.contents[0].parts[0].inline_data.data, img, 'the photo is sent to the AI');
+  assert.match(JSON.stringify(sent.body), /Republic India/, 'the shop\'s categories are in the prompt');
+  // staff of another shop cannot use it without a business
+  assert.equal((await new Client2(srv.base).post('/api/items/ai-listing', { mime: 'image/jpeg', image: img })).status, 401);
+  await owner.put('/api/admin/agent', { clearGeminiKey: true });
 });

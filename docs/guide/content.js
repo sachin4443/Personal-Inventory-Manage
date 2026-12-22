@@ -80,7 +80,16 @@ exports.SECTIONS = [
           <li><b>Item code</b> khaali chhodiye – apne aap banega, aapki sheet ke niyam se: Banknote+Indian = <b>IND-000001</b>, Coin+Indian = <b>INC-000001</b>, Foreign note = <b>FOR-…</b>, Foreign coin = <b>FOC-…</b>, British India = <b>INB / INBC</b>, Princely coin = <b>INPC</b>, Set = <b>PIC / FIC</b>, Other = <b>OI / OBI / OPS / OF</b>.</li>
           <li>Cost price, sale price, opening stock (qty) aur location (Album 3, Page 2) bhariye.</li>
           <li>Neeche <b>Photos</b> mein ek saath kai photo chuniye (2–5 ya 10 tak), phir <b>Save item</b>.</li>
-        </ol>`)}
+        </ol>
+        <p><b>✨ 369numis AI Smart Listing</b> (Add Item ke sabse upar):</p>
+        <ul>
+          <li><b>Photo</b> dabaiye aur note / coin ki photo lijiye ya chuniye.</li>
+          <li>Photo apne aap jaanchi jaati hai: kam se kam <b>400×400 px</b> honi chahiye, warna saaf error aata hai (jaise "This photo is too small (220×160 px)"). Bahut lambi-patli photo bhi mana hai.</li>
+          <li>Item ke aas-paas ka saada background apne aap kaat diya jaata hai, aur photo shop ke liye sahi size (1600 px tak) mein save hoti hai. Ye niyam har jagah lagta hai jahan item ki photo daalte hain.</li>
+          <li>Phir AI photo dekh kar <b>naam, category, sub category, region, country, denomination, year, governor, serial no., grade aur description</b> bhar deta hai. Sirf khaali boxes bharta hai; aapka likha nahi badalta. Category aapki apni list se hi chunta hai; nayi lage to "AI suggests category … – add it" button aata hai.</li>
+          <li>AI ki baat zaroor check kariye, phir <b>Save item</b>. Price AI nahi bharta.</li>
+          <li>Iske liye Admin → AI Agent mein Claude, Gemini ya ChatGPT mein se kisi ek ki key honi chahiye. Ek fail ho to agla apne aap try hota hai.</li>
+        </ul>`)}
       ${two(img, 'item-detail', 'Item page', `
         <h3>Item page</h3>
         <ul>

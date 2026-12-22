@@ -496,7 +496,140 @@ async function runDue() {
   }
 }
 
+
+/* ------------------------------------------------------------------ AI Smart Listing: product details from a photo */
+
+const LISTING_FIELDS = {
+  name: 'Short item name, e.g. "10 Rupees 1986 Banknote" or "1 Rupee 1918 George V Silver Coin"',
+  category: 'One of the given categories, exactly as written, or "" if none fits',
+  subcategory: 'One of the given sub categories of that category, exactly as written, or ""',
+  region: 'One of the given regions, or ""',
+  country: 'Issuing country, e.g. "India"',
+  denomination: 'Face value, e.g. "10 Rupees", "1 Anna"',
+  yearSeries: 'Year or series printed on the item, or ""',
+  governor: 'For Indian banknotes: the signing RBI governor, one of the given names, or ""',
+  serialNo: 'The serial number exactly as printed, or ""',
+  grade: 'Visible condition, one of the given grades, or ""',
+  metal: 'For coins: the metal if clear (Silver, Copper, Nickel…), or ""',
+  description: 'Two or three plain sentences for buyers: what it is, notable features, condition. No price, no hype.',
+  confidence: 'high, medium or low: how sure you are about the identification'
+};
+const LISTING_SCHEMA = {
+  type: 'object',
+  properties: Object.fromEntries(Object.entries(LISTING_FIELDS).map(([k, d]) => [k, { type: 'string', description: d }])),
+  required: Object.keys(LISTING_FIELDS),
+  additionalProperties: false
+};
+
+/** Calls one service with a picture; returns parsed JSON. */
+async function visionCall(p, system, prompt, image) {
+  const name = PROVIDERS[p.id].name;
+  const ask = prompt + '\nAnswer only with one JSON object with these keys: ' + Object.keys(LISTING_FIELDS).join(', ') + '.';
+  let text = '';
+  try {
+    if (p.id === 'claude') {
+      let res;
+      try {
+        res = await claudeFactory(p.key).beta.messages.create({
+          model: p.model,
+          max_tokens: 4000,
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          output_config: { effort: p.effort, format: { type: 'json_schema', schema: LISTING_SCHEMA } },
+          system,
+          messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.base64 } },
+            { type: 'text', text: prompt }
+          ] }]
+        });
+      } catch (e) {
+        if (e instanceof Anthropic.APIError) { const err = new Error(e.message); err.status = e.status; throw err; }
+        throw new Error('could not reach the service (' + String(e.message || e).slice(0, 120) + ')');
+      }
+      if (res.stop_reason === 'refusal') throw new Error('declined to read this photo');
+      text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+    } else if (p.id === 'gemini') {
+      const head = { 'x-goog-api-key': p.key };
+      const once = async (model) => {
+        try {
+          const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(model)}:generateContent`, head, {
+            systemInstruction: { parts: [{ text: system }] },
+            contents: [{ role: 'user', parts: [{ inline_data: { mime_type: image.mime, data: image.base64 } }, { text: ask }] }],
+            generationConfig: { responseMimeType: 'application/json' }
+          });
+          const c = (j.candidates || [])[0];
+          if (!c) throw new Error('empty answer');
+          return ((c.content && c.content.parts) || []).map((x) => x.text || '').join('');
+        } catch (e) {
+          if (e.status !== 404 && !(e.status === 400 && /not supported|unsupported/i.test(e.message))) throw e;
+          const j = await postJson(`${cfg.geminiBase}/v1beta/interactions`, head, {
+            model, system_instruction: system, store: false,
+            input: [{ type: 'image', data: image.base64, mime_type: image.mime }, { type: 'text', text: ask }]
+          });
+          if (j.status === 'failed') throw new Error((j.error && j.error.message) || 'could not read the photo');
+          return interactionText(j);
+        }
+      };
+      try { text = await once(p.model); } catch (e) {
+        if (e.status !== 404) throw e;
+        let done = false;
+        for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model)) {
+          try { text = await once(m); done = true; await settings.set('ai', { geminiModel: m }).catch(() => {}); break; } catch (e2) { if (e2.status === 404) continue; throw e2; }
+        }
+        if (!done) throw e;
+      }
+    } else if (p.id === 'openai') {
+      const j = await postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
+        model: p.model,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } }] }
+        ]
+      });
+      text = (((j.choices || [])[0] || {}).message || {}).content || '';
+    }
+  } catch (e) { throw new Error(aiError(name, e.status, e.message).replace('could not write the post', 'could not read the photo')); }
+  const m = /\{[\s\S]*\}/.exec(text);
+  try { return JSON.parse(m ? m[0] : text); } catch (e) { throw new Error(`${name}: unexpected answer, try again.`); }
+}
+
+/**
+ * Looks at a product photo and suggests the listing details.
+ * lists: { categories: [{name, subs: [..]}], regions, grades, governors }. Returns { fields, by, tried }.
+ */
+async function analyzeItemPhoto(image, lists) {
+  const conf = await aiConfig();
+  if (!conf.providers.length) {
+    const err = new Error('AI Smart Listing needs an AI key (Claude, Gemini or ChatGPT): ask the admin to add one in Admin → AI Agent.');
+    err.noKey = true; throw err;
+  }
+  const cats = (lists.categories || []).map((c) => `${c.name}${c.subs && c.subs.length ? ' (sub categories: ' + c.subs.join(', ') + ')' : ''}`).join('; ');
+  const system = 'You are an expert numismatist cataloguing banknotes, coins and collectibles for an Indian online shop. '
+    + 'Read only what is visible in the photo; never invent a serial number, year or signature you cannot read – leave the field empty instead.';
+  const prompt = [
+    'Identify the item in this photo and fill in its listing details.',
+    `Categories: ${cats || 'none set – leave category empty'}.`,
+    `Regions: ${(lists.regions || []).join(', ')}.`,
+    `Grades: ${(lists.grades || []).join(', ')}.`,
+    `RBI governors: ${(lists.governors || []).join(', ')}.`,
+    'Use English. Keep empty strings for anything you cannot see or are unsure about.'
+  ].join('\n');
+  const tried = [];
+  for (const p of conf.providers) {
+    try {
+      const out = await visionCall(p, system, prompt, image);
+      const fields = {};
+      for (const k of Object.keys(LISTING_FIELDS)) fields[k] = String(out[k] == null ? '' : out[k]).trim().slice(0, k === 'description' ? 1500 : 150);
+      return { fields, by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : ''), tried };
+    } catch (e) { tried.push(e.message); }
+  }
+  const err = new Error(tried.join(' · ') || 'The AI could not read this photo.');
+  throw err;
+}
+
 module.exports = {
+  analyzeItemPhoto,
   publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };

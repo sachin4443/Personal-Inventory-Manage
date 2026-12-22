@@ -78,8 +78,8 @@ function Keypad({ onDigit, onBack, left, disabled }) {
   );
 }
 
-// new PINs are 6 digits; a phone that last signed in with an older, shorter PIN still unlocks with it (then asks for a new one)
-const pinGoal = (want) => (want >= 4 && want < 6 ? want : 6);
+// PINs are 6 digits (an old 4-digit PIN: "Forgot PIN?" → email code → set a new 6-digit one)
+const pinGoal = () => 6;
 
 export default function Login() {
   const { settings, acceptMe } = useApp();
@@ -125,7 +125,7 @@ export default function Login() {
   });
   const verify = (c = code) => run(async () => { done(await post('/auth/otp/verify', { email, purpose, code: c })); });
   const pinLogin = (p = pin) => run(async () => {
-    try { const m = await post('/auth/pin/login', { email, pin: p }); lsSet('sh_pin_len', String(p.length)); if (p.length < 6) lsSet('sh_pin6', '1'); done(m); } catch (e) { setPin(''); throw e; }
+    try { const m = await post('/auth/pin/login', { email, pin: p }); try { localStorage.removeItem('sh_pin6'); } catch { /* ignore */ } done(m); } catch (e) { setPin(''); throw e; }
   });
   // the PIN goes straight into the dots: number pad on the screen, or the keyboard
   useEffect(() => {
@@ -210,7 +210,7 @@ export default function Login() {
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
           left={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
         <div className="ax-pin-under">
-          <button type="button" className="hl" onClick={() => { setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>Forgot PIN? Use Email OTP</button>
+          <button type="button" className="hl" onClick={() => { lsSet('sh_pin6', 'otp'); setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>Forgot PIN? Use Email OTP</button>
           {quick && <KeepSignedIn compact />}
         </div>
       </Screen>

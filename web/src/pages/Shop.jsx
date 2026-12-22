@@ -101,10 +101,10 @@ export function CustomerSignIn({ note, startEmail }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (startEmail) setEmail(startEmail); }, [startEmail]);
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); } };
-  const pinLogin = () => run(async () => { try { const m = await post('/auth/pin/login', { email, pin }); if (pin.length < 6) { try { localStorage.setItem('sh_pin6', '1'); } catch { /* private mode */ } } acceptMe(m); } catch (e) { setPin(''); throw e; } });
+  const pinLogin = () => run(async () => { try { const m = await post('/auth/pin/login', { email, pin }); acceptMe(m); } catch (e) { setPin(''); throw e; } });
   const [to, setTo] = useState('');
   const sendCode = () => run(async () => { const r = await post('/auth/otp/send', { email, purpose: 'login' }); setTo(r.to || email); setSent(true); setCode(''); toast(`Code sent to ${r.to || email}`, 'ok'); });
-  const verify = (c = code) => run(async () => { acceptMe(await post('/auth/otp/verify', { email, purpose: 'login', code: c })); });
+  const verify = (c = code) => run(async () => { const m = await post('/auth/otp/verify', { email, purpose: 'login', code: c }); if (m.user?.has_pin) { try { localStorage.setItem('sh_pin6', 'otp'); } catch { /* ignore */ } } acceptMe(m); });
   if (mode === 'code') {
     return (
       <div>
@@ -120,9 +120,9 @@ export function CustomerSignIn({ note, startEmail }) {
     <form onSubmit={(e) => { e.preventDefault(); pinLogin(); }}>
       {note && <div className="muted-box small mb">{note}</div>}
       <Input label="Email or username" type="text" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value.trim())} required autoComplete="username" />
-      <Input label="PIN" type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-      <Btn className="block" busy={busy} type="submit" disabled={!okLogin(email) || pin.length < 4}><KeyRound size={17} />Sign in</Btn>
-      <button type="button" className="btn ghost block mt" disabled={!okLogin(email) || busy} onClick={() => { setMode('code'); sendCode(); }}><Mail size={16} />No PIN? Get a code by email</button>
+      <Input label="6-digit PIN" type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+      <Btn className="block" busy={busy} type="submit" disabled={!okLogin(email) || pin.length !== 6}><KeyRound size={17} />Sign in</Btn>
+      <button type="button" className="btn ghost block mt" disabled={!okLogin(email) || busy} onClick={() => { setMode('code'); sendCode(); }}><Mail size={16} />No PIN / old 4-digit PIN? Get a code by email</button>
     </form>
   );
 }

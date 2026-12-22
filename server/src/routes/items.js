@@ -193,6 +193,38 @@ module.exports = function itemRoutes() {
     return { ...item, files: photos, ledger, used_in_bills: used.n };
   }));
 
+  // 369numis AI Smart Listing: the details of a product from its photo (a small JPEG, base64)
+  r.post('/ai-listing', requireBiz('staff'), h(async (req) => {
+    require('../middleware').limit(req, 'ai-listing:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const mime = String(req.body.mime || 'image/jpeg');
+    const base64 = String(req.body.image || '').replace(/^data:[^,]*,/, '');
+    if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw bad('Use a JPG, PNG or WebP photo.');
+    if (base64.length < 2000 || base64.length > 1_800_000 || !/^[A-Za-z0-9+/=]+$/.test(base64)) throw bad('The photo could not be read. Try another one.');
+    const rows = await db.many('SELECT id, name, parent_id FROM categories WHERE business_id = $1 ORDER BY name', [req.biz.id]);
+    const tops = rows.filter((c) => !c.parent_id);
+    const categories = tops.map((c) => ({ id: c.id, name: c.name, subs: rows.filter((x) => x.parent_id === c.id).map((x) => x.name) }));
+    let out;
+    try {
+      out = await require('../services/agent').analyzeItemPhoto({ mime, base64 }, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) });
+    } catch (e) { throw bad(e.message); }
+    const f = out.fields;
+    const low = (x) => String(x || '').toLowerCase().trim();
+    const cat = tops.find((c) => low(c.name) === low(f.category));
+    const sub = cat && rows.find((x) => x.parent_id === cat.id && low(x.name) === low(f.subcategory));
+    const pick = (list, val) => { const c = numis.canon(list, val); return list.includes(c) ? c : ''; };
+    await activity.log(req, 'item.ai_listing', f.name, out.by, null);
+    return {
+      by: out.by,
+      confidence: ['high', 'medium', 'low'].includes(low(f.confidence)) ? low(f.confidence) : 'medium',
+      fields: {
+        name: f.name, categoryId: cat ? cat.id : '', subcategoryId: sub ? sub.id : '', categoryName: cat ? '' : f.category,
+        region: pick(numis.REGIONS, f.region), country: f.country, denomination: f.denomination, yearSeries: f.yearSeries,
+        governor: pick(numis.GOVERNORS, f.governor), serialNo: f.serialNo, grade: pick(numis.GRADES, f.grade),
+        description: [f.description, f.metal && !low(f.description).includes(low(f.metal)) ? `Metal: ${f.metal}.` : ''].filter(Boolean).join(' ')
+      }
+    };
+  }));
+
   r.post('/', requireBiz('staff'), h(async (req) => {
     const id = await db.tx((c) => createItem(c, req.biz.id, req.user.id, req.body));
     await activity.log(req, 'item.create', String(id), req.body.name);

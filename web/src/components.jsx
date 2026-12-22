@@ -194,9 +194,10 @@ export function loadImage(file) {
   });
 }
 export async function resizeImage(fileOrImg, max, quality = 0.82, type = 'image/jpeg') {
-  const img = fileOrImg instanceof HTMLImageElement ? fileOrImg : await loadImage(fileOrImg);
-  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-  const w = Math.max(1, Math.round(img.naturalWidth * scale)); const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const img = (fileOrImg instanceof HTMLImageElement || fileOrImg instanceof HTMLCanvasElement) ? fileOrImg : await loadImage(fileOrImg);
+  const iw = img.naturalWidth || img.width; const ih = img.naturalHeight || img.height;
+  const scale = Math.min(1, max / Math.max(iw, ih));
+  const w = Math.max(1, Math.round(iw * scale)); const h = Math.max(1, Math.round(ih * scale));
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d');
   if (type === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
@@ -204,12 +205,65 @@ export async function resizeImage(fileOrImg, max, quality = 0.82, type = 'image/
   return new Promise((resolve) => c.toBlob((b) => resolve(b), type, quality));
 }
 
+/* ---------------- 369numis AI Smart Listing: photo check + automatic adjustment ---------------- */
+export const PHOTO_MIN = 400;
+/**
+ * Checks a product photo (big enough, not a thin strip) and adjusts it for the shop:
+ * a plain background border around the item is trimmed (with a little margin). Throws Error(message) when it is not usable.
+ * Returns { image (canvas or img), width, height, trimmed }.
+ */
+export async function smartPhoto(file, { min = PHOTO_MIN } = {}) {
+  if (file && file.type && !/^image\//.test(file.type)) throw new Error('This file is not a photo.');
+  const img = await loadImage(file);
+  const W = img.naturalWidth; const H = img.naturalHeight;
+  if (Math.min(W, H) < min) throw new Error(`This photo is too small (${W}×${H} px). Use a clear photo of at least ${min}×${min} px.`);
+  if (Math.max(W, H) / Math.min(W, H) > 4) throw new Error(`This photo is too long and thin (${W}×${H} px). Take it closer to the item.`);
+  // find the item on a plain background, on a small copy
+  const k = Math.min(1, 240 / Math.max(W, H)); const w = Math.max(1, Math.round(W * k)); const h = Math.max(1, Math.round(H * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, w, h);
+  let box = null;
+  try {
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const px = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+    const corners = [px(1, 1), px(w - 2, 1), px(1, h - 2), px(w - 2, h - 2)];
+    const bg = [0, 1, 2].map((n) => corners.reduce((t, q) => t + q[n], 0) / 4);
+    const diff = (q) => Math.abs(q[0] - bg[0]) + Math.abs(q[1] - bg[1]) + Math.abs(q[2] - bg[2]);
+    if (corners.every((q) => diff(q) < 45)) { // the four corners share one plain colour
+      const TOL = 60;
+      const rowHas = (y) => { let n = 0; for (let x = 0; x < w; x++) if (diff(px(x, y)) > TOL) n++; return n > w * 0.01; };
+      const colHas = (x) => { let n = 0; for (let y = 0; y < h; y++) if (diff(px(x, y)) > TOL) n++; return n > h * 0.01; };
+      let t = 0; let b = h - 1; let l = 0; let r = w - 1;
+      while (t < b && !rowHas(t)) t++; while (b > t && !rowHas(b)) b--;
+      while (l < r && !colHas(l)) l++; while (r > l && !colHas(r)) r--;
+      const bw = r - l + 1; const bh = b - t + 1;
+      if (bw * bh > w * h * 0.12 && bw * bh < w * h * 0.85) {
+        const pad = Math.round(Math.max(bw, bh) * 0.05);
+        l = Math.max(0, l - pad); t = Math.max(0, t - pad); r = Math.min(w - 1, r + pad); b = Math.min(h - 1, b + pad);
+        box = { x: Math.round(l / k), y: Math.round(t / k), w: Math.round((r - l + 1) / k), h: Math.round((b - t + 1) / k) };
+      }
+    }
+  } catch { /* the photo cannot be read pixel by pixel: keep it as it is */ }
+  if (!box || Math.min(box.w, box.h) < min * 0.75) return { image: img, width: W, height: H, trimmed: false };
+  const out = document.createElement('canvas'); out.width = box.w; out.height = box.h;
+  out.getContext('2d').drawImage(img, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  return { image: out, width: box.w, height: box.h, trimmed: true };
+}
+/** The adjusted photo as a JPEG file (max 1600 px), ready to keep or upload. */
+export async function smartPhotoFile(file) {
+  const r = await smartPhoto(file);
+  const blob = await resizeImage(r.image, 1600, 0.85);
+  const name = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+  return Object.assign(new File([blob], name, { type: 'image/jpeg' }), { smart: r });
+}
+
 /** Uploads one picked file (photo → compressed + thumbnail; PDF as is). */
 export async function uploadFile({ file, ownerType, ownerId, kind }) {
   const fd = new FormData();
   fd.append('ownerType', ownerType); fd.append('ownerId', String(ownerId)); fd.append('kind', kind);
   if (/^image\//.test(file.type) && !/gif/.test(file.type)) {
-    const img = await loadImage(file);
+    // product photos: checked and adjusted first (369numis AI Smart Listing)
+    const img = ownerType === 'item' && kind === 'photo' && !file.smart ? (await smartPhoto(file)).image : await loadImage(file);
     const big = await resizeImage(img, 1600, 0.82);
     const small = await resizeImage(img, 360, 0.75);
     const base = (file.name || 'photo').replace(/\.[^.]+$/, '');

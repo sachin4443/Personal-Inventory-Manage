@@ -1370,3 +1370,16 @@ select.ax-input option { color: #111; }
 .keep-signed.compact input { width: 16px; height: 16px; margin: 0; }
 .ax-dots + .ax-hint { margin-bottom: 2px; }
 @media (max-height: 760px) { .ax-keys { gap: 10px 22px; margin-top: 12px; } .ax-keys button { width: 60px; height: 60px; } }
+/* 369numis AI Smart Listing */
+.ai-smart { background: linear-gradient(120deg, rgba(255, 138, 31, .08), rgba(224, 69, 123, .08) 50%, rgba(124, 92, 255, .1)); border: 1px solid rgba(124, 92, 255, .25); }
+.ai-smart-row { display: flex; align-items: center; gap: 12px; }
+.ai-smart-ico { width: 48px; height: 48px; border-radius: 14px; flex: 0 0 48px; display: grid; place-items: center; color: #fff; overflow: hidden;
+  background: linear-gradient(135deg, #FF8A1F, #E0457B 55%, #7C5CFF); box-shadow: 0 6px 16px rgba(124, 92, 255, .3); }
+.ai-smart-ico img { width: 100%; height: 100%; object-fit: cover; }
+.ai-smart-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-smart-txt b { font-size: 15px; } .ai-smart-txt small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.ai-smart-btn { background: linear-gradient(110deg, #FF8A1F, #E0457B 55%, #7C5CFF) !important; color: #fff !important; border: 0 !important; gap: 6px; white-space: nowrap; }
+.ai-smart-msg { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.ai-smart-msg.done { color: var(--green, #15803d); font-weight: 600; } .ai-smart-msg.error { color: var(--red, #dc2626); }
+.spin.sm { width: 14px; height: 14px; border-width: 2px; }
+@media (max-width: 480px) { .ai-smart-row { flex-wrap: wrap; } .ai-smart-txt { flex: 1 1 calc(100% - 60px); } .ai-smart-btn { width: 100%; justify-content: center; } }

@@ -20,8 +20,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   ws.addRow(['', 'Banknote', 'Indian', 'India', '10 Rupees', '1986-1990', 'R.N. Malhotra', '78A 000786', '786', 'UNC', 1, 120, 350, 'Album 3', 'IND-000001.jpg', '']);
   ws.addRow(['', 'Coin', 'Indian', 'India', '1 Rupee', '1985', '', '', '', 'XF', 5, 15, 40, 'Box 1', '', '']);
   const xlsx = path.join(tmp, 'stock.xlsx'); fs.writeFileSync(xlsx, Buffer.from(await wb.xlsx.writeBuffer()));
-  const img1 = path.join(tmp, 'IND-000001.png'); fs.writeFileSync(img1, PNG);
-  const img2 = path.join(tmp, 'IND-000001_2.png'); fs.writeFileSync(img2, PNG);
+  const img1 = path.join(tmp, 'IND-000001.png'); fs.writeFileSync(img1, require('./photo').bigPhoto());
+  const img2 = path.join(tmp, 'IND-000001_2.png'); fs.writeFileSync(img2, require('./photo').bigPhoto(520, 640, [40, 60, 120]));
 
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 400, height: 860 } });

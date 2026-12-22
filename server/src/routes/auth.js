@@ -58,7 +58,7 @@ module.exports = function authRoutes(cfg) {
   }
 
   async function me(userId) {
-    const u = await db.one('SELECT id, email, username, avatar_version, name, phone, address, is_admin, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, created_at FROM users WHERE id = $1', [userId]);
+    const u = await db.one('SELECT id, email, username, avatar_version, name, phone, address, is_admin, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, (pin_hash IS NOT NULL AND pin_len < 6) AS pin_upgrade, created_at FROM users WHERE id = $1', [userId]);
     const businesses = await biz.membershipsOf(userId);
     const current = businesses.find((b) => b.id === u.current_business_id) || businesses[0] || null;
     const devices = await db.many('SELECT id, kind, name, created_at, last_used_at FROM auth_devices WHERE user_id = $1 ORDER BY id', [userId]);
@@ -187,7 +187,7 @@ module.exports = function authRoutes(cfg) {
     const user = await db.tx(async (c) => {
       if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email already has an account. Sign in with your PIN or an email code.');
       if (Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw forbidden('The site is not set up yet.');
-      return c.one(`INSERT INTO users(email, name, phone, address, pin_hash, is_admin, account_type) VALUES ($1,$2,$3,$4,$5,false,'customer') RETURNING *`,
+      return c.one(`INSERT INTO users(email, name, phone, address, pin_hash, pin_len, is_admin, account_type) VALUES ($1,$2,$3,$4,$5,CASE WHEN $5::text IS NULL THEN NULL ELSE 6 END,false,'customer') RETURNING *`,
         [email, name, phone, address, pin ? hashPin(pin) : null]);
     });
     await activity.log({ ...req, user }, 'auth.register', email, 'shop customer, no email code', null);
@@ -211,17 +211,19 @@ module.exports = function authRoutes(cfg) {
       await activity.log({ ...req, user }, 'auth.pin.failed', email, '', null);
       throw bad(failed >= 5 ? 'Too many wrong PINs. PIN sign-in is locked for 15 minutes.' : `Wrong PIN. ${5 - failed} attempt(s) left.`);
     }
-    await db.q('UPDATE users SET pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [user.id]);
+    await db.q('UPDATE users SET pin_failed = 0, pin_locked_until = NULL, pin_len = $2 WHERE id = $1', [user.id, pin.length]);
     return startSession(req, res, user, 'pin');
   }));
 
   r.post('/pin', requireAuth, h(async (req) => {
     const pin = checkPin(String(req.body.pin || ''));
     const u = await db.one('SELECT pin_hash FROM users WHERE id = $1', [req.user.id]);
-    if (u.pin_hash) {
+    // "Forgot PIN": just signed in with the email code, so the old PIN is not needed
+    const freshOtp = req.session && req.session.method === 'otp' && req.session.createdAt && Date.now() - new Date(req.session.createdAt).getTime() < 15 * 60 * 1000;
+    if (u.pin_hash && !freshOtp) {
       if (!verifyPin(String(req.body.currentPin || ''), u.pin_hash)) throw bad('Enter your current PIN correctly to change it.');
     }
-    await db.q('UPDATE users SET pin_hash = $2, pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [req.user.id, hashPin(pin)]);
+    await db.q('UPDATE users SET pin_hash = $2, pin_len = 6, pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [req.user.id, hashPin(pin)]);
     await activity.log(req, 'auth.pin.set', '', '', null);
     return { hasPin: true };
   }));

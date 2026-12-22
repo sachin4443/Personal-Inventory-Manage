@@ -73,7 +73,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   // 4. photos from the table
   await page.getByLabel(`Photos of ${c.code}`).click();
   await page.waitForSelector('text=Photos · ' + c.code);
-  await page.locator('.sheet input[type=file]').first().setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: PNG });
+  await page.locator('.sheet input[type=file]').first().setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: require('./photo').bigPhoto() });
   await page.waitForFunction(() => document.querySelectorAll('.sheet .gallery img').length === 1);
   await shot(page, '03-photo-sheet');
   await page.keyboard.press('Escape');

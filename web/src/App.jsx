@@ -81,13 +81,17 @@ function MyOrdersPage() {
 }
 
 // someone who signed in with an old 4/5-digit PIN is asked once for a new 6-digit one
+// after "Forgot PIN?" (signed in with the email code: no old PIN needed)
 function PinUpgrade() {
-  const { acceptMe } = useApp();
-  const [open, setOpen] = React.useState(() => { try { return localStorage.getItem('sh_pin6') === '1'; } catch { return false; } });
+  const { me, acceptMe } = useApp();
+  const flag = (() => { try { return localStorage.getItem('sh_pin6') || ''; } catch { return ''; } })();
+  const [open, setOpen] = React.useState(() => flag !== '' || !!me?.user?.pin_upgrade);
   if (!open) return null;
+  const forgot = flag === 'otp';
   const close = () => { try { localStorage.removeItem('sh_pin6'); } catch { /* ignore */ } setOpen(false); };
-  return <PinSheet hasPin note="For better security PINs are now 6 digits. Please set a new 6-digit PIN." onClose={close}
-    onDone={async () => { close(); try { localStorage.setItem('sh_pin_len', '6'); } catch { /* ignore */ } acceptMe(await get('/auth/me')); }} />;
+  return <PinSheet hasPin={!!me?.user?.has_pin && !forgot}
+    note={forgot ? 'Set your new 6-digit PIN.' : 'For better security PINs are now 6 digits. Please set a new 6-digit PIN.'} onClose={close}
+    onDone={async () => { close(); acceptMe(await get('/auth/me')); }} />;
 }
 
 export default function App() {
