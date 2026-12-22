@@ -75,3 +75,26 @@ export function withBiz(url) { return businessId ? url + (url.includes('?') ? '&
 export function fileUrl(id, thumb) {
   return `/api/files/${id}${thumb ? '/thumb' : ''}${businessId ? `?b=${businessId}` : ''}`;
 }
+
+/** POST of a form with upload progress (0-1). Network problems are thrown with code 'NETWORK' so callers can retry. */
+export function postForm(url, fd, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api' + url);
+    x.withCredentials = true;
+    for (const [k, v] of Object.entries(headers())) x.setRequestHeader(k, v);
+    if (onProgress && x.upload) x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onerror = () => reject(new ApiError(navigator.onLine === false ? 'You are offline. Check your internet connection.' : 'Could not reach the server.', 'NETWORK', 0));
+    x.ontimeout = () => reject(new ApiError('The upload took too long.', 'NETWORK', 0));
+    x.timeout = 180000;
+    x.onload = () => {
+      let j = null;
+      try { j = JSON.parse(x.responseText); } catch (e) { /* not JSON */ }
+      if (j && j.ok) return resolve(j.data);
+      if (x.status === 401 && onUnauthorized) onUnauthorized();
+      const e = (j && j.error) || {};
+      reject(new ApiError(e.message || (x.status >= 500 ? 'The server is not reachable right now.' : `Request failed (${x.status}).`), e.code || (x.status >= 500 ? 'NETWORK' : 'HTTP'), x.status, e.extra));
+    };
+    x.send(fd);
+  });
+}

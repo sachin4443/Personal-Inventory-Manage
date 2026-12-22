@@ -158,7 +158,7 @@ async function geminiWrite(p, system, prompt) {
 }
 
 /** Calls one service; returns the parsed JSON {headline, caption, hashtags}. Throws Error(message for the owner). */
-async function callProvider(p, system, user) {
+async function callProvider(p, system, user, schema = CAPTION_SCHEMA, hint = '{"headline": string, "caption": string, "hashtags": [string]}') {
   const name = PROVIDERS[p.id].name;
   let text = '';
   try {
@@ -170,7 +170,7 @@ async function callProvider(p, system, user) {
           max_tokens: 4000,
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
-          output_config: { effort: p.effort, format: { type: 'json_schema', schema: CAPTION_SCHEMA } },
+          output_config: { effort: p.effort, format: { type: 'json_schema', schema } },
           system,
           messages: [{ role: 'user', content: user }]
         });
@@ -181,7 +181,7 @@ async function callProvider(p, system, user) {
       if (res.stop_reason === 'refusal') throw new Error('declined to write this post');
       text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
     } else if (p.id === 'gemini') {
-      const g = await geminiWrite(p, system, user + '\nAnswer only with JSON: {"headline": string, "caption": string, "hashtags": [string]}');
+      const g = await geminiWrite(p, system, user + '\nAnswer only with JSON: ' + hint);
       text = g.text;
       p.usedModel = g.model;
     } else if (p.id === 'openai') {
@@ -190,7 +190,7 @@ async function callProvider(p, system, user) {
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: system },
-          { role: 'user', content: user + '\nAnswer only with JSON: {"headline": string, "caption": string, "hashtags": [string]}' }
+          { role: 'user', content: user + '\nAnswer only with JSON: ' + hint }
         ]
       });
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
@@ -639,8 +639,70 @@ async function analyzeItemPhoto(image, lists) {
   throw err;
 }
 
+/* ---------------- AI description check (suggestions only: someone approves each change) ---------------- */
+const DESC_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          changed: { type: 'boolean', description: 'true only when the description needs a correction (or was empty and one was written)' },
+          description: { type: 'string', description: 'The corrected description (the full text), or the same text when unchanged' },
+          reason: { type: 'string', description: 'Short reason in English, e.g. "spelling", "year did not match the details"' }
+        },
+        required: ['id', 'changed', 'description', 'reason'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['items'],
+  additionalProperties: false
+};
+const DESC_HINT = '{"items": [{"id": number, "changed": boolean, "description": string, "reason": string}]}';
+
+/**
+ * Checks item descriptions with the first AI that answers. items: rows with id, name, description and details.
+ * Returns { results: [{id, description, reason}] (only changed ones), by }. Throws when no AI key works.
+ */
+async function checkDescriptions(biz, items, { writeEmpty = false } = {}) {
+  const conf = await aiConfig();
+  if (!conf.providers.length) {
+    const err = new Error('The description check needs an AI key (Claude, Gemini or ChatGPT): add one in Admin → AI Agent.');
+    err.noKey = true; throw err;
+  }
+  const cur = biz.currency || '₹';
+  const system = `You are a careful editor for an Indian online shop of collectible banknotes, coins and similar items.
+For each item, check its description against the item's own details. Correct only real problems: spelling and grammar,
+wrong or contradicting facts (a year, denomination, country, governor or grade that does not match the details), broken or repeated sentences.
+Never invent facts, rarity, history or certificates. Keep the meaning, the language and roughly the length of the original.
+Keep prices, serial numbers and codes exactly as given. If a description is already fine, return it unchanged with changed=false.
+${writeEmpty ? 'If a description is empty, write a short, factual description (2-3 sentences) using only the details given, with changed=true and reason "written from the details".' : 'If a description is empty, return it empty with changed=false.'}`;
+  const user = 'Items:\n' + items.map((i) => JSON.stringify({ id: Number(i.id), details: describeItem(i, cur).slice(2), description: String(i.description || '') })).join('\n');
+  const tried = [];
+  for (const p of conf.providers) {
+    try {
+      const out = await callProvider(p, system, user, DESC_SCHEMA, DESC_HINT);
+      const byId = new Map(items.map((i) => [Number(i.id), i]));
+      const results = [];
+      for (const x of Array.isArray(out.items) ? out.items : []) {
+        const it = byId.get(Number(x.id));
+        if (!it || !x.changed) continue;
+        const text = String(x.description || '').trim().slice(0, 4000);
+        if (!text || text === String(it.description || '').trim()) continue;
+        if (!String(it.description || '').trim() && !writeEmpty) continue;
+        results.push({ id: Number(x.id), description: text, reason: String(x.reason || '').trim().slice(0, 200) });
+      }
+      return { results, by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : '') };
+    } catch (e) { tried.push(e.message); }
+  }
+  throw new Error(tried.join(' · ') || 'The AI could not check the descriptions.');
+}
+
 module.exports = {
-  analyzeItemPhoto, setBusyWait: (ms) => { BUSY_WAIT = ms; },
+  analyzeItemPhoto, checkDescriptions, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };

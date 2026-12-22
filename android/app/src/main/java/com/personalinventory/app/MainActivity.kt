@@ -21,6 +21,7 @@ import android.os.Message
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
@@ -76,6 +77,12 @@ class MainActivity : AppCompatActivity() {
     private val assembler = ChunkAssembler()
     private val bioAuth by lazy { BioAuth(this) }
     private var pendingReminders: List<ReminderScheduler.Reminder>? = null
+    /** The page's smart camera (getUserMedia) asked for the camera: answered once Android's permission is known. */
+    private var pendingCameraRequest: PermissionRequest? = null
+    private val pageCameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pendingCameraRequest?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
+        pendingCameraRequest = null
+    }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
         pendingReminders?.let { ReminderScheduler.replaceAll(this, it) }
         pendingReminders = null
@@ -438,6 +445,24 @@ class MainActivity : AppCompatActivity() {
 
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean =
             fileChooser.show(callback, params)
+
+        /** Camera inside the page (369numis AI Smart Camera): only for the app's own server, only the camera (no microphone). */
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val host = request.origin?.host.orEmpty()
+            val ownServer = request.origin?.scheme == "https" && host.equals(BuildConfig.APP_HOST, ignoreCase = true)
+            if (!ownServer || !request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { request.deny(); return }
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            } else {
+                pendingCameraRequest?.deny()
+                pendingCameraRequest = request
+                pageCameraPermission.launch(Manifest.permission.CAMERA)
+            }
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (pendingCameraRequest == request) pendingCameraRequest = null
+        }
 
         /** target=_blank / window.open: never open inside the app; hand the URL to the browser. */
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {

@@ -3,7 +3,9 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2 } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
-import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, smartPhotoFile, resizeImage } from '../components';
+import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
+import SmartCamera from '../SmartCamera';
+import { smartShot, releaseShot } from '../smartphoto';
 import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, Switch, useAction } from '../ui';
 import { money, qty, date, today } from '../format';
 import { copyText, share, saveFile } from '../native';
@@ -293,7 +295,8 @@ export function ItemForm() {
   const existing = useLoad(() => (isNew ? Promise.resolve(null) : get('/items/' + id)), [id]);
   const [f, setF] = useState(EMPTY);
   const [numis, setNumis] = useState(false);
-  const [photos, setPhotos] = useState([]); // new item: photos picked before saving
+  const [photos, setPhotos] = useState([]); // new item: smart photos (edited + original) kept until the item is saved
+  const [camOpen, setCamOpen] = useState(false);
   const [progress, setProgress] = useState('');
   const photoRef = useRef(null);
   const [busy, run] = useAction();
@@ -305,7 +308,8 @@ export function ItemForm() {
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
   }, [existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const photosRef = useRef(photos); photosRef.current = photos;
+  useEffect(() => () => photosRef.current.forEach((p) => releaseShot(p.shot)), []);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const catName = cats.name(f.categoryId);
   const prefix = meta && meta.prefixes[`${catName}|${f.region}`];
@@ -317,7 +321,10 @@ export function ItemForm() {
     if (!isNew) delete body.openingStock;
     const r = await run(async () => {
       const item = isNew ? await post('/items', body) : await put('/items/' + id, body);
-      for (const [n, p] of photos.entries()) { setProgress(`Photo ${n + 1}/${photos.length}`); await uploadFile({ file: p.file, ownerType: 'item', ownerId: item.id, kind: 'photo' }); }
+      for (const [n, p] of photos.entries()) {
+        setProgress(`Photo ${n + 1}/${photos.length}`);
+        await uploadSmart({ ownerType: 'item', ownerId: item.id, shot: p.shot, onProgress: ({ pct, waiting }) => setProgress(waiting ? `Photo ${n + 1}: trying again…` : `Photo ${n + 1}/${photos.length} · ${Math.round(pct * 100)}%`) });
+      }
       setProgress('');
       return item;
     }, isNew ? 'Item added' : 'Saved');
@@ -333,7 +340,8 @@ export function ItemForm() {
       <TopBar title={isNew ? 'Add Item' : 'Edit Item'} back />
       <form className="page narrow" onSubmit={save}>
         <SmartListing isNew={isNew} itemId={id} cats={cats}
-          onPhoto={(file) => setPhotos((ps) => [...ps, { file, url: URL.createObjectURL(file) }].slice(0, 10))}
+          onPhoto={(shot) => setPhotos((ps) => [...ps, { shot, url: shot.url }].slice(0, 10))}
+          onUnPhoto={(key) => setPhotos((ps) => ps.filter((x) => { if (x.shot.key !== key) return true; releaseShot(x.shot); return false; }))}
           onFill={(x) => { setF((p) => { const n = { ...p }; for (const [k, val] of Object.entries(x)) if (val && !String(p[k] || '').trim()) n[k] = val; return n; }); setNumis(true); }} />
 
         <div className="card pad">
@@ -399,17 +407,23 @@ export function ItemForm() {
             <div className="label">Photos (you can pick several at once)</div>
             <div className="pending-photos">
               {photos.map((p, n) => (
-                <div key={p.url} className="pp"><img src={p.url} alt="" /><button type="button" aria-label="Remove photo" onClick={() => { URL.revokeObjectURL(p.url); setPhotos(photos.filter((_, k) => k !== n)); }}><X size={14} /></button></div>
+                <div key={p.url} className="pp"><img src={p.url} alt="" /><span className="g-ai"><Sparkles size={11} /></span><button type="button" aria-label="Remove photo" onClick={() => { releaseShot(p.shot); setPhotos(photos.filter((_, k) => k !== n)); }}><X size={14} /></button></div>
               ))}
-              <button type="button" className="g add" style={{ width: 72, height: 72 }} onClick={() => photoRef.current.click()}><Camera size={20} />Add</button>
+              <button type="button" className="g add" style={{ width: 72, height: 72 }} onClick={() => setCamOpen(true)}><Sparkles size={20} />Camera</button>
+              <button type="button" className="g add" style={{ width: 72, height: 72 }} onClick={() => photoRef.current.click()}><Images size={20} />Gallery</button>
             </div>
             <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={async (e) => {
               const picked = Array.from(e.target.files).slice(0, 10 - photos.length); e.target.value = '';
               const add = [];
-              for (const file of picked) { try { const s = await smartPhotoFile(file); add.push({ file: s, url: URL.createObjectURL(s) }); } catch (err) { toast(`${file.name}: ${err.message}`, 'err'); } }
+              for (const file of picked) {
+                try { const sh = await smartShot(file, { strict: false }); if (sh.warnings.length) toast(`${file.name}: ${sh.warnings[0]}`, 'err'); add.push({ shot: sh, url: sh.url }); } catch (err) { toast(`${file.name}: ${err.message}`, 'err'); }
+              }
               setPhotos((ps) => [...ps, ...add]);
             }} />
-            <p className="small t-muted" style={{ margin: '8px 0 0' }}>Photos are checked and adjusted automatically (at least 400×400 px; plain background around the item is trimmed).</p>
+            <p className="small t-muted" style={{ margin: '8px 0 0' }}>✨ AI Smart Photo: each photo is checked (size, sharpness, light), the item is straightened, cropped and centred on a clean background. The original photo is kept too, untouched.</p>
+            {camOpen && <SmartCamera onShot={async (shot) => { setPhotos((ps) => [...ps, { shot, url: shot.url }].slice(0, 10)); return { pending: true, key: shot.key }; }}
+              onRemove={async (saved) => setPhotos((ps) => ps.filter((x) => { if (x.shot.key !== saved.key) return true; releaseShot(x.shot); return false; }))}
+              onClose={() => setCamOpen(false)} />}
           </div>
         )}
         <div className="sticky-bar">
@@ -422,26 +436,17 @@ export function ItemForm() {
 }
 
 /* ---------------- 369numis AI Smart Listing ---------------- */
-function SmartListing({ isNew, itemId, cats, onPhoto, onFill }) {
+function SmartListing({ isNew, itemId, cats, onPhoto, onUnPhoto, onFill }) {
   const toast = useToast();
-  const ref = useRef(null);
+  const [cam, setCam] = useState(false);
   const [state, setState] = useState({ step: '', msg: '', by: '', suggest: '' });
   const [preview, setPreview] = useState('');
+  const readFor = useRef(null); // the camera session whose first photo the AI reads
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
-  async function pick(file) {
-    if (!file) return;
-    let adj;
-    setState({ step: 'check', msg: 'Checking and adjusting the photo…' });
-    try { adj = await smartPhotoFile(file); } catch (e) { setState({ step: 'error', msg: e.message }); toast(e.message, 'err'); return; }
-    setPreview(URL.createObjectURL(adj));
-    // keep the photo with the item
+  async function readDetails(shot) {
+    setState({ step: 'ai', msg: 'Photo saved · AI is reading the details…' });
     try {
-      if (isNew) onPhoto(adj);
-      else await uploadFile({ file: adj, ownerType: 'item', ownerId: itemId, kind: 'photo' });
-    } catch (e) { toast(e, 'err'); }
-    setState({ step: 'ai', msg: `Photo ready${adj.smart?.trimmed ? ' (background trimmed)' : ''} · AI is reading the details…` });
-    try {
-      const small = await resizeImage(adj, 1024, 0.85);
+      const small = await resizeImage(shot.display, 1024, 0.85);
       const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(small); });
       const r = await post('/items/ai-listing', { mime: 'image/jpeg', image: b64 });
       onFill(r.fields);
@@ -450,23 +455,34 @@ function SmartListing({ isNew, itemId, cats, onPhoto, onFill }) {
       setState({ step: 'error', msg: (e.message || String(e)) + ' The photo is kept; fill the details yourself.' });
     }
   }
+  async function onShot(shot, onProgress) {
+    let saved;
+    if (isNew) { onPhoto(shot); saved = { pending: true, key: shot.key }; } else saved = await uploadSmart({ ownerType: 'item', ownerId: itemId, shot, onProgress });
+    setPreview(URL.createObjectURL(shot.display));
+    if (readFor.current !== 'done') { readFor.current = 'done'; readDetails(shot); }
+    return saved;
+  }
+  async function onRemove(saved) {
+    if (!saved) return;
+    if (saved.pending) onUnPhoto(saved.key); else await del(`/files/${saved.id}`);
+  }
   async function addCategory() {
     try { const c = await post('/categories', { name: state.suggest }); await cats.reload(); onFill({ categoryId: c.id }); setState((s) => ({ ...s, suggest: '' })); toast(`Category “${c.name}” added`, 'ok'); } catch (e) { toast(e, 'err'); }
   }
-  const busy = state.step === 'check' || state.step === 'ai';
+  const busy = state.step === 'ai';
   return (
     <div className="card pad ai-smart mb">
       <div className="ai-smart-row">
         <div className="ai-smart-ico">{preview ? <img src={preview} alt="" /> : <Sparkles size={22} />}</div>
         <div className="ai-smart-txt">
           <b>369numis AI Smart Listing</b>
-          <small>Add a photo – it is adjusted automatically and AI fills in the details.</small>
+          <small>Take a photo – AI checks it, straightens, crops and centres it, keeps the original, and fills in the details.</small>
         </div>
-        <button type="button" className="btn small ai-smart-btn" disabled={busy} onClick={() => ref.current.click()}>{busy ? <span className="spin sm" /> : <Wand2 size={16} />}{busy ? 'Working…' : preview ? 'Another photo' : 'Photo'}</button>
+        <button type="button" className="btn small ai-smart-btn" disabled={busy} onClick={() => { readFor.current = null; setCam(true); }}>{busy ? <span className="spin sm" /> : <Wand2 size={16} />}{busy ? 'Reading…' : preview ? 'Another photo' : 'Photo'}</button>
       </div>
       {state.msg && <p className={'ai-smart-msg ' + state.step} role="status">{state.msg}</p>}
       {state.suggest && <button type="button" className="mini-btn" onClick={addCategory}><Plus size={14} />AI suggests category “{state.suggest}” – add it</button>}
-      <input ref={ref} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; pick(f); }} />
+      {cam && <SmartCamera title="AI Smart Listing" onShot={onShot} onRemove={onRemove} onClose={() => setCam(false)} />}
     </div>
   );
 }

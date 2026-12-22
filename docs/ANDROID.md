@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| APK to install | **`dist/369numis-3.0.1.apk`**. It can also be downloaded at `https://369numis.shop/download/android`. |
-| Package | `com.personalinventory.app`, version 3.0.1 (code 9), name **369numis**. It installs over the old app (same signing key), no uninstall needed. |
+| APK to install | **`dist/369numis-3.1.0.apk`**. It can also be downloaded at `https://369numis.shop/download/android`. |
+| Package | `com.personalinventory.app`, version 3.1.0 (code 10), name **369numis**. It installs over the old app (same signing key), no uninstall needed. |
 | Android versions | 8.0 (API 26) to 16 (API 36). Fingerprint needs a phone with a fingerprint sensor. |
 | Server it opens | `APP_URL` in `android/gradle.properties` (`https://369numis.shop`) |
 

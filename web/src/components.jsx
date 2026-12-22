@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
-  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent
+  Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent, Sparkles, Star
 } from 'lucide-react';
 import { useApp, applyTheme } from './store';
-import { fileUrl, getBlob, post, put, del as apiDel } from './api';
+import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
+import { smartShot, releaseShot } from './smartphoto';
+import SmartCamera from './SmartCamera';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
 import { initials, money, qty } from './format';
 import { isApp, saveFile, share, viewPdf } from './native';
@@ -205,65 +208,53 @@ export async function resizeImage(fileOrImg, max, quality = 0.82, type = 'image/
   return new Promise((resolve) => c.toBlob((b) => resolve(b), type, quality));
 }
 
-/* ---------------- 369numis AI Smart Listing: photo check + automatic adjustment ---------------- */
-export const PHOTO_MIN = 400;
+/* ---------------- 369numis AI Smart Photo: check + edit; the original is kept untouched ---------------- */
+export { PHOTO_MIN } from './smartphoto';
+
 /**
- * Checks a product photo (big enough, not a thin strip) and adjusts it for the shop:
- * a plain background border around the item is trimmed (with a little margin). Throws Error(message) when it is not usable.
- * Returns { image (canvas or img), width, height, trimmed }.
+ * Uploads a smart photo: the edited display photo, its thumbnail and the untouched original, in one request.
+ * Retries by itself when the connection drops; the upload key makes sure a retry never makes a second copy.
+ * onProgress({ pct, attempt }) is called while it uploads.
  */
-export async function smartPhoto(file, { min = PHOTO_MIN } = {}) {
-  if (file && file.type && !/^image\//.test(file.type)) throw new Error('This file is not a photo.');
-  const img = await loadImage(file);
-  const W = img.naturalWidth; const H = img.naturalHeight;
-  if (Math.min(W, H) < min) throw new Error(`This photo is too small (${W}×${H} px). Use a clear photo of at least ${min}×${min} px.`);
-  if (Math.max(W, H) / Math.min(W, H) > 4) throw new Error(`This photo is too long and thin (${W}×${H} px). Take it closer to the item.`);
-  // find the item on a plain background, on a small copy
-  const k = Math.min(1, 240 / Math.max(W, H)); const w = Math.max(1, Math.round(W * k)); const h = Math.max(1, Math.round(H * k));
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, w, h);
-  let box = null;
-  try {
-    const d = ctx.getImageData(0, 0, w, h).data;
-    const px = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
-    const corners = [px(1, 1), px(w - 2, 1), px(1, h - 2), px(w - 2, h - 2)];
-    const bg = [0, 1, 2].map((n) => corners.reduce((t, q) => t + q[n], 0) / 4);
-    const diff = (q) => Math.abs(q[0] - bg[0]) + Math.abs(q[1] - bg[1]) + Math.abs(q[2] - bg[2]);
-    if (corners.every((q) => diff(q) < 45)) { // the four corners share one plain colour
-      const TOL = 60;
-      const rowHas = (y) => { let n = 0; for (let x = 0; x < w; x++) if (diff(px(x, y)) > TOL) n++; return n > w * 0.01; };
-      const colHas = (x) => { let n = 0; for (let y = 0; y < h; y++) if (diff(px(x, y)) > TOL) n++; return n > h * 0.01; };
-      let t = 0; let b = h - 1; let l = 0; let r = w - 1;
-      while (t < b && !rowHas(t)) t++; while (b > t && !rowHas(b)) b--;
-      while (l < r && !colHas(l)) l++; while (r > l && !colHas(r)) r--;
-      const bw = r - l + 1; const bh = b - t + 1;
-      if (bw * bh > w * h * 0.12 && bw * bh < w * h * 0.85) {
-        const pad = Math.round(Math.max(bw, bh) * 0.05);
-        l = Math.max(0, l - pad); t = Math.max(0, t - pad); r = Math.min(w - 1, r + pad); b = Math.min(h - 1, b + pad);
-        box = { x: Math.round(l / k), y: Math.round(t / k), w: Math.round((r - l + 1) / k), h: Math.round((b - t + 1) / k) };
-      }
+export async function uploadSmart({ ownerType = 'item', ownerId, shot, onProgress }) {
+  const fd = new FormData();
+  fd.append('ownerType', ownerType); fd.append('ownerId', String(ownerId)); fd.append('kind', 'photo');
+  fd.append('uploadKey', shot.key);
+  fd.append('meta', JSON.stringify(shot.meta || {}));
+  fd.append('file', shot.display, shot.display.name);
+  fd.append('thumb', shot.thumb, shot.display.name.replace(/\.jpg$/, '_thumb.jpg'));
+  fd.append('original', shot.original, shot.original.name || 'original.jpg');
+  fd.append('originalName', shot.original.name || 'original.jpg');
+  const waits = [0, 1500, 3000, 6000, 10000];
+  let last;
+  for (let attempt = 0; attempt < waits.length; attempt++) {
+    if (waits[attempt]) { onProgress && onProgress({ pct: 0, attempt, waiting: true }); await new Promise((r) => setTimeout(r, waits[attempt])); }
+    try {
+      return await postForm('/files', fd, (pct) => onProgress && onProgress({ pct, attempt }));
+    } catch (e) {
+      last = e;
+      if (e.code !== 'NETWORK') throw e; // a real error (e.g. 30 files already): retrying will not help
     }
-  } catch { /* the photo cannot be read pixel by pixel: keep it as it is */ }
-  if (!box || Math.min(box.w, box.h) < min * 0.75) return { image: img, width: W, height: H, trimmed: false };
-  const out = document.createElement('canvas'); out.width = box.w; out.height = box.h;
-  out.getContext('2d').drawImage(img, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
-  return { image: out, width: box.w, height: box.h, trimmed: true };
-}
-/** The adjusted photo as a JPEG file (max 1600 px), ready to keep or upload. */
-export async function smartPhotoFile(file) {
-  const r = await smartPhoto(file);
-  const blob = await resizeImage(r.image, 1600, 0.85);
-  const name = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
-  return Object.assign(new File([blob], name, { type: 'image/jpeg' }), { smart: r });
+  }
+  throw last;
 }
 
-/** Uploads one picked file (photo → compressed + thumbnail; PDF as is). */
-export async function uploadFile({ file, ownerType, ownerId, kind }) {
+/** A photo picked from the gallery for an item: checked + edited (problems become warnings), uploaded with its original. */
+export async function uploadItemPhoto({ file, ownerId, onWarn }) {
+  const shot = await smartShot(file, { strict: false });
+  try {
+    if (shot.warnings.length && onWarn) onWarn(`${file.name || 'Photo'}: ${shot.warnings[0]}`);
+    return await uploadSmart({ ownerType: 'item', ownerId, shot });
+  } finally { releaseShot(shot); }
+}
+
+/** Uploads one picked file (item photo → smart photo; other photos → compressed + thumbnail; PDF as is). */
+export async function uploadFile({ file, ownerType, ownerId, kind, onWarn }) {
+  if (ownerType === 'item' && kind === 'photo' && /^image\//.test(file.type) && !/gif/.test(file.type)) return uploadItemPhoto({ file, ownerId, onWarn });
   const fd = new FormData();
   fd.append('ownerType', ownerType); fd.append('ownerId', String(ownerId)); fd.append('kind', kind);
   if (/^image\//.test(file.type) && !/gif/.test(file.type)) {
-    // product photos: checked and adjusted first (369numis AI Smart Listing)
-    const img = ownerType === 'item' && kind === 'photo' && !file.smart ? (await smartPhoto(file)).image : await loadImage(file);
+    const img = await loadImage(file);
     const big = await resizeImage(img, 1600, 0.82);
     const small = await resizeImage(img, 360, 0.75);
     const base = (file.name || 'photo').replace(/\.[^.]+$/, '');
@@ -283,6 +274,9 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState(null);
   const [pick, setPick] = useState(false);
+  const [cam, setCam] = useState(false);
+  const [orig, setOrig] = useState(false);
+  const smart = ownerType === 'item' && kind === 'photo'; // product photos: 369numis AI Smart Photo
   const camRef = useRef(); const galRef = useRef(); const docRef = useRef();
   async function onFiles(list) {
     setPick(false);
@@ -292,7 +286,7 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
     setBusy(arr.length > 1 ? `0/${arr.length}` : true);
     try {
       for (const [i, f] of arr.entries()) {
-        await uploadFile({ file: f, ownerType, ownerId, kind: /pdf/.test(f.type) ? (kind === 'photo' ? 'doc' : kind) : kind });
+        await uploadFile({ file: f, ownerType, ownerId, kind: /pdf/.test(f.type) ? (kind === 'photo' ? 'doc' : kind) : kind, onWarn: (m) => toast(m, 'err') });
         if (arr.length > 1) setBusy(`${i + 1}/${arr.length}`);
       }
       toast(arr.length > 1 ? `${arr.length} files uploaded` : 'Uploaded', 'ok');
@@ -303,14 +297,19 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
   async function open(f) {
     if (f.mime === 'application/pdf') {
       try { const { blob } = await getBlob(`/files/${f.id}`); await viewPdf(blob, f.name); } catch (e) { toast(e, 'err'); }
-    } else setView(f);
+    } else { setOrig(false); setView(f); }
+  }
+  async function makeMain(f) {
+    try { await post(`/files/${f.id}/primary`, {}); toast('Now the main photo', 'ok'); setView(null); onChange && onChange(); } catch (e) { toast(e, 'err'); }
   }
   async function remove(f) {
     if (!await confirm({ title: 'Delete file?', message: f.name, ok: 'Delete', danger: true })) return;
     try { await apiDel(`/files/${f.id}`); setView(null); onChange && onChange(); } catch (e) { toast(e, 'err'); }
   }
-  async function download(f) { try { const { blob } = await getBlob(`/files/${f.id}`); await saveFile(blob, f.name); } catch (e) { toast(e, 'err'); } }
-  async function shareIt(f) { try { const { blob } = await getBlob(`/files/${f.id}`); await share({ blob, name: f.name, text: f.caption || f.name }); } catch (e) { toast(e, 'err'); } }
+  // Save / Share act on what is shown: the edited photo, or the original when "Original" is picked
+  const shown = (f) => (orig && f.original_id ? { id: f.original_id, name: 'original-' + f.name } : f);
+  async function download(f) { const x = shown(f); try { const { blob } = await getBlob(`/files/${x.id}`); await saveFile(blob, x.name); } catch (e) { toast(e, 'err'); } }
+  async function shareIt(f) { const x = shown(f); try { const { blob } = await getBlob(`/files/${x.id}`); await share({ blob, name: x.name, text: f.caption || f.name }); } catch (e) { toast(e, 'err'); } }
   return (
     <div>
       {label && <div className="label mb">{label}</div>}
@@ -318,6 +317,7 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
         {files.map((f) => (
           <button key={f.id} className="g" onClick={() => open(f)} aria-label={f.name}>
             {f.mime.startsWith('image/') ? <img src={fileUrl(f.id, true)} alt={f.caption || f.name} loading="lazy" /> : <div className="pdf"><FileText size={28} />{f.name}</div>}
+            {f.original_id && <span className="g-ai" title="AI edited – original kept"><Sparkles size={11} /></span>}
           </button>
         ))}
         {canEdit && (
@@ -330,22 +330,38 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
       {pick && (
         <Sheet title="Add file" onClose={() => setPick(false)}>
           <div className="grid three">
-            <button className="qa" onClick={() => camRef.current.click()}><div className="icon-circle c-blue"><Camera size={22} /></div>Camera</button>
+            {smart
+              ? <button className="qa" onClick={() => { setPick(false); setCam(true); }}><div className="icon-circle c-purple"><Sparkles size={22} /></div>Smart camera<span className="small t-muted">AI edits it</span></button>
+              : <button className="qa" onClick={() => camRef.current.click()}><div className="icon-circle c-blue"><Camera size={22} /></div>Camera</button>}
             <button className="qa" onClick={() => galRef.current.click()}><div className="icon-circle c-green"><ImageIcon size={22} /></div>Gallery<span className="small t-muted">many at once</span></button>
             <button className="qa" onClick={() => docRef.current.click()}><div className="icon-circle c-red"><FileText size={22} /></div>PDF / file</button>
           </div>
         </Sheet>
       )}
-      {view && (
+      {cam && (
+        <SmartCamera onShot={(shot, onProgress) => uploadSmart({ ownerType, ownerId, shot, onProgress })}
+          onRemove={(row) => row && apiDel(`/files/${row.id}`)}
+          onClose={(n) => { setCam(false); if (n) onChange && onChange(); }} />
+      )}
+      {view && createPortal(
         <div className="viewer" role="dialog" aria-label={view.name}>
           <div className="vbar">
+            {view.original_id && (
+              <div className="v-toggle" role="tablist">
+                <button type="button" role="tab" aria-selected={!orig} className={!orig ? 'on' : ''} onClick={() => setOrig(false)}><Sparkles size={13} />Edited</button>
+                <button type="button" role="tab" aria-selected={orig} className={orig ? 'on' : ''} onClick={() => setOrig(true)}>Original</button>
+              </div>
+            )}
+            {canEdit && smart && files[0] && files[0].id !== view.id && <button className="btn small secondary" onClick={() => makeMain(view)}><Star size={16} />Main photo</button>}
             <button className="btn small secondary" onClick={() => shareIt(view)}><Share2 size={16} />Share</button>
             <button className="btn small secondary" onClick={() => download(view)}><Download size={16} />Save</button>
             {canEdit && <button className="btn small danger" onClick={() => remove(view)}><Trash2 size={16} /></button>}
             <button className="btn small secondary" onClick={() => setView(null)} aria-label="Close"><X size={16} /></button>
           </div>
-          <img src={fileUrl(view.id)} alt={view.name} />
-        </div>
+          <img src={fileUrl(orig && view.original_id ? view.original_id : view.id)} alt={orig ? 'Original photo' : view.name} />
+          {orig && <div className="v-note">Original photo, exactly as it was taken – the shop shows the edited one.</div>}
+        </div>,
+        document.body
       )}
     </div>
   );

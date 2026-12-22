@@ -27,7 +27,7 @@ const { getTxn, applyStock, totals } = require('./txns');
 const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.stock, i.unit, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
-  COALESCE((SELECT json_agg(f.id ORDER BY f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
+  COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
 
 async function homeShopSlug() {
   const site = await settings.get('site');
@@ -61,7 +61,7 @@ async function withPhotos(lines) {
   const ids = [...new Set(lines.map((l) => l.item_id).filter(Boolean))];
   const info = new Map();
   if (ids.length) {
-    for (const r of await db.many(`SELECT i.id, i.code, i.unit, i.stock, (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo
+    for (const r of await db.many(`SELECT i.id, i.code, i.unit, i.stock, (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS photo
       FROM items i WHERE i.id = ANY($1::bigint[])`, [ids])) info.set(Number(r.id), r);
   }
   return lines.map((l) => { const i = info.get(Number(l.item_id)) || {}; return { ...l, qty: Number(l.qty), rate: Number(l.rate), amount: Number(l.amount), code: i.code || l.code || '', unit: i.unit || '', stock: i.stock === undefined ? null : Number(i.stock), photo: i.photo || null }; });

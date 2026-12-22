@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
   Sparkles, Plus, CalendarClock, CheckCircle2, AlertTriangle, FileEdit, Send, Copy, Trash2, Pencil, Link2, Unplug,
-  RefreshCw, Package, X, Wand2, Clock, Image as ImageIcon, ShieldCheck, KeyRound, ChevronRight, Bot
+  RefreshCw, Package, X, Wand2, Clock, Image as ImageIcon, ShieldCheck, KeyRound, ChevronRight, Bot, SpellCheck, Undo2, Check
 } from 'lucide-react';
 import { get, post, put, del, api, withBiz, fileUrl } from '../api';
 import { useApp } from '../store';
@@ -88,6 +88,15 @@ export function AgentPage() {
             <button className="btn agent-ghost" onClick={() => nav('/agent/new')}><Plus size={18} />New post</button>
           </div>
         </div>
+
+        <Link to="/agent/descriptions" className="card pad agent-desc-card mt">
+          <span className="icon-circle c-purple"><SpellCheck size={20} /></span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="bold">Check product descriptions</div>
+            <div className="small t-muted">AI reads all descriptions and suggests corrections. Nothing changes until you approve – and every change can be undone.</div>
+          </div>
+          <ChevronRight size={18} className="t-muted" />
+        </Link>
 
         {st.data && (
           <div className="agent-stats mt">
@@ -756,5 +765,165 @@ export function AdminAgentSettings({ Section }) {
       </div>
       <Btn busy={busy} onClick={() => save()}>Save AI Agent settings</Btn>
     </Section>
+  );
+}
+
+/* ---------------- /agent/descriptions: AI checks descriptions; each change waits for approval ---------------- */
+const DTABS = [{ value: 'pending', label: 'To review' }, { value: 'done', label: 'History' }];
+const DSTATUS = { approved: ['Approved', 'green'], rejected: ['Rejected', 'red'], stale: ['Not applied – edited meanwhile', 'orange'], undone: ['Undone', 'blue'], pending: ['To review', 'purple'] };
+
+/** Old and new text with the changed words marked. */
+function DiffText({ a, b }) {
+  const A = String(a || '').split(/(\s+)/); const B = String(b || '').split(/(\s+)/);
+  // longest common subsequence of words (descriptions are short)
+  const n = A.length; const m = B.length;
+  if (n * m > 250000) return <div className="dd"><div className="dd-old">{a}</div><div className="dd-new">{b}</div></div>;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const oldP = []; const newP = []; let i = 0; let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { oldP.push(<span key={'o' + i}>{A[i]}</span>); newP.push(<span key={'n' + j}>{B[j]}</span>); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { newP.push(<ins key={'n' + j}>{B[j]}</ins>); j++; }
+    else { oldP.push(<del key={'o' + i}>{A[i]}</del>); i++; }
+  }
+  return (
+    <div className="dd">
+      <div className="dd-old"><small>Now</small>{a ? oldP : <i className="t-muted">(empty)</i>}</div>
+      <div className="dd-new"><small>AI suggests</small>{newP}</div>
+    </div>
+  );
+}
+
+export function DescCheckPage() {
+  const toast = useToast();
+  const [tab, setTab] = useState('pending');
+  const data = useLoad(() => get('/agent/desc-check?status=' + tab), [tab]);
+  const [run, setRun] = useState(null); // { checked, suggested, left, by, error, done }
+  const [writeEmpty, setWriteEmpty] = useState(false);
+  const [edit, setEdit] = useState(null); // { id, value }
+  const [sel, setSel] = useState(() => new Set());
+  const [busyId, setBusyId] = useState(null);
+  const stopRef = useRef(false);
+  const d = data.data;
+  const c = d?.counts || {};
+
+  async function start() {
+    stopRef.current = false;
+    let after = 0; let checked = 0; let suggested = 0;
+    setRun({ checked, suggested, left: null, running: true });
+    try {
+      for (;;) {
+        if (stopRef.current) break;
+        const r = await post('/agent/desc-check/run', { after, size: 8, writeEmpty });
+        checked += r.checked; suggested += r.suggested; after = r.next;
+        setRun({ checked, suggested, left: r.left, by: r.by, running: !r.done });
+        if (r.done || !r.checked) break;
+        data.reload();
+      }
+    } catch (e) { setRun((x) => ({ ...(x || {}), running: false, error: e.message })); }
+    setRun((x) => ({ ...(x || {}), running: false, finished: true }));
+    data.reload();
+  }
+  async function act(id, what, body) {
+    setBusyId(id);
+    try {
+      await post(`/agent/desc-check/${id}/${what}`, body || {});
+      toast(what === 'approve' ? 'Description updated' : what === 'undo' ? 'Old description put back' : 'Rejected – nothing changed', 'ok');
+      setEdit(null); setSel((x) => { const n = new Set(x); n.delete(id); return n; });
+      data.reload();
+    } catch (e) { toast(e, 'err'); data.reload(); } finally { setBusyId(null); }
+  }
+  async function approveSelected() {
+    try {
+      const r = await post('/agent/desc-check/approve', { ids: [...sel] });
+      toast(`${r.approved} approved` + (r.failed.length ? ` · ${r.failed.length} not applied (edited meanwhile)` : ''), r.failed.length ? 'err' : 'ok');
+      setSel(new Set()); data.reload();
+    } catch (e) { toast(e, 'err'); }
+  }
+  const list = d?.list || [];
+  const allSel = list.length > 0 && list.every((x) => sel.has(x.id));
+  return (
+    <Layout>
+      <TopBar title="Check descriptions" back="/agent" />
+      <div className="page narrow">
+        <div className="card pad desc-hero">
+          <div className="flex gap" style={{ alignItems: 'flex-start' }}>
+            <span className="icon-circle c-purple"><SpellCheck size={22} /></span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="bold">AI description check</div>
+              <div className="small t-muted">AI reads the descriptions of your {d ? d.items : '…'} active items and suggests corrections: spelling, grammar, and facts that do not match the item's own details (year, denomination, governor…). <b>Nothing changes until you approve.</b> Every approved change is kept in History and can be undone.</div>
+            </div>
+          </div>
+          {d && !d.ai.length && <div className="warn-box small mt">Add a Claude, Gemini or ChatGPT key in Admin → AI Agent first.</div>}
+          <label className="check-row mt"><input type="checkbox" checked={writeEmpty} onChange={(e) => setWriteEmpty(e.target.checked)} disabled={run?.running} /> Also write a description for items that have none{d && d.empty ? ` (${d.empty})` : ''}</label>
+          <div className="flex gap mt" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            {run?.running
+              ? <button className="btn secondary" onClick={() => { stopRef.current = true; }}><X size={18} />Stop</button>
+              : <button className="btn" onClick={start} disabled={d && !d.ai.length}><Sparkles size={18} />{run?.finished ? 'Check again' : 'Check all descriptions'}</button>}
+            {run && (
+              <span className="small" role="status">
+                {run.running && <span className="spin sm" />} {run.checked} checked · {run.suggested} suggestion{run.suggested === 1 ? '' : 's'}{run.left != null && run.running ? ` · ${run.left} left` : ''}{run.by ? ` · ${run.by}` : ''}
+              </span>
+            )}
+          </div>
+          {run?.error && <div className="danger-box small mt">{run.error}</div>}
+        </div>
+
+        <div className="mt2"><Seg value={tab} onChange={(v) => { setTab(v); setSel(new Set()); }} options={DTABS.map((t) => ({ ...t, label: t.label + (t.value === 'pending' && c.pending ? ` (${c.pending})` : '') }))} /></div>
+        {data.error && <ErrorBox error={data.error} onRetry={data.reload} />}
+        {data.loading && !d ? <Spinner /> : !list.length ? (
+          <Empty icon={SpellCheck} color="c-purple" title={tab === 'pending' ? 'Nothing to review' : 'No history yet'} text={tab === 'pending' ? 'Run the check: suggested corrections appear here for you to approve or reject.' : ''} />
+        ) : (
+          <>
+            {tab === 'pending' && (
+              <div className="flex gap mt" style={{ alignItems: 'center' }}>
+                <label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(list.map((x) => x.id)))} /> Select all</label>
+                <span className="grow" />
+                {sel.size > 0 && <button className="btn small" onClick={approveSelected}><Check size={16} />Approve {sel.size}</button>}
+              </div>
+            )}
+            {list.map((s) => {
+              const [lab, cls] = DSTATUS[s.status] || [s.status, 'blue'];
+              const changedSince = s.status === 'approved' && s.current_value !== s.new_value;
+              return (
+                <div key={s.id} className={'card pad mt desc-sug' + (sel.has(s.id) ? ' on' : '')}>
+                  <div className="flex gap" style={{ alignItems: 'center' }}>
+                    {tab === 'pending' && <input type="checkbox" aria-label="Select" checked={sel.has(s.id)} onChange={() => setSel((x) => { const n = new Set(x); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); return n; })} />}
+                    {s.photo_id ? <img className="desc-thumb" src={fileUrl(s.photo_id, true)} alt="" /> : <span className="desc-thumb"><Package size={18} /></span>}
+                    <Link to={`/items/${s.item_id}`} className="grow" style={{ minWidth: 0 }}>
+                      <div className="bold ellipsis">{s.item_name}</div>
+                      <div className="tiny t-muted">{s.item_code} · {s.reason || 'correction'} · {s.by_ai}</div>
+                    </Link>
+                    {tab !== 'pending' && <span className={'pill ' + cls}>{lab}</span>}
+                  </div>
+                  {edit && edit.id === s.id ? (
+                    <div className="mt">
+                      <textarea className="input" rows={4} value={edit.value} onChange={(e) => setEdit({ id: s.id, value: e.target.value })} aria-label="Description" />
+                      <div className="flex gap mt">
+                        <Btn className="small" busy={busyId === s.id} onClick={() => act(s.id, 'approve', { value: edit.value })}><Check size={16} />Save & approve</Btn>
+                        <button className="btn small secondary" onClick={() => setEdit(null)}>Cancel</button>
+                      </div>
+                    </div>
+                  ) : <DiffText a={s.old_value} b={s.new_value} />}
+                  {tab === 'pending' && !(edit && edit.id === s.id) && (
+                    <div className="flex gap mt" style={{ flexWrap: 'wrap' }}>
+                      <Btn className="small" busy={busyId === s.id} onClick={() => act(s.id, 'approve')}><Check size={16} />Approve</Btn>
+                      <button className="btn small secondary" onClick={() => setEdit({ id: s.id, value: s.new_value })}><Pencil size={16} />Edit</button>
+                      <button className="btn small secondary" onClick={() => act(s.id, 'reject')}><X size={16} />Reject</button>
+                    </div>
+                  )}
+                  {s.status === 'approved' && (
+                    <div className="flex gap mt" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className="tiny t-muted grow">Approved{s.decided_by_name ? ' by ' + s.decided_by_name : ''}{s.decided_at ? ' · ' + dateTime(s.decided_at) : ''}{changedSince ? ' · edited again since' : ''}</span>
+                      {!changedSince && <Btn className="small secondary" busy={busyId === s.id} onClick={() => act(s.id, 'undo')}><Undo2 size={16} />Undo</Btn>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </>
+        )}
+      </div>
+    </Layout>
   );
 }

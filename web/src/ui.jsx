@@ -26,6 +26,8 @@ export function ToastProvider({ children }) {
 
 /* ---------------- sheet stack (also closed by Android Back) ---------------- */
 const openSheets = [];
+/** Lets a full-screen overlay (e.g. the smart camera) close with Android Back like a sheet. Returns the remover. */
+export function pushBackHandler(fn) { openSheets.push(fn); return () => { const i = openSheets.lastIndexOf(fn); if (i >= 0) openSheets.splice(i, 1); }; }
 export function closeTopSheet() {
   const top = openSheets[openSheets.length - 1];
   if (top) { top(); return true; }

@@ -81,15 +81,20 @@ exports.SECTIONS = [
           <li>Cost price, sale price, opening stock (qty) aur location (Album 3, Page 2) bhariye.</li>
           <li>Neeche <b>Photos</b> mein ek saath kai photo chuniye (2–5 ya 10 tak), phir <b>Save item</b>.</li>
         </ol>
-        <p><b>✨ 369numis AI Smart Listing</b> (Add Item ke sabse upar):</p>
-        <ul>
-          <li><b>Photo</b> dabaiye aur note / coin ki photo lijiye ya chuniye.</li>
-          <li>Photo apne aap jaanchi jaati hai: kam se kam <b>400×400 px</b> honi chahiye, warna saaf error aata hai (jaise "This photo is too small (220×160 px)"). Bahut lambi-patli photo bhi mana hai.</li>
-          <li>Item ke aas-paas ka saada background apne aap kaat diya jaata hai, aur photo shop ke liye sahi size (1600 px tak) mein save hoti hai. Ye niyam har jagah lagta hai jahan item ki photo daalte hain.</li>
-          <li>Phir AI photo dekh kar <b>naam, category, sub category, region, country, denomination, year, governor, serial no., grade aur description</b> bhar deta hai. Sirf khaali boxes bharta hai; aapka likha nahi badalta. Category aapki apni list se hi chunta hai; nayi lage to "AI suggests category … – add it" button aata hai.</li>
-          <li>AI ki baat zaroor check kariye, phir <b>Save item</b>. Price AI nahi bharta.</li>
-          <li>Iske liye Admin → AI Agent mein Claude, Gemini ya ChatGPT mein se kisi ek ki key honi chahiye. Ek fail ho to agla apne aap try hota hai.</li>
-        </ul>`)}
+        <p><b>✨ 369numis AI Smart Photo + Smart Listing</b> (Add Item ke sabse upar <b>Photo</b> button, ya item page par <b>Add → Smart camera</b>):</p>
+        <ol>
+          <li>App ke andar hi camera khulta hai, ek <b>frame</b> ke saath. Neeche <b>Note / Coin / Other</b> chun kar item ko frame ke andar, saade (plain) background par rakhiye aur gol button dabaiye.</li>
+          <li>Photo lete hi AI apne aap jaanchta hai: size (kam se kam <b>400×400 px</b>), <b>blur</b>, <b>roshni</b> (andhera / chamak), item mila ya nahi, aur poora item photo mein hai ya nahi. Kuch gadbad ho to saaf message aata hai aur <b>Retake photo</b>. Blur / roshni wali photo zaroorat ho to "Use this photo anyway" se bhi le sakte hain; chhoti photo nahi chalti.</li>
+          <li>Phir AI <b>edited photo</b> banata hai: thoda tircha item seedha karta hai, aas-paas ki khaali jagah kaat-ta hai, item ko standard canvas (note: 1600×1200, coin: 1400×1400) ke beech mein barabar margin ke saath rakhta hai, aur background saaf safed kar deta hai. Kuch bhi haath se crop ya rotate nahi karna padta.</li>
+          <li><b>Original photo kabhi nahi badalti.</b> Jo photo aapne li, woh waisi ki waisi alag save hoti hai (asli hone ke saboot ke liye). Shop mein sirf edited photo dikhti hai.</li>
+          <li>Dono photo <b>apne aap upload</b> ho jaati hain. Net toot jaaye to app khud dobara bhejta hai, aur ek hi photo do baar nahi banti.</li>
+          <li>Result screen par: <b>Edited / Original</b> dekhiye, <b>Remove &amp; retake</b>, <b>Next photo</b> ya <b>Done</b>.</li>
+          <li>Item page par photo kholne par bhi <b>Edited / Original</b> dono dekh sakte hain, aur <b>Main photo</b> dabakar use pehli (shop wali) photo bana sakte hain. AI wali photo par chhota ✨ nishaan hota hai.</li>
+          <li>Gallery se chuni photo bhi isi tarah jaanchi aur edit hoti hai (original ke saath).</li>
+          <li>Pehli photo ke baad AI photo dekh kar <b>naam, category, sub category, region, country, denomination, year, governor, serial no., grade aur description</b> bhar deta hai. Sirf khaali boxes bharta hai. Price AI nahi bharta. Save se pehle zaroor check kariye.</li>
+          <li>Android app mein frame wala camera <b>app 3.1.0</b> se chalta hai (369numis.shop/download/android). Purane app mein phone ka apna camera khulta hai; photo phir bhi isi tarah edit hoti hai.</li>
+          <li>AI details ke liye Admin → AI Agent mein Claude, Gemini ya ChatGPT mein se kisi ek ki key chahiye. Photo ki jaanch aur editing bina key ke bhi chalti hai.</li>
+        </ol>`)}
       ${two(img, 'item-detail', 'Item page', `
         <h3>Item page</h3>
         <ul>
@@ -338,6 +343,14 @@ exports.SECTIONS = [
           <li><b>Make one for me</b>: agent khud ek product (photo wala, jo haal mein post nahi hua) chunta hai, post banata hai, caption likhta hai aur agla khaali shaam 7 baje ka time rakh deta hai. Aap bas check karke Schedule dabaiye.</li>
           <li><b>New post</b>: khud product chun kar banaiye.</li>
           <li>Tabs: <b>Upcoming</b>, <b>Needs approval</b>, <b>Published</b>, <b>Problems</b> (failed / missed), <b>Drafts</b>.</li>
+        </ul>
+        <p><b>Check product descriptions</b> (AI Agent page par): AI aapke saare products ke description padh kar galtiyan dhoondhta hai – spelling, grammar, aur aisi baatein jo item ki details se mel nahi khaati (year, denomination, governor…).</p>
+        <ul>
+          <li><b>Check all descriptions</b> dabaiye. Chahein to "Also write a description for items that have none" bhi chuniye.</li>
+          <li>AI <b>kuch bhi khud nahi badalta</b>. Har sujhav "To review" mein aata hai: purana aur naya text, badle hue shabd rang se dikhte hain.</li>
+          <li>Har ek par <b>Approve</b>, <b>Edit</b> (apne hisaab se sudhaar kar approve) ya <b>Reject</b>. Kai ek saath: ☑ lagakar <b>Approve</b>.</li>
+          <li><b>History</b> mein har approve kiya badlaav, kisne aur kab kiya, dikhta hai. Galat lage to <b>Undo</b> – purana description wapas aa jaata hai.</li>
+          <li>Agar check ke baad aapne woh description khud badal diya tha, to approve karne par aapka likha nahi mitta ("Not applied – edited meanwhile").</li>
         </ul>`)}
       ${two(img, 'agent-editor', 'Post designer', `
         <ul>

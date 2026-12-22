@@ -192,7 +192,7 @@ async function shopMeta(p, s, cfg) {
   const logo = `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`;
   if (!m[2]) return { type: 'website', title: b.name, description: b.shop_note || `Shop online at ${b.name}`, url: p === '/' ? cfg.publicUrl + '/' : base, image: logo };
   const it = await db.one(`SELECT i.id, i.name, i.code, i.sale_price, i.discount_pct, i.stock, i.grade, i.year_series, i.country, i.description,
-      (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo
+      (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS photo
     FROM items i WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, Number(m[2])]);
   if (!it) return null;
   const pr = require('./services/offers').priced(it.sale_price, it.discount_pct, b);

@@ -18,7 +18,7 @@ const PLATFORMS = ['facebook', 'instagram'];
 const EDITABLE = ['draft', 'scheduled', 'approved', 'failed', 'partly', 'missed'];
 
 const ITEM_Q = `SELECT i.*, c.name AS category, sc.name AS subcategory,
-  (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS photo_id
+  (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS photo_id
   FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN categories sc ON sc.id = i.subcategory_id`;
 
 function view(p) {
@@ -299,6 +299,100 @@ module.exports = function agentRoutes() {
     await db.q('DELETE FROM social_accounts WHERE business_id = $1', [req.biz.id]);
     await activity.log(req, 'agent.disconnect', 'facebook', '');
     return { ok: true };
+  }));
+
+  /* ---------- AI description check: suggestions wait for approval; every approved change can be undone ---------- */
+  const SUG_Q = `SELECT s.*, i.name AS item_name, i.code AS item_code, i.description AS current_value,
+    (SELECT f.id FROM files f WHERE f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS photo_id,
+    u.name AS decided_by_name
+    FROM ai_suggestions s JOIN items i ON i.id = s.item_id LEFT JOIN users u ON u.id = s.decided_by`;
+  async function loadSug(req) {
+    const s = await db.one(SUG_Q + ' WHERE s.business_id = $1 AND s.id = $2', [req.biz.id, v.id(req.params.id)]);
+    if (!s) throw notFound('Suggestion not found.');
+    return s;
+  }
+
+  r.get('/desc-check', requireBiz('manager'), h(async (req) => {
+    const st = v.oneOf(req.query.status, ['pending', 'approved', 'rejected', 'stale', 'undone', 'done'], { def: 'pending' });
+    const where = st === 'done' ? `s.status IN ('approved','rejected','stale','undone')` : 's.status = $2';
+    const [counts, list, totals] = await Promise.all([
+      db.many('SELECT status, count(*)::int AS n FROM ai_suggestions WHERE business_id = $1 GROUP BY status', [req.biz.id]),
+      db.many(`${SUG_Q} WHERE s.business_id = $1 AND ${where} ORDER BY ${st === 'pending' ? 's.id' : 's.decided_at DESC NULLS LAST, s.id DESC'} LIMIT 300`, st === 'done' ? [req.biz.id] : [req.biz.id, st]),
+      db.one(`SELECT count(*)::int AS items, count(*) FILTER (WHERE trim(description) = '')::int AS empty FROM items WHERE business_id = $1 AND active`, [req.biz.id])
+    ]);
+    return { counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), list, items: totals.items, empty: totals.empty, ai: (await agent.aiConfig()).providers.map((p) => agent.PROVIDERS[p.id].name) };
+  }));
+
+  /** Checks the next few items (after = last item id checked). Called again and again by the page until done. */
+  r.post('/desc-check/run', requireBiz('manager'), h(async (req) => {
+    require('../middleware').limit(req, 'desc-check:' + req.biz.id, 400, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const after = Number(req.body.after) > 0 ? Number(req.body.after) : 0;
+    const size = Math.min(15, Math.max(1, Number(req.body.size) || 8));
+    const writeEmpty = !!req.body.writeEmpty;
+    const rows = await db.many(`${ITEM_Q} WHERE i.business_id = $1 AND i.active AND i.id > $2
+      AND NOT EXISTS (SELECT 1 FROM ai_suggestions s WHERE s.item_id = i.id AND s.status = 'pending')
+      ${writeEmpty ? '' : `AND trim(i.description) <> ''`}
+      ORDER BY i.id LIMIT $3`, [req.biz.id, after, size]);
+    if (!rows.length) return { checked: 0, suggested: 0, next: after, done: true };
+    const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [req.biz.id]);
+    let out;
+    try { out = await agent.checkDescriptions(biz, rows, { writeEmpty }); } catch (e) { throw bad(e.message); }
+    for (const x of out.results) {
+      const it = rows.find((i) => Number(i.id) === x.id);
+      await db.q(`INSERT INTO ai_suggestions(business_id, item_id, field, old_value, new_value, reason, by_ai) VALUES ($1,$2,'description',$3,$4,$5,$6)`,
+        [req.biz.id, x.id, it.description || '', x.description, x.reason, out.by]);
+    }
+    const next = Number(rows[rows.length - 1].id);
+    const left = await db.one(`SELECT count(*)::int AS n FROM items i WHERE i.business_id = $1 AND i.active AND i.id > $2 ${writeEmpty ? '' : `AND trim(i.description) <> ''`}`, [req.biz.id, next]);
+    if (out.results.length) await activity.log(req, 'ai.desc_check', String(next), `${out.results.length} suggestion(s) by ${out.by}`);
+    return { checked: rows.length, suggested: out.results.length, next, done: left.n === 0, left: left.n, by: out.by };
+  }));
+
+  async function approveOne(req, s, value) {
+    if (s.status !== 'pending') throw bad('This suggestion was already ' + s.status + '.');
+    const text = value == null ? s.new_value : v.str(value, { max: 4000 });
+    // only if nobody changed the description in the meantime
+    const it = await db.one(`UPDATE items SET description = $4, updated_at = now() WHERE business_id = $1 AND id = $2 AND description = $3 RETURNING id`, [req.biz.id, s.item_id, s.old_value, text]);
+    if (!it) {
+      await db.q(`UPDATE ai_suggestions SET status = 'stale', decided_by = $2, decided_at = now() WHERE id = $1`, [s.id, req.user.id]);
+      throw conflict('The description of this item was changed after the check, so nothing was changed. Run the check again for it.');
+    }
+    await db.q(`UPDATE ai_suggestions SET status = 'approved', new_value = $3, decided_by = $2, decided_at = now() WHERE id = $1`, [s.id, req.user.id, text]);
+    await activity.log(req, 'ai.desc_approve', String(s.item_id), (s.item_code || '') + ' ' + (s.item_name || ''));
+  }
+
+  r.post('/desc-check/:id/approve', requireBiz('manager'), h(async (req) => {
+    await approveOne(req, await loadSug(req), req.body && req.body.value != null ? req.body.value : null);
+    return loadSug(req);
+  }));
+
+  r.post('/desc-check/approve', requireBiz('manager'), h(async (req) => {
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(Number).filter((x) => x > 0).slice(0, 300);
+    let approved = 0; const failed = [];
+    for (const id of ids) {
+      const s = await db.one(SUG_Q + ' WHERE s.business_id = $1 AND s.id = $2', [req.biz.id, id]);
+      if (!s) continue;
+      try { await approveOne(req, s, null); approved++; } catch (e) { failed.push({ id, item: s.item_name, message: e.message }); }
+    }
+    return { approved, failed };
+  }));
+
+  r.post('/desc-check/:id/reject', requireBiz('manager'), h(async (req) => {
+    const s = await loadSug(req);
+    if (s.status !== 'pending') throw bad('This suggestion was already ' + s.status + '.');
+    await db.q(`UPDATE ai_suggestions SET status = 'rejected', decided_by = $2, decided_at = now() WHERE id = $1`, [s.id, req.user.id]);
+    return loadSug(req);
+  }));
+
+  /** Puts the old description back (only if it was not changed again since). */
+  r.post('/desc-check/:id/undo', requireBiz('manager'), h(async (req) => {
+    const s = await loadSug(req);
+    if (s.status !== 'approved') throw bad('Only an approved change can be undone.');
+    const it = await db.one(`UPDATE items SET description = $4, updated_at = now() WHERE business_id = $1 AND id = $2 AND description = $3 RETURNING id`, [req.biz.id, s.item_id, s.new_value, s.old_value]);
+    if (!it) throw conflict('The description was changed again after this approval, so it was not put back. Open the item to edit it.');
+    await db.q(`UPDATE ai_suggestions SET status = 'undone', decided_by = $2, decided_at = now() WHERE id = $1`, [s.id, req.user.id]);
+    await activity.log(req, 'ai.desc_undo', String(s.item_id), (s.item_code || '') + ' ' + (s.item_name || ''));
+    return loadSug(req);
   }));
 
   return r;

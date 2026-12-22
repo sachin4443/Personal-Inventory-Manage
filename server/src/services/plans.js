@@ -126,7 +126,7 @@ async function marketShops({ ranks, hidden } = {}) {
 
 const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, i.stock, i.unit, i.created_at, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
-  COALESCE((SELECT json_agg(f.id ORDER BY f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
+  COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
 
 /** Products of the given shops, in the chosen order. */
 async function marketItems(shops, order, max = 3000) {

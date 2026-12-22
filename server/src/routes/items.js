@@ -15,7 +15,7 @@ const ITEM_COLS = `i.id, i.code, i.name, i.category_id, c.name AS category, i.su
   i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
-  (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.id LIMIT 1) AS thumb_id`;
+  (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS thumb_id`;
 
 const PHOTO_COUNT = `(SELECT count(*) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo')`;
 const SORTS = {

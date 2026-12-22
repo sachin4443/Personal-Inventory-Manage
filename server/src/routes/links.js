@@ -54,7 +54,7 @@ module.exports.publicRoutes = function publicRoutes() {
     const l = await link(req.params.token);
     await db.q('UPDATE public_links SET views = views + 1 WHERE id = $1', [l.id]);
     const items = await db.many(`SELECT i.id, i.name, i.code, i.description, i.sale_price, i.stock, i.unit, c.name AS category,
-        COALESCE((SELECT json_agg(f.id ORDER BY f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos
+        COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos
       FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 AND i.id = ANY($2) AND i.active ORDER BY lower(i.name)`, [l.business_id, l.item_ids]);
     return {
       title: l.title, business: l.business, whatsapp: l.whatsapp, phone: l.phone, address: l.address, currency: l.currency,
