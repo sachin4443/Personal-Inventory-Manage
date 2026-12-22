@@ -82,7 +82,12 @@ async function aiConfig() {
 function aiError(name, status, msg) {
   const m = String(msg || '').replace(/\s*\((path|request id|type):[^)]*\)/gi, '').replace(/^\d{3}\s+/, '').trim().slice(0, 140);
   if (status === 401 || status === 403) return `${name}: the API key was refused – check it in Admin → AI Agent.`;
-  if (/per.?day|PerDay|daily/i.test(String(msg || ''))) return `${name}: the free limit for today is used up – it starts again tomorrow (or add another AI key in Admin → AI Agent).`;
+  if (/per.?day|PerDay|daily/i.test(String(msg || ''))) {
+    const raw = String(msg || '');
+    const lim = /limit:\s*(\d+)/i.exec(raw); const mod = /model:\s*([\w.-]+)/i.exec(raw);
+    const what = lim ? ` (Google: ${lim[1]} requests a day${mod ? ' for ' + mod[1] : ''}, free plan)` : '';
+    return `${name}: the free limit for today is used up${what} – it starts again tomorrow. Limits: aistudio.google.com → Usage.`;
+  }
   if (status === 429 && /retry in|per.?minute|PerMinute|rate limit/i.test(String(msg || ''))) return `${name}: free limit per minute reached (too many requests).`;
   if (status === 402 || /quota|credit|billing|balance|exceeded/i.test(m)) return `${name}: credit / free limit is used up.`;
   if (status === 429) return `${name}: too many requests or the free limit is used up – try again later.`;
@@ -184,6 +189,14 @@ let BUSY_WAIT = 1500;
 async function geminiWrite(p, system, prompt) {
   try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e) {
     const busy = GEMINI_BUSY(e);
+    const dayLimit = e.status === 429 && /per.?day|PerDay|daily/i.test(e.message || '') && /model/i.test(e.message || '');
+    if (dayLimit) { // Google counts the free limit per model: another model of the same key usually still has some left
+      for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model).slice(0, 4)) {
+        if (timeLeft() < 15_000) break;
+        try { return { text: await geminiOnce(p.key, m, system, prompt), model: m }; } catch (e2) { if (e2.status === 404 || e2.status === 429 || GEMINI_BUSY(e2)) continue; throw e2; }
+      }
+      throw e;
+    }
     if (e.status !== 404 && !busy) throw e;
     if (timeLeft() < 15_000) throw e; // no time left for more tries in this request
     if (busy) { await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e1) { if (!GEMINI_BUSY(e1)) throw e1; } }

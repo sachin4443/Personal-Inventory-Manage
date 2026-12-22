@@ -19,6 +19,8 @@ const ai = http.createServer((req, res) => {
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
     seen.push(body);
     if (/LIMITED-ONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10, model: gemini-x. Please retry in 7.5s.' } });
+    if (/\/interactions/.test(req.url)) return send(404, { error: { code: 404, message: 'not found' } }); // this fake answers only on generateContent
+    if (/DAILY-MODEL/.test(body) && /gemini-2\.5-flash/.test(req.url)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-2.5-flash, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     if (/DAILY-ONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 50, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     if (/SLOW-ONE/.test(body)) { setTimeout(() => { try { send(200, { candidates: [] }); } catch (e) { /* gone */ } }, 3000); return; } // never answers in time
     const ids = [...body.matchAll(/\\"id\\":(\d+)/g)].map((m) => Number(m[1]));
@@ -222,4 +224,13 @@ test('AI description check: the free limit per minute says how long to wait; the
   assert.equal(r.status, 400);
   assert.match(r.error.message, /free limit for today is used up/);
   assert.equal(r.error.extra.transient, false, 'the page stops instead of trying again all day');
+});
+
+test('AI description check: when one Gemini model has used its limit for the day, another model of the same key is used', async () => {
+  await srv.db.q(`UPDATE items SET active = false`);
+  await owner.post('/api/items', { name: 'DAILY-MODEL note', description: 'Note recieved in UNC.', salePrice: 10 });
+  const r = await owner.post('/api/agent/desc-check/run', { after: 0 });
+  assert.equal(r.status, 200, JSON.stringify(r.error));
+  assert.equal(r.data.checked, 1);
+  assert.doesNotMatch(r.data.by, /gemini-2\.5-flash/);
 });
