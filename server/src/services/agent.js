@@ -61,7 +61,7 @@ function setClaudeFactory(fn) { claudeFactory = fn; }
 
 const GEMINI_DEFAULT = 'gemini-4-hydrogen';
 /** Fast text models, best first. Used when the saved Gemini model is retired ("model not found"). */
-const GEMINI_PREFER = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-4-neon', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-4-carbon', 'gemini-2.5-flash-lite'];
+const GEMINI_PREFER = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-helium', 'gemini-4-neon', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-4-carbon', 'gemini-2.5-flash-lite'];
 
 /** The AI services that have a key, in the order they are tried. */
 async function aiConfig() {
@@ -164,7 +164,10 @@ function interactionText(j) {
 }
 
 /** The text models this key may use, best first (from the service's own list). */
+const modelCache = new Map();
 async function geminiModels(key) {
+  const hit = modelCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.list;
   let names = [];
   try {
     const res = await fetch(`${cfg.geminiBase}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(20_000) });
@@ -177,38 +180,82 @@ async function geminiModels(key) {
     }
   } catch (e) { /* use the built-in list */ }
   const rank = (n) => { const i = GEMINI_PREFER.indexOf(n); return i >= 0 ? i : /flash/.test(n) ? 50 : 80; };
-  const list = names.length ? [...new Set(names)].sort((a, b) => rank(a) - rank(b) || b.localeCompare(a)) : GEMINI_PREFER;
-  return list.slice(0, 6);
+  const list = (names.length ? [...new Set(names)].sort((a, b) => rank(a) - rank(b) || b.localeCompare(a)) : GEMINI_PREFER).slice(0, 8);
+  if (names.length) modelCache.set(key, { list, until: Date.now() + 60 * 60e3 });
+  return list;
 }
 
 /** Google says the model is overloaded ("high demand") – usually for a short while. */
 const GEMINI_BUSY = (e) => e && (e.status === 503 || e.status === 500 || /high demand|overloaded|unavailable/i.test(e.message || ''));
 let BUSY_WAIT = 1500;
 
-/** Writes with the saved model; if Google says "model not found", finds a working one and saves it. */
-async function geminiWrite(p, system, prompt) {
-  try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e) {
-    const busy = GEMINI_BUSY(e);
-    const dayLimit = e.status === 429 && /per.?day|PerDay|daily/i.test(e.message || '') && /model/i.test(e.message || '');
-    if (dayLimit) { // Google counts the free limit per model: another model of the same key usually still has some left
-      for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model).slice(0, 4)) {
-        if (timeLeft() < 15_000) break;
-        try { return { text: await geminiOnce(p.key, m, system, prompt), model: m }; } catch (e2) { if (e2.status === 404 || e2.status === 429 || GEMINI_BUSY(e2)) continue; throw e2; }
-      }
-      throw e;
-    }
-    if (e.status !== 404 && !busy) throw e;
-    if (timeLeft() < 15_000) throw e; // no time left for more tries in this request
-    if (busy) { await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e1) { if (!GEMINI_BUSY(e1)) throw e1; } }
-    for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model).slice(0, 3)) {
-      if (timeLeft() < 15_000) break;
-      let text;
-      try { text = await geminiOnce(p.key, m, system, prompt); } catch (e2) { if (e2.status === 404 || GEMINI_BUSY(e2)) continue; throw e2; }
-      if (!busy) await settings.set('ai', { geminiModel: m }).catch(() => {}); // a busy model is kept: it is only busy for a while
+/* Google's free plan has a limit per model – a few requests a minute (RPM) and a few a day (RPD) – and each model has its own.
+   So when one model has used its limit, the next model of the same key is used, and the used-up one is left alone
+   until its limit is free again (the next minute, or the next day: Google resets the day at midnight Pacific time). */
+const geminiRest = new Map(); // model → time (ms) it can be used again
+const pacificDay = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+function nextPacificMidnight() {
+  const today = pacificDay(); let t = Date.now();
+  while (pacificDay(t) === today) t += 15 * 60e3; // the first quarter hour of the next Pacific day
+  return t;
+}
+const isDayLimit = (e) => e && e.status === 429 && /per.?day|PerDay|daily/i.test(e.message || '');
+const isMinuteLimit = (e) => e && e.status === 429 && !isDayLimit(e);
+function resting(model) { const t = geminiRest.get(model); return t && t > Date.now(); }
+
+/**
+ * Runs once(model) with the saved model, then with the key's other models when one is used up, busy or gone.
+ * A model that is gone ("not found") is replaced in the settings. Returns { text, model }.
+ */
+async function geminiRun(p, once) {
+  let order = [p.model]; let listed = false;
+  const more = async () => { // the key's other models, asked only when the saved one did not work
+    if (listed) return false; listed = true;
+    const others = (await geminiModels(p.key).catch(() => [])).filter((m) => !order.includes(m));
+    order = order.concat(others); return others.length > 0;
+  };
+  if (resting(p.model)) await more();
+  let lastErr = null; let minuteErr = null; let dayErr = null; let triedBusy = false; let tried = 0;
+  for (let k = 0; ; k++) {
+    if (k >= order.length) { if (!(await more())) break; }
+    const m = order[k];
+    if (m === undefined) break;
+    if (resting(m) && (k < order.length - 1 || !listed || tried)) continue;
+    if (lastErr && timeLeft() < 15_000) break; // no time left for another model in this request
+    tried++;
+    try {
+      const text = await once(m);
+      if (m !== p.model && lastErr && lastErr.status === 404) await settings.set('ai', { geminiModel: m }).catch(() => {}); // the saved model is gone
       return { text, model: m };
+    } catch (e) {
+      lastErr = e;
+      if (isDayLimit(e)) { geminiRest.set(m, nextPacificMidnight()); dayErr = dayErr || e; continue; }
+      if (isMinuteLimit(e)) { geminiRest.set(m, Date.now() + ((e.retryAfter || 30) + 1) * 1000); if (!minuteErr || (e.retryAfter || 60) < (minuteErr.retryAfter || 60)) minuteErr = e; continue; }
+      if (GEMINI_BUSY(e)) {
+        if (!triedBusy && m === p.model) { triedBusy = true; await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await once(m), model: m }; } catch (e1) { lastErr = e1; } }
+        continue;
+      }
+      if (e.status === 404) continue;
+      throw e; // a wrong key and the like: the same for every model
     }
-    throw e;
   }
+  const soon = Math.min(...order.map((m) => geminiRest.get(m) || Infinity));
+  if (minuteErr) { // every model is used up for now: the page waits until the first one is free again
+    if (Number.isFinite(soon)) minuteErr.retryAfter = Math.max(1, Math.ceil((soon - Date.now()) / 1000));
+    throw minuteErr;
+  }
+  if (!tried) { // all were resting from earlier requests
+    if (soon - Date.now() < 3 * 60e3) {
+      const e = new Error(`free limit per minute reached for every Gemini model (retry in ${Math.ceil((soon - Date.now()) / 1000)}s)`);
+      e.status = 429; e.rateLimit = true; e.retryAfter = Math.max(1, Math.ceil((soon - Date.now()) / 1000)); throw e;
+    }
+    const e = new Error('The free limit for today is used up for every Gemini model of this key (quota per day).'); e.status = 429; e.daily = true; throw e;
+  }
+  throw dayErr || lastErr;
+}
+
+async function geminiWrite(p, system, prompt) {
+  return geminiRun(p, (m) => geminiOnce(p.key, m, system, prompt));
 }
 
 /** Calls one service; returns the parsed JSON {headline, caption, hashtags}. Throws Error(message for the owner). */
@@ -631,18 +678,8 @@ async function visionCall(p, system, prompt, image) {
           return interactionText(j);
         }
       };
-      try { text = await once(p.model); } catch (e) {
-        const busy = GEMINI_BUSY(e);
-        if (e.status !== 404 && !busy) throw e;
-        let done = false;
-        if (busy) { await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { text = await once(p.model); done = true; } catch (e1) { if (!GEMINI_BUSY(e1)) throw e1; } }
-        if (!done) {
-          for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model).slice(0, 3)) {
-            try { text = await once(m); done = true; p.usedModel = m; if (!busy) await settings.set('ai', { geminiModel: m }).catch(() => {}); break; } catch (e2) { if (e2.status === 404 || GEMINI_BUSY(e2)) continue; throw e2; }
-          }
-        }
-        if (!done) throw e;
-      }
+      const g = await geminiRun(p, once);
+      text = g.text; p.usedModel = g.model;
     } else if (p.id === 'openai') {
       const j = await postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
         model: p.model,
@@ -765,7 +802,7 @@ ${writeEmpty ? 'If a description is empty, write a short, factual description (2
 }
 
 module.exports = {
-  analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
+  analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, resetGeminiRest: () => { geminiRest.clear(); modelCache.clear(); }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };

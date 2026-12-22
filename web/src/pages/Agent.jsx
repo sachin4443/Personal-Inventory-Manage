@@ -813,7 +813,7 @@ export function DescCheckPage() {
   const saveAt = (n) => { try { if (n) localStorage.setItem(RESUME, String(n)); else localStorage.removeItem(RESUME); } catch (e) { /* private mode */ } };
   async function start(fromStart) {
     stopRef.current = false;
-    const MAX = 8;
+    const MAX = 12;
     let after = fromStart ? 0 : resumeAt(); let checked = 0; let suggested = 0; let size = MAX; let fails = 0; let limits = 0; let skipRun = 0;
     const skipped = []; let total = null;
     const show = (x) => setRun({ checked, suggested, skipped: [...skipped], total, running: true, ...x });
@@ -832,7 +832,7 @@ export function DescCheckPage() {
           if (x.rateLimit && x.transient) {
             // the AI's limit per minute: wait and send the same items again – never skip them, never send more requests
             if (++limits > 6) throw new Error(e.message + ' The check stopped; press Continue the check later – it goes on where it stopped.');
-            const secs = Math.min(90, Math.max(20, (x.retryAfter || 0) + 2));
+            const secs = Math.min(90, Math.max(8, (x.retryAfter || 0) + 2));
             show({ note: `${e.message} Waiting ${secs} s, then going on…` });
             await wait(secs * 1000);
             continue;

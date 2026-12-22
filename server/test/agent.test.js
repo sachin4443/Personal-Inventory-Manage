@@ -312,7 +312,7 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   assert.equal(aiCalls[0].body.generationConfig.responseMimeType, 'application/json');
 
   // Gemini's free limit is used up too → ChatGPT (its answer in a ```json block is read too)
-  fake.gemini = 'quota';
+  fake.gemini = 'quota'; require('../src/services/agent').resetGeminiRest();
   w = await write();
   assert.equal(w.provider, 'openai');
   assert.match(w.caption, /^Written by ChatGPT/);
@@ -324,7 +324,7 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   assert.equal(oc.body.response_format.type, 'json_object');
 
   // Google retired the saved model ("model not found") → a working one is found from Google's list, used and saved
-  fake.gemini = 'retired';
+  fake.gemini = 'retired'; require('../src/services/agent').resetGeminiRest();
   await owner.put('/api/admin/agent', { order: ['gemini', 'openai', 'claude'] });
   aiCalls.length = 0;
   w = await write();
@@ -340,12 +340,12 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   assert.equal(aiCalls.length, 1);
 
   // the order can be changed: ChatGPT first
-  fake.gemini = 'ok';
+  fake.gemini = 'ok'; require('../src/services/agent').resetGeminiRest();
   await owner.put('/api/admin/agent', { order: ['openai', 'gemini', 'claude'] });
   assert.equal((await write()).provider, 'openai');
 
   // all fail → still a post, with a ready-made caption and the reasons
-  fake.gemini = 'quota'; fake.openai = 'quota';
+  fake.gemini = 'quota'; fake.openai = 'quota'; require('../src/services/agent').resetGeminiRest();
   w = await write();
   assert.equal(w.source, 'template');
   assert.match(w.caption, /10 Rupees 1986/);
@@ -380,7 +380,7 @@ test('AI Smart Listing: product details from a photo', async () => {
   // Gemini reads the photo; category, sub category, grade, region and governor are matched to the shop's own lists
   const cat = (await owner.post('/api/categories', { name: 'Banknote' })).data;
   const sub = (await owner.post('/api/categories', { name: 'Republic India', parentId: cat.id })).data;
-  fake.gemini = 'ok';
+  fake.gemini = 'ok'; require('../src/services/agent').resetGeminiRest();
   await owner.put('/api/admin/agent', { geminiKey: 'AIzaSy' + 'g'.repeat(33), geminiModel: 'gemini-2.5-flash', order: ['gemini', 'openai', 'claude'] });
   aiCalls.length = 0;
   r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: img });
@@ -399,13 +399,13 @@ test('AI Smart Listing: product details from a photo', async () => {
   assert.match(JSON.stringify(sent.body), /Republic India/, 'the shop\'s categories are in the prompt');
   // Gemini busy ("high demand"): wait a moment, then another Gemini model reads it; the saved model is kept
   agent.setBusyWait(10);
-  fake.gemini = 'busy'; aiCalls.length = 0;
+  fake.gemini = 'busy'; aiCalls.length = 0; require('../src/services/agent').resetGeminiRest();
   r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: img });
   assert.equal(r.status, 200, JSON.stringify(r.error));
   assert.equal(aiCalls.filter((c) => c.busy).length, 2, 'tried the saved model twice');
   assert.match(r.data.by, /Gemini \(gemini-/);
   assert.equal((await owner.get('/api/admin/agent')).data.ai.gemini.model, 'gemini-2.5-flash');
-  fake.gemini = 'ok';
+  fake.gemini = 'ok'; require('../src/services/agent').resetGeminiRest();
   // staff of another shop cannot use it without a business
   assert.equal((await new Client2(srv.base).post('/api/items/ai-listing', { mime: 'image/jpeg', image: img })).status, 401);
   await owner.put('/api/admin/agent', { clearGeminiKey: true });
