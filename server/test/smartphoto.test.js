@@ -11,7 +11,7 @@ const JPEG = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 /* fake Google Gemini: answers the description check */
-const seen = []; const rotateCalls = []; const imageCalls = []; let imageMode = 'ok';
+const seen = []; const rotateCalls = []; const imageCalls = []; const searchCalls = []; let imageMode = 'ok';
 const ai = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
@@ -26,6 +26,12 @@ const ai = http.createServer((req, res) => {
       if (model === 'gemini-4-hydrogen') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
       if (model === 'gemini-3.8-flash') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5, model: gemini-3.8-flash, quota id: GenerateRequestsPerMinutePerProjectPerModel-FreeTier. Please retry in 30s.' } });
       if (model === 'gemini-4-neon') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded, limit: 0, model: gemini-4-neon, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
+    }
+    if (/google_search/.test(body) && /SEARCH(ROT|NONE)/.test(body)) { // one model after another
+      const model = (/models\/([\w.-]+):generateContent/.exec(req.url) || [])[1];
+      searchCalls.push(model);
+      if (model === 'gemini-4-hydrogen' || model === 'gemini-4-neon') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: `Quota exceeded for metric: generate_requests_with_search, limit: 0, model: ${model}, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.` } });
+      if (model === 'gemini-3.8-flash' || /SEARCHNONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: `Quota exceeded for metric: generate_requests_with_search, limit: 20, model: ${model}, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.` } });
     }
     if (/google_search/.test(body)) { // market price check (web search)
       if (/NOMATCH-NOTE/.test(body)) return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ found: false, matches: [], note: 'No listing found.' }) }] } }] });
@@ -247,7 +253,7 @@ test('AI description check: the free limit per minute says how long to wait; the
   await owner.post('/api/items', { name: 'DAILY-ONE note', description: 'A note.', salePrice: 10 });
   r = await owner.post('/api/agent/desc-check/run', { after: 0 });
   assert.equal(r.status, 400);
-  assert.match(r.error.message, /free limit for today is used up/);
+  assert.match(r.error.message, /All \d+ Gemini models of this key were tried.*today's limit used.*start again tomorrow/);
   assert.equal(r.error.extra.transient, false, 'the page stops instead of trying again all day');
   require('../src/services/agent').resetGeminiRest();
 });
@@ -349,4 +355,30 @@ test('Market prices: the AI searches other portals; unverified links are marked;
   assert.equal(r.status, 200);
   assert.equal((await owner.get('/api/items/' + it.id)).data.sale_price, 1200);
   assert.equal((await owner.post(`/api/agent/price-check/${it.id}/apply`, { price: 0 })).status, 400);
+});
+
+test('Market prices: when one Gemini model cannot search (not free / used up), the key\'s other models are tried', async () => {
+  const agent = require('../src/services/agent'); agent.resetGeminiRest();
+  await owner.put('/api/admin/agent', { geminiModel: 'gemini-4-hydrogen' });
+  const a = (await owner.post('/api/items', { name: 'SEARCHROT note', salePrice: 100 })).data;
+  let r = await owner.post('/api/agent/price-check/run', { id: a.id });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.match(r.data.by, /gemini-helium/);
+  assert.deepEqual(searchCalls, ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-helium']);
+  // the used-up ones are left alone next time
+  searchCalls.length = 0;
+  r = await owner.post('/api/agent/price-check/run', { id: a.id });
+  assert.equal(r.status, 200);
+  assert.deepEqual(searchCalls, ['gemini-helium']);
+  // every model used up: one clear message naming them, and the page stops for today
+  agent.resetGeminiRest(); searchCalls.length = 0;
+  const b = (await owner.post('/api/items', { name: 'SEARCHNONE note', salePrice: 100 })).data;
+  r = await owner.post('/api/agent/price-check/run', { id: b.id });
+  assert.equal(r.status, 400);
+  assert.equal(r.error.extra.daily, true);
+  assert.match(r.error.message, /All 4 Gemini models/);
+  assert.match(r.error.message, /hydrogen: not in the free plan/);
+  assert.match(r.error.message, /helium: today's limit used/);
+  // plain (non-search) requests keep their own limits
+  agent.resetGeminiRest();
 });

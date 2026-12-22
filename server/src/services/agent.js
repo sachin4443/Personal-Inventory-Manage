@@ -82,6 +82,7 @@ async function aiConfig() {
 function aiError(name, status, msg) {
   const m = String(msg || '').replace(/\s*\((path|request id|type):[^)]*\)/gi, '').replace(/^\d{3}\s+/, '').trim().slice(0, 140);
   if (status === 401 || status === 403) return `${name}: the API key was refused – check it in Admin → AI Agent.`;
+  if (/^All \d+ Gemini models/.test(String(msg || ''))) return `${name}: ${String(msg).slice(0, 600)} For more today: turn on billing for the key (aistudio.google.com), or add a Claude / ChatGPT key in Admin → AI Agent.`;
   if (/per.?day|PerDay|daily/i.test(String(msg || ''))) {
     const raw = String(msg || '');
     const lim = /limit:\s*(\d+)/i.exec(raw); const mod = /model:\s*([\w.-]+)/i.exec(raw);
@@ -180,7 +181,7 @@ async function geminiModels(key) {
     }
   } catch (e) { /* use the built-in list */ }
   const rank = (n) => { const i = GEMINI_PREFER.indexOf(n); return i >= 0 ? i : /flash/.test(n) ? 50 : 80; };
-  const list = (names.length ? [...new Set(names)].sort((a, b) => rank(a) - rank(b) || b.localeCompare(a)) : GEMINI_PREFER).slice(0, 8);
+  const list = (names.length ? [...new Set(names)].sort((a, b) => rank(a) - rank(b) || b.localeCompare(a)) : GEMINI_PREFER).slice(0, 30); // every model the key has: each has its own free limit
   if (names.length) modelCache.set(key, { list, until: Date.now() + 60 * 60e3 });
   return list;
 }
@@ -201,26 +202,31 @@ function nextPacificMidnight() {
 }
 const isDayLimit = (e) => e && e.status === 429 && /per.?day|PerDay|daily/i.test(e.message || '');
 const isMinuteLimit = (e) => e && e.status === 429 && !isDayLimit(e);
+const isNotFree = (e) => e && e.status === 429 && /limit:\s*0\b/.test(e.message || ''); // the model (or web search with it) is not in the key's free plan
 function resting(model) { const t = geminiRest.get(model); return t && t > Date.now(); }
+const restKey = (kind, m) => (kind ? kind + ':' : '') + m;
+const shortModel = (m) => String(m).replace(/^gemini-/, '');
 
 /**
  * Runs once(model) with the saved model, then with the key's other models when one is used up, busy or gone.
  * A model that is gone ("not found") is replaced in the settings. Returns { text, model }.
  */
-async function geminiRun(p, once) {
+async function geminiRun(p, once, kind = '') { // kind: 'search' keeps its own limits (web search has its own free quota)
+  const R = (m) => restKey(kind, m);
   let order = [p.model]; let listed = false;
   const more = async () => { // the key's other models, asked only when the saved one did not work
     if (listed) return false; listed = true;
     const others = (await geminiModels(p.key).catch(() => [])).filter((m) => !order.includes(m));
     order = order.concat(others); return others.length > 0;
   };
-  if (resting(p.model)) await more();
+  if (resting(R(p.model))) await more();
   let lastErr = null; let minuteErr = null; let dayErr = null; let triedBusy = false; let tried = 0;
+  const report = []; // what happened with each model, for the message when none could answer
   for (let k = 0; ; k++) {
     if (k >= order.length) { if (!(await more())) break; }
     const m = order[k];
     if (m === undefined) break;
-    if (resting(m) && (k < order.length - 1 || !listed || tried)) continue;
+    if (resting(R(m)) && (k < order.length - 1 || !listed || tried)) { report.push(`${shortModel(m)}: used up earlier`); continue; }
     if (lastErr && timeLeft() < 15_000) break; // no time left for another model in this request
     tried++;
     try {
@@ -229,17 +235,19 @@ async function geminiRun(p, once) {
       return { text, model: m };
     } catch (e) {
       lastErr = e;
-      if (isDayLimit(e)) { geminiRest.set(m, nextPacificMidnight()); dayErr = dayErr || e; continue; }
-      if (isMinuteLimit(e)) { geminiRest.set(m, Date.now() + ((e.retryAfter || 30) + 1) * 1000); if (!minuteErr || (e.retryAfter || 60) < (minuteErr.retryAfter || 60)) minuteErr = e; continue; }
+      if (isNotFree(e)) { geminiRest.set(R(m), Date.now() + 3 * 24 * 3600e3); report.push(`${shortModel(m)}: not in the free plan`); continue; }
+      if (isDayLimit(e)) { geminiRest.set(R(m), nextPacificMidnight()); report.push(`${shortModel(m)}: today's limit used`); if (!dayErr || isNotFree(dayErr)) dayErr = e; continue; }
+      if (isMinuteLimit(e)) { report.push(`${shortModel(m)}: busy this minute`); geminiRest.set(R(m), Date.now() + ((e.retryAfter || 30) + 1) * 1000); if (!minuteErr || (e.retryAfter || 60) < (minuteErr.retryAfter || 60)) minuteErr = e; continue; }
       if (GEMINI_BUSY(e)) {
         if (!triedBusy && m === p.model) { triedBusy = true; await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await once(m), model: m }; } catch (e1) { lastErr = e1; } }
         continue;
       }
-      if (e.status === 404) continue;
+      if (e.status === 404) { report.push(`${shortModel(m)}: not available`); continue; }
+      if (e.status === 400 && kind && !/api.?key/i.test(e.message || '')) { report.push(`${shortModel(m)}: cannot search`); continue; } // this model does not offer web search
       throw e; // a wrong key and the like: the same for every model
     }
   }
-  const soon = Math.min(...order.map((m) => geminiRest.get(m) || Infinity));
+  const soon = Math.min(...order.map((m) => geminiRest.get(R(m)) || Infinity));
   if (minuteErr) { // every model is used up for now: the page waits until the first one is free again
     if (Number.isFinite(soon)) minuteErr.retryAfter = Math.max(1, Math.ceil((soon - Date.now()) / 1000));
     throw minuteErr;
@@ -251,7 +259,11 @@ async function geminiRun(p, once) {
     }
     const e = new Error('The free limit for today is used up for every Gemini model of this key (quota per day).'); e.status = 429; e.daily = true; throw e;
   }
-  throw dayErr || lastErr;
+  if (dayErr || (lastErr && isNotFree(lastErr))) { // every model is used up for today, or not free
+    const e = new Error(`All ${order.length} Gemini models of this key were tried – ${[...new Set(report)].slice(0, 12).join('; ')}. The free limits start again tomorrow (per day quota).`);
+    e.status = 429; e.daily = true; e.allModels = true; throw e;
+  }
+  throw lastErr;
 }
 
 async function geminiWrite(p, system, prompt) {
@@ -933,7 +945,7 @@ async function searchCall(p, system, prompt) {
         walk(j.steps || j.outputs);
         return { text: interactionText(j), sources, model: m };
       }
-    });
+    }, 'search');
     return { ...r.text, model: r.model };
   }
   if (p.id === 'claude') {
