@@ -327,7 +327,7 @@ module.exports = function agentRoutes() {
   r.post('/desc-check/run', requireBiz('manager'), h(async (req) => {
     require('../middleware').limit(req, 'desc-check:' + req.biz.id, 400, 60 * 60e3, 'Too many AI requests. Please wait a while.');
     const after = Number(req.body.after) > 0 ? Number(req.body.after) : 0;
-    const size = Math.min(15, Math.max(1, Number(req.body.size) || 4));
+    const size = Math.min(15, Math.max(1, Number(req.body.size) || 8));
     const writeEmpty = !!req.body.writeEmpty;
     const rows = await db.many(`${ITEM_Q} WHERE i.business_id = $1 AND i.active AND i.id > $2
       AND NOT EXISTS (SELECT 1 FROM ai_suggestions s WHERE s.item_id = i.id AND s.status = 'pending')
@@ -343,7 +343,7 @@ module.exports = function agentRoutes() {
     let out;
     // stays well inside the website's 2-minute limit; a slow AI is retried by the page with fewer items
     try { out = await agent.withDeadline(80_000, () => agent.checkDescriptions(biz, rows, { writeEmpty })); } catch (e) {
-      throw bad(e.message, { transient: !!e.transient, noKey: !!e.noKey });
+      throw bad(e.message, { transient: !!e.transient, noKey: !!e.noKey, rateLimit: !!e.rateLimit, retryAfter: e.retryAfter || null });
     }
     for (const x of out.results) {
       const it = rows.find((i) => Number(i.id) === x.id);

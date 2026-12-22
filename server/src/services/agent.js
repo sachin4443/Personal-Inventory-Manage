@@ -48,6 +48,13 @@ function isTransient(e) {
   if (e.status === 429 || e.status >= 500) return true;
   return /timeout|could not reach|high demand|overloaded|unavailable|busy|empty answer|unexpected answer|too many requests/i.test(e.message || '') && !/credit|free limit|refused|not found/i.test(e.message || '');
 }
+/** Keeps what the page needs to decide: try again now, wait (limit per minute), or stop (wrong key, limit for today). */
+function passOn(from, to) {
+  to.rateLimit = !!from.rateLimit || from.status === 429;
+  to.daily = !!from.daily || /per.?day|PerDay|daily/i.test(from.message || '');
+  to.retryAfter = from.retryAfter;
+  to.transient = isTransient(from) && !to.daily;
+}
 let claudeFactory = (apiKey) => new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 });
 /** Tests replace the client. */
 function setClaudeFactory(fn) { claudeFactory = fn; }
@@ -75,6 +82,8 @@ async function aiConfig() {
 function aiError(name, status, msg) {
   const m = String(msg || '').replace(/\s*\((path|request id|type):[^)]*\)/gi, '').replace(/^\d{3}\s+/, '').trim().slice(0, 140);
   if (status === 401 || status === 403) return `${name}: the API key was refused – check it in Admin → AI Agent.`;
+  if (/per.?day|PerDay|daily/i.test(String(msg || ''))) return `${name}: the free limit for today is used up – it starts again tomorrow (or add another AI key in Admin → AI Agent).`;
+  if (status === 429 && /retry in|per.?minute|PerMinute|rate limit/i.test(String(msg || ''))) return `${name}: free limit per minute reached (too many requests).`;
   if (status === 402 || /quota|credit|billing|balance|exceeded/i.test(m)) return `${name}: credit / free limit is used up.`;
   if (status === 429) return `${name}: too many requests or the free limit is used up – try again later.`;
   if (status === 503 || status === 500 || /high demand|overloaded|unavailable/i.test(m)) return `${name}: busy right now (too many users) – try again in a few minutes.`;
@@ -91,7 +100,17 @@ async function postJson(url, headers, body) {
   } catch (e) { const err = new Error('could not reach the service (' + (e.name === 'TimeoutError' ? 'timeout' : e.message) + ')'); if (e.name === 'TimeoutError') err.timeout = true; throw err; }
   let j = {};
   try { j = await res.json(); } catch (e) { /* not JSON */ }
-  if (!res.ok) { const err = new Error((j.error && (j.error.message || j.error.status)) || res.statusText); err.status = res.status; throw err; }
+  if (!res.ok) {
+    const err = new Error((j.error && (j.error.message || j.error.status)) || res.statusText); err.status = res.status;
+    // Google / OpenAI rate limits: how long to wait, and whether it is the limit for the whole day
+    const all = JSON.stringify(j.error || {});
+    const wait = /retry in ([\d.]+)\s*s/i.exec(all) || /"retryDelay":"(\d+(?:\.\d+)?)s"/.exec(all);
+    if (wait) err.retryAfter = Math.ceil(Number(wait[1]));
+    else if (res.headers.get('retry-after')) err.retryAfter = Number(res.headers.get('retry-after')) || undefined;
+    if (res.status === 429 || /RESOURCE_EXHAUSTED/.test(all)) err.rateLimit = true;
+    if (/per.?day|PerDay|daily/i.test(all)) err.daily = true;
+    throw err;
+  }
   return j;
 }
 
@@ -217,7 +236,7 @@ async function callProvider(p, system, user, schema = CAPTION_SCHEMA, hint = '{"
       });
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
     }
-  } catch (e) { const err = new Error(aiError(name, e.status, e.message)); err.transient = isTransient(e); throw err; }
+  } catch (e) { const err = new Error(aiError(name, e.status, e.message)); passOn(e, err); throw err; }
   const m = /\{[\s\S]*\}/.exec(text);
   try { return JSON.parse(m ? m[0] : text); } catch (e) { const err = new Error(`${name}: unexpected answer, try again.`); err.transient = true; throw err; }
 }
@@ -622,7 +641,7 @@ async function visionCall(p, system, prompt, image) {
       });
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
     }
-  } catch (e) { const err = new Error(aiError(name, e.status, e.message).replace('could not write the post', 'could not read the photo')); err.transient = isTransient(e); throw err; }
+  } catch (e) { const err = new Error(aiError(name, e.status, e.message).replace('could not write the post', 'could not read the photo')); passOn(e, err); throw err; }
   const m = /\{[\s\S]*\}/.exec(text);
   try { return JSON.parse(m ? m[0] : text); } catch (e) { const err = new Error(`${name}: unexpected answer, try again.`); err.transient = true; throw err; }
 }
@@ -707,7 +726,7 @@ Keep prices, serial numbers and codes exactly as given.
 List ONLY the items whose description needs a change (changed=true); leave every item that is already fine out of the list. An empty list is a good answer.
 ${writeEmpty ? 'If a description is empty, write a short, factual description (2-3 sentences) using only the details given, with changed=true and reason "written from the details".' : 'If a description is empty, return it empty with changed=false.'}`;
   const user = 'Items:\n' + items.map((i) => JSON.stringify({ id: Number(i.id), details: describeItem(i, cur).slice(2), description: String(i.description || '') })).join('\n');
-  const tried = []; let allTransient = true;
+  const tried = []; const last = []; let allTransient = true;
   for (const p of conf.providers) {
     if (tried.length && timeLeft() < 20_000) break; // the next AI would not have time to answer in this request
     try {
@@ -723,10 +742,12 @@ ${writeEmpty ? 'If a description is empty, write a short, factual description (2
         results.push({ id: Number(x.id), description: text, reason: String(x.reason || '').trim().slice(0, 200) });
       }
       return { results, by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : '') };
-    } catch (e) { tried.push(e.message); if (!e.transient) allTransient = false; }
+    } catch (e) { tried.push(e.message); last.push(e); if (!e.transient) allTransient = false; }
   }
   const err = new Error(tried.join(' · ') || 'The AI could not check the descriptions.');
   err.transient = allTransient;
+  err.rateLimit = last.length > 0 && last.every((x) => x.rateLimit);
+  err.retryAfter = Math.max(0, ...last.map((x) => x.retryAfter || 0)) || undefined;
   throw err;
 }
 

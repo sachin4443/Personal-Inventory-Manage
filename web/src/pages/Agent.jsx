@@ -807,14 +807,18 @@ export function DescCheckPage() {
   const d = data.data;
   const c = d?.counts || {};
 
-  async function start() {
+  // where an unfinished check stopped: "Check again" goes on from there, so no AI request is spent twice
+  const RESUME = 'sh-desc-check:' + writeEmpty;
+  const resumeAt = () => { try { return Number(localStorage.getItem(RESUME)) || 0; } catch (e) { return 0; } };
+  const saveAt = (n) => { try { if (n) localStorage.setItem(RESUME, String(n)); else localStorage.removeItem(RESUME); } catch (e) { /* private mode */ } };
+  async function start(fromStart) {
     stopRef.current = false;
-    let after = 0; let checked = 0; let suggested = 0; let size = 4; let fails = 0; let ok = 0;
+    const MAX = 8;
+    let after = fromStart ? 0 : resumeAt(); let checked = 0; let suggested = 0; let size = MAX; let fails = 0; let limits = 0; let skipRun = 0;
     const skipped = []; let total = null;
     const show = (x) => setRun({ checked, suggested, skipped: [...skipped], total, running: true, ...x });
     const wait = async (ms) => { for (let t = 0; t < ms && !stopRef.current; t += 250) await new Promise((r) => setTimeout(r, 250)); }; // Stop works during the wait too
-    // a slow or busy AI, or a dropped connection, is not a reason to stop: try again, with fewer items
-    const transient = (e) => (e.extra && e.extra.transient) || e.code === 'NETWORK' || (e.code === 'HTTP' && e.status >= 500) || e.status === 429;
+    const transient = (e) => (e.extra && e.extra.transient) || e.code === 'NETWORK' || (e.code === 'HTTP' && e.status >= 500);
     show({});
     try {
       for (;;) {
@@ -823,26 +827,39 @@ export function DescCheckPage() {
         try {
           r = await post('/agent/desc-check/run', { after, size, writeEmpty });
         } catch (e) {
-          if (!transient(e) || stopRef.current) throw e;
-          fails++; ok = 0;
-          if (size === 1 && fails >= 3) { // this one item keeps failing: leave it and go on
-            r = await post('/agent/desc-check/run', { after, skip: true, writeEmpty });
-            skipped.push(r.skipped);
-            fails = 0;
-          } else {
-            size = Math.max(1, Math.floor(size / 2));
-            const secs = [3, 6, 12, 20][Math.min(fails - 1, 3)];
-            show({ note: `The AI is slow right now – trying again in ${secs} s with ${size} item${size === 1 ? '' : 's'} at a time…` });
+          if (stopRef.current) break;
+          const x = e.extra || {};
+          if (x.rateLimit && x.transient) {
+            // the AI's limit per minute: wait and send the same items again – never skip them, never send more requests
+            if (++limits > 6) throw new Error(e.message + ' The check stopped; press Continue the check later – it goes on where it stopped.');
+            const secs = Math.min(90, Math.max(20, (x.retryAfter || 0) + 2));
+            show({ note: `${e.message} Waiting ${secs} s, then going on…` });
             await wait(secs * 1000);
             continue;
           }
+          if (!transient(e)) throw e; // wrong key, limit for today: say why and stop
+          fails++;
+          if (size > 1) { // slow: fewer items at a time
+            size = Math.max(1, Math.floor(size / 2));
+            show({ note: `${e.message} – trying again with ${size} item${size === 1 ? '' : 's'} at a time…` });
+            await wait(5000);
+            continue;
+          }
+          if (fails < 3) { show({ note: `${e.message} – trying again…` }); await wait(8000); continue; }
+          // one item keeps failing: leave it, but stop when the AI is not answering at all (do not use up the AI quota)
+          if (++skipRun >= 3) throw new Error(`The AI is not answering (${e.message}). The check stopped so it does not use up your AI limit – try again later.`);
+          r = await post('/agent/desc-check/run', { after, skip: true, writeEmpty });
+          skipped.push(r.skipped);
         }
-        if (!r.skipped) { fails = 0; if (++ok >= 3 && size < 4) { size *= 2; ok = 0; } }
+        if (!r.skipped) { fails = 0; limits = 0; skipRun = 0; if (size < MAX) size = Math.min(MAX, size * 2); }
+        fails = r.skipped ? 0 : fails;
         checked += r.checked; suggested += r.suggested; after = r.next;
+        saveAt(r.done ? 0 : after);
         if (total == null && r.left != null) total = r.left + r.checked + (r.skipped ? 1 : 0);
-        show({ left: r.left, by: r.by || undefined, running: !r.done });
+        show({ left: r.left, by: r.by || undefined, running: !r.done, note: null });
         if (r.done) break;
         if (r.suggested) data.reload();
+        await wait(1500); // a short gap: free AI plans allow only a few requests a minute
       }
     } catch (e) { setRun((x) => ({ ...(x || {}), running: false, note: null, error: e.message })); }
     setRun((x) => ({ ...(x || {}), running: false, note: null, finished: true }));
@@ -883,7 +900,10 @@ export function DescCheckPage() {
           <div className="flex gap mt" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
             {run?.running
               ? <button className="btn secondary" onClick={() => { stopRef.current = true; }}><X size={18} />Stop</button>
-              : <button className="btn" onClick={start} disabled={d && !d.ai.length}><Sparkles size={18} />{run?.finished ? 'Check again' : 'Check all descriptions'}</button>}
+              : resumeAt() > 0
+                ? <><button className="btn" onClick={() => start(false)} disabled={d && !d.ai.length}><Sparkles size={18} />Continue the check</button>
+                  <button className="btn ghost sm" onClick={() => start(true)} disabled={d && !d.ai.length}>Start over</button></>
+                : <button className="btn" onClick={() => start(true)} disabled={d && !d.ai.length}><Sparkles size={18} />{run?.finished ? 'Check again' : 'Check all descriptions'}</button>}
             {run && (
               <span className="small" role="status">
                 {run.running && <span className="spin sm" />} {run.checked} checked · {run.suggested} suggestion{run.suggested === 1 ? '' : 's'}{run.left != null && run.running ? ` · ${run.left} left` : ''}{run.by ? ` · ${run.by}` : ''}{run.skipped?.length ? ` · ${run.skipped.length} skipped` : ''}
@@ -895,7 +915,7 @@ export function DescCheckPage() {
           {run?.error && <div className="danger-box small mt">{run.error}</div>}
           {!run?.running && run?.skipped?.length > 0 && (
             <div className="note-box small mt">
-              The AI did not answer for {run.skipped.length} item{run.skipped.length === 1 ? '' : 's'}: {run.skipped.map((x) => x.code || x.name).join(', ')}. Press <b>Check again</b> later to try {run.skipped.length === 1 ? 'it' : 'them'} again – items already waiting in "To review" are not checked twice.
+              The AI did not answer for {run.skipped.length} item{run.skipped.length === 1 ? '' : 's'}: {run.skipped.map((x) => x.code || x.name).join(', ')}. Press <b>Start over</b> later to try {run.skipped.length === 1 ? 'it' : 'them'} again – items already waiting in "To review" are not checked twice.
             </div>
           )}
         </div>

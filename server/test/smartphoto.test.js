@@ -18,6 +18,8 @@ const ai = http.createServer((req, res) => {
   req.on('end', () => {
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
     seen.push(body);
+    if (/LIMITED-ONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10, model: gemini-x. Please retry in 7.5s.' } });
+    if (/DAILY-ONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 50, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     if (/SLOW-ONE/.test(body)) { setTimeout(() => { try { send(200, { candidates: [] }); } catch (e) { /* gone */ } }, 3000); return; } // never answers in time
     const ids = [...body.matchAll(/\\"id\\":(\d+)/g)].map((m) => Number(m[1]));
     const items = ids.map((id) => {
@@ -205,4 +207,19 @@ test('AI description check: a slow AI does not break the check – a clear "try 
     assert.equal(r.data.done, true);
     assert.equal((await owner.get(`/api/items/${ok.id}`)).data.description, 'Clean coin, good shine.');
   } finally { agent.setRequestLimit(80_000); }
+});
+
+test('AI description check: the free limit per minute says how long to wait; the limit for the day stops the check', async () => {
+  await srv.db.q(`UPDATE items SET active = false`);
+  const lim = (await owner.post('/api/items', { name: 'LIMITED-ONE note', description: 'A note.', salePrice: 10 })).data;
+  let r = await owner.post('/api/agent/desc-check/run', { after: 0 });
+  assert.equal(r.status, 400);
+  assert.match(r.error.message, /limit per minute/);
+  assert.deepEqual([r.error.extra.rateLimit, r.error.extra.transient, r.error.extra.retryAfter], [true, true, 8]);
+  await owner.put(`/api/items/${lim.id}`, { ...(await owner.get(`/api/items/${lim.id}`)).data, active: false });
+  await owner.post('/api/items', { name: 'DAILY-ONE note', description: 'A note.', salePrice: 10 });
+  r = await owner.post('/api/agent/desc-check/run', { after: 0 });
+  assert.equal(r.status, 400);
+  assert.match(r.error.message, /free limit for today is used up/);
+  assert.equal(r.error.extra.transient, false, 'the page stops instead of trying again all day');
 });
