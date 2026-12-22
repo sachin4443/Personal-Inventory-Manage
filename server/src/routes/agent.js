@@ -65,7 +65,7 @@ module.exports = function agentRoutes() {
     if (!list.length) throw notFound('Product not found.');
     const opts = { tone: req.body.tone, language: req.body.language, occasion: v.str(req.body.occasion, { max: 120 }), extra: v.str(req.body.extra, { max: 500 }) };
     // never fails for want of AI: the next service, or a ready-made caption, is used (with a warning)
-    return agent.writeCaption(req.biz, list, opts);
+    return agent.withDeadline(80_000, () => agent.writeCaption(req.biz, list, opts));
   }));
 
   /** "Make one for me": a published product with a photo that was not posted lately, and the next free evening slot. */
@@ -327,25 +327,33 @@ module.exports = function agentRoutes() {
   r.post('/desc-check/run', requireBiz('manager'), h(async (req) => {
     require('../middleware').limit(req, 'desc-check:' + req.biz.id, 400, 60 * 60e3, 'Too many AI requests. Please wait a while.');
     const after = Number(req.body.after) > 0 ? Number(req.body.after) : 0;
-    const size = Math.min(15, Math.max(1, Number(req.body.size) || 8));
+    const size = Math.min(15, Math.max(1, Number(req.body.size) || 4));
     const writeEmpty = !!req.body.writeEmpty;
     const rows = await db.many(`${ITEM_Q} WHERE i.business_id = $1 AND i.active AND i.id > $2
       AND NOT EXISTS (SELECT 1 FROM ai_suggestions s WHERE s.item_id = i.id AND s.status = 'pending')
       ${writeEmpty ? '' : `AND trim(i.description) <> ''`}
-      ORDER BY i.id LIMIT $3`, [req.biz.id, after, size]);
+      ORDER BY i.id LIMIT $3`, [req.biz.id, after, req.body.skip ? 1 : size]);
     if (!rows.length) return { checked: 0, suggested: 0, next: after, done: true };
+    const leftAfter = async (id) => (await db.one(`SELECT count(*)::int AS n FROM items i WHERE i.business_id = $1 AND i.active AND i.id > $2 ${writeEmpty ? '' : `AND trim(i.description) <> ''`}`, [req.biz.id, id])).n;
+    if (req.body.skip) { // the AI could not answer for this item: go on with the next one
+      const next = Number(rows[0].id); const left = await leftAfter(next);
+      return { checked: 0, suggested: 0, skipped: { id: next, code: rows[0].code, name: rows[0].name }, next, done: left === 0, left };
+    }
     const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [req.biz.id]);
     let out;
-    try { out = await agent.checkDescriptions(biz, rows, { writeEmpty }); } catch (e) { throw bad(e.message); }
+    // stays well inside the website's 2-minute limit; a slow AI is retried by the page with fewer items
+    try { out = await agent.withDeadline(80_000, () => agent.checkDescriptions(biz, rows, { writeEmpty })); } catch (e) {
+      throw bad(e.message, { transient: !!e.transient, noKey: !!e.noKey });
+    }
     for (const x of out.results) {
       const it = rows.find((i) => Number(i.id) === x.id);
       await db.q(`INSERT INTO ai_suggestions(business_id, item_id, field, old_value, new_value, reason, by_ai) VALUES ($1,$2,'description',$3,$4,$5,$6)`,
         [req.biz.id, x.id, it.description || '', x.description, x.reason, out.by]);
     }
     const next = Number(rows[rows.length - 1].id);
-    const left = await db.one(`SELECT count(*)::int AS n FROM items i WHERE i.business_id = $1 AND i.active AND i.id > $2 ${writeEmpty ? '' : `AND trim(i.description) <> ''`}`, [req.biz.id, next]);
+    const left = await leftAfter(next);
     if (out.results.length) await activity.log(req, 'ai.desc_check', String(next), `${out.results.length} suggestion(s) by ${out.by}`);
-    return { checked: rows.length, suggested: out.results.length, next, done: left.n === 0, left: left.n, by: out.by };
+    return { checked: rows.length, suggested: out.results.length, next, done: left === 0, left, by: out.by };
   }));
 
   async function approveOne(req, s, value) {

@@ -205,8 +205,10 @@ module.exports = function itemRoutes() {
     const categories = tops.map((c) => ({ id: c.id, name: c.name, subs: rows.filter((x) => x.parent_id === c.id).map((x) => x.name) }));
     let out;
     try {
-      out = await require('../services/agent').analyzeItemPhoto({ mime, base64 }, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) });
-    } catch (e) { throw bad(e.message); }
+      const agent = require('../services/agent');
+      // inside the website's 2-minute limit, so a slow AI gives a clear message instead of a broken page
+      out = await agent.withDeadline(80_000, () => agent.analyzeItemPhoto({ mime, base64 }, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) }));
+    } catch (e) { throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient }); }
     const f = out.fields;
     const low = (x) => String(x || '').toLowerCase().trim();
     const cat = tops.find((c) => low(c.name) === low(f.category));

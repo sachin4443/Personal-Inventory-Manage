@@ -15,12 +15,14 @@ const { startServer, Client2, register } = require(S + '/test/helpers');
 const { chromium } = require('playwright');
 const OUT = process.env.SHOTS || os.tmpdir();
 
+let slowAnswers = 0;
 const gemini = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     let answer;
+    if (/careful editor/.test(body) && slowAnswers > 0) { slowAnswers--; setTimeout(() => { try { res.end('{}'); } catch (e) { /* gone */ } }, 3000); return; } // a slow AI
     if (/careful editor/.test(body)) {
       const ids = [...body.matchAll(/\\"id\\":(\d+)/g)].map((m) => Number(m[1]));
       answer = { items: ids.map((id) => (/recieved/.test(body) ? { id, changed: true, description: 'Note received in UNC condition, signed by R.N. Malhotra.', reason: 'spelling' } : { id, changed: false, description: '', reason: '' })) };
@@ -216,8 +218,16 @@ async function makeVideo(browser, file) {
   await page.goto(srv.base + '/agent');
   await page.getByText('Check product descriptions').click();
   await page.waitForSelector('text=AI description check');
+  // the AI is slow twice: the page tries again by itself (with fewer items) instead of stopping with an error
+  const agentSvc = require(S + '/src/services/agent');
+  agentSvc.setRequestLimit(1500); slowAnswers = 2;
   await page.getByRole('button', { name: 'Check all descriptions' }).click();
-  await page.waitForSelector('.desc-sug', { timeout: 20000 }).catch(async (e) => { console.log('PAGE:', (await page.locator('.page').innerText()).slice(0, 800)); throw e; });
+  await page.waitForSelector('.note-box:has-text("trying again")', { timeout: 10000 });
+  await page.screenshot({ path: `${OUT}/smart-7a-desc-retry.png` });
+  await page.waitForSelector('.desc-sug', { timeout: 40000 }).catch(async (e) => { console.log('PAGE:', (await page.locator('.page').innerText()).slice(0, 800)); throw e; });
+  agentSvc.setRequestLimit(80_000);
+  if (slowAnswers !== 0) errors.push('the slow answers were not retried');
+  if (await page.locator('.danger-box').count()) errors.push('error shown after retry: ' + await page.locator('.danger-box').innerText());
   await page.screenshot({ path: `${OUT}/smart-7-desc-check.png`, fullPage: true });
   if ((await owner.get('/api/items/' + id)).data.description !== 'Note recieved in UNC condition, signed by R.N. Malhotra.') errors.push('description changed before approval');
   await page.locator('.desc-sug').getByRole('button', { name: 'Approve', exact: true }).click();

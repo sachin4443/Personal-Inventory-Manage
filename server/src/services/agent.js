@@ -30,6 +30,24 @@ const PROVIDERS = {
   openai: { name: 'ChatGPT (OpenAI)' }
 };
 
+/* A time limit for all AI calls of one request: the website (IIS) gives up on a request after about 2 minutes,
+   so a slow AI must not keep a request waiting longer than that. withDeadline(ms, fn) sets it; every call takes what is left. */
+const { AsyncLocalStorage } = require('async_hooks');
+const deadlineStore = new AsyncLocalStorage();
+let REQUEST_LIMIT = 80_000; // one website request: well inside the 2 minutes IIS waits
+const withDeadline = (ms, fn) => deadlineStore.run(Date.now() + Math.min(ms, REQUEST_LIMIT), fn);
+function timeLeft(max = 60_000) {
+  const d = deadlineStore.getStore();
+  return d ? Math.max(0, Math.min(max, d - Date.now())) : max;
+}
+function outOfTime() { const e = new Error('could not reach the service (timeout)'); e.timeout = true; return e; }
+/** Slow, busy or unreachable – worth trying again in a moment (not a wrong key or used-up credit). */
+function isTransient(e) {
+  if (!e) return false;
+  if (e.timeout || e.transient) return true;
+  if (e.status === 429 || e.status >= 500) return true;
+  return /timeout|could not reach|high demand|overloaded|unavailable|busy|empty answer|unexpected answer|too many requests/i.test(e.message || '') && !/credit|free limit|refused|not found/i.test(e.message || '');
+}
 let claudeFactory = (apiKey) => new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 });
 /** Tests replace the client. */
 function setClaudeFactory(fn) { claudeFactory = fn; }
@@ -65,10 +83,12 @@ function aiError(name, status, msg) {
 }
 
 async function postJson(url, headers, body) {
+  const ms = timeLeft();
+  if (ms < 1000) throw outOfTime();
   let res;
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
-  } catch (e) { const err = new Error('could not reach the service (' + (e.name === 'TimeoutError' ? 'timeout' : e.message) + ')'); throw err; }
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
+  } catch (e) { const err = new Error('could not reach the service (' + (e.name === 'TimeoutError' ? 'timeout' : e.message) + ')'); if (e.name === 'TimeoutError') err.timeout = true; throw err; }
   let j = {};
   try { j = await res.json(); } catch (e) { /* not JSON */ }
   if (!res.ok) { const err = new Error((j.error && (j.error.message || j.error.status)) || res.statusText); err.status = res.status; throw err; }
@@ -146,8 +166,10 @@ async function geminiWrite(p, system, prompt) {
   try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e) {
     const busy = GEMINI_BUSY(e);
     if (e.status !== 404 && !busy) throw e;
+    if (timeLeft() < 15_000) throw e; // no time left for more tries in this request
     if (busy) { await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await geminiOnce(p.key, p.model, system, prompt), model: p.model }; } catch (e1) { if (!GEMINI_BUSY(e1)) throw e1; } }
     for (const m of (await geminiModels(p.key)).filter((x) => x !== p.model).slice(0, 3)) {
+      if (timeLeft() < 15_000) break;
       let text;
       try { text = await geminiOnce(p.key, m, system, prompt); } catch (e2) { if (e2.status === 404 || GEMINI_BUSY(e2)) continue; throw e2; }
       if (!busy) await settings.set('ai', { geminiModel: m }).catch(() => {}); // a busy model is kept: it is only busy for a while
@@ -173,7 +195,7 @@ async function callProvider(p, system, user, schema = CAPTION_SCHEMA, hint = '{"
           output_config: { effort: p.effort, format: { type: 'json_schema', schema } },
           system,
           messages: [{ role: 'user', content: user }]
-        });
+        }, { timeout: Math.max(1000, timeLeft()), maxRetries: timeLeft() > 50_000 ? 2 : 0 });
       } catch (e) {
         if (e instanceof Anthropic.APIError) { const err = new Error(e.message); err.status = e.status; throw err; }
         throw new Error('could not reach the service (' + String(e.message || e).slice(0, 120) + ')');
@@ -195,9 +217,9 @@ async function callProvider(p, system, user, schema = CAPTION_SCHEMA, hint = '{"
       });
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
     }
-  } catch (e) { throw new Error(aiError(name, e.status, e.message)); }
+  } catch (e) { const err = new Error(aiError(name, e.status, e.message)); err.transient = isTransient(e); throw err; }
   const m = /\{[\s\S]*\}/.exec(text);
-  try { return JSON.parse(m ? m[0] : text); } catch (e) { throw new Error(`${name}: unexpected answer, try again.`); }
+  try { return JSON.parse(m ? m[0] : text); } catch (e) { const err = new Error(`${name}: unexpected answer, try again.`); err.transient = true; throw err; }
 }
 
 const CAPTION_SCHEMA = {
@@ -548,7 +570,7 @@ async function visionCall(p, system, prompt, image) {
             { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.base64 } },
             { type: 'text', text: prompt }
           ] }]
-        });
+        }, { timeout: Math.max(1000, timeLeft()), maxRetries: timeLeft() > 50_000 ? 2 : 0 });
       } catch (e) {
         if (e instanceof Anthropic.APIError) { const err = new Error(e.message); err.status = e.status; throw err; }
         throw new Error('could not reach the service (' + String(e.message || e).slice(0, 120) + ')');
@@ -600,9 +622,9 @@ async function visionCall(p, system, prompt, image) {
       });
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
     }
-  } catch (e) { throw new Error(aiError(name, e.status, e.message).replace('could not write the post', 'could not read the photo')); }
+  } catch (e) { const err = new Error(aiError(name, e.status, e.message).replace('could not write the post', 'could not read the photo')); err.transient = isTransient(e); throw err; }
   const m = /\{[\s\S]*\}/.exec(text);
-  try { return JSON.parse(m ? m[0] : text); } catch (e) { throw new Error(`${name}: unexpected answer, try again.`); }
+  try { return JSON.parse(m ? m[0] : text); } catch (e) { const err = new Error(`${name}: unexpected answer, try again.`); err.transient = true; throw err; }
 }
 
 /**
@@ -626,16 +648,18 @@ async function analyzeItemPhoto(image, lists) {
     `RBI governors: ${(lists.governors || []).join(', ')}.`,
     'Use English. Keep empty strings for anything you cannot see or are unsure about.'
   ].join('\n');
-  const tried = [];
+  const tried = []; let allTransient = true;
   for (const p of conf.providers) {
+    if (tried.length && timeLeft() < 20_000) break;
     try {
       const out = await visionCall(p, system, prompt, image);
       const fields = {};
       for (const k of Object.keys(LISTING_FIELDS)) fields[k] = String(out[k] == null ? '' : out[k]).trim().slice(0, k === 'description' ? 1500 : 150);
       return { fields, by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : ''), tried };
-    } catch (e) { tried.push(e.message); }
+    } catch (e) { tried.push(e.message); if (!e.transient) allTransient = false; }
   }
   const err = new Error(tried.join(' · ') || 'The AI could not read this photo.');
+  err.transient = allTransient;
   throw err;
 }
 
@@ -645,12 +669,13 @@ const DESC_SCHEMA = {
   properties: {
     items: {
       type: 'array',
+      description: 'Only the items whose description needs a change',
       items: {
         type: 'object',
         properties: {
           id: { type: 'integer' },
           changed: { type: 'boolean', description: 'true only when the description needs a correction (or was empty and one was written)' },
-          description: { type: 'string', description: 'The corrected description (the full text), or the same text when unchanged' },
+          description: { type: 'string', description: 'The corrected description (the full text)' },
           reason: { type: 'string', description: 'Short reason in English, e.g. "spelling", "year did not match the details"' }
         },
         required: ['id', 'changed', 'description', 'reason'],
@@ -678,11 +703,13 @@ async function checkDescriptions(biz, items, { writeEmpty = false } = {}) {
 For each item, check its description against the item's own details. Correct only real problems: spelling and grammar,
 wrong or contradicting facts (a year, denomination, country, governor or grade that does not match the details), broken or repeated sentences.
 Never invent facts, rarity, history or certificates. Keep the meaning, the language and roughly the length of the original.
-Keep prices, serial numbers and codes exactly as given. If a description is already fine, return it unchanged with changed=false.
+Keep prices, serial numbers and codes exactly as given.
+List ONLY the items whose description needs a change (changed=true); leave every item that is already fine out of the list. An empty list is a good answer.
 ${writeEmpty ? 'If a description is empty, write a short, factual description (2-3 sentences) using only the details given, with changed=true and reason "written from the details".' : 'If a description is empty, return it empty with changed=false.'}`;
   const user = 'Items:\n' + items.map((i) => JSON.stringify({ id: Number(i.id), details: describeItem(i, cur).slice(2), description: String(i.description || '') })).join('\n');
-  const tried = [];
+  const tried = []; let allTransient = true;
   for (const p of conf.providers) {
+    if (tried.length && timeLeft() < 20_000) break; // the next AI would not have time to answer in this request
     try {
       const out = await callProvider(p, system, user, DESC_SCHEMA, DESC_HINT);
       const byId = new Map(items.map((i) => [Number(i.id), i]));
@@ -696,13 +723,15 @@ ${writeEmpty ? 'If a description is empty, write a short, factual description (2
         results.push({ id: Number(x.id), description: text, reason: String(x.reason || '').trim().slice(0, 200) });
       }
       return { results, by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : '') };
-    } catch (e) { tried.push(e.message); }
+    } catch (e) { tried.push(e.message); if (!e.transient) allTransient = false; }
   }
-  throw new Error(tried.join(' · ') || 'The AI could not check the descriptions.');
+  const err = new Error(tried.join(' · ') || 'The AI could not check the descriptions.');
+  err.transient = allTransient;
+  throw err;
 }
 
 module.exports = {
-  analyzeItemPhoto, checkDescriptions, setBusyWait: (ms) => { BUSY_WAIT = ms; },
+  analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };

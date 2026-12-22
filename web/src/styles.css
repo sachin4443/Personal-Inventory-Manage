@@ -1465,3 +1465,7 @@ select.ax-input option { color: #111; }
 .dd del { background: color-mix(in srgb, var(--red, #dc2626) 22%, transparent); text-decoration: line-through; border-radius: 3px; }
 .dd ins { background: color-mix(in srgb, var(--green, #16a34a) 26%, transparent); text-decoration: none; border-radius: 3px; font-weight: 600; }
 .check-row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+
+.desc-progress { height: 6px; border-radius: 99px; background: var(--line, rgba(0,0,0,.08)); overflow: hidden; }
+.desc-progress span { display: block; height: 100%; background: var(--brand, #5b2bd6); border-radius: 99px; transition: width .4s; }
+.note-box { background: var(--amber-bg, #fff6e0); color: var(--amber, #8a5a00); border-radius: 12px; padding: 10px 12px; }

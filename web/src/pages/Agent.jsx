@@ -809,19 +809,43 @@ export function DescCheckPage() {
 
   async function start() {
     stopRef.current = false;
-    let after = 0; let checked = 0; let suggested = 0;
-    setRun({ checked, suggested, left: null, running: true });
+    let after = 0; let checked = 0; let suggested = 0; let size = 4; let fails = 0; let ok = 0;
+    const skipped = []; let total = null;
+    const show = (x) => setRun({ checked, suggested, skipped: [...skipped], total, running: true, ...x });
+    const wait = async (ms) => { for (let t = 0; t < ms && !stopRef.current; t += 250) await new Promise((r) => setTimeout(r, 250)); }; // Stop works during the wait too
+    // a slow or busy AI, or a dropped connection, is not a reason to stop: try again, with fewer items
+    const transient = (e) => (e.extra && e.extra.transient) || e.code === 'NETWORK' || (e.code === 'HTTP' && e.status >= 500) || e.status === 429;
+    show({});
     try {
       for (;;) {
         if (stopRef.current) break;
-        const r = await post('/agent/desc-check/run', { after, size: 8, writeEmpty });
+        let r;
+        try {
+          r = await post('/agent/desc-check/run', { after, size, writeEmpty });
+        } catch (e) {
+          if (!transient(e) || stopRef.current) throw e;
+          fails++; ok = 0;
+          if (size === 1 && fails >= 3) { // this one item keeps failing: leave it and go on
+            r = await post('/agent/desc-check/run', { after, skip: true, writeEmpty });
+            skipped.push(r.skipped);
+            fails = 0;
+          } else {
+            size = Math.max(1, Math.floor(size / 2));
+            const secs = [3, 6, 12, 20][Math.min(fails - 1, 3)];
+            show({ note: `The AI is slow right now – trying again in ${secs} s with ${size} item${size === 1 ? '' : 's'} at a time…` });
+            await wait(secs * 1000);
+            continue;
+          }
+        }
+        if (!r.skipped) { fails = 0; if (++ok >= 3 && size < 4) { size *= 2; ok = 0; } }
         checked += r.checked; suggested += r.suggested; after = r.next;
-        setRun({ checked, suggested, left: r.left, by: r.by, running: !r.done });
-        if (r.done || !r.checked) break;
-        data.reload();
+        if (total == null && r.left != null) total = r.left + r.checked + (r.skipped ? 1 : 0);
+        show({ left: r.left, by: r.by || undefined, running: !r.done });
+        if (r.done) break;
+        if (r.suggested) data.reload();
       }
-    } catch (e) { setRun((x) => ({ ...(x || {}), running: false, error: e.message })); }
-    setRun((x) => ({ ...(x || {}), running: false, finished: true }));
+    } catch (e) { setRun((x) => ({ ...(x || {}), running: false, note: null, error: e.message })); }
+    setRun((x) => ({ ...(x || {}), running: false, note: null, finished: true }));
     data.reload();
   }
   async function act(id, what, body) {
@@ -862,11 +886,18 @@ export function DescCheckPage() {
               : <button className="btn" onClick={start} disabled={d && !d.ai.length}><Sparkles size={18} />{run?.finished ? 'Check again' : 'Check all descriptions'}</button>}
             {run && (
               <span className="small" role="status">
-                {run.running && <span className="spin sm" />} {run.checked} checked · {run.suggested} suggestion{run.suggested === 1 ? '' : 's'}{run.left != null && run.running ? ` · ${run.left} left` : ''}{run.by ? ` · ${run.by}` : ''}
+                {run.running && <span className="spin sm" />} {run.checked} checked · {run.suggested} suggestion{run.suggested === 1 ? '' : 's'}{run.left != null && run.running ? ` · ${run.left} left` : ''}{run.by ? ` · ${run.by}` : ''}{run.skipped?.length ? ` · ${run.skipped.length} skipped` : ''}
               </span>
             )}
           </div>
+          {run?.running && run.total > 0 && <div className="desc-progress mt" role="progressbar" aria-valuenow={run.checked + (run.skipped?.length || 0)} aria-valuemax={run.total}><span style={{ width: `${Math.min(100, Math.round(((run.checked + (run.skipped?.length || 0)) / run.total) * 100))}%` }} /></div>}
+          {run?.note && <div className="note-box small mt">{run.note}</div>}
           {run?.error && <div className="danger-box small mt">{run.error}</div>}
+          {!run?.running && run?.skipped?.length > 0 && (
+            <div className="note-box small mt">
+              The AI did not answer for {run.skipped.length} item{run.skipped.length === 1 ? '' : 's'}: {run.skipped.map((x) => x.code || x.name).join(', ')}. Press <b>Check again</b> later to try {run.skipped.length === 1 ? 'it' : 'them'} again – items already waiting in "To review" are not checked twice.
+            </div>
+          )}
         </div>
 
         <div className="mt2"><Seg value={tab} onChange={(v) => { setTab(v); setSel(new Set()); }} options={DTABS.map((t) => ({ ...t, label: t.label + (t.value === 'pending' && c.pending ? ` (${c.pending})` : '') }))} /></div>

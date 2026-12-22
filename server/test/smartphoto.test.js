@@ -18,6 +18,7 @@ const ai = http.createServer((req, res) => {
   req.on('end', () => {
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
     seen.push(body);
+    if (/SLOW-ONE/.test(body)) { setTimeout(() => { try { send(200, { candidates: [] }); } catch (e) { /* gone */ } }, 3000); return; } // never answers in time
     const ids = [...body.matchAll(/\\"id\\":(\d+)/g)].map((m) => Number(m[1]));
     const items = ids.map((id) => {
       const desc = (new RegExp(`\\\\"id\\\\":${id},\\\\"details\\\\":\\\\"(?:[^\\\\]|\\\\[^"])*\\\\",\\\\"description\\\\":\\\\"((?:[^\\\\]|\\\\[^"])*)\\\\"`).exec(body) || [])[1] || '';
@@ -177,4 +178,31 @@ test('AI description check: suggestions only, approve / reject / undo, nothing c
   assert.ok(page.list.some((x) => x.id === again.id && x.status === 'stale'));
   assert.ok(page.counts.undone >= 1 && page.counts.rejected >= 1);
   assert.equal(b.description, 'Clean coin, good shine.');
+});
+
+test('AI description check: a slow AI does not break the check – a clear "try again" answer in time, and the item can be skipped', async () => {
+  const agent = require('../src/services/agent');
+  agent.setRequestLimit(1500);
+  try {
+    // only the slow item is left to check (the others already have suggestions or are done)
+    await srv.db.q(`UPDATE items SET active = false`);
+    const slow = (await owner.post('/api/items', { name: 'SLOW-ONE note', description: 'A note.', salePrice: 10 })).data;
+    const ok = (await owner.post('/api/items', { name: 'Fine coin', description: 'Clean coin, good shine.', salePrice: 10 })).data;
+    const t0 = Date.now();
+    let r = await owner.post('/api/agent/desc-check/run', { after: 0, size: 4 });
+    assert.ok(Date.now() - t0 < 2900, 'answers within the time limit, not after the AI gives up');
+    assert.equal(r.status, 400);
+    assert.match(r.error.message, /timeout/);
+    assert.equal(r.error.extra.transient, true, 'marked as "try again", so the page retries instead of stopping');
+    // the page then skips the one item that keeps failing, and goes on with the next
+    r = await owner.post('/api/agent/desc-check/run', { after: 0, skip: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.skipped.id, slow.id);
+    assert.equal(r.data.done, false);
+    r = await owner.post('/api/agent/desc-check/run', { after: r.data.next, size: 4 });
+    assert.equal(r.status, 200, JSON.stringify(r.error));
+    assert.equal(r.data.checked, 1);
+    assert.equal(r.data.done, true);
+    assert.equal((await owner.get(`/api/items/${ok.id}`)).data.description, 'Clean coin, good shine.');
+  } finally { agent.setRequestLimit(80_000); }
 });
