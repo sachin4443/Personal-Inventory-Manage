@@ -320,7 +320,7 @@ module.exports = function agentRoutes() {
       db.many(`${SUG_Q} WHERE s.business_id = $1 AND ${where} ORDER BY ${st === 'pending' ? 's.id' : 's.decided_at DESC NULLS LAST, s.id DESC'} LIMIT 300`, st === 'done' ? [req.biz.id] : [req.biz.id, st]),
       db.one(`SELECT count(*)::int AS items, count(*) FILTER (WHERE trim(description) = '')::int AS empty FROM items WHERE business_id = $1 AND active`, [req.biz.id])
     ]);
-    return { counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), list, items: totals.items, empty: totals.empty, ai: (await agent.aiConfig()).providers.map((p) => agent.PROVIDERS[p.id].name) };
+    return { counts: Object.fromEntries(counts.map((c) => [c.status, c.n])), list, items: totals.items, empty: totals.empty, ai: (await agent.aiConfig()).providers.map((p) => p.name) };
   }));
 
   /* ---------- Market prices: what the same item sells for on other portals (AI with web search) ---------- */
@@ -332,7 +332,7 @@ module.exports = function agentRoutes() {
       FROM items i LEFT JOIN categories c ON c.id = i.category_id
       LEFT JOIN price_checks p ON p.business_id = i.business_id AND p.item_id = i.id
       WHERE i.business_id = $1 AND i.active ORDER BY i.id`, [req.biz.id]);
-    return { list, ai: (await agent.aiConfig()).providers.map((p) => agent.PROVIDERS[p.id].name) };
+    return { list, ai: (await agent.aiConfig()).providers.map((p) => p.name) };
   }));
 
   /** Checks one item; the page calls it item after item. */

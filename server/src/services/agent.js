@@ -74,7 +74,14 @@ async function aiConfig() {
   };
   const models = { claude: s.model || 'claude-opus-5-5', gemini: s.geminiModel || GEMINI_DEFAULT, openai: s.openaiModel || 'gpt-4o-mini' };
   const order = [...new Set([...(Array.isArray(s.order) ? s.order : []), 'claude', 'gemini', 'openai'])].filter((p) => PROVIDERS[p]);
-  const providers = order.filter((p) => keys[p]).map((p) => ({ id: p, name: PROVIDERS[p].name, key: keys[p], model: models[p], effort: s.effort || 'low' }));
+  const providers = [];
+  for (const p of order) {
+    if (keys[p]) providers.push({ id: p, name: PROVIDERS[p].name, key: keys[p], model: models[p], effort: s.effort || 'low' });
+    // more Google accounts: when the first account's free limit is used up, the next account's key is used
+    if (p === 'gemini') (Array.isArray(s.geminiMoreEnc) ? s.geminiMoreEnc : []).map(dec).filter(Boolean).forEach((k, i) => {
+      if (k !== keys.gemini) providers.push({ id: 'gemini', name: `Google Gemini (account ${i + 2})`, key: k, model: models.gemini, effort: s.effort || 'low' });
+    });
+  }
   return { providers, order, models, key: keys.claude, model: models.claude, effort: s.effort || 'low' };
 }
 
@@ -205,6 +212,7 @@ const isMinuteLimit = (e) => e && e.status === 429 && !isDayLimit(e);
 const isNotFree = (e) => e && e.status === 429 && /limit:\s*0\b/.test(e.message || ''); // the model (or web search with it) is not in the key's free plan
 function resting(model) { const t = geminiRest.get(model); return t && t > Date.now(); }
 const restKey = (kind, m) => (kind ? kind + ':' : '') + m;
+const keyTag = (k) => crypto.createHash('sha256').update(String(k)).digest('hex').slice(0, 10); // each Google account has its own limits
 const shortModel = (m) => String(m).replace(/^gemini-/, '');
 
 /**
@@ -212,7 +220,7 @@ const shortModel = (m) => String(m).replace(/^gemini-/, '');
  * A model that is gone ("not found") is replaced in the settings. Returns { text, model }.
  */
 async function geminiRun(p, once, kind = '') { // kind: 'search' keeps its own limits (web search has its own free quota)
-  const R = (m) => restKey(kind, m);
+  const R = (m) => keyTag(p.key) + ':' + restKey(kind, m);
   let order = [p.model]; let listed = false;
   const more = async () => { // the key's other models, asked only when the saved one did not work
     if (listed) return false; listed = true;
@@ -226,7 +234,7 @@ async function geminiRun(p, once, kind = '') { // kind: 'search' keeps its own l
     if (k >= order.length) { if (!(await more())) break; }
     const m = order[k];
     if (m === undefined) break;
-    if (resting(R(m)) && (k < order.length - 1 || !listed || tried)) { report.push(`${shortModel(m)}: used up earlier`); continue; }
+    if (resting(R(m)) && (k < order.length - 1 || !listed || tried || (geminiRest.get(R(m)) - Date.now()) > 3 * 60e3)) { report.push(`${shortModel(m)}: used up earlier`); continue; }
     if (lastErr && timeLeft() < 15_000) break; // no time left for another model in this request
     tried++;
     try {
@@ -272,7 +280,7 @@ async function geminiWrite(p, system, prompt) {
 
 /** Calls one service; returns the parsed JSON {headline, caption, hashtags}. Throws Error(message for the owner). */
 async function callProvider(p, system, user, schema = CAPTION_SCHEMA, hint = '{"headline": string, "caption": string, "hashtags": [string]}') {
-  const name = PROVIDERS[p.id].name;
+  const name = p.name;
   let text = '';
   try {
     if (p.id === 'claude') {
@@ -366,12 +374,12 @@ ${opts.occasion ? 'Occasion / theme: ' + String(opts.occasion).slice(0, 120) + '
     try {
       const out = await callProvider(p, system, user);
       const tags = (Array.isArray(out.hashtags) ? out.hashtags : []).map((t) => String(t).replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).slice(0, 20);
-      if (!String(out.caption || '').trim()) throw new Error(PROVIDERS[p.id].name + ': empty answer.');
+      if (!String(out.caption || '').trim()) throw new Error(p.name + ': empty answer.');
       return {
         headline: String(out.headline || '').slice(0, 80),
         caption: joinCaption(String(out.caption || '').trim(), link, tags),
-        source: 'ai', provider: p.id, providerName: PROVIDERS[p.id].name, model: p.usedModel || p.model, ...(p.usedModel && p.usedModel !== p.model ? { modelChanged: p.usedModel } : {}),
-        ...(errors.length ? { warning: errors.join(' ') + ` Written by ${PROVIDERS[p.id].name} instead.` } : {})
+        source: 'ai', provider: p.id, providerName: p.name, model: p.usedModel || p.model, ...(p.usedModel && p.usedModel !== p.model ? { modelChanged: p.usedModel } : {}),
+        ...(errors.length ? { warning: errors.join(' ') + ` Written by ${p.name} instead.` } : {})
       };
     } catch (e) { errors.push(e.message); }
   }
@@ -643,7 +651,7 @@ const LISTING_SCHEMA = {
 
 /** Calls one service with a picture; returns parsed JSON. */
 async function visionCall(p, system, prompt, image) {
-  const name = PROVIDERS[p.id].name;
+  const name = p.name;
   const ask = prompt + '\nAnswer only with one JSON object with these keys: ' + Object.keys(LISTING_FIELDS).join(', ') + '.';
   let text = '';
   try {
@@ -736,7 +744,7 @@ async function analyzeItemPhoto(image, lists) {
       const out = await visionCall(p, system, prompt, image);
       const fields = {};
       for (const k of Object.keys(LISTING_FIELDS)) fields[k] = String(out[k] == null ? '' : out[k]).trim().slice(0, k === 'description' ? 1500 : 150);
-      return { fields, by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : ''), tried };
+      return { fields, by: p.name + (p.usedModel ? ` (${p.usedModel})` : ''), tried };
     } catch (e) { tried.push(e.message); if (!e.transient) allTransient = false; }
   }
   const err = new Error(tried.join(' · ') || 'The AI could not read this photo.');
@@ -803,7 +811,7 @@ ${writeEmpty ? 'If a description is empty, write a short, factual description (2
         if (!String(it.description || '').trim() && !writeEmpty) continue;
         results.push({ id: Number(x.id), description: text, reason: String(x.reason || '').trim().slice(0, 200) });
       }
-      return { results, by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : '') };
+      return { results, by: p.name + (p.usedModel ? ` (${p.usedModel})` : '') };
     } catch (e) { tried.push(e.message); last.push(e); if (!e.transient) allTransient = false; }
   }
   const err = new Error(tried.join(' · ') || 'The AI could not check the descriptions.');
@@ -847,7 +855,7 @@ Also list, in "notes", details that look wrong or do not fit together (for examp
         changed: !!out.changed && !same, description: same ? String(item.description || '') : text,
         reason: String(out.reason || '').trim().slice(0, 200),
         notes: (Array.isArray(out.notes) ? out.notes : []).map((x) => String(x).trim().slice(0, 240)).filter(Boolean).slice(0, 4),
-        by: PROVIDERS[p.id].name + (p.usedModel ? ` (${p.usedModel})` : '')
+        by: p.name + (p.usedModel ? ` (${p.usedModel})` : '')
       };
     } catch (e) { tried.push(e.message); if (!e.transient) allTransient = false; }
   }
@@ -872,14 +880,15 @@ async function geminiImageModels(key) {
 }
 async function enhancePhotoAI(image) {
   const conf = await aiConfig();
-  const p = conf.providers.find((x) => x.id === 'gemini');
+  const all = conf.providers.filter((x) => x.id === 'gemini');
+  const p = all[0];
   if (!p) { const err = new Error('AI HD uses Google Gemini: add a Gemini key in Admin → AI Agent.'); err.noKey = true; throw err; }
   const prompt = 'This is a product photo of a collectible (banknote, coin or similar) for an online shop. Return the same photo in high quality: '
     + 'sharper and clearer, less noise and blur, even light, true natural colours, a clean pure white background. '
     + 'Do NOT change, add, remove, redraw or "fix" anything on the item itself: keep every printed detail, text, number, serial number, signature, '
     + 'colour, fold, tear, stain and sign of wear exactly as it is. Keep the same position, size, angle and framing. No text, no watermark, no border.';
   const tried = []; let zero = false; let minute = null;
-  for (const m of await geminiImageModels(p.key)) {
+  for (const p of all) for (const m of await geminiImageModels(p.key)) { // every Google account, every image model
     if (tried.length && timeLeft() < 25_000) break;
     try {
       const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(m)}:generateContent`, { 'x-goog-api-key': p.key }, {
@@ -991,7 +1000,7 @@ async function marketPrice(biz, item) {
   const tried = []; let allTransient = true; let lastErr = null;
   for (const p of conf.providers) {
     if (tried.length && timeLeft() < 25_000) break;
-    const name = PROVIDERS[p.id].name;
+    const name = p.name;
     try {
       let out;
       try { out = await searchCall(p, priceSystem(cur), prompt); } catch (e) { const err = new Error(aiError(name, e.status, e.message)); passOn(e, err); throw err; }

@@ -11,7 +11,7 @@ const JPEG = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 /* fake Google Gemini: answers the description check */
-const seen = []; const rotateCalls = []; const imageCalls = []; const searchCalls = []; let imageMode = 'ok';
+const seen = []; const rotateCalls = []; const imageCalls = []; const searchCalls = []; const keyCalls = []; let imageMode = 'ok';
 const ai = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
@@ -26,6 +26,10 @@ const ai = http.createServer((req, res) => {
       if (model === 'gemini-4-hydrogen') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
       if (model === 'gemini-3.8-flash') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5, model: gemini-3.8-flash, quota id: GenerateRequestsPerMinutePerProjectPerModel-FreeTier. Please retry in 30s.' } });
       if (model === 'gemini-4-neon') return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded, limit: 0, model: gemini-4-neon, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
+    }
+    if (/TWOKEYS/.test(body)) {
+      keyCalls.push(req.headers['x-goog-api-key'].slice(-4));
+      if (req.headers['x-goog-api-key'].startsWith('AIzaSyg')) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_requests_with_search, limit: 20, model: m, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     }
     if (/google_search/.test(body) && /SEARCH(ROT|NONE)/.test(body)) { // one model after another
       const model = (/models\/([\w.-]+):generateContent/.exec(req.url) || [])[1];
@@ -380,5 +384,29 @@ test('Market prices: when one Gemini model cannot search (not free / used up), t
   assert.match(r.error.message, /hydrogen: not in the free plan/);
   assert.match(r.error.message, /helium: today's limit used/);
   // plain (non-search) requests keep their own limits
+  agent.resetGeminiRest();
+});
+
+test('More Google accounts: when the first key is used up, the next account\'s key is used by itself', async () => {
+  const agent = require('../src/services/agent'); agent.resetGeminiRest();
+  const second = 'AIzaSyB' + 'k'.repeat(30) + 'WXYZ';
+  let r = await owner.put('/api/admin/agent', { geminiMoreKey: second });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.equal((await owner.put('/api/admin/agent', { geminiMoreKey: second })).status, 400); // the same key twice
+  const st = (await owner.get('/api/admin/agent')).data;
+  assert.deepEqual(st.ai.gemini.more, [{ end: '…WXYZ' }]);
+  assert.ok(!JSON.stringify(st).includes(second), 'the key is never sent back');
+  const it = (await owner.post('/api/items', { name: 'TWOKEYS note', salePrice: 100 })).data;
+  r = await owner.post('/api/agent/price-check/run', { id: it.id });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.match(r.data.by, /account 2/);
+  assert.ok(keyCalls.includes('WXYZ'));
+  // next time the used-up first account is not asked again
+  keyCalls.length = 0;
+  r = await owner.post('/api/agent/price-check/run', { id: it.id });
+  assert.equal(r.status, 200);
+  assert.deepEqual(keyCalls, ["WXYZ"], "the used-up account is not asked again");
+  assert.equal((await owner.put('/api/admin/agent', { removeGeminiMore: 0 })).status, 200);
+  assert.deepEqual((await owner.get('/api/admin/agent')).data.ai.gemini.more, []);
   agent.resetGeminiRest();
 });

@@ -10,7 +10,7 @@ const v = require('../lib/validate');
 const { h } = require('../lib/http');
 const { bad, notFound } = require('../lib/errors');
 const { requireAdmin } = require('../middleware');
-const { encrypt } = require('../lib/security');
+const { encrypt, decrypt } = require('../lib/security');
 const settings = require('../services/settings');
 const mailer = require('../services/mailer');
 const files = require('../services/files');
@@ -236,7 +236,8 @@ module.exports = function adminRoutes(cfg) {
     return {
       ai: {
         hasKey: !!s.ai.keyEnc, envKey: !s.ai.keyEnc && !!process.env.ANTHROPIC_API_KEY, model: s.ai.model, effort: s.ai.effort, models: MODELS,
-        gemini: { hasKey: !!s.ai.geminiKeyEnc, envKey: !s.ai.geminiKeyEnc && !!process.env.GEMINI_API_KEY, model: s.ai.geminiModel },
+        gemini: { hasKey: !!s.ai.geminiKeyEnc, envKey: !s.ai.geminiKeyEnc && !!process.env.GEMINI_API_KEY, model: s.ai.geminiModel,
+          more: (s.ai.geminiMoreEnc || []).map((x) => { let k = ''; try { k = decrypt(x, cfg.secretKey); } catch (e) { /* unreadable */ } return { end: k ? '…' + k.slice(-4) : '?' }; }) },
         openai: { hasKey: !!s.ai.openaiKeyEnc, envKey: !s.ai.openaiKeyEnc && !!process.env.OPENAI_API_KEY, model: s.ai.openaiModel },
         order
       },
@@ -250,6 +251,16 @@ module.exports = function adminRoutes(cfg) {
     if (key && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw bad('This does not look like a Claude API key (it starts with sk-ant-).');
     const gKey = v.str(b.geminiKey, { max: 300 }).trim();
     if (gKey && !/^[A-Za-z0-9._-]{20,}$/.test(gKey)) throw bad('This does not look like a Gemini API key (it starts with AIza or AQ.).');
+    const gMore = v.str(b.geminiMoreKey, { max: 300 }).trim();
+    if (gMore && !/^[A-Za-z0-9._-]{20,}$/.test(gMore)) throw bad('This does not look like a Gemini API key (it starts with AIza or AQ.).');
+    let more = Array.isArray(s.ai.geminiMoreEnc) ? [...s.ai.geminiMoreEnc] : [];
+    if (Number.isInteger(b.removeGeminiMore) && b.removeGeminiMore >= 0) more.splice(b.removeGeminiMore, 1);
+    if (gMore) {
+      const have = [s.ai.geminiKeyEnc, ...more].map((x) => { try { return decrypt(x, cfg.secretKey); } catch (e) { return ''; } });
+      if (have.includes(gMore)) throw bad('This Gemini key is already saved.');
+      if (more.length >= 5) throw bad('At most 5 more Google accounts.');
+      more = [...more, encrypt(gMore, cfg.secretKey)];
+    }
     const oKey = v.str(b.openaiKey, { max: 400 }).trim();
     if (oKey && !/^sk-[A-Za-z0-9_-]{20,}$/.test(oKey)) throw bad('This does not look like an OpenAI API key (it starts with sk-).');
     const modelName = (x, field, def) => { const m = v.str(x, { max: 80 }).trim(); if (m && !/^[A-Za-z0-9._:-]+$/.test(m)) throw bad(field + ': use only the model name, like ' + def + '.'); return m || def; };
@@ -259,6 +270,7 @@ module.exports = function adminRoutes(cfg) {
       model: v.oneOf(b.model, MODELS, { field: 'Model', def: s.ai.model || 'claude-opus-5-5' }),
       effort: v.oneOf(b.effort, ['low', 'medium', 'high'], { field: 'Effort', def: s.ai.effort || 'low' }),
       geminiKeyEnc: gKey ? encrypt(gKey, cfg.secretKey) : (b.clearGeminiKey ? '' : s.ai.geminiKeyEnc),
+      geminiMoreEnc: more,
       geminiModel: b.geminiModel === undefined ? s.ai.geminiModel : modelName(b.geminiModel, 'Gemini model', 'gemini-4-hydrogen'),
       openaiKeyEnc: oKey ? encrypt(oKey, cfg.secretKey) : (b.clearOpenaiKey ? '' : s.ai.openaiKeyEnc),
       openaiModel: b.openaiModel === undefined ? s.ai.openaiModel : modelName(b.openaiModel, 'OpenAI model', 'gpt-4o-mini'),

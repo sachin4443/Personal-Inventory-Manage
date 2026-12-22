@@ -422,6 +422,7 @@ exports.SECTIONS = [
           <li>Teeno mein se <b>koi bhi ek ya zyada</b> ki API key daal sakte hain. Koi key na ho tab bhi sab chalta hai – <b>ready-made caption</b> banta hai.</li>
           <li><b>Claude</b>: console.anthropic.com → API keys (prepaid credit).</li>
           <li><b>Google Gemini</b>: aistudio.google.com → <b>Get API key</b>. Isme roz ki <b>free limit</b> hoti hai – backup ke liye achha. Key <b>AIza…</b> ya <b>AQ.…</b> dono chalti hain. Google purana model band kar de ("model not found") to app khud naya chalne wala model (jaise gemini-4-hydrogen) chun kar save kar leta hai.</li>
+          <li><b>More Google accounts (backup)</b>: Gemini ke neeche doosre Google account ki key bhi daal sakte hain (5 tak). Har account ki free limit alag hoti hai. Pehle account ki limit khatam hote hi agle account ki key apne aap lag jaati hai, aur khatam hua account us din dobara nahi poocha jaata. Key ka sirf aakhri 4 akshar dikhta hai; <b>Remove</b> se hata sakte hain.</li>
           <li><b>ChatGPT (OpenAI)</b>: platform.openai.com → API keys (prepaid credit). ChatGPT Plus ka subscription API mein kaam nahi aata.</li>
           <li><b>↑ ↓</b> se kram (order) badaliye. Pehla fail ho (credit khatam, key galat, internet) to <b>agla apne aap</b> try hota hai; sab fail hon to ready-made caption. Post kabhi nahi rukti.</li>
           <li>Har service ke neeche <b>Test</b> button – turant pata chalta hai key chal rahi hai ya nahi.</li>

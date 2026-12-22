@@ -678,7 +678,7 @@ export function AdminAgentSettings({ Section }) {
   const [testing, setTesting] = useState('');
   const toast = useToast();
   useEffect(() => {
-    if (s.data) setF({ apiKey: '', geminiKey: '', openaiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, geminiModel: s.data.ai.gemini.model, openaiModel: s.data.ai.openai.model, order: s.data.ai.order, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion, configId: s.data.meta.configId || '' });
+    if (s.data) setF({ apiKey: '', geminiKey: '', geminiMoreKey: '', openaiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, geminiModel: s.data.ai.gemini.model, openaiModel: s.data.ai.openai.model, order: s.data.ai.order, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion, configId: s.data.meta.configId || '' });
   }, [s.data]);
   if (!s.data || !f) return null;
   const d = s.data;
@@ -686,7 +686,7 @@ export function AdminAgentSettings({ Section }) {
   const saved = { claude: d.ai.hasKey, gemini: d.ai.gemini.hasKey, openai: d.ai.openai.hasKey };
   const body = () => {
     const b = { model: f.model, effort: f.effort, geminiModel: f.geminiModel.trim(), openaiModel: f.openaiModel.trim(), order: f.order, appId: f.appId.trim(), graphVersion: f.graphVersion.trim(), configId: (f.configId || '').trim() };
-    for (const k of ['apiKey', 'geminiKey', 'openaiKey', 'appSecret']) if (f[k].trim()) b[k] = f[k].trim();
+    for (const k of ['apiKey', 'geminiKey', 'geminiMoreKey', 'openaiKey', 'appSecret']) if (f[k].trim()) b[k] = f[k].trim();
     return b;
   };
   const move = (id, dir) => {
@@ -736,6 +736,21 @@ export function AdminAgentSettings({ Section }) {
               </div>
             ) : (
               <Input label="Model" value={f[info.modelField]} onChange={(e) => setF({ ...f, [info.modelField]: e.target.value })} placeholder={info.def} hint={`Default ${info.def}. If the service renames its models, type the new name here.`} />
+            )}
+            {id === 'gemini' && (
+              <div className="ai-more">
+                <div className="small bold">More Google accounts <span className="tiny t-muted">(backup)</span></div>
+                <div className="tiny t-muted mb-s">Every Google account has its own free limit. When the first account's limit is used up, the next account's key is used by itself.</div>
+                {(d.ai.gemini.more || []).map((m, i) => (
+                  <div key={i} className="ai-more-row">
+                    <span className="pill green">Account {i + 2}</span><span className="small">Key {m.end} – saved ✓</span>
+                    <button type="button" className="btn ghost small t-red" onClick={async () => { if (await run(() => put('/admin/agent', { removeGeminiMore: i }), 'Key removed')) s.reload(); }}>Remove</button>
+                  </div>
+                ))}
+                {(d.ai.gemini.more || []).length < 5 && (
+                  <Input label={`Add the key of account ${(d.ai.gemini.more || []).length + 2}`} type="password" autoComplete="off" placeholder="AIza… or AQ.…" value={f.geminiMoreKey} onChange={(e) => setF({ ...f, geminiMoreKey: e.target.value })} hint="Make it in aistudio.google.com while signed in with the other Google account, then press Save below." />
+                )}
+              </div>
             )}
             <div className="flex gap" style={{ flexWrap: 'wrap' }}>
               <Btn busy={testing === id} className="secondary small" disabled={!has[id] && !f[info.keyField].trim()} onClick={() => test(id)}><Sparkles size={14} />Test {info.name}</Btn>
