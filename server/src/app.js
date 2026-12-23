@@ -18,12 +18,18 @@ function createApp(cfg) {
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback'); // IIS (ARR) on the same machine forwards the client IP
 
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/assets/')) return next();
+    settings.all().then((s) => { res.locals.ga = /^G-[A-Z0-9]{4,15}$/.test((s.seo && s.seo.ga4) || ''); next(); }, () => next());
+  });
   app.use(helmet({
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
-        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'blob:'], fontSrc: ["'self'", 'data:'], connectSrc: ["'self'"],
+        // Google Analytics hosts only when the admin set a GA4 measurement ID (Admin → SEO)
+        defaultSrc: ["'self'"], scriptSrc: ["'self'", (req, res) => (res.locals.ga ? 'https://www.googletagmanager.com' : "'self'")], styleSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'blob:', (req, res) => (res.locals.ga ? 'https://*.google-analytics.com https://www.googletagmanager.com' : "'self'")], fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'", (req, res) => (res.locals.ga ? 'https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com' : "'self'")],
         frameSrc: ["'self'", 'blob:'], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
         frameAncestors: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"],
         ...(cfg.cookieSecure ? { upgradeInsecureRequests: [] } : {})
@@ -48,6 +54,20 @@ function createApp(cfg) {
   app.use(compression());
   app.use(express.json({ limit: '2mb' }));
   app.use(loadSession());
+
+  /* ---------------- search engines: sitemap, robots, product feed, photos with descriptive file names ---------------- */
+  const seo = require('./services/seo');
+  app.get('/robots.txt', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('text/plain').send(seo.robots(cfg)); });
+  app.get('/sitemap.xml', h(async (req, res) => { res.setHeader('Cache-Control', 'public, max-age=900'); res.type('application/xml').send(await seo.sitemap(cfg)); }));
+  app.get('/feeds/google-products.xml', h(async (req, res) => {
+    if ((await settings.get('seo')).feed === false) { res.status(404).type('text').send('The product feed is turned off (Admin → SEO).'); return; }
+    res.setHeader('Cache-Control', 'public, max-age=900'); res.type('application/xml').send(await seo.merchantFeed(cfg));
+  }));
+  // /img/<shop>/<file id>/<words>.jpg is the shop photo /api/shop/<shop>/photo/<file id> (full size), under a name that says what it shows
+  app.get('/img/:slug([a-z0-9-]{4,40})/:fileId(\\d{1,15})/:name([a-z0-9-]{1,140}).jpg', (req, res, next) => {
+    req.url = `/api/shop/${req.params.slug}/photo/${req.params.fileId}?full=1`;
+    next();
+  });
 
   /* ---------------- API ---------------- */
   const api = express.Router();
@@ -139,6 +159,8 @@ function createApp(cfg) {
     res.end(buf);
   });
   api.use('/track', require('./routes/analytics')(cfg));
+  api.use('/admin/seo', requireAuth, require('./middleware').requireAdmin, require('./routes/seo').adminRoutes(cfg));
+  api.use('/learn', require('./routes/seo').publicRoutes());
   api.use('/admin', requireAuth, require('./routes/admin')(cfg));
   api.use('/', require('./routes/business')(cfg));
   api.use((req, res, next) => next(new AppError(404, 'NOT_FOUND', 'Unknown API call.')));
@@ -186,16 +208,30 @@ function createApp(cfg) {
     const s = await settings.all();
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     let html = withIntegrity(cfg, fs.readFileSync(indexFile, 'utf8'));
-    // every page gets a link preview (WhatsApp, Facebook…): a product, a shop, or else the site's name, tagline and logo
-    const og = (await shopMeta(req.path, s, cfg).catch(() => null)) || {
-      type: 'website', title: s.branding.appName, url: cfg.publicUrl + req.path,
-      description: s.branding.tagline ? `${s.branding.tagline} – old notes, coins & collectibles` : 'Old notes, coins & collectibles',
-      image: `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}` };
+    // search engines and link previews (WhatsApp, Facebook…): title, description, canonical link, robots, JSON-LD
+    let meta = await require('./services/seo').pageMeta(req.path, cfg).catch((e) => { console.error('[seo]', e.message); return null; });
+    if (meta && meta.redirect) {  // an old or changed product link: the one address of the product (301 keeps its search ranking)
+      const q = req.originalUrl.indexOf('?');
+      res.redirect(301, meta.redirect + (q >= 0 ? req.originalUrl.slice(q) : ''));
+      return;
+    }
+    if (!meta) {  // a shop or product that is not listed publicly (e.g. a hidden partner): keep its link preview, but not in search
+      const og = await shopMeta(req.path, s, cfg).catch(() => null);
+      meta = og ? { title: og.title, ogTitle: og.title, description: og.description, canonical: og.url, image: og.image, type: og.type, robots: 'noindex,follow', ld: [] }
+        : { title: s.branding.appName, ogTitle: s.branding.appName, description: '', canonical: cfg.publicUrl + req.path, robots: 'noindex,follow', ld: [], status: /^\/shop\/[^/]+\/p\//.test(req.path) ? 404 : 200,
+          image: `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`, type: 'website' };
+    }
     {
-      const tags = [['og:type', og.type], ['og:site_name', s.branding.appName], ['og:title', og.title], ['og:description', og.description], ['og:url', og.url],
+      const og = meta;
+      const tags = [['og:type', og.type], ['og:site_name', s.branding.appName], ['og:title', og.ogTitle || og.title], ['og:description', og.description], ['og:url', og.canonical],
         ['og:image', og.image], ['og:image:secure_url', og.image && og.image.startsWith('https') ? og.image : null], ['twitter:card', og.image ? 'summary_large_image' : 'summary']]
         .filter(([, val]) => val).map(([k, val]) => `<meta property="${k}" content="${esc(val)}">`).join('');
-      html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(og.title)}</title><meta name="description" content="${esc(og.description)}">${tags}`);
+      const seoS = s.seo || {};
+      const verify = (seoS.googleVerify ? `<meta name="google-site-verification" content="${esc(seoS.googleVerify)}">` : '') + (seoS.bingVerify ? `<meta name="msvalidate.01" content="${esc(seoS.bingVerify)}">` : '');
+      const ld = (og.ld || []).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('');
+      html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(og.title)}</title><meta name="description" content="${esc(og.description || '')}"><meta name="robots" content="${og.robots || 'index,follow'}">`
+        + `<link rel="canonical" href="${esc(og.canonical)}">${verify}${tags}${ld}`);
+      if (og.status) res.status(og.status);
     }
     {
       const pr = settings.THEME_PRESETS[s.theme.preset];

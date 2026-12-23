@@ -125,7 +125,7 @@ async function marketShops({ ranks, hidden } = {}) {
 }
 
 const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, i.stock, i.unit, i.created_at, c.name AS category,
-  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
+  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
 
 /** Products of the given shops, in the chosen order. */
@@ -146,11 +146,11 @@ async function marketItems(shops, order, max = 3000) {
     const b = bySlug.get(Number(i.business_id));
     return { id: i.id, code: i.code, name: i.name, ...offers.priced(i.sale_price, i.discount_pct, b), stock: Number(i.stock), inStock: Number(i.stock) > 0, unit: i.unit, created_at: i.created_at,
       category: i.category, subcategory: i.subcategory, country: i.country, denomination: i.denomination, year_series: i.year_series, governor: i.governor,
-      serial_no: i.serial_no, fancy_type: i.fancy_type, grade: i.grade, photos: i.photos, shop: b.shop_slug };
+      serial_no: i.serial_no, fancy_type: i.fancy_type, grade: i.grade, region: i.region, photos: i.photos, shop: b.shop_slug };
   });
 }
 
-const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, note: b.shop_note, products: b.products, currency: b.currency, offer: offers.shopOffer(b),
+const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, platform: !!b.owner_admin, note: b.shop_note, products: b.products, currency: b.currency, offer: offers.shopOffer(b),
   logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null });
 
 module.exports = { istToday, addDays, ymd, listPlans, planOut, PLAN_COLS, current, latest, limitFor, checkLimit, statusFor, assign, tellOwner, marketShops, marketItems, shopCard };

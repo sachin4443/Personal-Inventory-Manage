@@ -55,6 +55,12 @@ const COLLECTIONS = [
   ['proof', 'Proof & UNC sets', Gem, (i) => /proof|set|unc set/.test(low([i.category, i.subcategory, i.name].join(' ')))]
 ];
 
+/* The address of a product: /shop/<shop>/p/<id>-<words from the name> (the server sends old links here with a 301). */
+export const slugWords = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
+export const productHref = (shop, id, name) => { const w = slugWords(name); return `/shop/${shop}/p/${id}${w ? '-' + w : ''}`; };
+/* Collections have their own page for search engines: /collection/<slug> */
+export const COLL_SLUG = { british: 'british-india', fancy: 'fancy-number-notes', coins: 'rare-coins', notes: 'old-banknotes', foreign: 'foreign-coins-banknotes', proof: 'proof-and-unc-sets' };
+
 /* Wishlist: saved on this device (browser / app), no account needed. */
 const WISH_KEY = 'sh_wish';
 const wishKey = (i) => `${i.shop}:${i.id}`;
@@ -135,14 +141,14 @@ function useMarket() {
 const marketOn = (m) => m && m.enabled !== false && (m.shops || []).length > 0;
 
 /** "/" — every partner's products (or the one home shop when the admin turned the marketplace off). */
-export function StoreHome({ fallback }) {
+export function StoreHome({ fallback, collection }) {
   const m = useMarket();
   const h = useLoad(() => get('/shop'), []);
   if ((m.loading && !m.data) || (h.loading && !h.data)) return <div className="boot"><Spinner /></div>;
-  if (marketOn(m.data)) return <Storefront market initial={m.data} />;
+  if (marketOn(m.data)) return <Storefront market initial={m.data} collection={collection} />;
   if (m.data && m.data.enabled !== false && (m.data.shops || []).length === 0 && !h.data?.slug) return fallback;
   if (!h.data || !h.data.slug) return fallback;
-  return <Storefront slug={h.data.slug} home />;
+  return <Storefront slug={h.data.slug} home collection={collection} />;
 }
 
 /** /shop/:slug and /shop/:slug/p/:id — the partner's products on the home page (or their own shop when they are not on it). */
@@ -157,7 +163,7 @@ export function ShopOrMarket({ slug, productId }) {
 
 const PRICE_RANGES = [['', 'Any price'], ['0-500', 'Under ₹500'], ['500-2000', '₹500 – 2,000'], ['2000-10000', '₹2,000 – 10,000'], ['10000-', 'Above ₹10,000']];
 
-export function Storefront({ slug, productId, productShop, home, market, initial, focusShop = '' }) {
+export function Storefront({ slug, productId, productShop, home, market, initial, focusShop = '', collection = '' }) {
   const nav = useNavigate();
   const loc = useLocation();
   const { me, settings } = useApp();
@@ -166,7 +172,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const d = useLoad(() => (market ? (initial ? Promise.resolve(initial) : get('/market')) : get(`/shop/${slug}`)), [slug, market]);
   const homeSlug = useLoad(() => (market || home ? Promise.resolve({ slug }) : get('/shop')), [slug, home, market]);
   const [q, setQ] = useState('');
-  const [coll, setColl] = useState('');
+  const [coll, setColl] = useState(() => Object.keys(COLL_SLUG).find((k) => COLL_SLUG[k] === collection) || '');
   const [fancy, setFancy] = useState('');
   const [recent] = useState(readRecent);
   const [cat, setCat] = useState('');
@@ -230,7 +236,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data) return <div className="boot"><Spinner /></div>;
   const pShop = productShop || slug;
-  const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, String(window.scrollY)); } catch (e) { /* ignore */ } nav(`/shop/${i.shop}/p/${i.id}`, { state: { fromStore: true } }); };
+  const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, String(window.scrollY)); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   const heroShop = market ? focus : raw.shop;
   const cur = (heroShop || shops[0] || {}).currency || '₹';
@@ -366,10 +372,10 @@ export function Storefront({ slug, productId, productShop, home, market, initial
             <h2 className="rb-sec-title">Featured collections</h2>
             <div className="rb-coll-grid">
               {collections.map((c) => (
-                <button key={c.k} type="button" className="rb-coll-card" onClick={() => { setColl(c.k); setCat(''); setSub(''); goProducts(); }}>
+                <a key={c.k} href={`/collection/${COLL_SLUG[c.k]}`} className="rb-coll-card" onClick={(e) => { e.preventDefault(); setColl(c.k); setCat(''); setSub(''); goProducts(); }}>
                   <span className="rb-coll-pic">{c.pic ? <img src={photoUrl(c.pic.shop, c.pic.photos[0], 320)} alt="" loading="lazy" /> : <c.Icon size={30} />}</span>
                   <span className="rb-coll-txt"><b>{c.t}</b><small>{c.n} piece{c.n === 1 ? '' : 's'}</small></span>
-                </button>
+                </a>
               ))}
             </div>
           </div>
@@ -392,7 +398,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         <div className="rb-active">
           <div className="rb-sec-in">
             <span>{coll ? COLLECTIONS.find((c) => c[0] === coll)[1] : `Fancy numbers: ${FANCY.find((f) => f[0] === fancy)[1]}`}</span>
-            <button type="button" className="btn small secondary" onClick={() => { setColl(''); setFancy(''); }}><X size={14} />Show all</button>
+            <button type="button" className="btn small secondary" onClick={() => { setColl(''); setFancy(''); if (loc.pathname.startsWith('/collection/')) nav('/', { replace: true }); }}><X size={14} />Show all</button>
           </div>
         </div>
       )}
@@ -501,6 +507,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         <div className="store-foot-links">
           <Link to="/help"><HelpCircle size={14} /> Help &amp; FAQ</Link>
           <Link to="/corner"><BookOpen size={14} /> Collector's Corner</Link>
+          <Link to="/learn"><BookOpen size={14} /> Learn</Link>
           <Link to="/contact"><Mail size={14} /> Contact us</Link>
           {!isApp() && <Link to="/app"><Smartphone size={14} /> Android app</Link>}
           <Link to="/terms"><FileText size={14} /> Terms, shipping, returns &amp; privacy</Link>
@@ -620,7 +627,7 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
       <button type="button" className="p-img" onClick={() => onOpen(i)} aria-label={`Open ${i.name}`}>
         {i.photos.length ? (
           <>
-            <img src={photoUrl(i.shop, i.photos[0])} srcSet={cardSrcSet(i.shop, i.photos[0])} sizes={CARD_SIZES} alt={i.name} loading="lazy" decoding="async" />
+            <img src={photoUrl(i.shop, i.photos[0])} srcSet={cardSrcSet(i.shop, i.photos[0])} sizes={CARD_SIZES} alt={`${i.name} – front`} loading="lazy" decoding="async" />
             {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1])} srcSet={cardSrcSet(i.shop, i.photos[1])} sizes={CARD_SIZES} alt="" loading="lazy" decoding="async" />}
           </>
         ) : <Package size={42} />}
@@ -633,7 +640,7 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
       <div className="p-body">
         {showShop && <button type="button" className="p-shop" onClick={() => onShop(i.shop)} title={`More from ${shop.name}`}><ShopLogo shop={shop} size={20} /><span>{shop.name}</span></button>}
         {i.category && <span className="p-cat">{i.subcategory ? `${i.category} › ${i.subcategory}` : i.category}</span>}
-        <button type="button" className="p-name" onClick={() => onOpen(i)}>{i.name}</button>
+        <a className="p-name" href={productHref(i.shop, i.id, i.name)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(i); }}>{i.name}</a>
         {meta && <span className="p-meta">{meta}</span>}
         {labelsFor(i).length > 0 && <span className="p-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</span>}
         <div className="p-foot">
@@ -674,7 +681,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
   const pos = items.findIndex(same);
   const prev = pos > 0 ? items[pos - 1] : null;
   const next = pos >= 0 && pos < items.length - 1 ? items[pos + 1] : null;
-  const go = (x) => x && nav(`/shop/${x.shop}/p/${x.id}`, { replace: true, state: loc.state });
+  const go = (x) => x && nav(productHref(x.shop, x.id, x.name), { replace: true, state: loc.state });
   useEffect(() => {
     const on = (e) => {
       if (zoom !== null) return;
@@ -695,7 +702,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
       </div>
     );
   }
-  const url = `${location.origin}/shop/${slug}/p/${i.id}`;
+  const url = location.origin + productHref(slug, i.id, i.name);
   const specs = SPECS.map(([k, f]) => [k, i[f]]).filter(([, x]) => x);
   const inCart = cart.has(i);
   const similar = items.filter((x) => !(x.id === i.id && x.shop === slug) && x.inStock && (x.category === i.category || !i.category)).slice(0, 8);
@@ -737,11 +744,13 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
           <button className="pv-icon desktop-only" onClick={onClose} aria-label="Close"><X size={22} /></button>
         </div>
         <div className="pv-body">
-          <div className="pv-media"><PhotoBoard slug={slug} photos={i.photos} name={i.name} onZoom={setZoom} /></div>
+          <div className="pv-media"><PhotoBoard slug={slug} photos={i.photos} name={[i.name, i.country, i.year_series].filter((x, n) => n === 0 || (x && !String(i.name).toLowerCase().includes(String(x).toLowerCase()))).join(', ')} onZoom={setZoom} /></div>
           <div className="pv-info" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             <div className="pv-crumbs">{[i.category, i.subcategory, i.code].filter(Boolean).join(' · ')}</div>
             <h1 className="pv-name">{i.name}</h1>
-            {market && shop.name && <Link className="pv-seller" to={`/shop/${slug}`} replace><ShopLogo shop={shop} size={26} /><span>Sold by <b>{shop.name}</b></span><ChevronRight size={16} /></Link>}
+            {market && shop.name && (shop.platform
+              ? <div className="pv-seller"><ShopLogo shop={shop} size={26} /><span>Sold by <b>{location.host}</b></span></div>
+              : <Link className="pv-seller" to={`/shop/${slug}`} replace><ShopLogo shop={shop} size={26} /><span>Listed on <b>{location.host}</b> · Sold by <b>{shop.name}</b></span><ChevronRight size={16} /></Link>)}
             <div className="pv-price-row">
               <Price i={i} cur={shop.currency} big />
               {i.inStock ? <span className="pv-stock in"><Check size={14} /> In stock{i.stock > 1 ? ` · ${i.stock} available` : ''}</span> : <span className="pv-stock out">Sold out</span>}
@@ -815,7 +824,7 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
     setAt(to);
   };
   const onScroll = () => { const t = track.current; if (t && t.clientWidth) { const k = Math.round(t.scrollLeft / t.clientWidth); if (k !== at) setAt(k); } };
-  const label = (k) => (n === 2 ? (k ? 'back' : 'front') : `photo ${k + 1}`);
+  const label = (k) => (k === 0 ? 'front' : k === 1 ? 'back' : `photo ${k + 1}`);
   return (
     <div className="pb-slider-wrap">
       <div className="pb-slider" ref={track} onScroll={onScroll} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>

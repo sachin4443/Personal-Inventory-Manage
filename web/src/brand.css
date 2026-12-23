@@ -545,3 +545,5 @@
 .store.sk-royalblack .brand-word b { background: linear-gradient(180deg, #F3DDA0 0%, #D4AF62 55%, #9E7A36 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; font-size: 30px; font-weight: 700; line-height: 1; }
 .store.sk-royalblack .brand-word i { color: #F5F0E5; -webkit-text-fill-color: #F5F0E5; font-size: 15px; font-weight: 600; letter-spacing: 4px; font-family: 'Cormorant Garamond', Georgia, serif; }
 @media (max-width: 400px) { .store.sk-royalblack .brand-word b { font-size: 26px; } .store.sk-royalblack .brand-word i { font-size: 13px; letter-spacing: 3px; } }
+:root[data-brand="royalblack"] .learn-h1 { color: #D4AF62; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; }
+:root[data-brand="royalblack"] .learn-card { background: #191919; border-color: #2A2317; color: #F5F0E5; }

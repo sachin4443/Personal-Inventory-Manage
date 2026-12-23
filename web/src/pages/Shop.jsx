@@ -6,6 +6,7 @@ import { useApp } from '../store';
 import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedIn } from '../ui';
 import { share, saveFile, viewPdf, isApp } from '../native';
 import { PinSheet } from './Settings';
+import { gaEvent } from '../ga';
 
 /* ---------------- cart (kept on this phone / browser, per shop) ---------------- */
 const cartKey = (slug) => `sh_cart_${slug}`;
@@ -211,6 +212,7 @@ export function ShopCart() {
     try {
       const r = await post(`/shop/${slug}/orders`, { lines: cart.cart.map((l) => ({ itemId: l.id, qty: l.qty })), ...(details || f) });
       try { localStorage.setItem('sh_ship', JSON.stringify({ name: f.name, phone: f.phone, address: f.address })); } catch (e) { /* ignore */ }
+      gaEvent('generate_lead', { currency: 'INR', value: cart.cart.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0) });
       cart.clear(); setDone(r); window.scrollTo(0, 0);
     } catch (e) { toast(e, 'err'); d.reload(); } finally { setBusy(false); }
   }

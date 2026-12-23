@@ -12,6 +12,8 @@ import { StoreHome, ShopOrMarket } from './pages/Store';
 import { AllCartsPage, BecomePartnerPage, MyPlanPage } from './pages/Market';
 import { InfoPage } from './pages/InfoPages';
 import { GetAppPage } from './pages/GetApp';
+import { LearnList, LearnArticle } from './pages/Learn';
+import { gaPage } from './ga';
 import { startUpdateCheck, reloadIfStale } from './update';
 
 /* Back-office pages load only when they are opened: shoppers on the home page never download them. */
@@ -35,6 +37,7 @@ const MorePage = L(more); const NotificationsPage = L(more, 'NotificationsPage')
 const ProfilePage = L(sett, 'ProfilePage'); const SecurityPage = L(sett, 'SecurityPage'); const BusinessPage = L(sett, 'BusinessPage'); const TeamPage = L(sett, 'TeamPage'); const DataPage = L(sett, 'DataPage');
 const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const AdminBusinesses = L(admin, 'AdminBusinesses'); const AdminAnalytics = L(admin, 'AdminAnalytics'); const AdminPartners = L(admin, 'AdminPartners');
 const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
+const AdminSeo = L(() => import('./pages/Seo'), 'AdminSeo');
 const OrdersPage = L(orders, 'OrdersPage'); const OrderDetail = L(orders, 'OrderDetail');
 const PublicCatalog = L(() => import('./pages/Public'));
 const PricesPage = L(() => import('./pages/Prices'), 'PricesPage');
@@ -67,7 +70,10 @@ function useAndroidBack() {
 /** Counts page views for Admin → Analytics (no personal data; bots are ignored by the server). */
 function useTrack() {
   const loc = useLocation();
+  const { settings } = useApp();
   const first = useRef(true);
+  const ga = settings?.seo?.ga4 || '';
+  useEffect(() => { gaPage(ga, loc.pathname); }, [loc.pathname, ga]);
   useEffect(() => { if (!first.current) reloadIfStale(); }, [loc.pathname]);
   useEffect(() => {
     const ref = first.current ? document.referrer : '';
@@ -78,8 +84,15 @@ function useTrack() {
 }
 
 function StoreRoute() {
-  const { slug, id } = useParams();
+  const { slug, id: raw } = useParams();
+  // /p/123-british-india-1-rupee → product 123 (the words are only for people and search engines)
+  const id = raw ? String(parseInt(raw, 10) || raw) : raw;
   return <ShopOrMarket key={id ? 'p' : slug} slug={slug} productId={id} />;
+}
+
+function CollectionRoute() {
+  const { slug } = useParams();
+  return <StoreHome key={slug} collection={slug} fallback={<Navigate to="/" replace />} />;
 }
 
 function MyOrdersRedirect() {
@@ -132,6 +145,9 @@ export default function App() {
   }
   if (['/help', '/terms', '/contact', '/corner'].includes(loc.pathname)) return <InfoPage kind={loc.pathname.slice(1)} />;
   if (loc.pathname === '/app') return <GetAppPage />;
+  if (loc.pathname === '/learn') return <LearnList />;
+  if (loc.pathname.startsWith('/learn/')) return <Routes><Route path="/learn/:slug" element={<LearnArticle />} /><Route path="*" element={<Navigate to="/learn" replace />} /></Routes>;
+  if (loc.pathname.startsWith('/collection/')) return <Routes><Route path="/collection/:slug" element={<CollectionRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it
@@ -213,6 +229,7 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin" element={<AdminPage />} />}
       {me.user.is_admin && <Route path="/admin/users" element={<AdminUsers />} />}
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
+      {me.user.is_admin && <Route path="/admin/seo" element={<AdminSeo />} />}
       {me.user.is_admin && <Route path="/admin/businesses" element={<AdminBusinesses />} />}
       {me.user.is_admin && <Route path="/admin/partners" element={<AdminPartners />} />}
       {me.user.is_admin && <Route path="/admin/market" element={<AdminMarket />} />}

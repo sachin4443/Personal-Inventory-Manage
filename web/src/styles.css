@@ -1889,3 +1889,22 @@ html.in-app .rb-tile { width: 118px; } html.in-app .rb-tile-img { height: 80px; 
 html.in-app .rb-tile-name { font-size: 11.5px; } html.in-app .rb-tile-price { font-size: 12.5px; }
 html.in-app .rb-coll-grid { grid-template-columns: 1fr 1fr; gap: 8px; } html.in-app .rb-coll-pic { width: 42px; height: 42px; } html.in-app .rb-coll-txt b { font-size: 12.5px; }
 html.in-app .rb-rail, html.in-app .rb-coll, html.in-app .rb-fancy, html.in-app .rb-corner { padding-top: 10px; }
+/* product name on the card is a real link (search engines follow it) */
+a.p-name { text-decoration: none; }
+a.rb-coll-card { text-decoration: none; }
+/* Learn */
+.learn-h1 { font-size: 22px; margin: 4px 0 10px; }
+.learn-list { display: grid; gap: 10px; }
+.learn-card { display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-decoration: none; color: var(--text); }
+.learn-card span { flex: 1; } .learn-card b { display: block; } .learn-card small { display: block; color: var(--muted); margin-top: 2px; } .learn-card em { display: block; font-style: normal; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.learn-src { font-size: 15px; margin-top: 18px; }
+/* SEO admin */
+.seo-score { display: inline-grid; place-items: center; min-width: 38px; height: 26px; border-radius: 999px; font-weight: 700; font-size: 12.5px; }
+.seo-score.ok { background: rgba(38,122,90,.15); color: #2f9a6f; } .seo-score.mid { background: rgba(183,121,31,.15); color: #c48a2c; } .seo-score.bad { background: rgba(201,76,76,.15); color: #d06060; }
+.seo-issues { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.seo-issues span { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.seo-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.seo-kpis > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px; } .seo-kpis b { display: block; font-size: 20px; } .seo-kpis span { font-size: 12px; color: var(--muted); }
+.seo-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.seo-row > div { flex: 1; min-width: 0; } .seo-row a { word-break: break-all; }
+.seo-url { font-size: 12px; color: var(--muted); word-break: break-all; }

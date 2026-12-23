@@ -266,6 +266,14 @@ module.exports = function itemRoutes() {
     if (keys.length) {
       await db.q(`UPDATE items SET ${keys.map((k, i) => `${k} = $${i + 3}`).join(', ')}, updated_at = now() WHERE business_id = $1 AND id = $2`, [req.biz.id, id, ...keys.map((k) => o[k])]);
     }
+    // search visibility: keep a record of name (= product address) and description changes, so one that hurt can be undone
+    for (const f of ['name', 'description']) {
+      if (o[f] !== undefined && String(o[f] || '') !== String(cur[f] || '')) {
+        await db.q('INSERT INTO seo_changes (business_id, item_id, field, old_value, new_value, user_id) VALUES ($1,$2,$3,$4,$5,$6)',
+          [req.biz.id, id, f, String(cur[f] || '').slice(0, 4000), String(o[f] || '').slice(0, 4000), req.user ? req.user.id : null]).catch(() => {});
+      }
+    }
+    if (keys.length) require('../services/seo').invalidate();
     await activity.log(req, 'item.update', String(id), keys.join(','));
     return getItem(req.biz.id, id);
   }));
