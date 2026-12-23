@@ -864,6 +864,8 @@ body { overflow-wrap: break-word; }
 .side-user-me small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-signout { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 0; background: none; color: var(--red); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .side-signout:hover { background: var(--red-bg); }
+.side-getapp { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--green, #267a5a); font-weight: 600; text-decoration: none; }
+.side-getapp:hover { background: var(--hover, rgba(0,0,0,.05)); }
 
 /* ======================= offers ======================= */
 .price-wrap { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }

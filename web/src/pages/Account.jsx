@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight } from 'lucide-react';
+import { ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight, Download } from 'lucide-react';
 import { get, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm } from '../ui';
@@ -117,6 +117,11 @@ function SecurityTab({ onLogout }) {
           <div className="icon-circle c-blue"><ShieldCheck size={18} /></div>
           <div className="grow"><div className="title">Sign out on other devices</div><div className="sub">Keeps only this device signed in.</div></div>
         </button>
+        <Link className="row" to="/app">
+          <div className="icon-circle c-green"><Download size={18} /></div>
+          <div className="grow"><div className="title">Android app (APK)</div><div className="sub">Download and install 369numis on your phone</div></div>
+          <ChevronRight size={18} className="t-muted" />
+        </Link>
         <button className="row" onClick={onLogout}>
           <div className="icon-circle c-red"><LogOut size={18} /></div>
           <div className="grow"><div className="title t-red">Sign out</div></div>

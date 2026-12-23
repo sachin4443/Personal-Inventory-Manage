@@ -447,6 +447,7 @@ function SideUser() {
   return (
     <div className="side-user">
       <NavLink to="/settings/profile" className="side-user-me" title="Profile"><UserAvatar user={u} size={34} /><span><b>{u.name || 'My profile'}</b><small>{u.email}</small></span></NavLink>
+      <NavLink to="/app" className="side-getapp"><Download size={18} />Android app (APK)</NavLink>
       <button type="button" className="side-signout" onClick={async () => { if (await confirm({ title: 'Sign out?', message: 'You can sign in again with your email code, PIN or fingerprint.', ok: 'Sign out' })) logout(); }}><LogOut size={18} />Sign out</button>
     </div>
   );

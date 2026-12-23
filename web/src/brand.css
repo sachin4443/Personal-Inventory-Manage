@@ -518,3 +518,4 @@
 :root[data-brand="royalblack"] .appbar-get { background: #101010; border-color: #2A2317; color: #F0E4C5; }
 :root[data-brand="royalblack"] .getapp-grid > div { border-color: #2A2317; background: #141414; }
 :root[data-brand="royalblack"] .getapp-steps li svg, :root[data-brand="royalblack"] .getapp-grid svg { color: #D4AF62; }
+:root[data-brand="royalblack"] .side-getapp { color: #D4AF62; }

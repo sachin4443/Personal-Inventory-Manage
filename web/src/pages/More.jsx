@@ -70,7 +70,7 @@ export default function MorePage() {
           {u.is_admin && <Row icon={Store} c="c-orange" title="Partners & plans" sub="Home page order, plans, product limits, report" to="/admin/market" />}
           <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="How to use everything, step by step" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), '369numis-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />
           <Row icon={LifeBuoy} c="c-teal" title="Help & contact us" sub="Questions, support, terms" to="/contact" />
-          {!isApp() && <Row icon={Download} c="c-green" title="Android app" sub="Download &amp; install" to="/app" />}
+          <Row icon={Download} c="c-green" title={isApp() ? 'Update the app' : 'Download Android app (APK)'} sub={isApp() ? 'Get the newest version of this app' : 'Install 369numis on your phone'} to="/app" />
           <SignOutRow />
         </div>
         <p className="center tiny t-muted mt2">{settings?.branding?.appName}</p>
