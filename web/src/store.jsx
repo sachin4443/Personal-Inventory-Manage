@@ -35,8 +35,9 @@ export function applyTheme(theme, mode) {
   root.setAttribute('data-preset', (theme && theme.preset) || 'custom'); // a brand preset can set more tokens (styles.css)
   root.style.setProperty('--accent-rgb', hexToRgb(theme?.accent || '#F59E0B').join(', '));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', primary);
-  setStatusBar(primary);
+  const bar = m === 'dark' ? primary : ({ 'numis-pearl': '#FFFEFC', 'numis-royal': '#FFFFFF' }[theme?.preset] || primary); // white-header themes
+  if (meta) meta.setAttribute('content', bar);
+  setStatusBar(bar);
 }
 
 /** Keeps a small copy of the profile photo on this device, for the quick PIN screen (signed out, the photo URL needs a sign-in). */

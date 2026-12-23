@@ -1574,3 +1574,128 @@ select.ax-input option { color: #111; }
 :root:not([data-theme="dark"]) .store.sk-navy .store-login { background: #C6A15B; color: #14243A; border-color: #C6A15B; }
 :root:not([data-theme="dark"]) .store.sk-navy .store-top .store-search, :root:not([data-theme="dark"]) .store.sk-navy .store-top .store-search input { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .2); }
 :root[data-preset="numis-navy"]:not([data-theme="dark"]) .ai-smart-btn { background: var(--primary) !important; color: #fff !important; }
+
+/* ================= 369Numis Royal Pearl – pearl white & champagne gold (tokens in one place) ================= */
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) {
+  --primary: #14243A; --primary-rgb: 20, 36, 58; --primary-dark: #0D1828; --on-primary: #fff; --accent: #D4AF65; --accent-rgb: 212, 175, 101;
+  --gold: #D4AF65; --gold-2: #B9924B; --gold-deep: #9E793A; --gold-soft: #E9D8B5; --gold-pale: #F3E8CF; --gold-ink: #14243A;
+  --bg: #FFFEFC; --surface: #FFFFFF; --surface-2: #F8F3E9; --border: #EEE5D5; --text: #243044; --muted: #697386; --faint: #9299A5;
+  --green: #267A5A; --green-bg: #E8F2EC; --orange: #B7791F; --orange-bg: #FBF1E1; --red: #C94C4C; --red-bg: #FBEDED; --blue-bg: #F3E8CF;
+  --shadow: 0 1px 2px rgba(158, 121, 58, .06), 0 3px 10px rgba(36, 48, 68, .04); --shadow-lg: 0 14px 30px rgba(36, 48, 68, .12);
+}
+/* silk / pearl texture, about 4% */
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) body { background: #FFFEFC radial-gradient(1100px 520px at 100% -10%, rgba(212, 175, 101, .07), transparent 62%) fixed, radial-gradient(900px 600px at -10% 110%, rgba(233, 216, 181, .22), transparent 60%) fixed; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar { background: #FFFEFC; color: #14243A; border-bottom: 1px solid #D4AF65; box-shadow: 0 2px 10px rgba(158, 121, 58, .06); }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar .tb-btn svg { color: #B9924B; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar .tb-btn:hover, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar .tb-btn:active { background: #F3E8CF; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar .avatar { background: #F3E8CF; color: #14243A; box-shadow: 0 0 0 1.5px #D4AF65; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .badge-dot { border-color: #FFFEFC; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .page h2, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .sec-title { font-family: Georgia, "Times New Roman", serif; color: #14243A; letter-spacing: .1px; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn { background: #14243A; color: #fff; border-radius: 11px; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn.secondary { background: #FFFEFC; color: #14243A; border-color: #D4AF65; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn.ghost { background: transparent; color: #14243A; border-color: transparent; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn.gold, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn.premium { background: #D4AF65; color: #14243A; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .card, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .list { background: #fff; border: 1px solid #E9D8B5; box-shadow: var(--shadow); }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .input { background: #fff; border-color: #E5DDCF; color: #243044; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .input:focus { border-color: #B9924B; box-shadow: 0 0 0 3px rgba(212, 175, 101, .18); }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .bottomnav { background: #FFFEFC; border-top: 1px solid #E9D8B5; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .bottomnav a { color: #9299A5; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .bottomnav a.active { color: #14243A; box-shadow: inset 0 3px 0 #D4AF65; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .sidebar { background: #FFFEFC; border-right: 1px solid #E9D8B5; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .sidebar a.active { background: #F3E8CF; color: #14243A; box-shadow: inset 3px 0 0 #D4AF65; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .sidebar a svg { color: #B9924B; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .stat { border-top: 2px solid #D4AF65; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .p-price, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .stat .num { color: #14243A; font-weight: 600; background: none; -webkit-text-fill-color: currentColor; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .ai-smart-btn { background: #14243A !important; color: #fff !important; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .ai-smart-ico { background: #F3E8CF; color: #9E793A; }
+
+/* ================= 369Numis Royal White – white, navy & gold (Discover History. Collect Heritage.) ================= */
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) {
+  --primary: #142B4A; --primary-rgb: 20, 43, 74; --primary-dark: #0B1B30; --on-primary: #fff; --accent: #C6A15B; --accent-rgb: 198, 161, 91;
+  --gold: #C6A15B; --gold-soft: #E8D9B5; --gold-ink: #0B1B30;
+  --bg: #FAF9F6; --surface: #FFFFFF; --surface-2: #FAF9F6; --border: #E8E8E5; --text: #202B3C; --muted: #667085; --faint: #98A2B3;
+  --green: #267A5A; --green-bg: #E8F2EC; --red: #C94C4C; --red-bg: #FBEDED; --blue-bg: #EDF1F6;
+  --shadow: 0 1px 2px rgba(11, 27, 48, .04), 0 2px 8px rgba(11, 27, 48, .04); --shadow-lg: 0 14px 30px rgba(11, 27, 48, .12);
+}
+/* very light paper texture */
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) body { background: #FAF9F6 radial-gradient(rgba(20, 43, 74, .025) 1px, transparent 1px) 0 0 / 14px 14px; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .topbar { background: #FFFFFF; color: #142B4A; border-bottom: 1px solid #E8E8E5; box-shadow: inset 0 -2px 0 #C6A15B; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .topbar .tb-btn svg { color: #142B4A; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .topbar .tb-btn:hover, :root[data-preset="numis-royal"]:not([data-theme="dark"]) .topbar .tb-btn:active { background: #EDF1F6; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .topbar .avatar { background: #142B4A; color: #fff; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .badge-dot { border-color: #fff; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .page h2 { color: #142B4A; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .btn { background: #142B4A; color: #fff; border-radius: 10px; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .btn.secondary { background: #fff; color: #142B4A; border-color: #C6A15B; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .btn.ghost { background: transparent; color: #142B4A; border-color: transparent; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .btn.gold, :root[data-preset="numis-royal"]:not([data-theme="dark"]) .btn.premium { background: #C6A15B; color: #0B1B30; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .card, :root[data-preset="numis-royal"]:not([data-theme="dark"]) .list { background: #fff; border: 1px solid #E8E8E5; box-shadow: var(--shadow); }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .input { background: #fff; border-color: #E8E8E5; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .input:focus { border-color: #142B4A; box-shadow: 0 0 0 3px rgba(20, 43, 74, .1); }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .bottomnav { background: #fff; border-top: 1px solid #E8E8E5; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .bottomnav a { color: #98A2B3; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .bottomnav a.active { color: #142B4A; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .bottomnav a.active svg { color: #C6A15B; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .sidebar { background: #0B1B30; color: #E6EAF0; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .sidebar a { color: #CBD3DF; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .sidebar a.active { background: rgba(198, 161, 91, .14); color: #fff; box-shadow: inset 3px 0 0 #C6A15B; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .sidebar a svg { color: #C6A15B; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .stat { box-shadow: inset 3px 0 0 #142B4A, var(--shadow); }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .p-price, :root[data-preset="numis-royal"]:not([data-theme="dark"]) .stat .num { color: #142B4A; font-weight: 600; background: none; -webkit-text-fill-color: currentColor; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .ai-smart-btn { background: #142B4A !important; color: #fff !important; }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .ai-smart-ico { background: #EDF1F6; color: #142B4A; }
+
+/* 12 · Royal Pearl (home page style) */
+.store.sk-pearl { --sk-o: #D4AF65; --sk-m: #B9924B; --sk-i: #14243A; --sk-grad: linear-gradient(110deg, #B9924B, #D4AF65); }
+:root:not([data-theme="dark"]) .store.sk-pearl { background: #FFFEFC radial-gradient(1000px 500px at 100% 0, rgba(212, 175, 101, .07), transparent 60%); color: #243044; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-top { background: rgba(255, 254, 252, .96); color: #14243A; border-bottom: 1px solid #D4AF65; box-shadow: none; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: #14243A; -webkit-text-fill-color: #14243A; font-family: Georgia, serif; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-login { background: #FFFEFC; color: #14243A; border-color: #D4AF65; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-hero { color: #14243A; background: linear-gradient(115deg, transparent 0 46%, rgba(212, 175, 101, .1) 46.2% 46.6%, transparent 46.8% 70%, rgba(212, 175, 101, .07) 70.1% 70.4%, transparent 70.6%), linear-gradient(135deg, #FFFEFC, #F8F3E9 55%, #F5EFE3); border-bottom: 1px solid #E9D8B5; } .store.sk-pearl .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-hero h1 { font-family: Georgia, "Times New Roman", serif; color: #14243A; background: none; -webkit-text-fill-color: #14243A; animation: none; letter-spacing: 0; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-hero p { color: #697386; }
+:root:not([data-theme="dark"]) .store.sk-pearl .hero-kicker { color: #9E793A; background: #FFFEFC; border-color: #D4AF65; }
+:root:not([data-theme="dark"]) .store.sk-pearl .hero-btn { background: #14243A; color: #fff; box-shadow: none; }
+:root:not([data-theme="dark"]) .store.sk-pearl .hero-ghost { background: #FFFEFC; color: #14243A; border-color: #D4AF65; }
+:root:not([data-theme="dark"]) .store.sk-pearl .hero-perks > div { background: rgba(255, 255, 255, .8); border-color: #E9D8B5; color: #243044; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-tools, :root:not([data-theme="dark"]) .store.sk-pearl .partner-strip { background: rgba(255, 254, 252, .95); border-color: #EEE5D5; }
+:root:not([data-theme="dark"]) .store.sk-pearl .p-card { background: #fff; border: 1px solid #E9D8B5; border-radius: 14px; box-shadow: 0 2px 10px rgba(158, 121, 58, .06); }
+:root:not([data-theme="dark"]) .store.sk-pearl .p-card:hover { border-color: #D4AF65; box-shadow: 0 10px 24px rgba(158, 121, 58, .12); }
+:root:not([data-theme="dark"]) .store.sk-pearl .p-img { background: #FFFFFF; }
+:root:not([data-theme="dark"]) .store.sk-pearl .p-body { background: #FFFEFC; border-top: 1px solid #F3E8CF; }
+:root:not([data-theme="dark"]) .store.sk-pearl .p-name { color: #243044; }
+:root:not([data-theme="dark"]) .store.sk-pearl .p-price { color: #14243A; background: none; -webkit-text-fill-color: #14243A; font-weight: 600; }
+:root:not([data-theme="dark"]) .store.sk-pearl .p-tag.gold { background: #B9924B; color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-pearl .chip.on, :root:not([data-theme="dark"]) .store.sk-pearl .cat-chip.on { background: #14243A; color: #fff; border-color: #14243A; }
+.skin-opt.sk-pearl i { background: linear-gradient(135deg, #FFFEFC, #F5EFE3); box-shadow: inset 0 -5px 0 #D4AF65, inset 0 0 0 1px #E9D8B5; }
+
+/* 13 · Royal White (home page style): white page, deep navy band, gold detail */
+.store.sk-royal { --sk-o: #C6A15B; --sk-m: #142B4A; --sk-i: #0B1B30; --sk-grad: linear-gradient(110deg, #142B4A, #0B1B30); }
+:root:not([data-theme="dark"]) .store.sk-royal { background: #FFFFFF; color: #202B3C; }
+:root:not([data-theme="dark"]) .store.sk-royal .store-top { background: rgba(255, 255, 255, .97); color: #142B4A; border-bottom: 1px solid #E8E8E5; box-shadow: none; }
+:root:not([data-theme="dark"]) .store.sk-royal .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: #142B4A; -webkit-text-fill-color: #142B4A; }
+:root:not([data-theme="dark"]) .store.sk-royal .store-login { background: #142B4A; color: #fff; border-color: #142B4A; }
+:root:not([data-theme="dark"]) .store.sk-royal .store-hero { color: #fff; background: radial-gradient(600px 260px at 88% 0, rgba(198, 161, 91, .18), transparent 70%), linear-gradient(135deg, #142B4A, #0B1B30); border-bottom: 2px solid #C6A15B; } .store.sk-royal .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-royal .store-hero h1 { font-family: Georgia, "Times New Roman", serif; color: #fff; background: none; -webkit-text-fill-color: #fff; animation: none; letter-spacing: 0; }
+:root:not([data-theme="dark"]) .store.sk-royal .hero-kicker { color: #E8D9B5; background: rgba(198, 161, 91, .1); border-color: rgba(198, 161, 91, .5); }
+:root:not([data-theme="dark"]) .store.sk-royal .hero-btn { background: #C6A15B; color: #0B1B30; box-shadow: none; }
+:root:not([data-theme="dark"]) .store.sk-royal .hero-ghost { color: #fff; border-color: rgba(255, 255, 255, .4); }
+:root:not([data-theme="dark"]) .store.sk-royal .hero-perks > div { background: rgba(255, 255, 255, .06); border-color: rgba(232, 217, 181, .3); color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-royal .store-tools, :root:not([data-theme="dark"]) .store.sk-royal .partner-strip { background: rgba(250, 249, 246, .96); border-color: #E8E8E5; }
+:root:not([data-theme="dark"]) .store.sk-royal .p-card { background: #fff; border: 1px solid #E8E8E5; border-radius: 12px; box-shadow: 0 1px 4px rgba(11, 27, 48, .05); }
+:root:not([data-theme="dark"]) .store.sk-royal .p-card:hover { border-color: #C6A15B; box-shadow: 0 10px 24px rgba(11, 27, 48, .1); }
+:root:not([data-theme="dark"]) .store.sk-royal .p-img { background: #FAF9F6; }
+:root:not([data-theme="dark"]) .store.sk-royal .p-name { color: #202B3C; }
+:root:not([data-theme="dark"]) .store.sk-royal .p-price { color: #142B4A; background: none; -webkit-text-fill-color: #142B4A; font-weight: 600; }
+:root:not([data-theme="dark"]) .store.sk-royal .p-tag.gold { background: #C6A15B; color: #0B1B30; }
+:root:not([data-theme="dark"]) .store.sk-royal .chip.on, :root:not([data-theme="dark"]) .store.sk-royal .cat-chip.on { background: #142B4A; color: #fff; border-color: #142B4A; }
+.skin-opt.sk-royal i { background: linear-gradient(180deg, #142B4A 0 55%, #fff 55%); box-shadow: inset 0 -5px 0 #C6A15B, inset 0 0 0 1px #E8E8E5; }
+/* brand themes: dashboard figures and icon circles use the theme tokens only (no rainbow colours) */
+:root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) .stat { background: var(--surface); border-color: var(--border); box-shadow: var(--shadow); }
+:root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) .stat .val { color: var(--primary); }
+:root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) .stat.green .val, :root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) .stat.teal .val { color: var(--green); }
+:root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) .stat.red .val { color: var(--red); }
+:root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) :is(.c-blue, .c-green, .c-orange, .c-purple, .c-red, .c-teal) { background: var(--gold-pale, #F3EBDA); color: var(--gold-deep, #9E793A); }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) :is(.c-blue, .c-green, .c-orange, .c-purple, .c-red, .c-teal) { background: #EDF1F6; color: #142B4A; }
+:root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) .stat .icon-circle { color: var(--gold-deep, #9E793A); }
+:root[data-preset="numis-royal"]:not([data-theme="dark"]) .stat .icon-circle { color: #C6A15B; }

@@ -56,7 +56,7 @@ class BioAuth(private val activity: FragmentActivity) {
             clear()
             createKey()
             val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
-            prompt("Turn on fingerprint sign-in", "Touch the sensor to confirm", cipher) { r ->
+            prompt("Confirm your fingerprint", "Touch the fingerprint sensor to turn on fingerprint sign-in", cipher) { r ->
                 onDone(r.mapCatching { ok ->
                     val json = JSONObject().put("deviceId", c.deviceId).put("secret", c.secret).put("email", c.email).toString()
                     val enc = ok.doFinal(json.toByteArray(Charsets.UTF_8))
@@ -90,7 +90,7 @@ class BioAuth(private val activity: FragmentActivity) {
             onDone(Result.failure(BioException("Fingerprint is not available: ${e.message}")))
             return
         }
-        prompt("Sign in", "Touch the fingerprint sensor", cipher) { r ->
+        prompt("Confirm your fingerprint", "Touch the fingerprint sensor to sign in to 369numis", cipher) { r ->
             onDone(r.mapCatching { ok ->
                 val o = JSONObject(String(ok.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8))
                 Credential(o.getLong("deviceId"), o.getString("secret"), o.optString("email"))
