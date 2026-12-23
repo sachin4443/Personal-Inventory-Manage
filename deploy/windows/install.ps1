@@ -237,22 +237,32 @@ $ps = 'MACHINE/WEBROOT/APPHOST'
 Set-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/proxy' -Name 'enabled' -Value 'True'
 Set-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/proxy' -Name 'preserveHostHeader' -Value 'True'
 Set-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/proxy' -Name 'reverseRewriteHostInResponseHeaders' -Value 'False'
+# do not announce the proxy ("X-Powered-By: ARR/3.0") – a security scan reports it as version disclosure
+try { Set-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/proxy' -Name 'arrResponseHeader' -Value 'False' -ErrorAction Stop } catch { }
 $sv = Get-WebConfigurationProperty -PSPath $ps -Filter "system.webServer/rewrite/allowedServerVariables/add[@name='HTTP_X_FORWARDED_PROTO']" -Name 'name' -ErrorAction SilentlyContinue
 if (-not $sv) { Add-WebConfigurationProperty -PSPath $ps -Filter 'system.webServer/rewrite/allowedServerVariables' -Name '.' -Value @{ name = 'HTTP_X_FORWARDED_PROTO' } }
 Ok 'Reverse proxy enabled'
 
 function Write-WebConfig([bool]$https) {
-  $redirect = ''
+  # With HTTPS, plain-HTTP requests also go to the app (marked X-Forwarded-Proto: http); the app answers with the redirect
+  # to https, so even the redirect carries the security headers (CSP, nosniff, frame options) that a scanner checks.
+  $httpRule = ''
   if ($https) {
-    $redirect = @'
-        <rule name="HTTPS redirect" stopProcessing="true">
+    $httpRule = @"
+        <rule name="369numis app (http)" stopProcessing="true">
           <match url="(.*)" />
           <conditions><add input="{HTTPS}" pattern="off" ignoreCase="true" /></conditions>
-          <action type="Redirect" url="https://{HTTP_HOST}{UNENCODED_URL}" redirectType="Permanent" appendQueryString="false" />
+          <serverVariables><set name="HTTP_X_FORWARDED_PROTO" value="http" /></serverVariables>
+          <action type="Rewrite" url="http://127.0.0.1:$Port{UNENCODED_URL}" appendQueryString="false" />
         </rule>
-'@
+
+"@
   }
   $proto = if ($https) { 'https' } else { 'http' }
+  # IIS 10 (Windows Server 2016 and later) can leave out its "Server: Microsoft-IIS/…" header
+  $build = 0; try { $build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber } catch { }
+  $iisMajor = 0; try { $iisMajor = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\InetStp').MajorVersion } catch { }
+  $noServer = if ($iisMajor -ge 10 -and $build -ge 14393) { ' removeServerHeader="true"' } else { '' }
   $xml = @"
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- 369numis: IIS forwards every request to the Node.js app. Written by install-server.bat. -->
@@ -265,7 +275,7 @@ function Write-WebConfig([bool]$https) {
           <match url="^\.well-known/acme-challenge/.*" />
           <action type="None" />
         </rule>
-$redirect        <rule name="369numis app" stopProcessing="true">
+$httpRule        <rule name="369numis app" stopProcessing="true">
           <match url="(.*)" />
           <serverVariables><set name="HTTP_X_FORWARDED_PROTO" value="$proto" /></serverVariables>
           <action type="Rewrite" url="http://127.0.0.1:$Port{UNENCODED_URL}" appendQueryString="false" />
@@ -273,10 +283,15 @@ $redirect        <rule name="369numis app" stopProcessing="true">
       </rules>
     </rewrite>
     <security>
-      <requestFiltering allowDoubleEscaping="true">
+      <requestFiltering allowDoubleEscaping="true"$noServer>
         <requestLimits maxAllowedContentLength="52428800" />
       </requestFiltering>
     </security>
+    <httpProtocol>
+      <customHeaders>
+        <remove name="X-Powered-By" />
+      </customHeaders>
+    </httpProtocol>
     <httpErrors existingResponse="PassThrough" />
     <urlCompression doStaticCompression="false" doDynamicCompression="false" />
   </system.webServer>

@@ -527,7 +527,7 @@ class MainActivity : AppCompatActivity() {
         splashStatusBar()
     }
 
-    /** Status bar during the splash: deep navy with light icons, like the splash. */
+    /** Status bar during the splash: royal black with light icons, like the splash. */
     private fun splashStatusBar() = applyTheme(BridgeMessage.Theme(ContextCompat.getColor(this, R.color.splash), dark = true))
 
     /** v1.2: the phone layout reports its top-bar colour; the status bar follows it. */

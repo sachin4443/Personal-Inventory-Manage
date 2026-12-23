@@ -6,7 +6,7 @@ import {
   Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent, Sparkles, Star,
   TrendingUp
 } from 'lucide-react';
-import { useApp, applyTheme } from './store';
+import { useApp, applyTheme, isDarkOnly } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
 import { plainShot, releaseShot } from './smartphoto';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
@@ -171,6 +171,7 @@ export function ThemeToggle({ className = 'icon-btn', size = 19 }) {
     setDark(m === 'dark');
     if (me?.user) { try { acceptMe(await post('/auth/me', { themeMode: m })); } catch (e) { /* stays on this device */ } }
   };
+  if (isDarkOnly(settings?.theme)) return null; // this theme is always dark
   return (
     <button type="button" className={className + ' theme-toggle'} onClick={flip} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} title={isDark ? 'Light mode' : 'Dark mode'}>
       {isDark ? <Sun size={size} /> : <Moon size={size} />}

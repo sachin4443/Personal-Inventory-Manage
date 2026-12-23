@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HelpCircle, FileText, MessageCircle, Mail, RotateCcw } from 'lucide-react';
-import { get, put } from '../api';
+import { HelpCircle, FileText, MessageCircle, Mail, RotateCcw, Phone, MapPin, Send, CheckCircle2 } from 'lucide-react';
+import { get, put, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Spinner, useLoad, useAction, Seg } from '../ui';
 import { PlainTop } from './Market';
@@ -11,7 +11,7 @@ import { PlainTop } from './Market';
 
 export const DEFAULT_PAGES = {
   help: `# How to buy
-- Open a product, tap **Add** (or **Buy now**). To buy many, tap the round (+) on each product and then **Buy all**.
+- Open a product and tap **Buy now**, or tap the cart button on any product to add it. Add as many as you like.
 - Open the cart and tap **Checkout**. Enter your name, mobile and address. Your account is made with your email.
 - The shop checks your order and sends the invoice with delivery charge. You see it in **My account → Orders**.
 - Pay by UPI after you get the invoice. Then the shop sends your order.
@@ -87,8 +87,8 @@ export function RichText({ text }) {
 
 export function InfoPage({ kind }) {
   const { settings } = useApp();
-  const d = useLoad(() => get('/pages/' + kind), [kind]);
-  const title = kind === 'help' ? 'Help' : 'Terms & Conditions';
+  const d = useLoad(() => (kind === 'contact' ? Promise.resolve({}) : get('/pages/' + kind)), [kind]);
+  const title = kind === 'help' ? 'Help' : kind === 'contact' ? 'Contact us' : 'Terms & Conditions';
   const name = settings?.branding?.appName || '';
   useEffect(() => { document.title = `${title} – ${name}`; window.scrollTo(0, 0); }, [title, name]);
   return (
@@ -96,14 +96,58 @@ export function InfoPage({ kind }) {
       <PlainTop title={title} />
       <div className="info-tabs">
         <Link to="/help" replace className={kind === 'help' ? 'on' : ''}><HelpCircle size={16} />Help</Link>
+        <Link to="/contact" replace className={kind === 'contact' ? 'on' : ''}><Mail size={16} />Contact us</Link>
         <Link to="/terms" replace className={kind === 'terms' ? 'on' : ''}><FileText size={16} />Terms &amp; Conditions</Link>
       </div>
-      <main className="info-body card pad">
+      {kind === 'contact' ? <ContactUs /> : <main className="info-body card pad">
         {!d.data && !d.error ? <Spinner /> : <RichText text={(d.data && d.data.text) || DEFAULT_PAGES[kind]} />}
         {d.data?.updatedAt && <div className="tiny t-muted mt2">Last updated {new Date(d.data.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>}
-      </main>
+      </main>}
       <div className="center mt mb"><Link className="btn secondary" to="/">Back to shop</Link></div>
     </div>
+  );
+}
+
+/** Contact us: the shop's own WhatsApp / phone / email (from the home shop's details) and a message form that reaches the admin. */
+function ContactUs() {
+  const shop = useLoad(() => get('/shop').then((h) => (h && h.slug ? get('/shop/' + h.slug) : {})).catch(() => ({})), []);
+  const sh = shop.data?.shop || {};
+  const [f, setF] = useState({ name: '', email: '', phone: '', subject: '', message: '', website: '' });
+  const [sent, setSent] = useState(false);
+  const [busy, run] = useAction();
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const send = (e) => { e.preventDefault(); run(async () => { await post('/contact', f); setSent(true); }); };
+  const wa = sh.whatsapp ? String(sh.whatsapp).replace(/[^\d]/g, '') : '';
+  return (
+    <main className="info-body contact-wrap">
+      <section className="card pad contact-ways">
+        <h2>Talk to us</h2>
+        <p className="t-muted small">Questions about a coin or note, an order, delivery, or selling with us – we are happy to help.</p>
+        {wa && <a className="contact-way" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I have a question.')}`} target="_blank" rel="noreferrer"><MessageCircle size={20} /><span><b>WhatsApp</b><small>Fastest reply</small></span></a>}
+        {sh.phone && <a className="contact-way" href={`tel:${sh.phone}`}><Phone size={20} /><span><b>{sh.phone}</b><small>Call us</small></span></a>}
+        {sh.email && <a className="contact-way" href={`mailto:${sh.email}`}><Mail size={20} /><span><b>{sh.email}</b><small>Email</small></span></a>}
+        {sh.address && <div className="contact-way"><MapPin size={20} /><span><b>Address</b><small>{sh.address}</small></span></div>}
+        {!wa && !sh.phone && !sh.email && !shop.loading && <p className="small t-muted">Send us a message with the form.</p>}
+        <p className="small t-muted mt">Answers to common questions are on the <Link to="/help">Help</Link> page.</p>
+      </section>
+      <section className="card pad">
+        {sent ? (
+          <div className="center contact-sent"><CheckCircle2 size={40} /><h2>Message sent</h2><p className="t-muted">Thank you. We will reply to <b>{f.email}</b> soon.</p>
+            <button type="button" className="btn secondary mt" onClick={() => { setSent(false); setF({ ...f, subject: '', message: '' }); }}>Send another message</button></div>
+        ) : (
+          <form onSubmit={send} noValidate>
+            <h2>Send a message</h2>
+            <Input label="Your name" value={f.name} onChange={set('name')} autoComplete="name" required maxLength={80} />
+            <Input label="Email" type="email" value={f.email} onChange={set('email')} autoComplete="email" required maxLength={120} />
+            <Input label="Mobile (optional)" type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" maxLength={20} />
+            <Input label="Subject" value={f.subject} onChange={set('subject')} required maxLength={120} />
+            <Input as="textarea" rows={5} label="Message" value={f.message} onChange={set('message')} required maxLength={3000} />
+            <input className="hp-field" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={set('website')} name="website" />
+            <Btn type="submit" busy={busy} className="block"><Send size={16} />Send message</Btn>
+          </form>
+        )}
+      </section>
+    </main>
   );
 }
 

@@ -12,6 +12,7 @@ const POSTER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFc
   const srv = await startServer();
   const owner = new Client2(srv.base);
   await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
+  await owner.put('/api/admin/theme', { preset: 'royal-glass', radius: 16, defaultMode: 'light', glass: true }); // this test checks the glass look
   await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins', shopNote: 'Rare notes and coins' });
   const mk = async (b) => (await owner.post('/api/items', { openingStock: 1, ...b })).data;
   const a = await mk({ name: '10 Rupees 1986 fancy', salePrice: 1000, discountPct: 15, grade: 'UNC' });

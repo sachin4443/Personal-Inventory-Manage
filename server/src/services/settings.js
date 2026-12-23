@@ -6,6 +6,7 @@ const THEME_PRESETS = {
   'numis-luxe': { name: '369Numis Royal Luxury (pearl, navy, champagne gold)', primary: '#142B4A', accent: '#C6A15B', glass: false, brand: 'luxe' },
   'numis-heritage': { name: '369Numis Royal Heritage (navy, heritage gold, ivory + dark)', primary: '#102B49', accent: '#B8954E', glass: false, brand: 'heritage' },
   'numis-signature': { name: '369Numis Signature (royal pearl white, deep navy, champagne gold)', primary: '#10243A', accent: '#C6A45C', glass: false, brand: 'signature' },
+  'numis-royalblack': { name: '369Numis Royal Black & Gold (always dark: royal black, champagne gold)', primary: '#080808', accent: '#D4AF62', glass: false, brand: 'royalblack', darkOnly: true },
   'numis-noir': { name: '369Numis Black & Gold (obsidian black, royal gold + dark)', primary: '#080808', accent: '#C5A059', glass: false, brand: 'noir' },
   'pro-blue': { name: 'Professional Blue (blue & white)', primary: '#0A66C2', accent: '#0A66C2', glass: false, brand: 'problue' },
   'numis-pearl': { name: '369Numis Royal Pearl (white & champagne gold)', primary: '#14243A', accent: '#D4AF65', glass: false },
@@ -27,7 +28,7 @@ const DEFAULTS = {
   branding: { appName: '369numis', shortName: '369numis', tagline: 'Keep yesterday alive', logoVersion: 0 },
   // sign-in / sign-up screens (Admin → Sign-in screen): wallpaper on/off, how see-through the glass is, how dark the photo is
   loginLook: { photo: true, glass: 35, blur: 18, shade: 45 },
-  theme: { preset: 'royal-glass', primary: '#3B1F9E', accent: '#D4A537', radius: 16, defaultMode: 'light', glass: true },
+  theme: { preset: 'numis-royalblack', primary: '#080808', accent: '#D4AF62', radius: 16, defaultMode: 'dark', glass: false },
   // Help and Terms & Conditions pages of the website (Admin → Help & T&C). Empty = the built-in text.
   pages: { help: '', terms: '', consent: '', updatedAt: '' },
   // festival / special offer: a big picture once per visitor on the home page, then a small corner card, between startsAt and endsAt
@@ -35,7 +36,7 @@ const DEFAULTS = {
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
-  site: { homeShop: '', storefront: true, homeSkin: 'aurora' },
+  site: { homeShop: '', storefront: true, homeSkin: 'royalblack' },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
   market: { enabled: true, order: 'partner', defaultLimit: 0, hideExpired: false, showPlans: true, currency: '₹' },
@@ -86,7 +87,7 @@ async function publicView() {
   return {
     branding: s.branding,
     loginLook: s.loginLook,
-    site: { homeSkin: s.site.homeSkin || 'aurora' },
+    site: { homeSkin: s.site.homeSkin || 'royalblack' },
     theme: s.theme,
     presets: THEME_PRESETS,
     festival: festivalNow(s.festival),

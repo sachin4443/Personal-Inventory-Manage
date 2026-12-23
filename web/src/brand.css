@@ -350,35 +350,35 @@
   --s-kicker-fg: #D8C18A; --s-kicker-bg: transparent; --s-cta-bg: #C6A45C; --s-cta-fg: #10243A; --s-ghost-fg: #F7F3EA; --s-ghost-bg: transparent; --s-login-bg: #C6A45C; --s-login-fg: #10243A;
   --s-card-bd: #26405F; --s-img-bg: #0F1E33; --s-name: #F7F3EA; --s-price: #E6D3A6; --s-chip-bg: #C6A45C; --s-chip-fg: #10243A; --s-off-bg: #C6A45C; --s-off-fg: #10243A;
 }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) { background: var(--s-bg); color: var(--s-text); --sk-o: var(--s-top-mark); --sk-m: var(--s-price); --sk-i: var(--s-text); --sk-grad: linear-gradient(110deg, var(--s-price), var(--s-price)); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-top { background: var(--s-top-bg); color: var(--s-top-fg); border-bottom: 1px solid var(--s-top-line); box-shadow: inset 0 -1px 0 var(--s-top-mark); backdrop-filter: none; -webkit-backdrop-filter: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-brand { color: var(--s-top-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--s-top-fg); -webkit-text-fill-color: var(--s-top-fg); font-family: var(--s-head-font); font-weight: var(--s-head-weight); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-top button:not(.btn), :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-top a:not(.btn):not(.store-login):not(.store-brand) { color: var(--s-top-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-login { background: var(--s-login-bg); color: var(--s-login-fg); border: 1px solid var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-top .store-search, :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-top .store-search input { background: var(--s-surface); color: var(--s-text); border-color: var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-util { background: var(--s-surface); color: var(--s-muted); border-bottom: 1px solid var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-hero { background: var(--s-hero-bg); color: var(--s-hero-fg); border-bottom: 1px solid var(--s-hero-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-hero::after { display: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-hero h1 { font-family: var(--s-head-font); font-weight: var(--s-head-weight); color: var(--s-hero-fg); background: none; -webkit-text-fill-color: var(--s-hero-fg); animation: none; letter-spacing: 0; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-hero p { color: var(--s-hero-muted); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .hero-kicker { color: var(--s-kicker-fg); background: var(--s-kicker-bg); border-color: var(--s-kicker-bd); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .hero-btn { background: var(--s-cta-bg); color: var(--s-cta-fg); border-color: var(--s-cta-bg); box-shadow: none; border-radius: var(--s-btn-radius, 10px); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .hero-ghost { background: var(--s-ghost-bg); color: var(--s-ghost-fg); border-color: var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .hero-perks > div { background: transparent; border-color: var(--s-hero-line); color: var(--s-hero-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) :is(.store-tools, .partner-strip, .store-filters) { background: var(--s-bg); border-color: var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-card { background: var(--s-surface); border: 1px solid var(--s-card-bd); border-radius: var(--s-radius); box-shadow: 0 1px 3px rgba(0, 0, 0, .05); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-card:hover { border-color: var(--s-card-hover); box-shadow: 0 8px 20px rgba(0, 0, 0, .08); transform: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-img { background: var(--s-img-bg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-name { color: var(--s-name); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) :is(.p-meta, .p-cat, .p-shop) { color: var(--s-muted); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) :is(.p-price, .pv-price) { color: var(--s-price); background: none; -webkit-text-fill-color: var(--s-price); font-weight: 600; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-tag.gold { background: var(--s-tag-bg); color: var(--s-tag-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-tag.off { background: var(--s-off-bg); color: var(--s-off-fg); box-shadow: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) :is(.chip.on, .cat-chip.on) { background: var(--s-chip-bg); color: var(--s-chip-fg); border-color: var(--s-chip-bg); box-shadow: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-add { background: var(--s-cta-bg); color: var(--s-cta-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-foot { background: var(--s-surface); color: var(--s-muted); border-top: 1px solid var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .pv-name { font-family: var(--s-head-font); color: var(--s-name); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) { background: var(--s-bg); color: var(--s-text); --sk-o: var(--s-top-mark); --sk-m: var(--s-price); --sk-i: var(--s-text); --sk-grad: linear-gradient(110deg, var(--s-price), var(--s-price)); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-top { background: var(--s-top-bg); color: var(--s-top-fg); border-bottom: 1px solid var(--s-top-line); box-shadow: inset 0 -1px 0 var(--s-top-mark); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-brand { color: var(--s-top-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--s-top-fg); -webkit-text-fill-color: var(--s-top-fg); font-family: var(--s-head-font); font-weight: var(--s-head-weight); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-top button:not(.btn), :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-top a:not(.btn):not(.store-login):not(.store-brand) { color: var(--s-top-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-login { background: var(--s-login-bg); color: var(--s-login-fg); border: 1px solid var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-top .store-search, :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-top .store-search input { background: var(--s-surface); color: var(--s-text); border-color: var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-util { background: var(--s-surface); color: var(--s-muted); border-bottom: 1px solid var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-hero { background: var(--s-hero-bg); color: var(--s-hero-fg); border-bottom: 1px solid var(--s-hero-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-hero::after { display: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-hero h1 { font-family: var(--s-head-font); font-weight: var(--s-head-weight); color: var(--s-hero-fg); background: none; -webkit-text-fill-color: var(--s-hero-fg); animation: none; letter-spacing: 0; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-hero p { color: var(--s-hero-muted); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .hero-kicker { color: var(--s-kicker-fg); background: var(--s-kicker-bg); border-color: var(--s-kicker-bd); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .hero-btn { background: var(--s-cta-bg); color: var(--s-cta-fg); border-color: var(--s-cta-bg); box-shadow: none; border-radius: var(--s-btn-radius, 10px); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .hero-ghost { background: var(--s-ghost-bg); color: var(--s-ghost-fg); border-color: var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .hero-perks > div { background: transparent; border-color: var(--s-hero-line); color: var(--s-hero-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) :is(.store-tools, .partner-strip, .store-filters) { background: var(--s-bg); border-color: var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-card { background: var(--s-surface); border: 1px solid var(--s-card-bd); border-radius: var(--s-radius); box-shadow: 0 1px 3px rgba(0, 0, 0, .05); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-card:hover { border-color: var(--s-card-hover); box-shadow: 0 8px 20px rgba(0, 0, 0, .08); transform: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-img { background: var(--s-img-bg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-name { color: var(--s-name); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) :is(.p-meta, .p-cat, .p-shop) { color: var(--s-muted); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) :is(.p-price, .pv-price) { color: var(--s-price); background: none; -webkit-text-fill-color: var(--s-price); font-weight: 600; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-tag.gold { background: var(--s-tag-bg); color: var(--s-tag-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-tag.off { background: var(--s-off-bg); color: var(--s-off-fg); box-shadow: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) :is(.chip.on, .cat-chip.on) { background: var(--s-chip-bg); color: var(--s-chip-fg); border-color: var(--s-chip-bg); box-shadow: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-add { background: var(--s-cta-bg); color: var(--s-cta-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-foot { background: var(--s-surface); color: var(--s-muted); border-top: 1px solid var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .pv-name { font-family: var(--s-head-font); color: var(--s-name); }
 .skin-opt.sk-luxe i { background: linear-gradient(180deg, #FFFFFF 0 55%, #F8F6F0 55%); box-shadow: inset 0 -5px 0 #142B4A, inset 0 0 0 1px #E8E5DD; }
 .skin-opt.sk-problue i { background: linear-gradient(180deg, #FFFFFF 0 40%, #F3F2EF 40%); box-shadow: inset 0 -5px 0 #0A66C2, inset 0 0 0 1px #DDE3E8; }
 .skin-opt.sk-signature i { background: linear-gradient(180deg, #FDFBF7 0 55%, #F7F3EA 55%); box-shadow: inset 0 -5px 0 #10243A, inset 0 0 0 1px #C6A45C; }
@@ -405,13 +405,113 @@
 :root[data-brand] :is(.portal-top, .pub-header, .shop-top) .btn { background: var(--b-hdr-hover); color: var(--b-hdr-fg); border: 1px solid var(--b-hdr-line); }
 
 /* home page pieces inside the brand skins */
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) :is(.cat-card, .store-trust .hero-perks > div) { background: var(--s-surface); border-color: var(--s-card-bd); color: var(--s-text); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .cat-card:hover { border-color: var(--s-card-hover); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .cat-card-img { background: var(--s-img-bg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) :is(.cat-cards-title, .wish-head h1) { font-family: var(--s-head-font); font-weight: var(--s-head-weight); color: var(--s-text); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-trust .hero-perks > div svg { color: var(--s-top-mark); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-trust .hero-perks span b { color: var(--s-text); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-trust .hero-perks span { color: var(--s-muted); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .store-foot-links { border-top-color: var(--s-top-mark); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature) .p-label { border-color: var(--s-top-mark); color: var(--s-text); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) :is(.cat-card, .store-trust .hero-perks > div) { background: var(--s-surface); border-color: var(--s-card-bd); color: var(--s-text); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .cat-card:hover { border-color: var(--s-card-hover); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .cat-card-img { background: var(--s-img-bg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) :is(.cat-cards-title, .wish-head h1) { font-family: var(--s-head-font); font-weight: var(--s-head-weight); color: var(--s-text); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-trust .hero-perks > div svg { color: var(--s-top-mark); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-trust .hero-perks span b { color: var(--s-text); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-trust .hero-perks span { color: var(--s-muted); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .store-foot-links { border-top-color: var(--s-top-mark); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir, .sk-signature, .sk-royalblack) .p-label { border-color: var(--s-top-mark); color: var(--s-text); }
 :root[data-theme="dark"] .p-wish { background: rgba(20, 24, 32, .88); border-color: rgba(255, 255, 255, .14); }
+
+/* =====================================================================================
+   369Numis Royal Black & Gold – always dark (no white, ivory or cream surfaces)
+   Royal Black #080808 · Obsidian #101010 · Charcoal #171717 · Graphite #202020
+   Champagne Gold #D4AF62 · Metallic #C6A04F · Light Gold #E7C77E · Antique #987536
+   Text #F0E4C5 · Muted #A8A8A8 · Border #554321 · Success #4C9A70 · Error #C45B5B
+   ===================================================================================== */
+:root[data-brand="royalblack"], :root[data-brand="royalblack"][data-theme="dark"] {
+  color-scheme: dark;
+  --b-bg: #080808; --b-tex: none; --b-surface: #171717; --b-surface2: #202020; --b-border: #3A2F1A;
+  --b-text: #F0E4C5; --b-muted: #A8A8A8; --b-faint: #7D7A73;
+  --b-primary: #D4AF62; --b-accent: #D4AF62; --b-accent-pale: rgba(212, 175, 98, .12); --b-accent-ink: #E7C77E;
+  --b-green: #6DB890; --b-green-bg: rgba(76, 154, 112, .16); --b-orange: #E7C77E; --b-orange-bg: rgba(212, 175, 98, .14); --b-red: #E08585; --b-red-bg: rgba(196, 91, 91, .16); --b-info-bg: #101010;
+  --b-hdr-bg: #080808; --b-hdr-fg: #F0E4C5; --b-hdr-icon: #D4AF62; --b-hdr-line: #554321; --b-hdr-hover: rgba(212, 175, 98, .1); --b-hdr-av-bg: #D4AF62; --b-hdr-av-fg: #080808;
+  --b-btn-bg: linear-gradient(180deg, #E7C77E, #C6A04F); --b-btn-fg: #080808; --b-btn-bd: #C6A04F; --b-btn-hover: #E7C77E; --b-ring: rgba(231, 199, 126, .45);
+  --b-btn2-bg: #101010; --b-btn2-fg: #F0E4C5; --b-btn2-bd: #554321;
+  --b-prem-bg: #D4AF62; --b-prem-fg: #080808;
+  --b-nav-bg: #0C0C0C; --b-nav-fg: #A8A8A8; --b-nav-active: #E7C77E; --b-nav-mark: #D4AF62; --b-nav-line: #2A2317;
+  --b-side-bg: #0C0C0C; --b-side-fg: #E0D5B8; --b-side-muted: #8F8F8F; --b-side-active-bg: rgba(212, 175, 98, .12); --b-side-active-fg: #E7C77E; --b-side-icon: #C6A04F; --b-side-line: #2A2317;
+  --b-card-bd: #2E2616; --b-card-hover: #987536; --b-input-bg: #101010; --b-input-bd: #3A2F1A; --b-focus: #D4AF62;
+  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #E7C77E; --b-price: #E7C77E;
+  --b-badge-bg: #D4AF62; --b-badge-fg: #080808; --b-dot: #D4AF62; --b-dot-fg: #080808; --b-off-bg: #D4AF62; --b-off-fg: #080808;
+  --b-hero: radial-gradient(600px 240px at 85% 0, rgba(212, 175, 98, .16), transparent 70%), linear-gradient(135deg, #080808, #171717); --b-hero-fg: #F0E4C5;
+  --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(0, 0, 0, .6); --b-shadow-lg: 0 16px 34px rgba(0, 0, 0, .7);
+}
+/* the gold button is a metallic gradient: hover lifts it a little, pressed / disabled stay readable */
+:root[data-brand="royalblack"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa) { border: 1px solid #C6A04F; text-shadow: 0 1px 0 rgba(255, 240, 200, .35); }
+:root[data-brand="royalblack"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa):hover { background: linear-gradient(180deg, #F0D58E, #D4AF62); border-color: #E7C77E; }
+:root[data-brand="royalblack"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa):active { background: linear-gradient(180deg, #C6A04F, #987536); }
+:root[data-brand="royalblack"] .btn.secondary:hover { border-color: #D4AF62; color: #E7C77E; filter: none; }
+:root[data-brand="royalblack"] .card, :root[data-brand="royalblack"] .list { background: linear-gradient(180deg, #191919, #151515); }
+:root[data-brand="royalblack"] .topbar { box-shadow: inset 0 -1px 0 #554321, 0 6px 18px rgba(0, 0, 0, .5); }
+:root[data-brand="royalblack"] .row { border-color: #241E13; }
+:root[data-brand="royalblack"] .sheet, :root[data-brand="royalblack"] .modal, :root[data-brand="royalblack"] .dialog { background: #141414; color: #F0E4C5; border: 1px solid #2E2616; }
+:root[data-brand="royalblack"] ::selection { background: rgba(212, 175, 98, .35); color: #fff; }
+:root[data-brand="royalblack"] .t-muted, :root[data-brand="royalblack"] .muted { color: #A8A8A8; }
+:root[data-brand="royalblack"] a { color: #E7C77E; }
+:root[data-brand="royalblack"] .contact-way { background: #101010; border-color: #2E2616; }
+
+/* sign-in screens: royal black with the coins & notes wallpaper, gold card edge, gold button */
+:root[data-brand="royalblack"] .ax-logo { background: transparent; padding: 0; box-shadow: 0 0 0 3px rgba(212, 175, 98, .35), 0 12px 32px rgba(0, 0, 0, .7), 0 0 40px rgba(212, 175, 98, .18) !important; }
+:root[data-brand="royalblack"] .ax .btn.ax-go { background: linear-gradient(180deg, #E7C77E, #C6A04F) !important; color: #080808 !important; border: 1px solid #C6A04F; font-weight: 700; letter-spacing: .2px; }
+:root[data-brand="royalblack"] .ax .btn.ax-go:disabled { opacity: .55; }
+:root[data-brand="royalblack"] .ax-seg button.on { background: linear-gradient(180deg, #E7C77E, #C6A04F); color: #080808; }
+:root[data-brand="royalblack"] .ax-pill em { background: #D4AF62; color: #080808; }
+
+/* ---------- home page style: Royal Black & Gold ---------- */
+.store.sk-royalblack {
+  --s-bg: #080808; --s-surface: #141414; --s-text: #F0E4C5; --s-muted: #A8A8A8; --s-line: #2A2317;
+  --s-top-bg: rgba(8, 8, 8, .92); --s-top-fg: #F0E4C5; --s-top-line: #554321; --s-top-mark: #D4AF62;
+  --s-hero-bg: #080808; --s-hero-fg: #F0E4C5; --s-hero-muted: #C9BFA6; --s-hero-line: #554321;
+  --s-kicker-fg: #E7C77E; --s-kicker-bg: rgba(8, 8, 8, .55); --s-kicker-bd: rgba(212, 175, 98, .55);
+  --s-cta-bg: linear-gradient(180deg, #E7C77E, #C6A04F); --s-cta-fg: #080808; --s-ghost-fg: #F0E4C5; --s-ghost-bd: #987536; --s-ghost-bg: rgba(8, 8, 8, .5);
+  --s-login-bg: linear-gradient(180deg, #E7C77E, #C6A04F); --s-login-fg: #080808;
+  --s-card-bd: #2A2317; --s-card-hover: #987536; --s-img-bg: #0E0E0E; --s-name: #F0E4C5; --s-price: #E7C77E; --s-radius: 12px;
+  --s-chip-bg: #D4AF62; --s-chip-fg: #080808; --s-tag-bg: #D4AF62; --s-tag-fg: #080808; --s-off-bg: #D4AF62; --s-off-fg: #080808;
+  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
+}
+/* broader header with a coins & notes photo behind the brand */
+.store.sk-royalblack .store-top { background: linear-gradient(90deg, rgba(8, 8, 8, .96) 0%, rgba(8, 8, 8, .78) 45%, rgba(8, 8, 8, .9) 100%), url(/img/numis-header.webp) center 40% / cover no-repeat #080808; }
+.store.sk-royalblack .store-top-in { min-height: 72px; padding-top: 6px; padding-bottom: 6px; }
+@media (min-width: 900px) { .store.sk-royalblack .store-top-in { min-height: 84px; } }
+.store.sk-royalblack .store-brand img { width: 48px; height: 48px; box-shadow: 0 0 0 2px rgba(212, 175, 98, .45), 0 4px 14px rgba(0, 0, 0, .6) !important; }
+.store.sk-royalblack .store-brand span { color: #E7C77E !important; -webkit-text-fill-color: #E7C77E !important; font-size: 1.35em; letter-spacing: .4px; }
+.store.sk-royalblack .store-util { background: #050505; color: #C9BFA6; border-bottom: 1px solid #2A2317; }
+.store.sk-royalblack .store-util-wa { color: #E7C77E; }
+.store.sk-royalblack .store-top .store-search, .store.sk-royalblack .store-top .store-search input { background: rgba(16, 16, 16, .85); border-color: #554321; color: #F0E4C5; }
+.store.sk-royalblack .store-cart, .store.sk-royalblack .store-wish { color: #E7C77E !important; }
+.store.sk-royalblack .cart-count { background: #D4AF62; color: #080808; }
+.store.sk-royalblack .p-card { background: linear-gradient(180deg, #161616, #121212); }
+.store.sk-royalblack .p-card:hover { box-shadow: 0 10px 26px rgba(0, 0, 0, .6), 0 0 0 1px #987536; }
+.store.sk-royalblack .p-add { border: 1px solid #C6A04F; }
+.store.sk-royalblack .store-foot { background: #050505; border-top: 1px solid #554321; }
+.store.sk-royalblack .store-foot-links a { color: #E7C77E; }
+.store.sk-royalblack .cat-card { background: #121212; }
+.store.sk-royalblack :is(.chip, .cat-chip):not(.on) { background: #101010; border-color: #2E2616; color: #E0D5B8; }
+.store.sk-royalblack .store-tools select, .store.sk-royalblack .store-tools .btn.secondary { background: #101010; color: #F0E4C5; border-color: #2E2616; }
+/* compact cinematic welcome band above the products (home page only) */
+.rb-hero { position: relative; overflow: hidden; border-bottom: 1px solid #554321; background: linear-gradient(90deg, rgba(8, 8, 8, .94) 0%, rgba(8, 8, 8, .55) 60%, rgba(8, 8, 8, .85) 100%), url(/img/numis-header.webp) center 55% / cover no-repeat #080808; }
+.rb-hero-in { max-width: 1240px; margin: 0 auto; padding: 22px 16px 20px; }
+.rb-hero h1 { margin: 6px 0 4px; font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; font-size: clamp(24px, 4.4vw, 40px); line-height: 1.1; color: #E7C77E; text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
+.rb-hero p { margin: 0 0 14px; max-width: 560px; color: #D8CDB2; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+.rb-kicker { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: #E7C77E; border: 1px solid rgba(212, 175, 98, .5); border-radius: 999px; padding: 3px 10px; background: rgba(8, 8, 8, .55); }
+.rb-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.rb-hero .btn { min-height: 42px; }
+.rb-hero .btn.rb-ghost { background: rgba(8, 8, 8, .55) !important; color: #F0E4C5 !important; border: 1px solid #987536 !important; }
+@media (max-width: 480px) { .rb-hero-in { padding: 16px 14px 14px; } .rb-hero p { font-size: 13px; margin-bottom: 10px; } }
+.skin-opt.sk-royalblack i { background: linear-gradient(180deg, #080808 0 55%, #171717 55%); box-shadow: inset 0 -5px 0 #D4AF62; }
+/* product photos on a dark studio background (the photo itself is never tinted) */
+:root[data-brand="royalblack"] .pb-slider { background: radial-gradient(120% 90% at 50% 35%, #1C1C1C, #0A0A0A); border: 1px solid #2A2317; }
+:root[data-brand="royalblack"] .pb-slide img { filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .7)); }
+:root[data-brand="royalblack"] :is(.pv-sheet, .pv-panel, .pv-body) { background: #0C0C0C; color: #F0E4C5; }
+:root[data-brand="royalblack"] .lightbox { background: rgba(0, 0, 0, .96); }
+/* phone: the welcome band stays short so the first products are in view */
+@media (max-width: 600px) {
+  .rb-hero h1 { font-size: 22px; }
+  .rb-hero p { display: none; }
+  .rb-hero-actions .btn { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
+  .rb-hero-in { padding: 14px 14px 12px; }
+}

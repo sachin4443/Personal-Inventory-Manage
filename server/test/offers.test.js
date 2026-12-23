@@ -82,11 +82,14 @@ test('festival offer: admin sets picture, text and times; shown only while it ru
   assert.equal((await c.put('/api/admin/festival', { on: false })).status, 403);
 });
 
-test('theme: royal glass is the default and the admin can switch glass off', async () => {
+test('theme: Royal Black & Gold (always dark) is the default; the admin can pick royal glass and switch glass off', async () => {
   const t = (await new Client2(srv.base).get('/api/settings/public')).data;
-  assert.equal(t.theme.preset, 'royal-glass');
-  assert.equal(t.theme.glass, true);
+  assert.equal(t.theme.preset, 'numis-royalblack');
+  assert.equal(t.theme.defaultMode, 'dark');
+  assert.equal(t.theme.glass, false);
   assert.ok(t.presets['royal-glass']);
+  const page = await (await fetch(srv.base + '/')).text();
+  assert.match(page, /<html lang="en"[^>]*data-brand="royalblack" data-theme="dark" data-dark-only="1"/, 'arrives dark, no flash');
   const r = await owner.put('/api/admin/theme', { preset: 'royal-glass', radius: 16, defaultMode: 'light', glass: false });
   assert.equal(r.data.glass, false);
   const r2 = await owner.put('/api/admin/theme', { preset: 'saffron', radius: 16, defaultMode: 'light' });
@@ -155,9 +158,9 @@ test('partner consent letter: must be accepted; the signed copy is kept for the 
   assert.match(pub.defaultText, /Partner Consent Letter/);
 });
 
-test('home page style: Aurora by default, the admin can change it', async () => {
+test('home page style: Royal Black & Gold by default, the admin can change it', async () => {
   const anon = new Client2(srv.base);
-  assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'aurora');
+  assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'royalblack');
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'vault' });
   assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'vault');
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'nonsense' });
@@ -167,13 +170,13 @@ test('home page style: Aurora by default, the admin can change it', async () => 
 
 test('brand themes: the page arrives already in the chosen theme (no flash), and the home page style is saved', async () => {
   const html = async () => (await fetch(srv.base + '/')).text();
-  for (const [preset, brand, skin] of [['numis-luxe', 'luxe', 'luxe'], ['numis-heritage', 'heritage', 'rheritage'], ['pro-blue', 'problue', 'problue'], ['numis-noir', 'noir', 'noir'], ['numis-signature', 'signature', 'signature']]) {
+  for (const [preset, brand, skin] of [['numis-luxe', 'luxe', 'luxe'], ['numis-heritage', 'heritage', 'rheritage'], ['pro-blue', 'problue', 'problue'], ['numis-noir', 'noir', 'noir'], ['numis-signature', 'signature', 'signature'], ['numis-royalblack', 'royalblack', 'royalblack']]) {
     const t = await owner.put('/api/admin/theme', { preset, radius: 12, defaultMode: 'light' });
     assert.equal(t.status, 200);
     const page = await html();
     assert.match(page, new RegExp(`<html lang="en"[^>]*data-preset="${preset}"`));
     assert.match(page, new RegExp(`data-brand="${brand}"`));
-    assert.match(page, /<script src="\/theme-boot\.js"><\/script>/);
+    assert.match(page, /<script src="\/theme-boot\.js"[^>]*integrity="sha384-[^"]+"[^>]*><\/script>/);
     await owner.put('/api/admin/site', { storefront: true, homeSkin: skin });
     assert.equal((await new Client2(srv.base).get('/api/settings/public')).data.site.homeSkin, skin);
   }

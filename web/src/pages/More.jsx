@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TrendingUp, ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent } from 'lucide-react';
+import { TrendingUp, ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent, LifeBuoy } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { useCategories } from '../catalog';
@@ -69,6 +69,7 @@ export default function MorePage() {
           {u.is_admin && <Row icon={Crown} c="c-red" title="Admin" sub="Logo, name, theme, email (SMTP), users" to="/admin" />}
           {u.is_admin && <Row icon={Store} c="c-orange" title="Partners & plans" sub="Home page order, plans, product limits, report" to="/admin/market" />}
           <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="How to use everything, step by step" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), '369numis-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />
+          <Row icon={LifeBuoy} c="c-teal" title="Help & contact us" sub="Questions, support, terms" to="/contact" />
           {!isApp() && <Row icon={Download} c="c-green" title="Android app" sub="Download the APK" onClick={() => { window.location.href = '/download/android'; }} />}
           <SignOutRow />
         </div>

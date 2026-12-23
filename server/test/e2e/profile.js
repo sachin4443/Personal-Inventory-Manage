@@ -26,6 +26,11 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.waitForSelector('text=Verify Email OTP');
   await page.keyboard.type(code());
   await page.waitForSelector('text=Quick Actions');
+  // the default Royal Black theme is always dark (no ☀/🌙 switch): check that, then use a light / dark theme for the switch
+  if (await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).count()) errors.push('switch shown on the always-dark theme');
+  if (await page.evaluate(() => document.documentElement.getAttribute('data-theme')) !== 'dark') errors.push('Royal Black theme not dark');
+  await page.evaluate(() => fetch('/api/admin/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-SH': '1' }, body: JSON.stringify({ preset: 'royal-glass', radius: 16, defaultMode: 'light', glass: true }) }));
+  await page.reload(); await page.waitForSelector('text=Quick Actions');
 
   // default person icon (no photo yet) + theme switch next to the bell
   if (!(await page.locator('.topbar .user-avatar svg').count())) errors.push('no default avatar icon');

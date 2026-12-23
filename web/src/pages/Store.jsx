@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-} from 'lucide-react';
+, Mail } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp } from '../store';
@@ -210,7 +210,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
     return { name: c, count: inCat.length, pic };
   }) : [];
   // home page style (Admin → Home page); ?skin=… tries one without saving
-  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'aurora';
+  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'royalblack';
 
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '')}>
@@ -244,6 +244,20 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           </div>
         </div>
       </section>}
+
+      {skin === 'royalblack' && !heroShop && !wishPage && !q && !cat && (
+        <section className="rb-hero">
+          <div className="rb-hero-in">
+            <span className="rb-kicker"><Sparkles size={12} /> Rare coins · Banknotes · Collectibles</span>
+            <h1>Every note and coin holds a memory.</h1>
+            <p>Discover rare banknotes, historical coins and extraordinary collectibles{shops.length > 1 ? ' from trusted dealers' : ''}.</p>
+            <div className="rb-hero-actions">
+              <button type="button" className="btn" onClick={() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })}><Search size={16} />Explore collection</button>
+              {market && !me?.business && <Link className="btn rb-ghost" to="/partner"><Handshake size={16} />Become a seller</Link>}
+            </div>
+          </div>
+        </section>
+      )}
 
       {wishPage && (
         <section className="wish-head">
@@ -375,6 +389,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
         <div className="store-foot-links">
           <Link to="/help"><HelpCircle size={14} /> Help &amp; support</Link>
+          <Link to="/contact"><Mail size={14} /> Contact us</Link>
           <Link to="/terms"><FileText size={14} /> Terms &amp; Conditions</Link>
           <Link to="/wishlist"><Heart size={14} /> Wishlist</Link>
         </div>

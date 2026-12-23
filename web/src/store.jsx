@@ -26,13 +26,18 @@ const BRANDS = {
   'numis-luxe': { brand: 'luxe', bar: '#142B4A', dark: { primary: '#D9BE7E', bar: '#0B1B30' } },
   'numis-heritage': { brand: 'heritage', bar: '#102B49', dark: { primary: '#D8BD7B', bar: '#192635' } },
   'numis-signature': { brand: 'signature', bar: '#10243A', dark: { primary: '#D8C18A', bar: '#0B1726' } },
+  'numis-royalblack': { brand: 'royalblack', bar: '#080808', darkOnly: true, dark: { primary: '#D4AF62', bar: '#080808' } },
   'numis-noir': { brand: 'noir', bar: '#080808', dark: { primary: '#E2C47E', bar: '#080808' } },
   'pro-blue': { brand: 'problue', bar: '#FFFFFF', dark: { primary: '#70B5F9', bar: '#1B1F23' } },
   'numis-pearl': { bar: '#FFFEFC' }, 'numis-royal': { bar: '#FFFFFF' }
 };
 
+/** A brand that is always dark (Royal Black & Gold): no light mode, the ☀/🌙 switch is hidden. */
+export const isDarkOnly = (theme) => !!(BRANDS[theme?.preset] || {}).darkOnly;
+
 export function applyTheme(theme, mode) {
   const root = document.documentElement;
+  if (isDarkOnly(theme)) mode = 'dark';
   const m0 = mode === 'system' || !mode ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
   const B = BRANDS[theme?.preset] || {};
   const primary = (m0 === 'dark' && B.dark?.primary) || theme?.primary || '#1F4FD8';

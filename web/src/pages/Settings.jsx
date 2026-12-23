@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { KeyRound, Fingerprint, Smartphone, Monitor, Trash2, LogOut, Mail, UserPlus, Users, Database, Download, Upload, RotateCcw, AlertTriangle, Plus, Sun, Moon, Laptop, FileSpreadsheet, Building2 } from 'lucide-react';
 import { startRegistration } from '@simplewebauthn/browser';
 import { get, post, put, del, api, getBlob } from '../api';
-import { useApp } from '../store';
+import { useApp, isDarkOnly } from '../store';
 import { Layout, TopBar, Avatar, AvatarPicker } from '../components';
 import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, Select, Switch, Seg, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
@@ -13,7 +13,7 @@ import { ImportSheet } from '../importer';
 
 /* ---------------- Profile & appearance ---------------- */
 export function ProfilePage() {
-  const { me, acceptMe } = useApp();
+  const { me, acceptMe, settings } = useApp();
   const u = me.user;
   const [f, setF] = useState({ name: u.name || '', phone: u.phone || '', username: u.username || '' });
   const [busy, run] = useAction();
@@ -34,8 +34,8 @@ export function ProfilePage() {
         </div>
         <div className="section-title"><h2>Appearance</h2></div>
         <div className="card pad">
-          <Seg value={mode} onChange={(m) => { try { localStorage.setItem('sh_mode', m); } catch (e) { /* ignore */ } save({ themeMode: m }); }}
-            options={[{ value: 'light', label: <><Sun size={16} /> Light</> }, { value: 'dark', label: <><Moon size={16} /> Dark</> }, { value: 'system', label: <><Laptop size={16} /> Auto</> }]} />
+          {isDarkOnly(settings?.theme) ? <p className="small t-muted">The site's theme (Royal Black &amp; Gold) is always dark.</p> : <Seg value={mode} onChange={(m) => { try { localStorage.setItem('sh_mode', m); } catch (e) { /* ignore */ } save({ themeMode: m }); }}
+            options={[{ value: 'light', label: <><Sun size={16} /> Light</> }, { value: 'dark', label: <><Moon size={16} /> Dark</> }, { value: 'system', label: <><Laptop size={16} /> Auto</> }]} />}
         </div>
         <div className="section-title"><h2>Notifications</h2></div>
         <div className="card pad">

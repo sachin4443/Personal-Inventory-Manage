@@ -22,15 +22,28 @@ function createApp(cfg) {
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
-        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
+        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"],
         imgSrc: ["'self'", 'data:', 'blob:'], fontSrc: ["'self'", 'data:'], connectSrc: ["'self'"],
         frameSrc: ["'self'", 'blob:'], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
-        frameAncestors: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"]
+        frameAncestors: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"],
+        ...(cfg.cookieSecure ? { upgradeInsecureRequests: [] } : {})
       }
     },
+    frameguard: { action: 'sameorigin' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     crossOriginEmbedderPolicy: false,
-    hsts: cfg.cookieSecure ? { maxAge: 15552000 } : false
+    hsts: cfg.cookieSecure ? { maxAge: 31536000, includeSubDomains: true } : false
   }));
+  app.use((req, res, next) => { res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()'); res.removeHeader('Server'); next(); });
+  // HTTPS only: IIS passes plain-HTTP requests on (X-Forwarded-Proto: http) and the app answers with a redirect that
+  // carries all the security headers above (a redirect made by IIS itself would not have them)
+  if (cfg.cookieSecure) {
+    app.use((req, res, next) => {
+      if (String(req.headers['x-forwarded-proto'] || '').toLowerCase() !== 'http') return next();
+      res.setHeader('Cache-Control', 'no-store');
+      res.redirect(301, cfg.publicUrl.replace(/\/+$/, '') + req.originalUrl);
+    });
+  }
   app.use(require('./services/monitor').middleware);
   app.use(compression());
   app.use(express.json({ limit: '2mb' }));
@@ -77,6 +90,35 @@ function createApp(cfg) {
     if (req.params.key === 'consent') out.defaultText = require('./services/partners').DEFAULT_CONSENT;
     return out;
   }));
+  // Contact Us form (website and app): the message goes to the site admins as a notification and, if email is set up, by email
+  api.post('/contact', h(async (req) => {
+    const { limit } = require('./middleware');
+    const { bad: badRequest } = require('./lib/errors');
+    limit(req, 'contact-ip:' + req.ip, 5, 60 * 60e3, 'Too many messages from here. Please try again in an hour or message us on WhatsApp.');
+    const b = req.body || {};
+    const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, n);
+    const name = clean(b.name, 80); const email = clean(b.email, 120).toLowerCase(); const phone = clean(b.phone, 20);
+    const subject = clean(b.subject, 120); const message = clean(b.message, 3000);
+    if (b.website) return { ok: true }; // hidden field: filled in only by bots
+    if (!name) throw badRequest('Please enter your name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Please enter a valid email address.');
+    if (phone && !/^[+\d][\d\s-]{6,18}$/.test(phone)) throw badRequest('Please enter a valid mobile number.');
+    if (!subject) throw badRequest('Please enter a subject.');
+    if (message.length < 10) throw badRequest('Please write your message (at least 10 characters).');
+    const admins = await db.many("SELECT id, email FROM users WHERE is_admin AND status = 'active'");
+    for (const a of admins) {
+      await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1, NULL, $2, $3, $4)',
+        [a.id, 'Contact form: ' + subject, `${name} <${email}>${phone ? ' · ' + phone : ''}\n${message}`.slice(0, 1000), '']);
+    }
+    const mailer = require('./services/mailer');
+    if (admins.length && await mailer.isConfigured()) {
+      const html = await mailer.layout('Contact form: ' + subject, `<p><b>${mailer.esc(name)}</b> · <a href="mailto:${mailer.esc(email)}">${mailer.esc(email)}</a>${phone ? ' · ' + mailer.esc(phone) : ''}</p>
+        <p style="white-space:pre-line">${mailer.esc(message)}</p>`);
+      try { await mailer.send({ to: admins.map((a) => a.email).join(','), subject: 'Contact form: ' + subject, html, text: `${name} <${email}> ${phone}\n\n${message}` }); }
+      catch (e) { /* the notification is kept; email is a bonus */ }
+    }
+    return { ok: true };
+  }));
   api.get('/login-bg', (req, res) => {
     const f = path.join(cfg.dataDir, 'login-bg.img');
     if (!fs.existsSync(f)) return res.status(404).end();
@@ -116,7 +158,7 @@ function createApp(cfg) {
     res.setHeader('Cache-Control', 'no-cache');
     res.end(JSON.stringify({
       name: s.branding.appName, short_name: s.branding.shortName || s.branding.appName, description: s.branding.tagline,
-      start_url: '/', scope: '/', display: 'standalone', orientation: 'portrait', background_color: '#ffffff', theme_color: s.theme.primary,
+      start_url: '/', scope: '/', display: 'standalone', orientation: 'portrait', background_color: '#080808', theme_color: s.theme.primary,
       icons: [
         { src: `/brand/icon-192.png?v=${v}`, sizes: '192x192', type: 'image/png' },
         { src: `/brand/icon-512.png?v=${v}`, sizes: '512x512', type: 'image/png' },
@@ -152,7 +194,7 @@ function createApp(cfg) {
     }
     {
       const pr = settings.THEME_PRESETS[s.theme.preset];
-      html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''} data-glass="${s.theme.glass ? 1 : 0}">`);
+      html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''}${pr && pr.darkOnly ? ' data-theme="dark" data-dark-only="1"' : ''} data-glass="${s.theme.glass ? 1 : 0}">`);
     }
     html = html
       .replace(/__APP_NAME__/g, esc(s.branding.appName))

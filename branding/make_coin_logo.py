@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'branding', '369numis-coin-navy-gold.jpg')
 WEB = os.path.join(ROOT, 'server', 'assets', 'brand')
 AND = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi')
-NAVY = (16, 36, 58)        # #10243A, the logo's navy
+NAVY = (8, 8, 8)        # #080808 royal black (app icon background, maskable icon)
 PEARL = (253, 251, 247)    # #FDFBF7
 
 
@@ -81,7 +81,7 @@ def main():
     save(fit(c, 512), WEB, 'logo.png')
     save(fit(c, 512, 0.02), WEB, 'icon-512.png')
     save(fit(c, 192, 0.02), WEB, 'icon-192.png')
-    save(fit(c, 180, 0.06, PEARL), WEB, 'icon-180.png')                    # iPhone home screen: no transparency
+    save(fit(c, 180, 0.06, NAVY), WEB, 'icon-180.png')                     # iPhone home screen: no transparency, royal black
     save(fit(c, 512, 0.12, NAVY), WEB, 'icon-maskable-512.png')            # safe zone for round / squircle masks
     save(fit(c, 64), WEB, 'favicon-64.png')
     save(fit(c, 32), WEB, 'favicon-32.png')
