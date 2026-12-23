@@ -3,12 +3,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail } from 'lucide-react';
+, Mail, Smartphone } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp } from '../store';
 import { Spinner, useLoad, useToast } from '../ui';
 import { share, isApp, copyText } from '../native';
+import { AppBar } from './GetApp';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed } from './Shop';
 
 /* ======================================================================
@@ -390,6 +391,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         <div className="store-foot-links">
           <Link to="/help"><HelpCircle size={14} /> Help &amp; support</Link>
           <Link to="/contact"><Mail size={14} /> Contact us</Link>
+          {!isApp() && <Link to="/app"><Smartphone size={14} /> Android app</Link>}
           <Link to="/terms"><FileText size={14} /> Terms &amp; Conditions</Link>
           <Link to="/wishlist"><Heart size={14} /> Wishlist</Link>
         </div>
@@ -422,6 +424,7 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
       : <Link to="/account" className="store-login" aria-label="My account"><User size={17} /><span>My account</span></Link>;
   return (
     <header className="store-top">
+      <AppBar />
       <div className="store-util">
         <div className="store-util-in">
           <span className="store-util-msg">{settings?.branding?.tagline || ''}</span>

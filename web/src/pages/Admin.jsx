@@ -117,7 +117,7 @@ export default function AdminPage() {
     { g: 'System', id: 'features', icon: Sliders, c: 'c-teal', t: 'Features', sub: 'Backups, reminders' },
     { g: 'System', id: 'system', icon: Server, c: 'c-red', t: 'System', sub: 'Version, database' },
     { g: 'System', id: 'activity', icon: History, c: 'c-teal', t: 'Admin activity', go: '/admin/activity' },
-    { g: 'System', id: 'apk', icon: Download, c: 'c-green', t: 'Android app', sub: 'APK link', href: '/download/android' }
+    { g: 'System', id: 'apk', icon: Download, c: 'c-green', t: 'Android app', sub: 'Download page', href: '/app' }
   ];
   const cur = TILES.find((x) => x.id === open);
   if (s.error) return <Layout><TopBar title="Admin" back="/more" /><div className="page"><ErrorBox error={s.error} onRetry={s.reload} /></div></Layout>;

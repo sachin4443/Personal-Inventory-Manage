@@ -1787,3 +1787,28 @@ img[src^="/brand/icon-"], img[src^="/brand/logo"] { background: transparent !imp
 a.contact-way:hover { border-color: var(--accent); }
 .contact-sent svg { color: var(--green, #2F7A52); } .contact-sent { padding: 18px 0; }
 .hp-field { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+/* ---- /app: Get the Android app ---- */
+.getapp { max-width: 760px; margin: 0 auto; padding: 16px 14px 40px; display: grid; gap: 14px; }
+.getapp .card { padding: 18px; }
+.getapp-hero { display: flex; gap: 16px; align-items: flex-start; }
+.getapp-hero h1 { margin: 0 0 6px; font-size: 22px; }
+.getapp-icon { border-radius: 22px; flex: 0 0 auto; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.getapp-btn { margin-top: 12px; min-height: 48px; font-size: 16px; display: inline-flex; gap: 8px; align-items: center; text-decoration: none; }
+.getapp-meta { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.getapp-none { margin-top: 10px; color: var(--muted); }
+.getapp-in { display: flex; gap: 6px; align-items: center; color: var(--green, #267a5a); font-size: 13.5px; margin-top: 10px; }
+.getapp h2 { font-size: 17px; margin: 0 0 12px; }
+.getapp-steps ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; counter-reset: s; }
+.getapp-steps li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
+.getapp-steps li svg { flex: 0 0 auto; margin-top: 2px; color: var(--primary); }
+.getapp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.getapp-grid > div { display: grid; grid-template-columns: 24px 1fr; column-gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.getapp-grid svg { grid-row: span 2; color: var(--primary); }
+.getapp-grid span { color: var(--muted); font-size: 13px; }
+@media (max-width: 520px) { .getapp-hero { flex-direction: column; align-items: center; text-align: center; } .getapp-btn { width: 100%; justify-content: center; } }
+.appbar-get { display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: var(--card, #fff); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text); }
+.appbar-get img { border-radius: 8px; }
+.appbar-get span { flex: 1; min-width: 0; }
+.appbar-get .btn.sm { min-height: 30px; padding: 4px 14px; text-decoration: none; }
+.appbar-x { border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted); padding: 2px 4px; cursor: pointer; }
+.ax-getapp { margin-top: 6px; opacity: .9; }

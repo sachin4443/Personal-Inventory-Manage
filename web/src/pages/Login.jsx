@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Banknote, Coins, Globe2, Lock, KeyRound, ChevronRight, BadgeCheck } from 'lucide-react';
+import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Banknote, Coins, Globe2, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone } from 'lucide-react';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { post, get } from '../api';
 import { useApp } from '../store';
@@ -293,7 +293,7 @@ export default function Login() {
       title={isPartner ? 'Dealer & Consignor Portal' : lastName() && email === lastEmail() ? `Welcome back, ${lastName().split(' ')[0]}` : 'Welcome, Collector'}
       sub={isPartner ? 'Stock, bills & khata for certified coin and banknote sellers' : 'Buy & sell rare coins, vintage notes & world currency'}
       chips={isPartner ? null : CHIPS}
-      foot={<>{!isPartner && <a href="/" className="ax-link center"><ArrowLeft size={15} /> Back to the shop</a>}{switchFoot}</>}>
+      foot={<>{!isPartner && <a href="/" className="ax-link center"><ArrowLeft size={15} /> Back to the shop</a>}{!isApp() && <a href="/app" className="ax-link center ax-getapp"><Smartphone size={15} /> Get the Android app</a>}{switchFoot}</>}>
       <div className="ax-seg" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'otp'} className={tab === 'otp' ? 'on' : ''} onClick={() => setTab('otp')}>Email OTP</button>
         {auth.allowPin !== false && <button type="button" role="tab" aria-selected={tab === 'pin'} className={tab === 'pin' ? 'on' : ''} onClick={() => setTab('pin')}>PIN</button>}

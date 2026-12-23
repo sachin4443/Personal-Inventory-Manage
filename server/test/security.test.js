@@ -72,3 +72,17 @@ test('contact form: message reaches the admin, checks the fields, stops floods a
   for (let k = 0; k < 6; k++) { const r = await guest.req('POST', '/api/contact', { name: 'Ravi', email: 'ravi@example.com', subject: 'again ' + k, message: 'another question here' }); if (r.status === 429) limited = true; }
   assert.ok(limited, 'rate limited');
 });
+
+test('Android app: download page info and the APK download', async () => {
+  const info = (await (await fetch(srv.base + '/api/app-info')).json()).data;
+  assert.equal(info.available, true);
+  assert.match(info.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(info.sizeMB > 1);
+  assert.equal(info.url, '/download/android');
+  const r = await fetch(srv.base + '/download/android', { headers: { 'X-Forwarded-Proto': 'https' } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-disposition') || '', new RegExp(`369numis-${info.version.replace(/\./g, '\\.')}\\.apk`));
+  const buf = Buffer.from(await r.arrayBuffer());
+  assert.equal(buf.subarray(0, 2).toString(), 'PK', 'an APK (zip) file');
+  assert.equal((await fetch(srv.base + '/app', { headers: { 'X-Forwarded-Proto': 'https' } })).status, 200, 'the /app page');
+});

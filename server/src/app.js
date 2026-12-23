@@ -91,6 +91,8 @@ function createApp(cfg) {
     return out;
   }));
   // Contact Us form (website and app): the message goes to the site admins as a notification and, if email is set up, by email
+  // for the "Get the app" page: is there an app to download, which version, how big
+  api.get('/app-info', h(async (req, res) => { res.setHeader('Cache-Control', 'no-cache'); return apkInfo(cfg) || { available: false }; }));
   api.post('/contact', h(async (req) => {
     const { limit } = require('./middleware');
     const { bad: badRequest } = require('./lib/errors');
@@ -169,8 +171,11 @@ function createApp(cfg) {
   app.get('/download/android', (req, res) => {
     const p = apkPath(cfg);
     if (!p) return res.status(404).type('text').send('The Android app has not been uploaded to this server yet.');
-    res.download(p, '369numis.apk');
+    const v = apkInfo(cfg);
+    res.setHeader('Cache-Control', 'no-cache');
+    res.download(p, v && v.version ? `369numis-${v.version}.apk` : '369numis.apk');
   });
+
 
   /* ---------------- React app ---------------- */
   const indexFile = path.join(cfg.publicDir, 'index.html');
@@ -252,9 +257,26 @@ async function shopMeta(p, s, cfg) {
 
 const sendFile = (res, p) => new Promise((resolve, reject) => res.sendFile(p, (err) => (err ? reject(err) : resolve())));
 
+function newestDistApk() {
+  const dir = path.join(__dirname, '..', '..', 'dist'); // the project's dist folder (development / tests)
+  try {
+    const f = fs.readdirSync(dir).filter((n) => /^369numis-[\d.]+\.apk$/.test(n)).map((n) => path.join(dir, n));
+    return f.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] || null;
+  } catch { return null; }
+}
 function apkPath(cfg) {
-  const candidates = [cfg.apkFile, path.join(cfg.dataDir, '369numis.apk'), path.join(cfg.dataDir, 'SeetaramHisab.apk'), path.join(cfg.publicDir, 'downloads', '369numis.apk')].filter(Boolean);
+  const candidates = [cfg.apkFile, path.join(cfg.dataDir, '369numis.apk'), path.join(cfg.dataDir, 'SeetaramHisab.apk'), path.join(cfg.publicDir, 'downloads', '369numis.apk'), newestDistApk()].filter(Boolean);
   return candidates.find((p) => fs.existsSync(p)) || null;
+}
+/** Version (from the file name the installer saved next to the APK), size and date of the downloadable app. */
+function apkInfo(cfg) {
+  const p = apkPath(cfg);
+  if (!p) return null;
+  let name = path.basename(p);
+  try { name = fs.readFileSync(path.join(path.dirname(p), '369numis-apk.txt'), 'utf8').trim() || name; } catch { /* no note: use the file's own name */ }
+  const st = fs.statSync(p);
+  const m = /(\d+\.\d+\.\d+)/.exec(name);
+  return { available: true, version: m ? m[1] : null, sizeMB: Math.round(st.size / 1048576 * 10) / 10, updatedAt: st.mtime.toISOString(), url: '/download/android' };
 }
 
 module.exports = { createApp };

@@ -560,6 +560,7 @@ exports.SECTIONS = [
         <h3>Theme</h3>
         <p>Naya <b>Royal Glass</b> theme logo ke rang (gehra purple + gold) mein hai, sheeshe jaisa (glass) look ke saath. <b>Admin → Theme</b> mein dusre themes, apna rang aur "Glass look" on/off kar sakte hain.</p>
         <h3>Help aur T&amp;C</h3>
+        <p><b>Android app download</b>: website par <b>369numis.shop/app</b> page hai – app ka version, size, Download button aur install karne ke 3 steps. Iska link shop ke neeche (Android app), Login page par (Get the Android app), More → Android app aur Admin → Android app mein hai. Android phone ke browser mein shop ke upar ek chhoti "Get the app" patti bhi aati hai (× se band). App mein website ke saare features hain, aur naye features app mein apne aap aa jaate hain.</p>
         <p><b>Contact us</b> (website ke neeche aur app mein More → Help &amp; contact us): aapka WhatsApp, phone, email aur address (Business details se), aur ek form – naam, email, mobile, subject, message. Bheja gaya sandesh admin ko notification mein aur (Email set ho to) email par milta hai. Ek jagah se ek ghante mein 5 se zyada sandesh nahi ja sakte.</p>
         <p>Website ke neeche <b>Help</b> aur <b>T&amp;C</b> ke link hain. Inka text <b>Admin → Help &amp; T&amp;C pages</b> mein badal sakte hain: "# " se heading, "- " se point, khaali line se naya paragraph. <b>Default text</b> button se pehle wala text wapas aa jaata hai.</p>`)}`
   },

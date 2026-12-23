@@ -11,6 +11,7 @@ import Account from './pages/Account';
 import { StoreHome, ShopOrMarket } from './pages/Store';
 import { AllCartsPage, BecomePartnerPage, MyPlanPage } from './pages/Market';
 import { InfoPage } from './pages/InfoPages';
+import { GetAppPage } from './pages/GetApp';
 import { startUpdateCheck, reloadIfStale } from './update';
 
 /* Back-office pages load only when they are opened: shoppers on the home page never download them. */
@@ -130,6 +131,7 @@ export default function App() {
     );
   }
   if (['/help', '/terms', '/contact'].includes(loc.pathname)) return <InfoPage kind={loc.pathname.slice(1)} />;
+  if (loc.pathname === '/app') return <GetAppPage />;
   if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it

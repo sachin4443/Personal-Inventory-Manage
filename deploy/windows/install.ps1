@@ -112,7 +112,7 @@ if ($LASTEXITCODE -ge 8) { Fail "Copying files failed (robocopy code $LASTEXITCO
 Ok "Copied to $App"
 
 $apk = Get-ChildItem -Path (Join-Path $RepoRoot 'dist') -Include '369numis*.apk', 'SeetaramHisab*.apk' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if ($apk) { Copy-Item $apk.FullName (Join-Path $Data '369numis.apk') -Force; Remove-Item (Join-Path $Data 'SeetaramHisab.apk') -Force -ErrorAction SilentlyContinue; Ok "Android app $($apk.Name) is downloadable at https://$Domain/download/android" }
+if ($apk) { Copy-Item $apk.FullName (Join-Path $Data '369numis.apk') -Force; Write-Utf8 (Join-Path $Data '369numis-apk.txt') $apk.Name; Remove-Item (Join-Path $Data 'SeetaramHisab.apk') -Force -ErrorAction SilentlyContinue; Ok "Android app $($apk.Name) is downloadable at https://$Domain/download/android" }
 
 Step 'Installing packages (npm ci)'
 Push-Location $App
