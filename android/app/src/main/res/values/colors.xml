@@ -3,10 +3,10 @@
     <color name="brand">#3B1F9E</color>
     <color name="brand_dark">#2A1573</color>
     <color name="brand_light">#B9A8F5</color>
-    <color name="splash">#080808</color>
-    <color name="splash_gold">#E2C47E</color>
+    <color name="splash">#0B1B30</color>
+    <color name="splash_gold">#D8C18A</color>
     <color name="surface">#FFFFFF</color>
     <color name="on_surface">#1B1F24</color>
     <color name="muted">#5B6670</color>
-    <color name="ic_background">#080808</color>
+    <color name="ic_background">#10243A</color>
 </resources>

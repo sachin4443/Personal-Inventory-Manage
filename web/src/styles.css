@@ -1773,3 +1773,7 @@ select.ax-input option { color: #111; }
 .speed-table th, .speed-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .speed-table td.mono { white-space: normal; word-break: break-all; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+/* The built-in logo is a round coin with a clear background: no white square, no padding, round shadow. */
+img[src^="/brand/icon-"], img[src^="/brand/logo"] { background: transparent !important; border-radius: 50% !important; padding: 0 !important; border: 0 !important; object-fit: contain; }
+.ax-logo[src^="/brand/"] { box-shadow: 0 0 0 3px rgba(216, 193, 138, .35), 0 10px 28px rgba(11, 27, 48, .35) !important; }
+.store-brand img[src^="/brand/"] { box-shadow: 0 2px 8px rgba(11, 27, 48, .25) !important; }

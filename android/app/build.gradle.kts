@@ -25,8 +25,8 @@ android {
         applicationId = "com.personalinventory.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "3.2.0"
+        versionCode = 13
+        versionName = "3.2.1"
 
         buildConfigField("String", "APP_URL", "\"$appUrl\"")
         buildConfigField("String", "APP_HOST", "\"$appHost\"")
