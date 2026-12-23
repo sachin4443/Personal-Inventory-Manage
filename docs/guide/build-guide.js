@@ -302,9 +302,11 @@ const W = 390; const H = 844;
   await p2(visitor, 'shop', '/');
   await p2(visitor, 'product', `/shop/seetaram/p/${by('IND-000002').id}`);
   await p2(visitor, 'more-products', '/', async (pg) => {
-    await pg.getByRole('button', { name: /^Select 1\/4 Anna/ }).click();
-    await pg.getByRole('button', { name: /^Select 1 Rupee · India · 1985/ }).click();
-    await pg.getByRole('button', { name: /^Unselect 1\/4 Anna/ }).scrollIntoViewIfNeeded();
+    await pg.getByRole('button', { name: /^Add 1\/4 Anna.* to cart$/ }).first().click();
+    await pg.getByRole('button', { name: /^Add 1 Rupee · India · 1985.* to cart$/ }).first().click();
+    await pg.getByRole('button', { name: /^Save 1\/4 Anna.* to wishlist$/ }).first().click();
+    await pg.waitForSelector('.cart-float');
+    await pg.getByRole('button', { name: /^Remove 1\/4 Anna.* from wishlist$/ }).first().scrollIntoViewIfNeeded();
   });
   await p2(visitor, 'cart-login', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
     await pg.getByRole('button', { name: 'Buy now' }).first().click();

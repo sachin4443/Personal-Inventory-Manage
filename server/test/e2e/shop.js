@@ -86,8 +86,15 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   const cp = await cctx.newPage(); watch(cp);
   // the website home page is the shop, with a Login button
   await cp.goto(srv.base + '/');
-  await cp.waitForSelector('text=Shop now');
+  await cp.waitForSelector('.store-grid .p-card');
   await cp.waitForSelector('a:has-text("Login")');
+  if (await cp.locator('text=Shop now').count()) errors.push('the home page still has a Shop now button');
+  if (await cp.locator('.store-hero h1').count()) errors.push('the home page still has the big heading');
+  // wishlist: the heart keeps the product on this device
+  await cp.getByRole('button', { name: /^Save 1 Rupee.* to wishlist$/ }).first().click();
+  await cp.waitForSelector('.store-wish .cart-count');
+  // Help and T&C are in the footer
+  if (!(await cp.locator('.store-foot-links a', { hasText: 'Terms' }).count())) errors.push('T&C link missing in the footer');
   await shot(cp, '05b-store-home');
   await cp.goto(`${srv.base}/shop/${slug}/p/${note.id}`);
   await cp.waitForSelector('text=Buy now');
@@ -102,17 +109,26 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.getByRole('button', { name: 'Next photo' }).click();
   await cp.waitForFunction(() => document.querySelector('.pb-zoom')?.textContent.includes('2/2'));
   await shot(cp, '06a-product-photo2');
-  await cp.getByRole('button', { name: 'Zoom back' }).click();
+  await cp.getByRole('button', { name: 'Front', exact: true }).click();
+  await cp.waitForFunction(() => document.querySelector('.pb-zoom')?.textContent.includes('1/2'));
+  await cp.getByRole('button', { name: 'Zoom front' }).click();
   await cp.waitForSelector('.lightbox');
+  await cp.locator('.lightbox > img').click();
+  await cp.waitForSelector('.lb-pane .lb-big');
+  await shot(cp, '06c-zoomed');
   await cp.keyboard.press('Escape');
   // close the product: the whole store is behind it; select many products there
   await cp.getByRole('button', { name: 'Back to all products' }).click();
-  await cp.waitForSelector('text=Shop now');
-  await cp.getByRole('button', { name: /^Select 1 Rupee/ }).click();
-  await cp.getByRole('button', { name: /^Select 10 Rupees/ }).click();
-  await cp.waitForSelector('text=2 selected');
-  await shot(cp, '06b-select');
-  await cp.getByRole('button', { name: 'Buy all' }).click();
+  await cp.waitForSelector('.store-grid .p-card');
+  await cp.getByRole('button', { name: /^Add 1 Rupee.* to cart$/ }).first().click();
+  await cp.getByRole('button', { name: /^Add 10 Rupees.* to cart$/ }).first().click();
+  await cp.waitForSelector('.cart-float');
+  await shot(cp, '06b-two-in-cart');
+  await cp.goto(`${srv.base}/wishlist`);
+  await cp.waitForSelector('.wish-head');
+  if (await cp.locator('.p-card').count() !== 1) errors.push('wishlist shows ' + await cp.locator('.p-card').count());
+  await shot(cp, '06d-wishlist');
+  await cp.goto(`${srv.base}/shop/${slug}/cart`);
   await cp.waitForSelector('text=Your cart');
   // checkout: one form makes the account (by email) and places the order
   await cp.getByLabel('Your name *').fill('Mohan Lal');
@@ -186,7 +202,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.waitForSelector('.ax-dots');
   await cp.keyboard.type('482613');
   await cp.keyboard.press('Enter');
-  await cp.waitForSelector('text=My account');
+  await cp.waitForSelector('a[aria-label="My account"]');
 
   // 5b. the deal is not done: the owner cancels from the orders list with a reason; the customer sees it; the owner reopens
   await page.goto(srv.base + '/orders');

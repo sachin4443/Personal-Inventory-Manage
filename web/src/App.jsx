@@ -120,6 +120,7 @@ export default function App() {
     if (loc.pathname === '/') return <StoreHome fallback={<Login />} />;
     if (loc.pathname === '/cart') return <AllCartsPage />;
     if (loc.pathname === '/partner') return <BecomePartnerPage />;
+    if (loc.pathname === '/wishlist') return <StoreHome fallback={<Navigate to="/" replace />} />;
     return <Login />;
   }
   if (!me.business) {
@@ -131,6 +132,8 @@ export default function App() {
         <Route path="/" element={<StoreHome fallback={<Account />} />} />
         <Route path="/account" element={<Account />} />
         <Route path="/cart" element={<AllCartsPage />} />
+      <Route path="/wishlist" element={<StoreHome fallback={<Navigate to="/" replace />} />} />
+        <Route path="/wishlist" element={<StoreHome fallback={<Navigate to="/" replace />} />} />
         <Route path="/partner" element={<BecomePartnerPage />} />
         <Route path="/account/:tab" element={<Account />} />
         <Route path="/account/:tab/:id" element={<Account />} />

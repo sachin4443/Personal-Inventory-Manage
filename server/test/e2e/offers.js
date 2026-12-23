@@ -55,10 +55,10 @@ const POSTER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFc
   if (!/₹1,000/.test(await pg.locator('.pv-price-row').innerText())) errors.push('old price not struck in product view');
   await pg.screenshot({ path: path.join(OUT, 'offers-03-product.png') });
 
-  // ---- Help and T&C from the top of the home page
+  // ---- Help and T&C from the footer of the home page
   await pg.goto(srv.base + '/');
-  await pg.waitForSelector('.store-util');
-  await pg.locator('.store-util a', { hasText: 'T&C' }).tap();
+  await pg.waitForSelector('.store-foot-links');
+  await pg.locator('.store-foot-links a', { hasText: 'Terms' }).tap();
   await pg.waitForURL((u) => u.pathname === '/terms');
   await pg.waitForSelector('.rich h2');
   if (!/Returns/.test(await pg.locator('.rich').innerText())) errors.push('default terms text missing');

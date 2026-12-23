@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
-  ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText
+  ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
 } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
@@ -20,6 +20,49 @@ import { useCart, useAllCarts, money, photoUrl, Closed } from './Shop';
 const SPECS = [['Code', 'code'], ['Category', 'category'], ['Type', 'subcategory'], ['Country', 'country'], ['Denomination', 'denomination'], ['Year / series', 'year_series'],
   ['Governor', 'governor'], ['Serial no.', 'serial_no'], ['Fancy number', 'fancy_type'], ['Grade', 'grade']];
 const PAGE = 40;
+const NEW_DAYS = 7;
+const isNew = (i) => { const t = i.created_at ? Date.parse(i.created_at) : NaN; return Number.isFinite(t) && Date.now() - t < NEW_DAYS * 864e5; };
+// "New arrival" means something only when most products are not new (not right after a big import)
+let newLabels = true;
+
+/* Wishlist: saved on this device (browser / app), no account needed. */
+const WISH_KEY = 'sh_wish';
+const wishKey = (i) => `${i.shop}:${i.id}`;
+function readWish() { try { const a = JSON.parse(localStorage.getItem(WISH_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+export function useWish() {
+  const [list, setList] = useState(readWish);
+  useEffect(() => {
+    const on = () => setList(readWish());
+    window.addEventListener('sh-wish', on); window.addEventListener('storage', on);
+    return () => { window.removeEventListener('sh-wish', on); window.removeEventListener('storage', on); };
+  }, []);
+  const has = (i) => list.includes(wishKey(i));
+  const toggle = (i) => {
+    const k = wishKey(i); const now = readWish(); const next = now.includes(k) ? now.filter((x) => x !== k) : [k, ...now].slice(0, 500);
+    try { localStorage.setItem(WISH_KEY, JSON.stringify(next)); } catch (e) { /* storage full or blocked */ }
+    window.dispatchEvent(new Event('sh-wish'));
+    return !now.includes(k);
+  };
+  return { list, count: list.length, has, toggle };
+}
+function WishButton({ i, className = 'p-wish', size = 18, label }) {
+  const wish = useWish();
+  const toast = useToast();
+  const on = wish.has(i);
+  return (
+    <button type="button" className={className + (on ? ' on' : '')} aria-pressed={on} aria-label={on ? `Remove ${i.name} from wishlist` : `Save ${i.name} to wishlist`} title={on ? 'In your wishlist' : 'Save to wishlist'}
+      onClick={(e) => { e.stopPropagation(); const added = wish.toggle(i); toast(added ? 'Saved to your wishlist' : 'Removed from wishlist', 'ok'); }}>
+      <Heart size={size} fill={on ? 'currentColor' : 'none'} />{label && <span>{on ? 'Saved' : 'Wishlist'}</span>}
+    </button>
+  );
+}
+/** Labels that come only from the product's own data. */
+function labelsFor(i) {
+  const out = [];
+  if (i.inStock && Number(i.stock) === 1) out.push(['one', 'Only 1 available']);
+  if (i.inStock && newLabels && isNew(i)) out.push(['new', 'New arrival']);
+  return out;
+}
 
 /** Price with the old price struck through and the % off, when there is an offer. */
 export function Price({ i, cur, big }) {
@@ -92,7 +135,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const [price, setPrice] = useState(['', '']);
   const [showFilters, setShowFilters] = useState(false);
   const [shown, setShown] = useState(PAGE);
-  const [picked, setPicked] = useState(() => new Map());
+  const wish = useWish();
+  const wishPage = loc.pathname === '/wishlist';
   const more = useRef(null);
   useEffect(() => { setShopSel(focusShop); }, [focusShop]);
   // back from a product: the list is where it was
@@ -115,14 +159,14 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const [pMin, pMax] = price.map((x) => (x === '' ? null : Number(x)));
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const out = items.filter((i) => (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
+    const out = items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
       && (pMin === null || i.price >= pMin) && (pMax === null || i.price <= pMax)
       && (!t || [i.name, i.code, i.country, i.denomination, i.year_series, i.grade, i.serial_no, i.fancy_type, i.governor, many ? shopBy.get(i.shop)?.name : ''].join(' ').toLowerCase().includes(t)));
     if (sort === 'low') out.sort((a, b) => a.price - b.price);
     if (sort === 'high') out.sort((a, b) => b.price - a.price);
     if (sort === 'latest') out.sort((a, b) => Number(b.id) - Number(a.id));
     return out;
-  }, [items, q, cat, sub, sort, inStock, shopSel, pMin, pMax, many, shopBy]);
+  }, [items, q, cat, sub, sort, inStock, shopSel, pMin, pMax, many, shopBy, wishPage, wish.list]);
   const cats = useMemo(() => (shopSel ? [...new Set(items.filter((i) => i.shop === shopSel).map((i) => i.category).filter(Boolean))].sort() : raw?.categories || []), [items, shopSel, raw]);
   const subs = useMemo(() => (cat ? [...new Set(items.filter((i) => i.category === cat && (!shopSel || i.shop === shopSel)).map((i) => i.subcategory).filter(Boolean))].sort() : []), [items, cat, shopSel]);
   const filtersOn = [shopSel && !focusShop, cat, inStock, price[0] !== '' || price[1] !== ''].filter(Boolean).length;
@@ -136,6 +180,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
     io.observe(el);
     return () => io.disconnect();
   }, [shown, list.length]);
+  newLabels = items.length > 0 && items.filter(isNew).length <= items.length / 3;
   const focus = shopSel ? shopBy.get(shopSel) : null;
   const siteName = settings?.branding?.appName || raw?.name || '';
   useEffect(() => { if (raw && !productId) document.title = market ? (focus ? `${focus.name} – ${siteName}` : siteName) : raw.shop.name; }, [raw, productId, market, focus, siteName]);
@@ -144,18 +189,24 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   if (!d.data) return <div className="boot"><Spinner /></div>;
   const pShop = productShop || slug;
   const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, String(window.scrollY)); } catch (e) { /* ignore */ } nav(`/shop/${i.shop}/p/${i.id}`, { state: { fromStore: true } }); };
-  const toggle = (i) => setPicked((m) => { const k = `${i.shop}:${i.id}`; const n = new Map(m); if (n.has(k)) n.delete(k); else n.set(k, i); return n; });
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   const heroShop = market ? focus : raw.shop;
   const cur = (heroShop || shops[0] || {}).currency || '₹';
   const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
+  // the site's own shop (Admin → Home page) answers WhatsApp questions on the home page
+  const siteShop = heroShop || shopBy.get(settings?.site?.homeShop) || shops.find((x) => x.whatsapp) || shops[0] || null;
+  const catCards = !wishPage && !heroShop && !q && !cat && cats.length > 1 ? cats.map((c) => {
+    const inCat = items.filter((i) => i.category === c);
+    const pic = inCat.find((i) => i.photos.length);
+    return { name: c, count: inCat.length, pic };
+  }) : [];
   // home page style (Admin → Home page); ?skin=… tries one without saving
   const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'aurora';
 
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '')}>
-      <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} />
-      <section className="store-hero">
+      <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count} />
+      {heroShop && !wishPage && !home && <section className="store-hero">
         <div className="store-hero-in">
           <div className="hero-text">
             {heroShop ? (
@@ -176,22 +227,25 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               </>
             )}
             <div className="hero-actions">
-              <a href="#products" className="btn hero-btn">Shop now · {heroShop && market ? list.length : items.length} products</a>
               {heroShop?.whatsapp && <a className="btn wa" href={`https://wa.me/${heroShop.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer"><MessageCircle size={17} />WhatsApp</a>}
               {heroShop?.phone && <a className="btn hero-ghost" href={`tel:${heroShop.phone}`}><Phone size={17} />Call</a>}
               {market && !heroShop && <Link className="btn hero-ghost" to="/partner"><Handshake size={17} />Sell with us</Link>}
               {market && heroShop && many && <button className="btn hero-ghost" onClick={() => pickShop('')}><Store size={17} />All partners</button>}
             </div>
           </div>
-          <div className="hero-perks">
-            <div data-t="Checked items"><ShieldCheck size={20} /><span><b>Checked items</b>Clear photos of every piece</span></div>
-            <div data-t="Safe delivery"><Truck size={20} /><span><b>Safe delivery</b>Packed with care</span></div>
-            <div data-t="Pay after invoice"><BadgeCheck size={20} /><span><b>Pay after invoice</b>We confirm first, then you pay</span></div>
-          </div>
         </div>
-      </section>
+      </section>}
 
-      {offerShops.length > 0 && (
+      {wishPage && (
+        <section className="wish-head">
+          <div className="wish-head-in">
+            <h1><Heart size={22} /> Your wishlist</h1>
+            <p className="small t-muted">Saved on this device. {list.length ? `${list.length} product${list.length === 1 ? '' : 's'}.` : 'Tap the heart on any product to save it here.'}</p>
+          </div>
+        </section>
+      )}
+
+      {offerShops.length > 0 && !wishPage && (
         <section className="offer-ribbon" aria-label="Offers">
           <div className="offer-ribbon-in">
             {offerShops.map((x) => (
@@ -203,15 +257,20 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {many && (
-        <section className="partner-strip" aria-label="Partners">
-          <div className="partner-strip-in">
-            <button className={'partner-chip' + (!shopSel ? ' on' : '')} onClick={() => pickShop('')}><span className="shop-logo all"><Store size={20} /></span><span><b>All</b><small>{items.length} products</small></span></button>
-            {shops.map((x) => (
-              <button key={x.slug} className={'partner-chip' + (shopSel === x.slug ? ' on' : '')} onClick={() => pickShop(shopSel === x.slug ? '' : x.slug)} aria-pressed={shopSel === x.slug}>
-                <ShopLogo shop={x} size={40} /><span><b>{x.name}</b><small>{x.products} products</small></span>
-              </button>
-            ))}
+
+      {catCards.length > 0 && (
+        <section className="cat-cards" aria-label="Categories">
+          <div className="cat-cards-in">
+            <h2 className="cat-cards-title">Shop by category</h2>
+            <div className="cat-cards-grid">
+              {catCards.map((c) => (
+                <button key={c.name} className="cat-card" onClick={() => { setCat(c.name); setSub(''); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                  <span className="cat-card-img">{c.pic ? <img src={photoUrl(c.pic.shop, c.pic.photos[0])} alt="" loading="lazy" /> : <Package size={30} />}</span>
+                  <span className="cat-card-name">{c.name}</span>
+                  <span className="cat-card-n">{c.count} item{c.count === 1 ? '' : 's'}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </section>
       )}
@@ -264,11 +323,23 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       <main className="store-main">
         {list.length ? (
           <div className="store-grid">
-            {list.slice(0, shown).map((i) => <ProductCard key={`${i.shop}:${i.id}`} i={i} shop={shopBy.get(i.shop) || {}} showShop={many && !shopSel} cart={cart} picked={picked.has(`${i.shop}:${i.id}`)} onPick={toggle} onOpen={open} onShop={pickShop} />)}
+            {list.slice(0, shown).map((i) => <ProductCard key={`${i.shop}:${i.id}`} i={i} shop={shopBy.get(i.shop) || {}} showShop={many && !shopSel} cart={cart} onOpen={open} onShop={pickShop} />)}
           </div>
-        ) : <div className="store-empty"><Package size={40} /><p>No products found.</p>{!!(q || cat || inStock || filtersOn) && <button className="btn secondary" onClick={clearAll}>Show all products</button>}</div>}
+        ) : <div className="store-empty">{wishPage ? <Heart size={40} /> : <Package size={40} />}<p>{wishPage ? 'Your wishlist is empty.' : 'No products found.'}</p>{wishPage && <Link className="btn" to="/">Browse products</Link>}{!!(q || cat || inStock || filtersOn) && <button className="btn secondary" onClick={clearAll}>Show all products</button>}</div>}
         {shown < list.length && <div ref={more} className="center mt"><button className="btn secondary" onClick={() => setShown(shown + PAGE)}>Show more</button></div>}
       </main>
+
+      {!wishPage && (
+        <section className="store-trust" aria-label="How buying works">
+          <div className="store-trust-in">
+            <div className="hero-perks">
+              <div data-t="Checked items"><ShieldCheck size={20} /><span><b>Checked items</b>Clear photos of every piece</span></div>
+              <div data-t="Safe delivery"><Truck size={20} /><span><b>Safe delivery</b>Packed with care</span></div>
+              <div data-t="Pay after invoice"><BadgeCheck size={20} /><span><b>Pay after invoice</b>We confirm first, then you pay</span></div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <footer className="store-foot">
         <div className="store-foot-in">
@@ -284,16 +355,24 @@ export function Storefront({ slug, productId, productShop, home, market, initial
             </>
           ) : (
             <>
-              <div><b>{siteName}</b><div>{shops.length} partner shop{shops.length === 1 ? '' : 's'} · {items.length} products</div></div>
-              <div className="flex gap wrap"><Link to="/partner"><Handshake size={14} /> Become a partner</Link><Link to="/account">My orders</Link></div>
+              <div><b>{siteName}</b>{settings?.branding?.tagline && <div>{settings.branding.tagline}</div>}</div>
+              <div className="flex gap wrap">
+                {siteShop?.whatsapp && <a href={`https://wa.me/${siteShop.whatsapp}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> WhatsApp support</a>}
+                {siteShop?.phone && <a href={`tel:${siteShop.phone}`}><Phone size={14} /> {siteShop.phone}</a>}
+                <Link to="/partner"><Handshake size={14} /> Become a partner</Link><Link to="/account">My orders</Link>
+              </div>
             </>
           )}
+        </div>
+        <div className="store-foot-links">
+          <Link to="/help"><HelpCircle size={14} /> Help &amp; support</Link>
+          <Link to="/terms"><FileText size={14} /> Terms &amp; Conditions</Link>
+          <Link to="/wishlist"><Heart size={14} /> Wishlist</Link>
         </div>
       </footer>
 
       {!productId && <FestivalOffer />}
-      {picked.size > 0 ? <PickBar cart={cart} picked={picked} cur={cur} clear={() => setPicked(new Map())} />
-        : cart.count > 0 && !productId && <CartFloat cart={cart} cur={cur} link={cartLink} />}
+      {cart.count > 0 && !productId && <CartFloat cart={cart} cur={cur} link={cartLink} />}
 
       {productId && <ProductView key={`${pShop}:${productId}`} slug={pShop} shop={shopBy.get(pShop) || (market ? null : raw.shop)} id={productId} items={list.some((x) => String(x.id) === String(productId) && x.shop === pShop) ? list : items}
         cart={cart} cartLink={cartLink} market={market}
@@ -312,18 +391,17 @@ export function ShopLogo({ shop, size = 40 }) {
     : <span className="shop-logo letters" style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${hue} 55% 45%)` }} aria-hidden="true">{letters}</span>;
 }
 
-function StoreHeader({ market, shop, base, count, cartLink, q, setQ }) {
+function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCount = 0 }) {
   const { me, settings } = useApp();
-  const account = !me?.user ? <Link to="/login" className="store-login"><LogIn size={17} /><span>Login</span></Link>
-    : me.business ? <Link to="/" className="store-login"><LayoutDashboard size={17} /><span>Dashboard</span></Link>
-      : <Link to="/account" className="store-login"><User size={17} /><span>My account</span></Link>;
+  const account = !me?.user ? <Link to="/login" className="store-login" aria-label="Login"><LogIn size={17} /><span>Login</span></Link>
+    : me.business ? <Link to="/" className="store-login" aria-label="Dashboard"><LayoutDashboard size={17} /><span>Dashboard</span></Link>
+      : <Link to="/account" className="store-login" aria-label="My account"><User size={17} /><span>My account</span></Link>;
   return (
     <header className="store-top">
       <div className="store-util">
         <div className="store-util-in">
           <span className="store-util-msg">{settings?.branding?.tagline || ''}</span>
-          <Link to="/help"><HelpCircle size={14} />Help</Link>
-          <Link to="/terms"><FileText size={14} />T&amp;C</Link>
+          {wa && <a className="store-util-wa" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer"><MessageCircle size={14} />WhatsApp us</a>}
         </div>
       </div>
       <div className="store-top-in">
@@ -333,8 +411,9 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ }) {
         </Link>
         {setQ && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} onChange={(e) => { setQ(e.target.value); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }} placeholder="Search notes, coins, year, serial…" aria-label="Search products" /></div>}
         <nav className="store-nav">
-          {market && !me?.business && <Link to="/partner" className="store-login sell"><Handshake size={17} /><span>Sell with us</span></Link>}
+          {market && !me?.business && <Link to="/partner" className="store-login sell" title="Sell your notes & coins on this site" aria-label="Sell with us"><Handshake size={17} /><span className="sell-long">Sell with us</span><span className="sell-short">Sell</span></Link>}
           {account}
+          <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title="Wishlist"><Heart size={20} />{wishCount > 0 && <span className="cart-count">{wishCount}</span>}</Link>
           <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} />{count > 0 && <span className="cart-count">{count}</span>}</Link>
         </nav>
       </div>
@@ -342,11 +421,11 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ }) {
   );
 }
 
-function ProductCard({ i, shop, showShop, cart, picked, onPick, onOpen, onShop }) {
+function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
   const toast = useToast();
   const meta = [i.grade, i.year_series].filter(Boolean).join(' · ');
   return (
-    <article className={'p-card' + (picked ? ' picked' : '') + (i.inStock ? '' : ' soldout')}>
+    <article className={'p-card' + (i.inStock ? '' : ' soldout')}>
       <button type="button" className="p-img" onClick={() => onOpen(i)} aria-label={`Open ${i.name}`}>
         {i.photos.length ? (
           <>
@@ -357,18 +436,15 @@ function ProductCard({ i, shop, showShop, cart, picked, onPick, onOpen, onShop }
         {!i.inStock && <span className="p-tag red">Sold out</span>}
         {i.inStock && i.off > 0 && <span className="p-tag off">{i.off}% OFF</span>}
         {i.fancy_type && i.inStock && <span className="p-tag gold">{i.fancy_type}</span>}
-        {i.photos.length > 1 && <span className="p-count">{i.photos.length} photos</span>}
+        {i.photos.length > 1 && <span className="p-count">{i.photos.length === 2 ? 'Front & back' : `${i.photos.length} photos`}</span>}
       </button>
-      {i.inStock && (
-        <button type="button" className={'pick' + (picked ? ' on' : '')} aria-pressed={picked} aria-label={`${picked ? 'Unselect' : 'Select'} ${i.name}`} onClick={() => onPick(i)}>
-          {picked ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}
-        </button>
-      )}
+      <WishButton i={i} />
       <div className="p-body">
         {showShop && <button type="button" className="p-shop" onClick={() => onShop(i.shop)} title={`More from ${shop.name}`}><ShopLogo shop={shop} size={20} /><span>{shop.name}</span></button>}
         {i.category && <span className="p-cat">{i.subcategory ? `${i.category} › ${i.subcategory}` : i.category}</span>}
         <button type="button" className="p-name" onClick={() => onOpen(i)}>{i.name}</button>
         {meta && <span className="p-meta">{meta}</span>}
+        {labelsFor(i).length > 0 && <span className="p-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</span>}
         <div className="p-foot">
           <Price i={i} cur={shop.currency} />
           {i.inStock && <button className="p-add" aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); toast('Added to cart', 'ok'); }}><ShoppingCart size={16} /><span>Add</span></button>}
@@ -378,23 +454,6 @@ function ProductCard({ i, shop, showShop, cart, picked, onPick, onOpen, onShop }
   );
 }
 
-function PickBar({ cart, picked, cur, clear }) {
-  const nav = useNavigate();
-  const toast = useToast();
-  const list = [...picked.values()];
-  const shopsPicked = [...new Set(list.map((i) => i.shop))];
-  const addAll = () => { for (const i of list) if (!cart.has(i)) cart.add(i); clear(); };
-  return (
-    <div className="store-bar pick-bar">
-      <div className="store-bar-in">
-        <div className="grow"><b>{list.length} selected</b><div className="small">{money(list.reduce((s, i) => s + i.price, 0), cur)}{shopsPicked.length > 1 ? ` · ${shopsPicked.length} shops` : ''}</div></div>
-        <button className="btn ghost small" onClick={clear} aria-label="Clear selection"><X size={16} /></button>
-        <button className="btn secondary" onClick={() => { addAll(); toast(`${list.length} added to cart`, 'ok'); }}><ShoppingCart size={17} />Add</button>
-        <button className="btn" onClick={() => { addAll(); nav(shopsPicked.length === 1 && cart.carts.every((c) => c.slug === shopsPicked[0]) ? `/shop/${shopsPicked[0]}/cart` : '/cart'); }}>Buy all</button>
-      </div>
-    </div>
-  );
-}
 function CartFloat({ cart, cur, link }) {
   return (
     <Link to={link} className="cart-float">
@@ -495,6 +554,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
               <Price i={i} cur={shop.currency} big />
               {i.inStock ? <span className="pv-stock in"><Check size={14} /> In stock{i.stock > 1 ? ` · ${i.stock} available` : ''}</span> : <span className="pv-stock out">Sold out</span>}
             </div>
+            {labelsFor(i).length > 0 && <div className="p-labels pv-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</div>}
             {specs.length > 0 && <dl className="pv-specs">{specs.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
             {i.description && <p className="pv-desc">{i.description}</p>}
             {i.inStock && (
@@ -508,6 +568,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
             )}
             <div className="pv-links">
               {shop.whatsapp && <a className="btn wa small" href={`https://wa.me/${shop.whatsapp}?text=${encodeURIComponent(`Namaste, I am interested in ${i.name} (${i.code})\n${url}`)}`} target="_blank" rel="noreferrer"><MessageCircle size={16} />Ask on WhatsApp</a>}
+              <WishButton i={i} className="btn ghost small pv-wish" size={16} label />
               <button className="btn ghost small" onClick={shareIt}><Share2 size={16} />Share</button>
               <button className="btn ghost small" onClick={async () => { await copyText(url); toast('Link copied', 'ok'); }}><Copy size={16} />Copy link</button>
             </div>
@@ -573,7 +634,12 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
         ))}
       </div>
       <span className="pb-zoom"><ZoomIn size={15} />{n > 1 ? ` ${at + 1}/${n}` : ''}</span>
-      {n === 2 && <span className="pb-side">{at ? 'Back' : 'Front'}</span>}
+      {n === 2 && (
+        <div className="pb-side-seg" role="group" aria-label="Side">
+          <button className={at === 0 ? 'on' : ''} aria-pressed={at === 0} onClick={() => go(0)}>Front</button>
+          <button className={at === 1 ? 'on' : ''} aria-pressed={at === 1} onClick={() => go(1)}>Back</button>
+        </div>
+      )}
       {n > 1 && (
         <>
           <button className="pb-nav left" onClick={() => go(at - 1)} aria-label="Previous photo"><ChevronLeft size={22} /></button>
@@ -594,8 +660,16 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
 
 function Lightbox({ slug, photos, at, name, onClose }) {
   const [k, setK] = useState(at);
+  const [big, setBig] = useState(null); // zoomed in: where it was tapped (0–1)
+  const pane = useRef(null);
   const touch = useRef(null);
   const n = photos.length;
+  useEffect(() => { setBig(null); }, [k]);
+  useEffect(() => {
+    const el = pane.current;
+    if (!big || !el) return;
+    requestAnimationFrame(() => { el.scrollLeft = big.x * el.scrollWidth - el.clientWidth / 2; el.scrollTop = big.y * el.scrollHeight - el.clientHeight / 2; });
+  }, [big]);
   useEffect(() => {
     const on = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
@@ -608,8 +682,16 @@ function Lightbox({ slug, photos, at, name, onClose }) {
   return (
     <div className="lightbox" onClick={(e) => { e.stopPropagation(); onClose(); }}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
-      onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60 && n > 1) setK((x) => (x + (dx < 0 ? 1 : -1) + n) % n); }}>
-      <img src={photoUrl(slug, photos[k], true)} alt={`${name} – photo ${k + 1}`} onClick={(e) => e.stopPropagation()} />
+      onTouchEnd={(e) => { if (big) return; const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60 && n > 1) setK((x) => (x + (dx < 0 ? 1 : -1) + n) % n); }}>
+      {big ? (
+        <div className="lb-pane" ref={pane} onClick={(e) => { e.stopPropagation(); setBig(null); }}>
+          <img className="lb-big" src={photoUrl(slug, photos[k], true)} alt={`${name} – photo ${k + 1}, zoomed in`} draggable={false} />
+        </div>
+      ) : (
+        <img src={photoUrl(slug, photos[k], true)} alt={`${name} – photo ${k + 1}`} title="Tap to zoom in"
+          onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setBig({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); }} />
+      )}
+      <span className="lb-hint">{big ? 'Tap to zoom out' : 'Tap the photo to zoom in'}</span>
       <button className="lb-close" onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Close"><X size={26} /></button>
       {n > 1 && (
         <>

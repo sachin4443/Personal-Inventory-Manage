@@ -57,19 +57,22 @@ async function addItem(c, browser, name, price, cat, bg) {
   const page = await ctx.newPage(); watch(page, 'phone');
   const shot = async (n, p = page) => { await p.waitForTimeout(400); await p.screenshot({ path: `${OUT}/market-${n}.png` }); };
   await page.goto(srv.base + '/');
-  await page.waitForSelector('.partner-chip');
-  const chips = await page.locator('.partner-chip b').allTextContents();
-  if (chips.join('|') !== 'All|369numis|Ravi Numismatics') errors.push('partner chips: ' + chips.join('|'));
+  await page.waitForSelector('.store-grid .p-card');
+  if (await page.locator('.partner-strip').count()) errors.push('partner tabs still on the home page');
   if (await page.locator('.p-card').count() !== 6) errors.push('products on home: ' + await page.locator('.p-card').count());
   if (!(await page.locator('.p-shop', { hasText: 'Ravi Numismatics' }).count())) errors.push('no shop name on cards');
   await shot('01-home');
   // one partner
-  await page.locator('.partner-chip', { hasText: 'Ravi Numismatics' }).click();
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.locator('.store-filters select').selectOption({ label: 'Ravi Numismatics' });
+  await page.getByRole('button', { name: /^Show \d+/ }).click();
   await page.waitForTimeout(200);
   if (await page.locator('.p-card').count() !== 3) errors.push('partner filter: ' + await page.locator('.p-card').count());
   if (!(await page.locator('.hero-shop h1', { hasText: 'Ravi Numismatics' }).count())) errors.push('partner hero missing');
   await shot('02-partner');
-  await page.locator('.partner-chip', { hasText: 'All' }).click();
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await page.getByRole('button', { name: /^Show \d+/ }).click();
   // price filter
   await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByRole('button', { name: '₹500 – 2,000' }).click();
@@ -89,7 +92,7 @@ async function addItem(c, browser, name, price, cat, bg) {
   if (!/Ravi Numismatics/.test(await page.locator('.pv-seller').innerText())) errors.push('sold by');
   await shot('04-product');
   await page.getByRole('button', { name: 'Back to all products' }).click();
-  await page.waitForSelector('.partner-strip');
+  await page.waitForSelector('.store-grid .p-card');
   if (new URL(page.url()).pathname !== '/') errors.push('back went to ' + page.url());
   await page.locator('.cart-float').click();
   await page.waitForSelector('.cart-shop');
@@ -104,7 +107,7 @@ async function addItem(c, browser, name, price, cat, bg) {
   await page.goto(`${srv.base}/shop/${ravi.slug}/p/${it.id}`);
   await page.waitForSelector('.pv-seller');
   await page.getByRole('button', { name: 'Back to all products' }).click();
-  await page.waitForSelector('.partner-strip');
+  await page.waitForSelector('.store-grid .p-card');
   if (new URL(page.url()).pathname !== '/') errors.push('product link close went to ' + page.url());
   // shop link: that partner only
   await page.goto(`${srv.base}/shop/${ravi.slug}`);
@@ -167,7 +170,7 @@ async function addItem(c, browser, name, price, cat, bg) {
   const dctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 2 });
   const dp = await dctx.newPage(); watch(dp, 'desktop');
   await dp.goto(srv.base + '/');
-  await dp.waitForSelector('.partner-chip');
+  await dp.waitForSelector('.store-grid .p-card');
   await shot('14-home-desktop', dp);
   // horizontal overflow check on the phone
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

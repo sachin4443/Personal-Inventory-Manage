@@ -236,11 +236,11 @@ exports.SECTIONS = [
           <li>Price, details, <b>Add to cart</b> / <b>Buy now</b>, WhatsApp, share. Neeche "You may also like".</li>
           <li>Peeche (←) dabane par poori shop. Computer par ← → tir se agla / pichhla product.</li>
         </ul>`)}
-      ${two(img, 'more-products', 'Kai products select karke ek saath order', `
+      ${two(img, 'more-products', 'Kai products cart mein, aur ♡ wishlist', `
         <h3>Kai products ek saath</h3>
         <ul>
-          <li>Har product ki photo par <b>gol (+) button</b> dabakar <b>kai products select</b> karein.</li>
-          <li>Neeche nili patti: <b>Add</b> (cart mein) ya <b>Buy all</b> (seedha cart).</li>
+          <li>Har product ke neeche <b>cart button</b> se jitne chahein utne products cart mein daaliye, phir neeche ki patti se <b>cart</b> kholkar ek saath order.</li>
+          <li>Photo par <b>♡</b> dabane se product <b>wishlist</b> mein (isi phone/browser mein) save hota hai; upar ♡ se wishlist khulti hai.</li>
         </ul>`)}
       <div class="pics">${img('cart-login', 'Checkout: account + order ek hi form mein')}${img('checkout', 'Dobara order: details pehle se bhari')}</div>
       <ol>
@@ -582,6 +582,8 @@ exports.SECTIONS = [
           <li><b>Logo aur naam</b> – naya logo daalte hi icon aur favicon apne aap.</li>
           <li><b>Sign-in screen</b> – login screen ka wallpaper (built-in notes &amp; coins wali photo, ya apni photo upload), <b>Glass fill</b>, <b>Glass blur</b> aur <b>Darken wallpaper</b> sliders. Bagal mein phone jaisa live preview badalta rehta hai; <b>Save</b> ke baad sabko dikhta hai.</li>
           <li><b>Theme</b> – rang.</li>
+          <li><b>Theme → 369Numis Signature</b>: royal pearl white page (#FDFBF7), deep royal navy header aur buttons (#10243A), champagne gold sirf patli lines, chune hue icon aur premium tag par (#C6A45C). Saath ka home page style: <b>Signature</b>. Iska dark mode gehra navy hai, gold buttons ke saath.</li>
+          <li><b>Online shop (home page)</b>: upar sirf chhota logo, search, ♡ wishlist, cart aur login/account; tagline wali patti mein <b>WhatsApp us</b>. Bada naam, "Shop now" button, partner tabs aur product photo par "+" hata diye; partner chunna ho to <b>Filters → Partner</b>. Product count sirf ek jagah (Filters ke paas). Ek se zyada category ho to <b>Shop by category</b> cards (har card par asli product ki photo aur ginti). Product card par ♡ (wishlist), aur sirf asli data se label: <b>Only 1 available</b> (stock 1) aur <b>New arrival</b> (pichhle 7 din mein jude; agar zyaadatar products naye hain to ye label nahi aata). Product page par <b>Front / Back</b> button, aur photo par tap karke <b>zoom</b> (phir tap karke zoom out). Neeche "Checked items / Safe delivery / Pay after invoice" wali patti, aur footer mein <b>Help &amp; support</b>, <b>Terms &amp; Conditions</b>, <b>Wishlist</b>, WhatsApp support. <b>Wishlist</b> isi phone/browser mein save hoti hai (account mein nahi), <code>/wishlist</code> par dikhti hai.</li>
           <li><b>Theme → 369Numis Black &amp; Gold</b>: light mode mein safed page, kaala header aur side menu (gold icons), kaale main buttons, gold premium buttons; dark mode mein poora kaala (obsidian) page, charcoal cards aur gold buttons (kaale text ke saath). Saath ka home page style: <b>Black &amp; Gold</b> (Admin → Home page).</li>
           <li><b>Android app 3.2.0</b>: app ka icon naya 369 NUMIS coin logo hai, aur app khulte waqt kaali screen par yahi logo aur gold mein "KEEP YESTERDAY ALIVE" dikhta hai.</li>
           <li><b>Theme → 369Numis Royal Luxury</b>: pearl-white page, midnight navy header aur buttons, champagne gold sirf khaas jagah (premium tag, chune hue icon). Badi headings Cormorant Garamond (serif) mein, baaki sab Inter mein. <b>369Numis Royal Heritage</b>: navy header, heritage gold main buttons (navy text), antique ivory page; iska dark mode alag se bana hai (gehra navy, gold accent). <b>Professional Blue</b>: saaf neela aur safed, bilkul gold nahi. Teeno ka light aur dark mode, phone aur computer par har page par ek jaisa lagta hai. Saath ke home page style: <b>Royal Luxury</b>, <b>Royal Heritage</b>, <b>Professional Blue</b> (Admin → Home page). Page khulte hi chuna hua theme aata hai, pehle doosra rang nahi chamakta.</li>
