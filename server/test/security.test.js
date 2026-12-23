@@ -86,3 +86,16 @@ test('Android app: download page info and the APK download', async () => {
   assert.equal(buf.subarray(0, 2).toString(), 'PK', 'an APK (zip) file');
   assert.equal((await fetch(srv.base + '/app', { headers: { 'X-Forwarded-Proto': 'https' } })).status, 200, 'the /app page');
 });
+
+test('integrity still matches when a file was changed on the server (Windows line endings): no white page', async () => {
+  const pub = path.join(__dirname, '..', 'public');
+  const f = path.join(pub, 'theme-boot.js');
+  const orig = fs.readFileSync(f);
+  try {
+    fs.writeFileSync(f, orig.toString('utf8').replace(/\r?\n/g, '\r\n')); // what git on Windows does
+    const html = await (await fetch(srv.base + '/', { headers: { 'X-Forwarded-Proto': 'https' } })).text();
+    const tag = /<script src="\/theme-boot\.js"[^>]*>/.exec(html)[0];
+    const want = 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(f)).digest('base64');
+    assert.ok(tag.includes(`integrity="${want}"`), 'hash of the file as it is now');
+  } finally { fs.writeFileSync(f, orig); }
+});

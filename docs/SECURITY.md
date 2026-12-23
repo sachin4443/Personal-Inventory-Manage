@@ -25,3 +25,10 @@ role checks (owner / manager / staff / viewer, site admin) on every route and pe
 1. Run `install-server.bat` (it rewrites `web.config` and turns off the ARR header).
 2. Scan again with OWASP ZAP against `https://369numis.shop` and `http://369numis.shop`.
 3. If IIS is older than version 10 / Windows Server 2016, the `Server` header can only be removed with UrlScan or a newer Windows; everything else works on any version.
+
+## Fix after the first deployment (white page with only the logo)
+
+`git pull` on Windows changed the line endings of the built website files (LF → CRLF). Their SRI hashes, made at
+build time, then no longer matched, so the browser refused every script and stylesheet and only the logo of the
+loading screen showed. Now the server writes the hashes from the files exactly as they are on the server (kept until
+a file changes), and `.gitattributes` tells git not to change `server/public` and the APK. `security.test.js` checks this.

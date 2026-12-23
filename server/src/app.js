@@ -185,7 +185,7 @@ function createApp(cfg) {
     if (!fs.existsSync(indexFile)) { res.status(503).type('text').send('The web app has not been built. Run: npm run build (in web/).'); return; }
     const s = await settings.all();
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    let html = fs.readFileSync(indexFile, 'utf8');
+    let html = withIntegrity(cfg, fs.readFileSync(indexFile, 'utf8'));
     // every page gets a link preview (WhatsApp, Facebook…): a product, a shop, or else the site's name, tagline and logo
     const og = (await shopMeta(req.path, s, cfg).catch(() => null)) || {
       type: 'website', title: s.branding.appName, url: cfg.publicUrl + req.path,
@@ -256,6 +256,24 @@ async function shopMeta(p, s, cfg) {
 }
 
 const sendFile = (res, p) => new Promise((resolve, reject) => res.sendFile(p, (err) => (err ? reject(err) : resolve())));
+
+/** Subresource Integrity from the files exactly as they are on this server: a checkout that changed line endings
+    (git on Windows turns LF into CRLF) would otherwise no longer match the hashes made at build time, and the browser
+    would refuse every script and stylesheet (white page). Hashes are kept until the file changes. */
+const sriCache = new Map();
+function withIntegrity(cfg, html) {
+  return html.replace(/<(script|link)\b[^>]*>/g, (tag) => {
+    const m = /\s(?:src|href)="(\/[^"?#]+\.(?:js|css))"/.exec(tag);
+    if (!m) return tag;
+    const file = path.join(cfg.publicDir, m[1]);
+    let st; try { st = fs.statSync(file); } catch { return tag.replace(/\sintegrity="[^"]*"/, ''); }
+    const key = file + ':' + st.mtimeMs + ':' + st.size;
+    let h = sriCache.get(key);
+    if (!h) { h = 'sha384-' + require('crypto').createHash('sha384').update(fs.readFileSync(file)).digest('base64'); sriCache.set(key, h); }
+    const t = tag.replace(/\sintegrity="[^"]*"/, '');
+    return t.replace(/\s*\/?>$/, ` integrity="${h}"${/crossorigin/.test(t) ? '' : ' crossorigin'}>`);
+  });
+}
 
 function newestDistApk() {
   const dir = path.join(__dirname, '..', '..', 'dist'); // the project's dist folder (development / tests)

@@ -1,3 +1,7 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+# built website files and the app are sent exactly as built (their integrity hashes must match byte for byte)
+server/public/** -text
+dist/** binary
+*.apk binary
