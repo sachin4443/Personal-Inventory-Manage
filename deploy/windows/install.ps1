@@ -306,6 +306,13 @@ Write-WebConfig $hasCert
 
 if (-not (Test-Path "IIS:\AppPools\$SiteName")) { New-WebAppPool -Name $SiteName | Out-Null }
 Set-ItemProperty "IIS:\AppPools\$SiteName" -Name managedRuntimeVersion -Value ''
+# keep the site warm: IIS normally stops an idle site after 20 minutes, and the first visitor after that waits for it to start
+try {
+  Set-ItemProperty "IIS:\AppPools\$SiteName" -Name startMode -Value 'AlwaysRunning'
+  Set-ItemProperty "IIS:\AppPools\$SiteName" -Name processModel.idleTimeout -Value ([TimeSpan]::Zero)
+  Set-ItemProperty "IIS:\AppPools\$SiteName" -Name recycling.periodicRestart.time -Value ([TimeSpan]::Zero)
+  Ok "IIS app pool kept running (no idle stop)"
+} catch { Warn "Could not set the IIS app pool to always running: $($_.Exception.Message)" }
 $site = Get-Website | Where-Object { $_.Name -eq $SiteName }
 if (-not $site) {
   $site = Get-Website | Where-Object { $b = $_.bindings.Collection | ForEach-Object { $_.bindingInformation }; @($Domain) + $OldDomains | Where-Object { $b -like "*:$_" } } | Select-Object -First 1

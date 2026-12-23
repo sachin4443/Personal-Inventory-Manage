@@ -10,7 +10,7 @@ types.setTypeParser(1082, (v) => v); // date → 'YYYY-MM-DD' string
 let pool = null;
 
 function init(dbCfg) {
-  pool = new Pool({ ...dbCfg, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000 });
+  pool = new Pool({ ...dbCfg, idleTimeoutMillis: 300000, connectionTimeoutMillis: 10000 });
   pool.on('error', (e) => console.error('[db] idle client error', e.message));
   return pool;
 }

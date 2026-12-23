@@ -120,11 +120,16 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => { setMe(null); setBusiness(null); });
-    (async () => {
-      try { await loadSettings(); } catch (e) { /* offline: show login */ }
-      try { await refreshMe(); } catch (e) { /* signed out */ }
-      setReady(true);
-    })();
+    // the server puts the public settings into the page: use them at once and ask who is signed in straight away
+    // (before: settings, then /auth/me – two round trips one after the other)
+    let inline = null;
+    try { const el = document.getElementById('sh-settings'); if (el) inline = JSON.parse(el.textContent); } catch (e) { /* old page */ }
+    if (inline) setSettings(inline);
+    const s = inline ? Promise.resolve(inline) : loadSettings().catch(() => null); // offline: show login
+    const m = refreshMe().catch(() => null); // signed out
+    Promise.all([s, m]).then(() => setReady(true));
+    // the page may come from the offline copy: refresh the settings quietly
+    if (inline && navigator.onLine !== false) setTimeout(() => { loadSettings().catch(() => {}); }, 4000);
   }, [loadSettings, refreshMe]);
 
   // theme follows admin theme + user's light/dark choice

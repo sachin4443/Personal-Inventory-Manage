@@ -1844,7 +1844,7 @@ a.contact-way:hover { border-color: var(--accent); }
 .rb-trust-in span { color: var(--muted); line-height: 1.3; }
 .rb-trust-in b { color: var(--text); }
 @media (max-width: 600px) { .rb-trust-in { grid-template-columns: 1fr 1fr; } .rb-trust-in span { font-size: 11.5px; } }
-.rb-rail, .rb-coll, .rb-fancy, .rb-corner { padding: 12px 0 4px; }
+.rb-rail, .rb-coll, .rb-corner { padding: 12px 0 4px; }
 .rb-rail-row { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; scroll-snap-type: x proximity; }
 .rb-rail-row::-webkit-scrollbar { display: none; }
 .rb-tile { flex: 0 0 auto; width: 128px; display: flex; flex-direction: column; gap: 4px; text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 6px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; scroll-snap-align: start; }
@@ -1859,8 +1859,6 @@ a.contact-way:hover { border-color: var(--accent); }
 .rb-coll-pic img { width: 100%; height: 100%; object-fit: cover; }
 .rb-coll-txt b { display: block; font-size: 13px; }
 .rb-coll-txt small { color: var(--muted); font-size: 11.5px; }
-.rb-fancy-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.rb-fancy-row em { font-style: normal; opacity: .7; margin-left: 4px; font-size: 11.5px; }
 .rb-active { padding: 10px 0 0; }
 .rb-active .rb-sec-in { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
 .rb-corner-card { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-decoration: none; }
@@ -1888,7 +1886,7 @@ html.in-app .cat-ico { width: 62px; } html.in-app .cat-ico-pic { width: 50px; he
 html.in-app .rb-tile { width: 118px; } html.in-app .rb-tile-img { height: 80px; }
 html.in-app .rb-tile-name { font-size: 11.5px; } html.in-app .rb-tile-price { font-size: 12.5px; }
 html.in-app .rb-coll-grid { grid-template-columns: 1fr 1fr; gap: 8px; } html.in-app .rb-coll-pic { width: 42px; height: 42px; } html.in-app .rb-coll-txt b { font-size: 12.5px; }
-html.in-app .rb-rail, html.in-app .rb-coll, html.in-app .rb-fancy, html.in-app .rb-corner { padding-top: 10px; }
+html.in-app .rb-rail, html.in-app .rb-coll, html.in-app .rb-corner { padding-top: 10px; }
 /* product name on the card is a real link (search engines follow it) */
 a.p-name { text-decoration: none; }
 a.rb-coll-card { text-decoration: none; }
@@ -1908,3 +1906,6 @@ a.rb-coll-card { text-decoration: none; }
 .seo-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .seo-row > div { flex: 1; min-width: 0; } .seo-row a { word-break: break-all; }
 .seo-url { font-size: 12px; color: var(--muted); word-break: break-all; }
+/* Home (dashboard): shimmer in place of numbers while they load */
+.dash-sk { display: inline-block; width: 64px; height: 1em; vertical-align: middle; border-radius: 6px; }
+.dash-sk-cards { margin-top: 16px; } .dash-sk-cards .skeleton { height: 160px; border-radius: 16px; }

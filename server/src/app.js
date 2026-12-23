@@ -237,6 +237,12 @@ function createApp(cfg) {
       const pr = settings.THEME_PRESETS[s.theme.preset];
       html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''}${pr && pr.darkOnly ? ' data-theme="dark" data-dark-only="1"' : ''} data-glass="${s.theme.glass && !(pr && pr.looks) ? 1 : 0}">`);
     }
+    // the public settings ride along with the page, so the app can draw at once instead of waiting for /api/settings/public
+    // (type="application/json" is data, not a script: the Content Security Policy is not touched)
+    {
+      const boot = JSON.stringify({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg) }).replace(/</g, '\\u003c');
+      html = html.replace('</head>', () => `<script type="application/json" id="sh-settings">${boot}</script></head>`); // a function: a "$" in the settings is not a pattern
+    }
     html = html
       .replace(/__APP_NAME__/g, esc(s.branding.appName))
       .replace(/__THEME_COLOR__/g, esc(s.theme.primary))

@@ -42,6 +42,26 @@ async function layout(title, bodyHtml) {
   </table></td></tr></table></body></html>`;
 }
 
+/* One open connection to the mail server, used again for the next email: a new connection, TLS and login for every
+   email cost 1–3 seconds with Gmail, which is what people waited for after "Send code". A connection unused for a
+   while is closed by the mail server and opened again on the next email; new SMTP settings get a new one. */
+const pools = new Map();
+const keyOf = (s) => [s.host, s.port, !!s.secure, s.user, String(s.pass || '').length, require('crypto').createHash('sha256').update(String(s.pass || '')).digest('hex').slice(0, 12)].join('|');
+function transportFor(s, oneOff) {
+  const opts = { host: s.host, port: s.port, secure: s.secure, auth: { user: s.user, pass: String(s.pass).replace(/\s+/g, '') },
+    connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 };
+  if (oneOff) return nodemailer.createTransport(opts); // "Send test email" with settings not saved yet
+  const k = keyOf(s);
+  let t = pools.get(k);
+  if (!t) {
+    for (const [old, tr] of pools) { try { tr.close(); } catch (e) { /* ignore */ } pools.delete(old); } // the settings changed
+    t = nodemailer.createTransport({ ...opts, pool: true, maxConnections: 2, maxMessages: 100 });
+    pools.set(k, t);
+  }
+  return t;
+}
+function dropTransport(s) { const k = keyOf(s); const t = pools.get(k); if (t) { try { t.close(); } catch (e) { /* ignore */ } pools.delete(k); } }
+
 async function send({ to, subject, html, text, smtpOverride, attachments }) {
   if (cfg.mailTransport === 'memory') {
     outbox.push({ to, subject, html, text, attachments, at: new Date() });
@@ -49,15 +69,17 @@ async function send({ to, subject, html, text, smtpOverride, attachments }) {
   }
   const s = smtpOverride || await smtpConfig();
   if (!s.host || !s.user || !s.pass) throw new AppError(503, 'MAIL_NOT_CONFIGURED', 'Email (SMTP) is not set up yet. The admin can add it in Admin → Email (SMTP).');
-  const transport = nodemailer.createTransport({
-    host: s.host, port: s.port, secure: s.secure, auth: { user: s.user, pass: String(s.pass).replace(/\s+/g, '') },
-    connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000
-  });
+  const transport = transportFor(s, !!smtpOverride);
   const brand = (await settings.get('branding')).appName;
   const fromAddr = s.from || s.user;
+  const t0 = Date.now();
   try {
-    return await transport.sendMail({ from: { name: s.fromName || brand, address: fromAddr }, to, subject, html, text, attachments });
+    const r = await transport.sendMail({ from: { name: s.fromName || brand, address: fromAddr }, to, subject, html, text, attachments });
+    const ms = Date.now() - t0;
+    if (ms > 1500) console.log(`[mail] sent in ${ms} ms`);
+    return r;
   } catch (e) {
+    dropTransport(s);
     console.error('[mail] send failed:', e.message);
     throw new AppError(502, 'MAIL_FAILED', 'The email could not be sent. Please check the SMTP settings. (' + String(e.message).slice(0, 160) + ')');
   }

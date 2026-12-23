@@ -58,11 +58,14 @@ module.exports = function authRoutes(cfg) {
   }
 
   async function me(userId) {
-    const u = await db.one('SELECT id, email, username, avatar_version, name, phone, address, is_admin, (is_admin OR ai_enabled) AS ai, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, (pin_hash IS NOT NULL AND pin_len < 6) AS pin_upgrade, created_at FROM users WHERE id = $1', [userId]);
-    const businesses = await biz.membershipsOf(userId);
+    // four independent look-ups at the same time (they were one after the other)
+    const [u, businesses, devices, partner] = await Promise.all([
+      db.one('SELECT id, email, username, avatar_version, name, phone, address, is_admin, (is_admin OR ai_enabled) AS ai, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, (pin_hash IS NOT NULL AND pin_len < 6) AS pin_upgrade, created_at FROM users WHERE id = $1', [userId]),
+      biz.membershipsOf(userId),
+      db.many('SELECT id, kind, name, created_at, last_used_at FROM auth_devices WHERE user_id = $1 ORDER BY id', [userId]),
+      partners.mine(userId)
+    ]);
     const current = businesses.find((b) => b.id === u.current_business_id) || businesses[0] || null;
-    const devices = await db.many('SELECT id, kind, name, created_at, last_used_at FROM auth_devices WHERE user_id = $1 ORDER BY id', [userId]);
-    const partner = await partners.mine(userId);
     u.avatar_url = u.avatar_version ? `/api/auth/avatar/${u.id}?v=${u.avatar_version}` : null;
     return { user: u, businesses, business: current, role: current ? current.role : null, devices, partner };
   }

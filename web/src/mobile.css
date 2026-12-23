@@ -1,0 +1,66 @@
+/* Phones (320–430 px, rules up to 767 px): shop header, product cards, fast scroll and Back to top.
+   Desktop keeps its layout: everything that changes the layout sits inside a phone media query. */
+
+/* ---------- parts only phones see ---------- */
+.foot-look { display: none; }
+.p-meta-short { display: none; }
+.p-add .add-long { display: none; }
+.fs-track, .to-top { display: none; }
+
+/* the one badge on a card always sits top-left on the photo */
+.p-tag.one-badge { top: 8px; bottom: auto; left: 8px; max-width: calc(100% - 56px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-tag.one, .p-tag.new { background: rgba(255, 255, 255, .94); color: #1F2A24; border: 1px solid rgba(0, 0, 0, .08); }
+.p-tag.new { color: #0E4A38; }
+
+@media (max-width: 767px) {
+  /* 1. top gap: no separate row for the theme switcher – it is in the footer; the header starts right under the status bar */
+  html .store .store-util { display: none !important; }
+  .store .store-top { margin-top: 0; padding-top: env(safe-area-inset-top); }
+  .store .store-top-in { padding-top: 6px; padding-bottom: 6px; }
+  .store-foot .foot-look { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--g-line, var(--border)); font-size: 12.5px; color: var(--g-muted, var(--muted)); }
+  .store-foot .foot-look .look-pick { margin: 0; }
+}
+/* the smallest phones: the word mark fits next to the logo */
+@media (max-width: 359px) {
+  :root:not(.zz):not(.zy):not(.zx) .store.store .brand-word b { font-size: 21px; }
+  :root:not(.zz):not(.zy):not(.zx) .store.store .brand-word i { font-size: 10px; letter-spacing: 1.5px; }
+  .store.store .store-brand { gap: 6px; min-width: 0; }
+  .store.store .store-brand img { width: 38px; height: 38px; }
+  .store.store .store-top-in { gap: 8px; padding-left: 10px; padding-right: 10px; }
+  .store.store .store-nav { gap: 4px; }
+}
+
+/* ---------- product cards on phones (two columns) ---------- */
+@media (max-width: 639px) {
+  .store .p-img { aspect-ratio: 1 / 1; padding: 6px; }
+  .store .p-img img { inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
+  .store .p-count, .store .p-cat, .store .p-meta-full { display: none; }
+  .store .p-body { padding: 9px 10px 10px; gap: 2px; }
+  .store .p-name { font-size: 13.5px; line-height: 1.3; min-height: 2.6em; -webkit-line-clamp: 2; }
+  .store .p-meta-short { display: block; font-size: 12px; color: var(--g-muted, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .store .p-foot { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 6px; }
+  .store .p-foot .p-price { font-weight: 800; font-size: 15.5px; }
+  .store .p-foot .price-wrap s { font-size: 11.5px; }
+  .store .p-add { justify-content: center; width: 100%; min-height: 40px; border-radius: 10px; font-size: 13px; }
+  .store .p-add span.add-short { display: none; }
+  .store .p-add span.add-long { display: inline; }
+  .store .p-wish { width: 36px; height: 36px; }
+}
+
+/* ---------- fast scroll + Back to top (phones and touch screens) ---------- */
+@media (max-width: 767px), (pointer: coarse) and (max-width: 1023px) {
+  .fs-track { display: block; position: fixed; right: 0; top: calc(76px + env(safe-area-inset-top)); bottom: calc(84px + env(safe-area-inset-bottom)); width: 44px; z-index: 45;
+    pointer-events: none; opacity: 0; transition: opacity .35s ease; }
+  .fs-track::before { content: ""; position: absolute; right: 5px; top: 0; bottom: 0; width: 2px; border-radius: 2px; background: rgba(127, 127, 127, .18); }
+  .fs-track.on { opacity: 1; }
+  .fs-track.on .fs-handle { pointer-events: auto; }
+  .fs-handle { position: absolute; right: 0; top: 0; width: 44px; height: 56px; display: flex; align-items: center; justify-content: flex-end; padding-right: 3px; touch-action: none; cursor: grab; will-change: transform; }
+  .fs-handle i { width: 6px; height: 44px; border-radius: 3px; background: var(--g-gold, #B8913F); opacity: .85; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); transition: width .15s ease; }
+  .fs-track.drag .fs-handle i { width: 9px; opacity: 1; }
+  .to-top { display: inline-flex; align-items: center; gap: 4px; position: fixed; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 44; min-height: 44px; padding: 0 14px; border-radius: 999px;
+    font: 700 13px inherit; color: var(--g-ink, var(--text)); background: var(--g-glass-2, rgba(255, 255, 255, .9)); border: 1px solid var(--g-gold, var(--border));
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 22px rgba(0, 0, 0, .18); cursor: pointer; }
+  .store:has(.cart-float) .to-top { bottom: calc(82px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .fs-track { transition: none; } }

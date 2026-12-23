@@ -162,6 +162,11 @@ export default function Login() {
       if (!s.enrolled) setView((v) => (v === 'bio' ? (quickReady(auth) ? 'quick' : 'login') : v));
     }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // while the person types, fetch the code of the screen that opens after sign-in, so it shows at once
+  useEffect(() => {
+    const t = setTimeout(() => { if (ls('sh_role') !== 'shopper') import('./Dashboard').catch(() => {}); }, 300);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => { if (timer <= 0) return undefined; const t = setTimeout(() => setTimer(timer - 1), 1000); return () => clearTimeout(t); }, [timer]);
 
   const done = (m) => {
@@ -172,12 +177,23 @@ export default function Login() {
   };
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); } };
 
+  const [sending, setSending] = useState(false);
   const sendCode = (p = 'login') => run(async () => {
-    const r = await post('/auth/otp/send', p === 'register'
-      ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined, consent: isPartner && !setup ? !!f.agree : undefined }
-      : { email, purpose: 'login' });
-    setPurpose(p); setView('otp'); setCode(''); setTimer(r.resendAfter || 30); setSentTo(r.to || email);
-    toast(`Code sent to ${r.to || email}`, 'ok');
+    // sign-in: the code screen opens at once while the email goes out (sending an email can take a few seconds);
+    // if it cannot be sent, the person is taken back with the reason
+    const back = view;
+    if (p === 'login') { setPurpose(p); setView('otp'); setCode(''); setTimer(30); setSentTo(email); setSending(true); }
+    try {
+      const r = await post('/auth/otp/send', p === 'register'
+        ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined, consent: isPartner && !setup ? !!f.agree : undefined }
+        : { email, purpose: 'login' });
+      setPurpose(p); setView('otp'); setTimer(r.resendAfter || 30); setSentTo(r.to || email);
+      if (p !== 'login') setCode('');
+      toast(`Code sent to ${r.to || email}`, 'ok');
+    } catch (e) {
+      if (p === 'login' && back !== 'otp') setView(back);
+      throw e;
+    } finally { setSending(false); }
   });
   const verify = (c = code) => run(async () => { done(await post('/auth/otp/verify', { email, purpose, code: c })); });
   const pinLogin = (p = pin) => run(async () => {
@@ -288,6 +304,7 @@ export default function Login() {
       <Screen low title="Verify Email OTP" sub={<>Enter the 6-digit code sent to <b className="ax-hl">{mask(sentTo || email)}</b> <button type="button" className="ax-edit" onClick={() => setView(purpose === 'register' ? 'register' : 'login')}>Edit</button></>}
         foot={<button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <OtpInput value={code} onChange={setCode} onComplete={(c) => verify(c)} autoFocus={!isApp()} />
+        {sending && <p className="ax-hint" aria-live="polite"><span className="spin ax-spin" /> Sending the code to your email…</p>}
         <div className="ax-resend">{timer > 0 ? <>Resend in <b>00:{String(timer).padStart(2, '0')}</b></> : <button type="button" onClick={() => sendCode(purpose)} disabled={busy}>Resend code</button>}</div>
         <p className="ax-tiny">Check spam if you don’t see the email.</p>
         <Btn className="ax-go block" busy={busy} disabled={code.length !== 6} onClick={() => verify()}>{purpose === 'register' ? 'Verify Email & Register' : 'Verify Email & Continue'}</Btn>
@@ -312,7 +329,7 @@ export default function Login() {
           ? <div className="ax-foot-row"><HomeLink /><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button></div>
           : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
-        <p className="ax-hint">Enter your {goal}-digit PIN</p>
+        <p className="ax-hint" aria-live="polite">{busy ? <><span className="spin ax-spin" /> Signing in…</> : `Enter your ${goal}-digit PIN`}</p>
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
           right={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
         <div className="ax-pin-under">

@@ -4,7 +4,7 @@ import { Package, IndianRupee, ShoppingCart, Tag, Plus, ReceiptText, BarChart3, 
 import { get } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar } from '../components';
-import { Spinner, ErrorBox, useLoad } from '../ui';
+import { ErrorBox, useLoad } from '../ui';
 import { money, moneyShort, qty, date, relTime } from '../format';
 import { scheduleReminders } from '../native';
 
@@ -13,7 +13,11 @@ export default function Dashboard() {
   const nav = useNavigate();
   const { data: d, error, reload } = useLoad(() => get('/dashboard'), [me?.business?.id]);
   const [hideTip, setHideTip] = useState(() => { try { return localStorage.getItem('sh_tip_security') === '1'; } catch (e) { return false; } });
-  useEffect(() => { if (d) get('/reminders?status=pending').then(scheduleReminders).catch(() => {}); }, [d]);
+  // phone reminders: asked for at the same time as the numbers, not after them
+  useEffect(() => { get('/reminders?status=pending').then(scheduleReminders).catch(() => {}); }, [me?.business?.id]);
+  // the screen is usable at once: the numbers fill in when they arrive (a shimmer until then)
+  const sk = <span className="skeleton dash-sk" aria-hidden="true" />;
+  const val = (f) => (d ? f(d) : sk);
   const first = (me?.user?.name || '').split(' ')[0];
   const needsSecurity = !me?.user?.has_pin && !(me?.devices || []).length && !hideTip;
   const max = d ? Math.max(1, ...d.chart.map((c) => Math.max(c.sales, c.purchases))) : 1;
@@ -39,25 +43,22 @@ export default function Dashboard() {
           </div>
         )}
         <ErrorBox error={error} onRetry={reload} />
-        {!d && !error && <Spinner />}
-        {d && (
-          <>
-            {d.newOrders > 0 && (
+        {d && d.newOrders > 0 && (
               <button className="card pad flex gap mb" style={{ width: '100%', textAlign: 'left', alignItems: 'center', borderColor: 'var(--green)' }} onClick={() => nav('/orders?status=new')}>
                 <div className="icon-circle c-green"><ShoppingBag size={20} /></div>
                 <div style={{ flex: 1 }}><b>{d.newOrders} new online order{d.newOrders > 1 ? 's' : ''}</b><div className="small t-muted">Tap to see and confirm</div></div>
               </button>
-            )}
+        )}
             <div className="grid two four-wide">
-              <button className="stat blue" onClick={() => nav('/items')}><div className="icon-circle c-blue" style={{ background: 'transparent' }}><Package size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Total Items</div><div className="val">{d.items}</div></div></button>
-              <button className="stat green" onClick={() => nav('/reports/stock')}><div className="icon-circle c-green" style={{ background: 'transparent' }}><IndianRupee size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Stock Value</div><div className="val">{moneyShort(d.stockValue)}</div></div></button>
-              <button className="stat orange" onClick={() => nav('/bills?tab=purchase')}><div className="icon-circle c-orange" style={{ background: 'transparent' }}><ShoppingCart size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Purchases <span className="tiny">(month)</span></div><div className="val">{moneyShort(d.monthPurchases)}</div></div></button>
-              <button className="stat purple" onClick={() => nav('/bills?tab=sale')}><div className="icon-circle c-purple" style={{ background: 'transparent' }}><Tag size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Sales <span className="tiny">(month)</span></div><div className="val">{moneyShort(d.monthSales)}</div></div></button>
+              <button className="stat blue" onClick={() => nav('/items')}><div className="icon-circle c-blue" style={{ background: 'transparent' }}><Package size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Total Items</div><div className="val">{val((x) => x.items)}</div></div></button>
+              <button className="stat green" onClick={() => nav('/reports/stock')}><div className="icon-circle c-green" style={{ background: 'transparent' }}><IndianRupee size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Stock Value</div><div className="val">{val((x) => moneyShort(x.stockValue))}</div></div></button>
+              <button className="stat orange" onClick={() => nav('/bills?tab=purchase')}><div className="icon-circle c-orange" style={{ background: 'transparent' }}><ShoppingCart size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Purchases <span className="tiny">(month)</span></div><div className="val">{val((x) => moneyShort(x.monthPurchases))}</div></div></button>
+              <button className="stat purple" onClick={() => nav('/bills?tab=sale')}><div className="icon-circle c-purple" style={{ background: 'transparent' }}><Tag size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Sales <span className="tiny">(month)</span></div><div className="val">{val((x) => moneyShort(x.monthSales))}</div></div></button>
             </div>
-            <div className="profit-bar"><span>Profit this month <b className={d.monthProfit >= 0 ? 't-green' : 't-red'}>{money(d.monthProfit)}</b></span><span className="t-muted small">Expenses {money(d.monthExpenses)}</span></div>
+            <div className="profit-bar"><span>Profit this month {d ? <b className={d.monthProfit >= 0 ? 't-green' : 't-red'}>{money(d.monthProfit)}</b> : sk}</span><span className="t-muted small">Expenses {val((x) => money(x.monthExpenses))}</span></div>
             <div className="grid two mt">
-              <button className="stat teal" onClick={() => nav('/khata?f=receive')}><div className="icon-circle c-teal" style={{ background: 'transparent' }}><ArrowDownLeft size={22} /></div><div style={{ minWidth: 0 }}><div className="lbl">To receive</div><div className="val">{moneyShort(d.receivable)}</div></div></button>
-              <button className="stat red" onClick={() => nav('/khata?f=pay')}><div className="icon-circle c-red" style={{ background: 'transparent' }}><ArrowUpRight size={22} /></div><div style={{ minWidth: 0 }}><div className="lbl">To pay</div><div className="val">{moneyShort(d.payable)}</div></div></button>
+              <button className="stat teal" onClick={() => nav('/khata?f=receive')}><div className="icon-circle c-teal" style={{ background: 'transparent' }}><ArrowDownLeft size={22} /></div><div style={{ minWidth: 0 }}><div className="lbl">To receive</div><div className="val">{val((x) => moneyShort(x.receivable))}</div></div></button>
+              <button className="stat red" onClick={() => nav('/khata?f=pay')}><div className="icon-circle c-red" style={{ background: 'transparent' }}><ArrowUpRight size={22} /></div><div style={{ minWidth: 0 }}><div className="lbl">To pay</div><div className="val">{val((x) => moneyShort(x.payable))}</div></div></button>
             </div>
 
             <div className="section-title"><h2>Quick Actions</h2></div>
@@ -65,6 +66,8 @@ export default function Dashboard() {
               {qa.map((a) => <button key={a.label} className="qa" onClick={() => nav(a.to)}><div className={'icon-circle ' + a.c}><a.icon size={22} /></div>{a.label}</button>)}
             </div>
 
+            {!d && !error && <div className="grid md-two dash-sk-cards" aria-busy="true"><div className="skeleton" /><div className="skeleton" /></div>}
+            {d && (
             <div className="grid md-two" style={{ alignItems: 'start' }}>
               <div>
                 <div className="section-title"><h2>Reminders</h2><a onClick={() => nav('/reminders')} href="/reminders" onClickCapture={(e) => e.preventDefault()}>See all</a></div>
@@ -135,12 +138,11 @@ export default function Dashboard() {
                 )}
               </div>
             </div>
+            )}
             <div className="grid two mt2 hide-desktop">
               <button className="qa" onClick={() => nav('/expenses')}><div className="icon-circle c-orange"><Wallet size={22} /></div>Expenses</button>
               <button className="qa" onClick={() => nav('/bills')}><div className="icon-circle c-blue"><ReceiptText size={22} /></div>All bills</button>
             </div>
-          </>
-        )}
       </div>
     </Layout>
   );

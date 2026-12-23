@@ -3,10 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, LayoutGrid, Coins, Banknote, Gem, Medal, Stamp, Globe2, Landmark, Crown, Hash, Layers } from 'lucide-react';
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, LayoutGrid, Coins, Banknote, Gem, Medal, Stamp, Globe2, Landmark, Crown, Hash, Layers, ChevronUp } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
-import { useApp } from '../store';
+import { useApp, hasLooks } from '../store';
 import { Spinner, useLoad, useToast } from '../ui';
 import { share, isApp, copyText } from '../native';
 import { AppBar } from './GetApp';
@@ -31,19 +31,6 @@ let newLabels = true;
 const RECENT_KEY = 'sh_recent';
 function readRecent() { try { const a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function addRecent(k) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([k, ...readRecent().filter((x) => x !== k)].slice(0, 20))); } catch (e) { /* blocked */ } }
-
-/* Fancy Number Finder: patterns in a note's serial number (digits only). */
-// the running number: the last group of digits (the prefix, like 5CD, is not part of the pattern)
-const digitsOf = (i) => { const m = /(\d+)\D*$/.exec(String(i.serial_no || '')); return m ? m[1] : ''; };
-const FANCY = [
-  ['786', '786', (d) => d.includes('786')],
-  ['solid', 'Solid (all same)', (d) => d.length >= 4 && /^(\d)\1+$/.test(d)],
-  ['ladder', 'Ladder (123456)', (d) => d.length >= 4 && ('0123456789'.includes(d) || '9876543210'.includes(d))],
-  ['radar', 'Radar (mirror)', (d) => d.length >= 4 && d === [...d].reverse().join('')],
-  ['low', 'Low number', (d) => d.length >= 4 && Number(d) > 0 && Number(d) <= 100],
-  ['round', 'Round (…000)', (d) => d.length >= 4 && /[1-9]0{3,}$/.test(d)],
-  ['repeater', 'Repeater (123123)', (d) => d.length >= 6 && d.length % 2 === 0 && d.slice(0, d.length / 2) === d.slice(d.length / 2)]
-];
 
 /* Featured collections: built from the products' own details; a collection shows only when it has products. */
 const low = (x) => String(x || '').toLowerCase();
@@ -95,12 +82,21 @@ function WishButton({ i, className = 'p-wish', size = 18, label }) {
     </button>
   );
 }
-/** Labels that come only from the product's own data. */
+/** Labels on the product page, from the product's own data only. */
 function labelsFor(i) {
   const out = [];
   if (i.inStock && Number(i.stock) === 1) out.push(['one', 'Only 1 available']);
   if (i.inStock && newLabels && isNew(i)) out.push(['new', 'New arrival']);
   return out;
+}
+/** The one badge on a product card, from the product's own data only (most important first). */
+function badgeFor(i) {
+  if (!i.inStock) return ['red', 'Sold out'];
+  if (i.off > 0) return ['off', `${i.off}% OFF`];
+  if (i.fancy_type) return ['gold', i.fancy_type];
+  if (Number(i.stock) === 1) return ['one', 'Only 1 left'];
+  if (newLabels && isNew(i)) return ['new', 'New arrival'];
+  return null;
 }
 
 /** Price with the old price struck through and the % off, when there is an offer. */
@@ -144,9 +140,11 @@ function useMarket() {
 const marketOn = (m) => m && m.enabled !== false && (m.shops || []).length > 0;
 
 /** "/" — every partner's products (or the one home shop when the admin turned the marketplace off). */
+let homeShop = null; // which shop is the home page: kept, so signing in does not show a blank page while it is asked again
 export function StoreHome({ fallback, collection }) {
   const m = useMarket();
-  const h = useLoad(() => get('/shop'), []);
+  const h0 = useLoad(() => get('/shop').then((r) => { homeShop = r; return r; }), []);
+  const h = { loading: h0.loading, data: h0.data || homeShop };
   if ((m.loading && !m.data) || (h.loading && !h.data)) return <div className="boot"><Spinner /></div>;
   if (marketOn(m.data)) return <Storefront market initial={m.data} collection={collection} />;
   if (m.data && m.data.enabled !== false && (m.data.shops || []).length === 0 && !h.data?.slug) return fallback;
@@ -176,7 +174,6 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const homeSlug = useLoad(() => (market || home ? Promise.resolve({ slug }) : get('/shop')), [slug, home, market]);
   const [q, setQ] = useState('');
   const [coll, setColl] = useState(() => Object.keys(COLL_SLUG).find((k) => COLL_SLUG[k] === collection) || '');
-  const [fancy, setFancy] = useState('');
   const [recent] = useState(readRecent);
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState('new');
@@ -190,11 +187,29 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const wishPage = loc.pathname === '/wishlist';
   const more = useRef(null);
   useEffect(() => { setShopSel(focusShop); }, [focusShop]);
-  // back from a product: the list is where it was
+  // back from a product: the same filters, the same number of products shown, and the list where it was
+  const restoreY = useRef(0);
   useEffect(() => {
     if (!d.data || productId) return;
-    try { const y = Number(sessionStorage.getItem('sh_scroll:' + loc.pathname)); if (y) { sessionStorage.removeItem('sh_scroll:' + loc.pathname); setShown((n) => Math.max(n, 400)); requestAnimationFrame(() => window.scrollTo(0, y)); } } catch (e) { /* ignore */ }
+    try {
+      const raw0 = sessionStorage.getItem('sh_scroll:' + loc.pathname);
+      if (!raw0) return;
+      sessionStorage.removeItem('sh_scroll:' + loc.pathname);
+      const v = JSON.parse(raw0);
+      firstList.current = true; // the filters below must not reset the number shown
+      setQ(v.q || ''); setCat(v.cat || ''); setSub(v.sub || ''); setSort(v.sort || 'new'); setColl(v.coll || ''); setInStock(!!v.inStock); setPrice(v.price || ['', '']);
+      if (v.shopSel !== undefined && !focusShop) setShopSel(v.shopSel);
+      setShown((n) => Math.max(n, v.shown || PAGE));
+      restoreY.current = v.y || 0;
+    } catch (e) { /* ignore */ }
   }, [!!d.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!restoreY.current) return undefined;
+    const y = restoreY.current;
+    // after the restored list is drawn (card heights are fixed by the 1:1 / 4:3 image box, so the place is exact)
+    const t = requestAnimationFrame(() => requestAnimationFrame(() => { window.scrollTo(0, y); restoreY.current = 0; }));
+    return () => cancelAnimationFrame(t);
+  });
 
   const raw = d.data;
   const shops = useMemo(() => (market ? raw?.shops || [] : raw ? [{ ...raw.shop, products: raw.items.length }] : []), [raw, market]);
@@ -210,20 +225,20 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const [pMin, pMax] = price.map((x) => (x === '' ? null : Number(x)));
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const out = items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!fancy || FANCY.find((f) => f[0] === fancy)[2](digitsOf(i))) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
+    const out = items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
       && (pMin === null || i.price >= pMin) && (pMax === null || i.price <= pMax)
       && (!t || [i.name, i.code, i.country, i.denomination, i.year_series, i.grade, i.serial_no, i.fancy_type, i.governor, many ? shopBy.get(i.shop)?.name : ''].join(' ').toLowerCase().includes(t)));
     if (sort === 'low') out.sort((a, b) => a.price - b.price);
     if (sort === 'high') out.sort((a, b) => b.price - a.price);
     if (sort === 'latest') out.sort((a, b) => Number(b.id) - Number(a.id));
     return out;
-  }, [items, q, cat, sub, sort, inStock, shopSel, pMin, pMax, many, shopBy, wishPage, wish.list, coll, fancy]);
+  }, [items, q, cat, sub, sort, inStock, shopSel, pMin, pMax, many, shopBy, wishPage, wish.list, coll]);
   const cats = useMemo(() => (shopSel ? [...new Set(items.filter((i) => i.shop === shopSel).map((i) => i.category).filter(Boolean))].sort() : raw?.categories || []), [items, shopSel, raw]);
   const subs = useMemo(() => (cat ? [...new Set(items.filter((i) => i.category === cat && (!shopSel || i.shop === shopSel)).map((i) => i.subcategory).filter(Boolean))].sort() : []), [items, cat, shopSel]);
   const filtersOn = [shopSel && !focusShop, cat, inStock, price[0] !== '' || price[1] !== ''].filter(Boolean).length;
-  const clearAll = () => { setQ(''); setColl(''); setFancy(''); setCat(''); setSub(''); setInStock(false); setPrice(['', '']); if (!focusShop) setShopSel(''); };
+  const clearAll = () => { setQ(''); setColl(''); setCat(''); setSub(''); setInStock(false); setPrice(['', '']); if (!focusShop) setShopSel(''); };
   const firstList = useRef(true);
-  useEffect(() => { if (firstList.current) { firstList.current = false; return; } setShown(PAGE); }, [q, cat, sub, sort, inStock, shopSel, price, coll, fancy]);
+  useEffect(() => { if (firstList.current) { firstList.current = false; return; } setShown(PAGE); }, [q, cat, sub, sort, inStock, shopSel, price, coll]);
   useEffect(() => {
     const el = more.current;
     if (!el || shown >= list.length) return undefined;
@@ -239,7 +254,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data) return <div className="boot"><Spinner /></div>;
   const pShop = productShop || slug;
-  const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, String(window.scrollY)); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
+  const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, JSON.stringify({ y: window.scrollY, shown, q, cat, sub, sort, coll, inStock, price, shopSel })); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   const heroShop = market ? focus : raw.shop;
   const cur = (heroShop || shops[0] || {}).currency || '₹';
@@ -251,13 +266,11 @@ export function Storefront({ slug, productId, productShop, home, market, initial
     const pic = inCat.find((i) => i.photos.length);
     return { name: c, count: inCat.length, pic };
   }) : [];
-  const homeView = !wishPage && !heroShop && !q && !cat && !coll && !fancy;
+  const homeView = !wishPage && !heroShop && !q && !cat && !coll;
   const byKey = new Map(items.map((i) => [wishKey(i), i]));
   const recentItems = homeView ? recent.map((k) => byKey.get(k)).filter(Boolean).slice(0, 12) : [];
   const newest = homeView && items.length > 8 ? [...items].sort((a, b) => Number(b.id) - Number(a.id)).filter((i) => i.inStock).slice(0, 12) : [];
   const collections = homeView ? COLLECTIONS.map(([k, t, Icon, f]) => { const inC = items.filter(f); return { k, t, Icon, n: inC.length, pic: inC.find((i) => i.photos.length) }; }).filter((c) => c.n > 0 && c.n < items.length) : [];
-  const withSerial = items.filter((i) => digitsOf(i).length >= 4);
-  const fancyCounts = FANCY.map(([k, t, f]) => ({ k, t, n: withSerial.filter((i) => f(digitsOf(i))).length })).filter((x) => x.n > 0);
   const goProducts = () => setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 30);
   // home page style (Admin → Home page); ?skin=… tries one without saving
   const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'glass';
@@ -385,23 +398,11 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {homeView && fancyCounts.length > 0 && (
-        <section className="rb-fancy" aria-label="Fancy number finder">
-          <div className="rb-sec-in">
-            <h2 className="rb-sec-title"><Hash size={17} /> Fancy Number Finder</h2>
-            <p className="rb-sec-sub">Notes by the pattern of their serial number</p>
-            <div className="rb-fancy-row">
-              {fancyCounts.map((f) => <button key={f.k} type="button" className="cat-chip" onClick={() => { setFancy(f.k); goProducts(); }}>{f.t} <em>{f.n}</em></button>)}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {(coll || fancy) && (
+      {coll && (
         <div className="rb-active">
           <div className="rb-sec-in">
-            <span>{coll ? COLLECTIONS.find((c) => c[0] === coll)[1] : `Fancy numbers: ${FANCY.find((f) => f[0] === fancy)[1]}`}</span>
-            <button type="button" className="btn small secondary" onClick={() => { setColl(''); setFancy(''); if (loc.pathname.startsWith('/collection/')) nav('/', { replace: true }); }}><X size={14} />Show all</button>
+            <span>{COLLECTIONS.find((c) => c[0] === coll)[1]}</span>
+            <button type="button" className="btn small secondary" onClick={() => { setColl(''); if (loc.pathname.startsWith('/collection/')) nav('/', { replace: true }); }}><X size={14} />Show all</button>
           </div>
         </div>
       )}
@@ -516,7 +517,10 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           <Link to="/terms"><FileText size={14} /> Terms, shipping, returns &amp; privacy</Link>
           <Link to="/wishlist"><Heart size={14} /> Wishlist</Link>
         </div>
+        {hasLooks(settings?.theme) && <div className="foot-look"><span>Theme</span><LookPicker /></div>}
       </footer>
+
+      {!productId && <FastScroll />}
 
       {!productId && <FestivalOffer />}
       {cart.count > 0 && !productId && <CartFloat cart={cart} cur={cur} link={cartLink} />}
@@ -525,6 +529,68 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         cart={cart} cartLink={cartLink} market={market}
         onClose={() => (loc.state?.fromStore ? nav(-1) : nav(market && focusShop === '' && !loc.state ? '/' : base, { replace: true }))} />}
     </div>
+  );
+}
+
+/** Phones: a slim scrollbar on the right with a handle to drag (44 px to touch) – shown while scrolling, then it fades –
+    and a "Back to top" button after two screens. Long product lists only. */
+function FastScroll() {
+  const [st, setSt] = useState({ show: false, top: 0, long: false, far: false });
+  const drag = useRef(null);
+  const hideT = useRef(0);
+  const trackEl = useRef(null);
+  const HANDLE = 56;
+  const trackLen = () => Math.max(40, (trackEl.current ? trackEl.current.clientHeight : window.innerHeight - 160) - HANDLE);
+  useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const long = max > window.innerHeight * 3;
+      setSt((s) => ({ ...s, long, far: window.scrollY > window.innerHeight * 2, top: max > 0 ? Math.round((window.scrollY / max) * trackLen()) : 0 }));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+      setSt((s) => (s.show ? s : { ...s, show: true }));
+      clearTimeout(hideT.current);
+      hideT.current = setTimeout(() => { if (!drag.current) setSt((s) => ({ ...s, show: false })); }, 1200);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    measure();
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); clearTimeout(hideT.current); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  const toY = (clientY) => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const t0 = trackEl.current ? trackEl.current.getBoundingClientRect().top : 0;
+    const f = Math.max(0, Math.min(1, (clientY - t0 - drag.current.off) / trackLen()));
+    window.scrollTo(0, f * max);
+  };
+  const down = (e) => {
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    drag.current = { off: e.clientY - r.top };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setSt((s) => ({ ...s, show: true, dragging: true }));
+  };
+  const move = (e) => { if (drag.current) toY(e.clientY); };
+  const up = () => {
+    drag.current = null;
+    setSt((s) => ({ ...s, dragging: false }));
+    clearTimeout(hideT.current);
+    hideT.current = setTimeout(() => setSt((s) => ({ ...s, show: false })), 1200);
+  };
+  return (
+    <>
+      {st.long && (
+        <div ref={trackEl} className={'fs-track' + (st.show ? ' on' : '') + (st.dragging ? ' drag' : '')} aria-hidden="true">
+          <div className="fs-handle" style={{ transform: `translateY(${st.top}px)` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+            <i />
+          </div>
+        </div>
+      )}
+      {st.far && <button type="button" className="to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><ChevronUp size={18} /> Back to top</button>}
+    </>
   );
 }
 
@@ -626,6 +692,8 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
 function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
   const toast = useToast();
   const meta = [i.country, i.denomination, i.year_series, i.grade].filter(Boolean).join(' · ');
+  const short = [i.year_series, i.grade].filter(Boolean).join(' · '); // phone: year and condition
+  const badge = badgeFor(i);
   return (
     <article className={'p-card' + (i.inStock ? '' : ' soldout')}>
       <button type="button" className="p-img" onClick={() => onOpen(i)} aria-label={`Open ${i.name}`}>
@@ -635,9 +703,7 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
             {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1])} srcSet={cardSrcSet(i.shop, i.photos[1])} sizes={CARD_SIZES} alt="" loading="lazy" decoding="async" />}
           </>
         ) : <Package size={42} />}
-        {!i.inStock && <span className="p-tag red">Sold out</span>}
-        {i.inStock && i.off > 0 && <span className="p-tag off">{i.off}% OFF</span>}
-        {i.fancy_type && i.inStock && <span className="p-tag gold">{i.fancy_type}</span>}
+        {badge && <span className={'p-tag one-badge ' + badge[0]}>{badge[1]}</span>}
         {i.photos.length > 1 && <span className="p-count">{i.photos.length === 2 ? 'Front & back' : `${i.photos.length} photos`}</span>}
       </button>
       <WishButton i={i} />
@@ -645,11 +711,11 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
         {showShop && <button type="button" className="p-shop" onClick={() => onShop(i.shop)} title={`More from ${shop.name}`}><ShopLogo shop={shop} size={20} /><span>{shop.name}</span></button>}
         {i.category && <span className="p-cat">{i.subcategory ? `${i.category} › ${i.subcategory}` : i.category}</span>}
         <a className="p-name" href={productHref(i.shop, i.id, i.name)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(i); }}>{i.name}</a>
-        {meta && <span className="p-meta">{meta}</span>}
-        {labelsFor(i).length > 0 && <span className="p-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</span>}
+        {meta && <span className="p-meta p-meta-full">{meta}</span>}
+        {short && <span className="p-meta p-meta-short">{short}</span>}
         <div className="p-foot">
           <Price i={i} cur={shop.currency} />
-          {i.inStock && <button className="p-add" aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); toast('Added to cart', 'ok'); }}><ShoppingCart size={16} /><span>Add</span></button>}
+          {i.inStock && <button className="p-add" aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); toast('Added to cart', 'ok'); }}><ShoppingCart size={16} /><span className="add-short">Add</span><span className="add-long">Add to cart</span></button>}
         </div>
       </div>
     </article>
