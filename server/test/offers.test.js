@@ -167,7 +167,7 @@ test('home page style: Aurora by default, the admin can change it', async () => 
 
 test('brand themes: the page arrives already in the chosen theme (no flash), and the home page style is saved', async () => {
   const html = async () => (await fetch(srv.base + '/')).text();
-  for (const [preset, brand, skin] of [['numis-luxe', 'luxe', 'luxe'], ['numis-heritage', 'heritage', 'rheritage'], ['pro-blue', 'problue', 'problue']]) {
+  for (const [preset, brand, skin] of [['numis-luxe', 'luxe', 'luxe'], ['numis-heritage', 'heritage', 'rheritage'], ['pro-blue', 'problue', 'problue'], ['numis-noir', 'noir', 'noir']]) {
     const t = await owner.put('/api/admin/theme', { preset, radius: 12, defaultMode: 'light' });
     assert.equal(t.status, 200);
     const page = await html();

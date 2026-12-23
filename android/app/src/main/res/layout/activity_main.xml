@@ -19,7 +19,7 @@
         android:visibility="gone"
         android:max="100" />
 
-    <!-- Splash: white, 369numis logo (with name), tagline, soft wave, spinner -->
+    <!-- Splash: obsidian black, the 369numis coin logo, gold tagline, soft gold wave, gold spinner -->
     <FrameLayout
         android:id="@+id/loadingOverlay"
         android:layout_width="match_parent"
@@ -58,7 +58,8 @@
                 android:gravity="center"
                 android:lineSpacingExtra="2dp"
                 android:text="@string/tagline"
-                android:textColor="#3B1F9E"
+                android:textColor="@color/splash_gold"
+                android:letterSpacing="0.18"
                 android:textSize="16sp" />
         </LinearLayout>
 
@@ -74,14 +75,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:indeterminate="true"
-                app:indicatorColor="@color/brand" />
+                app:indicatorColor="@color/splash_gold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:text="@string/loading"
-                android:textColor="#5B6670"
+                android:textColor="#C2C2C2"
                 android:textSize="14sp" />
         </LinearLayout>
     </FrameLayout>

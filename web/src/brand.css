@@ -251,37 +251,87 @@
   --s-cta-bg: #D8BD7B; --s-cta-fg: #101923; --s-login-bg: #D8BD7B; --s-login-fg: #101923;
   --s-card-bd: #3B4856; --s-img-bg: #142131; --s-name: #F8F3E6; --s-price: #D8BD7B; --s-chip-bg: #D8BD7B; --s-chip-fg: #101923; --s-tag-bg: #D8BD7B; --s-tag-fg: #101923; --s-off-bg: #D8BD7B; --s-off-fg: #101923;
 }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) { background: var(--s-bg); color: var(--s-text); --sk-o: var(--s-top-mark); --sk-m: var(--s-price); --sk-i: var(--s-text); --sk-grad: linear-gradient(110deg, var(--s-price), var(--s-price)); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-top { background: var(--s-top-bg); color: var(--s-top-fg); border-bottom: 1px solid var(--s-top-line); box-shadow: inset 0 -1px 0 var(--s-top-mark); backdrop-filter: none; -webkit-backdrop-filter: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-brand { color: var(--s-top-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--s-top-fg); -webkit-text-fill-color: var(--s-top-fg); font-family: var(--s-head-font); font-weight: var(--s-head-weight); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-top button:not(.btn), :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-top a:not(.btn):not(.store-login):not(.store-brand) { color: var(--s-top-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-login { background: var(--s-login-bg); color: var(--s-login-fg); border: 1px solid var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-top .store-search, :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-top .store-search input { background: var(--s-surface); color: var(--s-text); border-color: var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-util { background: var(--s-surface); color: var(--s-muted); border-bottom: 1px solid var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-hero { background: var(--s-hero-bg); color: var(--s-hero-fg); border-bottom: 1px solid var(--s-hero-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-hero::after { display: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-hero h1 { font-family: var(--s-head-font); font-weight: var(--s-head-weight); color: var(--s-hero-fg); background: none; -webkit-text-fill-color: var(--s-hero-fg); animation: none; letter-spacing: 0; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-hero p { color: var(--s-hero-muted); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .hero-kicker { color: var(--s-kicker-fg); background: var(--s-kicker-bg); border-color: var(--s-kicker-bd); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .hero-btn { background: var(--s-cta-bg); color: var(--s-cta-fg); border-color: var(--s-cta-bg); box-shadow: none; border-radius: var(--s-btn-radius, 10px); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .hero-ghost { background: var(--s-ghost-bg); color: var(--s-ghost-fg); border-color: var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .hero-perks > div { background: transparent; border-color: var(--s-hero-line); color: var(--s-hero-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) :is(.store-tools, .partner-strip, .store-filters) { background: var(--s-bg); border-color: var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .p-card { background: var(--s-surface); border: 1px solid var(--s-card-bd); border-radius: var(--s-radius); box-shadow: 0 1px 3px rgba(0, 0, 0, .05); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .p-card:hover { border-color: var(--s-card-hover); box-shadow: 0 8px 20px rgba(0, 0, 0, .08); transform: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .p-img { background: var(--s-img-bg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .p-name { color: var(--s-name); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) :is(.p-meta, .p-cat, .p-shop) { color: var(--s-muted); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) :is(.p-price, .pv-price) { color: var(--s-price); background: none; -webkit-text-fill-color: var(--s-price); font-weight: 600; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .p-tag.gold { background: var(--s-tag-bg); color: var(--s-tag-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .p-tag.off { background: var(--s-off-bg); color: var(--s-off-fg); box-shadow: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) :is(.chip.on, .cat-chip.on) { background: var(--s-chip-bg); color: var(--s-chip-fg); border-color: var(--s-chip-bg); box-shadow: none; }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .p-add { background: var(--s-cta-bg); color: var(--s-cta-fg); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .store-foot { background: var(--s-surface); color: var(--s-muted); border-top: 1px solid var(--s-line); }
-:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage) .pv-name { font-family: var(--s-head-font); color: var(--s-name); }
+/* ---------- 369Numis Black & Gold (obsidian black, royal gold, champagne gold) ---------- */
+:root[data-brand="noir"] {
+  --b-bg: #F7F7F5; --b-tex: none; --b-surface: #FFFFFF; --b-surface2: #EEEEEA; --b-border: #E5E1D8;
+  --b-text: #171717; --b-muted: #555555; --b-faint: #8A8A8A;
+  --b-primary: #171717; --b-accent: #A47C35; --b-accent-pale: #F4ECDC; --b-accent-ink: #7A5A22;
+  --b-green: #2F7A52; --b-green-bg: #E6F2EB; --b-orange: #9A6A1E; --b-orange-bg: #F8EEDC; --b-red: #B4413C; --b-red-bg: #F9E8E7; --b-info-bg: #F1EFE9;
+  --b-hdr-bg: #080808; --b-hdr-fg: #FFFFFF; --b-hdr-icon: #E2C47E; --b-hdr-line: #C5A059; --b-hdr-hover: rgba(255, 255, 255, .1); --b-hdr-av-bg: #C5A059; --b-hdr-av-fg: #080808;
+  --b-btn-bg: #080808; --b-btn-fg: #FFFFFF; --b-btn-bd: #080808; --b-btn-hover: #222222; --b-ring: rgba(197, 160, 89, .6);
+  --b-btn2-bg: #FFFFFF; --b-btn2-fg: #171717; --b-btn2-bd: #C5A059;
+  --b-prem-bg: #C5A059; --b-prem-fg: #080808;
+  --b-nav-bg: #FFFFFF; --b-nav-fg: #6B6B6B; --b-nav-active: #080808; --b-nav-mark: #C5A059; --b-nav-line: #E5E1D8;
+  --b-side-bg: #080808; --b-side-fg: #D9D9D9; --b-side-muted: #9A9A9A; --b-side-active-bg: rgba(197, 160, 89, .16); --b-side-active-fg: #FFFFFF; --b-side-icon: #C5A059; --b-side-line: rgba(255, 255, 255, .08);
+  --b-card-bd: #E5E1D8; --b-card-hover: #C5A059; --b-input-bg: #FFFFFF; --b-input-bd: #D9D4C8; --b-focus: #A47C35;
+  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #080808; --b-price: #171717;
+  --b-badge-bg: #C5A059; --b-badge-fg: #080808; --b-dot: #C5A059; --b-dot-fg: #080808; --b-off-bg: #080808; --b-off-fg: #E2C47E;
+  --b-hero: linear-gradient(135deg, #080808, #222222); --b-hero-fg: #FFFFFF;
+  --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 2px 8px rgba(0, 0, 0, .05); --b-shadow-lg: 0 14px 30px rgba(0, 0, 0, .16);
+}
+:root[data-brand="noir"][data-theme="dark"] {
+  --b-bg: #080808; --b-surface: #171717; --b-surface2: #222222; --b-border: #37312A;
+  --b-text: #FFFFFF; --b-muted: #C2C2C2; --b-faint: #8E8E8E;
+  --b-primary: #E2C47E; --b-accent: #E2C47E; --b-accent-pale: rgba(226, 196, 126, .13); --b-accent-ink: #E2C47E;
+  --b-green: #6CBF8F; --b-green-bg: rgba(78, 155, 112, .16); --b-orange: #E2B35E; --b-orange-bg: rgba(214, 163, 77, .15); --b-red: #E8857F; --b-red-bg: rgba(214, 106, 101, .15); --b-info-bg: #222222;
+  --b-hdr-bg: #080808; --b-hdr-fg: #FFFFFF; --b-hdr-icon: #E2C47E; --b-hdr-line: #37312A; --b-hdr-hover: rgba(255, 255, 255, .08); --b-hdr-av-bg: #E2C47E; --b-hdr-av-fg: #080808;
+  --b-btn-bg: #C5A059; --b-btn-fg: #080808; --b-btn-bd: #C5A059; --b-btn-hover: #E2C47E; --b-ring: rgba(226, 196, 126, .5);
+  --b-btn2-bg: #080808; --b-btn2-fg: #FFFFFF; --b-btn2-bd: #C5A059; --b-prem-bg: #C5A059; --b-prem-fg: #080808;
+  --b-nav-bg: #0F0F0F; --b-nav-fg: #9A9A9A; --b-nav-active: #E2C47E; --b-nav-mark: #C5A059; --b-nav-line: #37312A;
+  --b-side-bg: #0B0B0B; --b-side-line: #37312A;
+  --b-card-bd: #37312A; --b-card-hover: #C5A059; --b-input-bg: #121212; --b-input-bd: #3A342C; --b-focus: #E2C47E;
+  --b-head-color: #FFFFFF; --b-price: #E2C47E; --b-off-bg: #C5A059; --b-off-fg: #080808;
+  --b-hero: linear-gradient(135deg, #080808, #171717); --b-hero-fg: #FFFFFF;
+  --b-shadow: 0 1px 2px rgba(0, 0, 0, .5); --b-shadow-lg: 0 14px 30px rgba(0, 0, 0, .6);
+}
+.store.sk-noir {
+  --s-bg: #F7F7F5; --s-surface: #FFFFFF; --s-text: #171717; --s-muted: #555555; --s-line: #E5E1D8;
+  --s-top-bg: #080808; --s-top-fg: #FFFFFF; --s-top-line: #C5A059; --s-top-mark: #C5A059;
+  --s-hero-bg: radial-gradient(520px 240px at 92% 0, rgba(226, 196, 126, .14), transparent 70%), linear-gradient(135deg, #080808, #1B1B1B); --s-hero-fg: #FFFFFF; --s-hero-muted: #C2C2C2; --s-hero-line: #C5A059;
+  --s-kicker-fg: #E2C47E; --s-kicker-bg: rgba(226, 196, 126, .08); --s-kicker-bd: rgba(226, 196, 126, .5);
+  --s-cta-bg: #C5A059; --s-cta-fg: #080808; --s-ghost-fg: #FFFFFF; --s-ghost-bd: #C5A059; --s-ghost-bg: transparent;
+  --s-login-bg: #C5A059; --s-login-fg: #080808;
+  --s-card-bd: #E5E1D8; --s-card-hover: #C5A059; --s-img-bg: #FFFFFF; --s-name: #171717; --s-price: #171717; --s-radius: 12px;
+  --s-chip-bg: #080808; --s-chip-fg: #E2C47E; --s-tag-bg: #C5A059; --s-tag-fg: #080808; --s-off-bg: #080808; --s-off-fg: #E2C47E;
+  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
+}
+[data-theme="dark"] .store.sk-noir {
+  --s-bg: #080808; --s-surface: #171717; --s-text: #FFFFFF; --s-muted: #C2C2C2; --s-line: #37312A;
+  --s-top-bg: #080808; --s-top-fg: #FFFFFF; --s-top-line: #37312A; --s-hero-bg: linear-gradient(135deg, #0E0E0E, #171717); --s-hero-line: #37312A;
+  --s-card-bd: #37312A; --s-img-bg: #121212; --s-name: #FFFFFF; --s-price: #E2C47E; --s-chip-bg: #C5A059; --s-chip-fg: #080808; --s-off-bg: #C5A059; --s-off-fg: #080808;
+}
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) { background: var(--s-bg); color: var(--s-text); --sk-o: var(--s-top-mark); --sk-m: var(--s-price); --sk-i: var(--s-text); --sk-grad: linear-gradient(110deg, var(--s-price), var(--s-price)); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-top { background: var(--s-top-bg); color: var(--s-top-fg); border-bottom: 1px solid var(--s-top-line); box-shadow: inset 0 -1px 0 var(--s-top-mark); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-brand { color: var(--s-top-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--s-top-fg); -webkit-text-fill-color: var(--s-top-fg); font-family: var(--s-head-font); font-weight: var(--s-head-weight); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-top button:not(.btn), :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-top a:not(.btn):not(.store-login):not(.store-brand) { color: var(--s-top-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-login { background: var(--s-login-bg); color: var(--s-login-fg); border: 1px solid var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-top .store-search, :root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-top .store-search input { background: var(--s-surface); color: var(--s-text); border-color: var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-util { background: var(--s-surface); color: var(--s-muted); border-bottom: 1px solid var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-hero { background: var(--s-hero-bg); color: var(--s-hero-fg); border-bottom: 1px solid var(--s-hero-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-hero::after { display: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-hero h1 { font-family: var(--s-head-font); font-weight: var(--s-head-weight); color: var(--s-hero-fg); background: none; -webkit-text-fill-color: var(--s-hero-fg); animation: none; letter-spacing: 0; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-hero p { color: var(--s-hero-muted); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .hero-kicker { color: var(--s-kicker-fg); background: var(--s-kicker-bg); border-color: var(--s-kicker-bd); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .hero-btn { background: var(--s-cta-bg); color: var(--s-cta-fg); border-color: var(--s-cta-bg); box-shadow: none; border-radius: var(--s-btn-radius, 10px); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .hero-ghost { background: var(--s-ghost-bg); color: var(--s-ghost-fg); border-color: var(--s-ghost-bd); border-radius: var(--s-btn-radius, 10px); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .hero-perks > div { background: transparent; border-color: var(--s-hero-line); color: var(--s-hero-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) :is(.store-tools, .partner-strip, .store-filters) { background: var(--s-bg); border-color: var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .p-card { background: var(--s-surface); border: 1px solid var(--s-card-bd); border-radius: var(--s-radius); box-shadow: 0 1px 3px rgba(0, 0, 0, .05); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .p-card:hover { border-color: var(--s-card-hover); box-shadow: 0 8px 20px rgba(0, 0, 0, .08); transform: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .p-img { background: var(--s-img-bg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .p-name { color: var(--s-name); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) :is(.p-meta, .p-cat, .p-shop) { color: var(--s-muted); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) :is(.p-price, .pv-price) { color: var(--s-price); background: none; -webkit-text-fill-color: var(--s-price); font-weight: 600; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .p-tag.gold { background: var(--s-tag-bg); color: var(--s-tag-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .p-tag.off { background: var(--s-off-bg); color: var(--s-off-fg); box-shadow: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) :is(.chip.on, .cat-chip.on) { background: var(--s-chip-bg); color: var(--s-chip-fg); border-color: var(--s-chip-bg); box-shadow: none; }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .p-add { background: var(--s-cta-bg); color: var(--s-cta-fg); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .store-foot { background: var(--s-surface); color: var(--s-muted); border-top: 1px solid var(--s-line); }
+:root:not(.zz) .store:is(.sk-luxe, .sk-problue, .sk-rheritage, .sk-noir) .pv-name { font-family: var(--s-head-font); color: var(--s-name); }
 .skin-opt.sk-luxe i { background: linear-gradient(180deg, #FFFFFF 0 55%, #F8F6F0 55%); box-shadow: inset 0 -5px 0 #142B4A, inset 0 0 0 1px #E8E5DD; }
 .skin-opt.sk-problue i { background: linear-gradient(180deg, #FFFFFF 0 40%, #F3F2EF 40%); box-shadow: inset 0 -5px 0 #0A66C2, inset 0 0 0 1px #DDE3E8; }
+.skin-opt.sk-noir i { background: linear-gradient(180deg, #080808 0 55%, #F7F7F5 55%); box-shadow: inset 0 -5px 0 #C5A059; }
 .skin-opt.sk-rheritage i { background: linear-gradient(180deg, #102B49 0 55%, #F8F3E6 55%); box-shadow: inset 0 -5px 0 #B8954E; }
 
 /* AI cards and check boxes follow the theme too */

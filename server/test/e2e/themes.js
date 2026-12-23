@@ -13,7 +13,8 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
 const THEMES = [
   { key: 'luxe', preset: 'numis-luxe', skin: 'luxe' },
   { key: 'heritage', preset: 'numis-heritage', skin: 'rheritage' },
-  { key: 'problue', preset: 'pro-blue', skin: 'problue' }
+  { key: 'problue', preset: 'pro-blue', skin: 'problue' },
+  { key: 'noir', preset: 'numis-noir', skin: 'noir' }
 ].filter((t) => !process.env.THEMES || process.env.THEMES.split(',').includes(t.key));
 const MODES = process.env.MODES ? process.env.MODES.split(',') : process.env.QUICK ? ['light'] : ['light', 'dark'];
 const DEVICES = process.env.QUICK ? [['phone', 360, 780]] : [['phone', 360, 780], ['desk', 1280, 800]];
