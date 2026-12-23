@@ -31,6 +31,7 @@ function createApp(cfg) {
     crossOriginEmbedderPolicy: false,
     hsts: cfg.cookieSecure ? { maxAge: 15552000 } : false
   }));
+  app.use(require('./services/monitor').middleware);
   app.use(compression());
   app.use(express.json({ limit: '2mb' }));
   app.use(loadSession());

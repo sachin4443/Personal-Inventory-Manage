@@ -10,6 +10,7 @@ const { h } = require('../lib/http');
 const { bad, notFound } = require('../lib/errors');
 const { requireBiz } = require('../middleware');
 const files = require('../services/files');
+const imgsize = require('../services/imgsize');
 const activity = require('../services/activity');
 
 const ALLOWED = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' };
@@ -166,9 +167,15 @@ module.exports = function fileRoutes() {
     const row = await db.one('SELECT * FROM files WHERE business_id = $1 AND id = $2', [req.biz.id, v.id(req.params.id)]);
     if (!row) throw notFound();
     const useThumb = thumb && row.thumb_path;
-    const p = files.abs(useThumb ? row.thumb_path : row.path);
+    let p = files.abs(useThumb ? row.thumb_path : row.path);
+    let mime = useThumb ? ({ '.png': 'image/png', '.webp': 'image/webp' }[path.extname(p)] || 'image/jpeg') : row.mime;
+    if (!thumb && req.query.w && req.query.download !== '1' && /^image\/(jpeg|png|webp)$/.test(row.mime)) {
+      const webp = /image\/webp/.test(req.headers.accept || '');
+      const c = await imgsize.sized(row.path, req.query.w, webp);
+      if (c) { p = c; mime = webp ? 'image/webp' : 'image/jpeg'; }
+      res.setHeader('Vary', 'Accept');
+    }
     if (!fs.existsSync(p)) throw notFound('The file is missing on the server.');
-    const mime = useThumb ? ({ '.png': 'image/png', '.webp': 'image/webp' }[path.extname(p)] || 'image/jpeg') : row.mime;
     res.setHeader('Content-Type', mime);
     res.setHeader('Cache-Control', 'private, max-age=86400');
     const disp = req.query.download === '1' ? 'attachment' : 'inline';

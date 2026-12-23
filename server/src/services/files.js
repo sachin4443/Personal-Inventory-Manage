@@ -8,7 +8,7 @@ function init(cfg) { dataDir = cfg.dataDir; for (const d of ['uploads', 'backups
 const abs = (rel) => path.join(dataDir, rel);
 const dir = (name) => path.join(dataDir, name);
 
-function removeQuiet(rel) { if (!rel) return; try { fs.unlinkSync(abs(rel)); } catch (e) { /* already gone */ } }
+function removeQuiet(rel) { if (!rel) return; try { fs.unlinkSync(abs(rel)); } catch (e) { /* already gone */ } try { require('./imgsize').drop(rel); } catch (e) { /* no copies */ } }
 
 /** Deletes file rows (and their disk files) matching a WHERE clause on table files. */
 async function deleteWhere(c, where, params) {

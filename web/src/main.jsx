@@ -2,7 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AppProvider } from './store';
-import { ToastProvider, ConfirmProvider } from './ui';
+import { ToastProvider, ConfirmProvider, Spinner } from './ui';
 import App from './App';
 import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-500.css';
@@ -20,7 +20,9 @@ createRoot(document.getElementById('root')).render(
       <ToastProvider>
         <ConfirmProvider>
           <AppProvider>
-            <App />
+            <React.Suspense fallback={<div className="boot"><Spinner /></div>}>
+              <App />
+            </React.Suspense>
           </AppProvider>
         </ConfirmProvider>
       </ToastProvider>

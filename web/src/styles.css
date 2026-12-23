@@ -1768,3 +1768,8 @@ select.ax-input option { color: #111; }
   .store-nav .store-cart { width: 38px; }
 }
 @media (max-width: 400px) { .store-nav .store-login.sell span { display: none; } .store-nav .store-login.sell { padding: 8px 9px; } }
+@media (hover: none) { .p-img img.alt { display: none; } }
+.speed-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.speed-table th, .speed-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.speed-table td.mono { white-space: normal; word-break: break-all; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

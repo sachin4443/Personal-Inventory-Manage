@@ -5,30 +5,46 @@ import { useApp } from './store';
 import { post, get } from './api';
 import { closeTopSheet, Spinner } from './ui';
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import { ItemsPage, ItemForm, ItemDetail } from './pages/Items';
-import { BillsPage, BillForm, BillDetail } from './pages/Bills';
-import { KhataPage, PartyDetail } from './pages/Khata';
-import ExpensesPage from './pages/Expenses';
-import RemindersPage from './pages/Reminders';
-import ReportsPage, { ReportView } from './pages/Reports';
-import MorePage, { NotificationsPage, CategoriesPage, LinksPage, ActivityPage } from './pages/More';
-import { ProfilePage, SecurityPage, BusinessPage, TeamPage, DataPage, PinSheet } from './pages/Settings';
-import AdminPage, { AdminUsers, AdminBusinesses, AdminAnalytics, AdminPartners } from './pages/Admin';
+import { PinSheet } from './pages/Settings';
 import { ShopCart, MyOrders } from './pages/Shop';
 import Account from './pages/Account';
 import { StoreHome, ShopOrMarket } from './pages/Store';
 import { AllCartsPage, BecomePartnerPage, MyPlanPage } from './pages/Market';
-import { AdminMarket } from './pages/AdminMarket';
-import { OrdersPage, OrderDetail } from './pages/Orders';
-import PublicCatalog from './pages/Public';
-import { PricesPage } from './pages/Prices';
-import { AgentPage, PostEditor, PostDetail, ConnectionsPage, ApprovePostPage, AgentConnectedPage, DescCheckPage } from './pages/Agent';
-import { OffersPage } from './pages/Offers';
 import { InfoPage } from './pages/InfoPages';
 import { startUpdateCheck, reloadIfStale } from './update';
 
+/* Back-office pages load only when they are opened: shoppers on the home page never download them. */
+function L(load, name = 'default') {
+  return React.lazy(() => load().then((m) => { try { sessionStorage.removeItem('sh_chunk_reload'); } catch (x) { /* ignore */ } return { default: m[name] }; }).catch((e) => {
+    // a new version was installed on the server: the old page parts are gone, so load the new version once
+    try { if (!sessionStorage.getItem('sh_chunk_reload')) { sessionStorage.setItem('sh_chunk_reload', '1'); window.location.reload(); return new Promise(() => {}); } } catch (x) { /* ignore */ }
+    throw e;
+  }));
+}
+const items = () => import('./pages/Items'); const bills = () => import('./pages/Bills'); const khata = () => import('./pages/Khata');
+const reports = () => import('./pages/Reports'); const more = () => import('./pages/More'); const sett = () => import('./pages/Settings');
+const admin = () => import('./pages/Admin'); const orders = () => import('./pages/Orders'); const agent = () => import('./pages/Agent');
+const Dashboard = L(() => import('./pages/Dashboard'));
+const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
+const BillsPage = L(bills, 'BillsPage'); const BillForm = L(bills, 'BillForm'); const BillDetail = L(bills, 'BillDetail');
+const KhataPage = L(khata, 'KhataPage'); const PartyDetail = L(khata, 'PartyDetail');
+const ExpensesPage = L(() => import('./pages/Expenses')); const RemindersPage = L(() => import('./pages/Reminders'));
+const ReportsPage = L(reports); const ReportView = L(reports, 'ReportView');
+const MorePage = L(more); const NotificationsPage = L(more, 'NotificationsPage'); const CategoriesPage = L(more, 'CategoriesPage'); const LinksPage = L(more, 'LinksPage'); const ActivityPage = L(more, 'ActivityPage');
+const ProfilePage = L(sett, 'ProfilePage'); const SecurityPage = L(sett, 'SecurityPage'); const BusinessPage = L(sett, 'BusinessPage'); const TeamPage = L(sett, 'TeamPage'); const DataPage = L(sett, 'DataPage');
+const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const AdminBusinesses = L(admin, 'AdminBusinesses'); const AdminAnalytics = L(admin, 'AdminAnalytics'); const AdminPartners = L(admin, 'AdminPartners');
+const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
+const OrdersPage = L(orders, 'OrdersPage'); const OrderDetail = L(orders, 'OrderDetail');
+const PublicCatalog = L(() => import('./pages/Public'));
+const PricesPage = L(() => import('./pages/Prices'), 'PricesPage');
+const AgentPage = L(agent, 'AgentPage'); const PostEditor = L(agent, 'PostEditor'); const PostDetail = L(agent, 'PostDetail'); const ConnectionsPage = L(agent, 'ConnectionsPage');
+const ApprovePostPage = L(agent, 'ApprovePostPage'); const AgentConnectedPage = L(agent, 'AgentConnectedPage'); const DescCheckPage = L(agent, 'DescCheckPage');
+const OffersPage = L(() => import('./pages/Offers'), 'OffersPage');
+
 startUpdateCheck();
+
+// the same small logo the page started with (no second download)
+const BOOT_LOGO = (typeof document !== 'undefined' && document.querySelector('#root .boot img')?.getAttribute('src')) || '/brand/icon-192.png';
 
 /** Android back button: close the top sheet, else go back, else let the app close. */
 function useAndroidBack() {
@@ -114,7 +130,7 @@ export default function App() {
     );
   }
   if (loc.pathname === '/help' || loc.pathname === '/terms') return <InfoPage kind={loc.pathname.slice(1)} />;
-  if (!ready) return <div className="boot"><img src="/brand/logo.png" alt="" width="150" /><Spinner /></div>;
+  if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it
     if (loc.pathname === '/') return <StoreHome fallback={<Login />} />;

@@ -81,6 +81,7 @@ export function AppProvider({ children }) {
     if (m && m.user) {
       const bid = m.business ? m.business.id : null;
       setBusiness(bid);
+      try { localStorage.setItem('sh_role', bid ? 'biz' : 'shopper'); } catch (e) { /* ignore */ }
       if (bid !== lastBiz) { lastBiz = bid; resetCategories(); } // categories belong to one business
       setMe(m);
       try {

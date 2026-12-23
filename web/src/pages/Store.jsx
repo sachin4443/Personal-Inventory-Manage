@@ -9,7 +9,7 @@ import { get } from '../api';
 import { useApp } from '../store';
 import { Spinner, useLoad, useToast } from '../ui';
 import { share, isApp, copyText } from '../native';
-import { useCart, useAllCarts, money, photoUrl, Closed } from './Shop';
+import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed } from './Shop';
 
 /* ======================================================================
    Online storefront: the website's home page and every shop / product link.
@@ -87,8 +87,17 @@ function useScrollLock(on) {
 /** Loads the home page (every partner's products). Shows the single shop instead when the admin turned that off. */
 // kept for a minute, so going from a product back to the home page is instant
 let marketCache = null;
+// a shopper opening the home page: the products start loading at once, together with the sign-in check (not after it)
+let marketEarly = null;
+try {
+  const p = window.location.pathname;
+  if ((p === '/' || p === '/wishlist' || p.startsWith('/shop/')) && localStorage.getItem('sh_role') !== 'biz') {
+    marketEarly = get('/market').then((data) => { marketCache = { at: Date.now(), data }; return data; }).catch(() => null);
+  }
+} catch (e) { /* no storage */ }
 function useMarket() {
   return useLoad(() => {
+    if (marketEarly) { const e = marketEarly; marketEarly = null; return e.then((d) => d || get('/market')).catch(() => ({ enabled: false })); }
     if (marketCache && Date.now() - marketCache.at < 60e3) return Promise.resolve(marketCache.data);
     return get('/market').then((data) => { marketCache = { at: Date.now(), data }; return data; }).catch(() => ({ enabled: false }));
   }, []);
@@ -429,8 +438,8 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
       <button type="button" className="p-img" onClick={() => onOpen(i)} aria-label={`Open ${i.name}`}>
         {i.photos.length ? (
           <>
-            <img src={photoUrl(i.shop, i.photos[0])} alt={i.name} loading="lazy" />
-            {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1])} alt="" loading="lazy" />}
+            <img src={photoUrl(i.shop, i.photos[0])} srcSet={cardSrcSet(i.shop, i.photos[0])} sizes={CARD_SIZES} alt={i.name} loading="lazy" decoding="async" />
+            {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1])} srcSet={cardSrcSet(i.shop, i.photos[1])} sizes={CARD_SIZES} alt="" loading="lazy" decoding="async" />}
           </>
         ) : <Package size={42} />}
         {!i.inStock && <span className="p-tag red">Sold out</span>}
@@ -512,7 +521,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
     // send the photo itself with the name, price and link (works without signing in: the shop photos are public)
     if (i.photos && i.photos[0]) {
       try {
-        const r = await fetch(photoUrl(slug, i.photos[0], true));
+        const r = await fetch(photoUrl(slug, i.photos[0], 1600));
         if (r.ok) {
           const blob = await r.blob();
           const how = await share({ text: `${text}\n${url}`, blob, name: `${(i.code || i.name).replace(/[^\w-]+/g, '_')}.jpg`, target: 'whatsapp' });
@@ -629,7 +638,8 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
       <div className="pb-slider" ref={track} onScroll={onScroll} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
         {photos.map((p, k) => (
           <button key={p} className="pb-slide" onClick={() => onZoom(k)} aria-label={`Zoom ${label(k)}`}>
-            <img src={photoUrl(slug, p, true)} alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} draggable={false} />
+            <img src={photoUrl(slug, p, 1080)} srcSet={`${photoUrl(slug, p, 1080)} 1080w, ${photoUrl(slug, p, 1600)} 1600w`} sizes="(max-width: 900px) 92vw, 55vw"
+              alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} fetchpriority={k ? 'low' : 'high'} decoding="async" draggable={false} />
           </button>
         ))}
       </div>
@@ -664,7 +674,15 @@ function Lightbox({ slug, photos, at, name, onClose }) {
   const pane = useRef(null);
   const touch = useRef(null);
   const n = photos.length;
-  useEffect(() => { setBig(null); }, [k]);
+  const [hi, setHi] = useState(false); // the photo as uploaded has arrived (full detail for zoom)
+  useEffect(() => { setBig(null); setHi(false); }, [k]);
+  useEffect(() => {
+    if (!big || hi) return undefined;
+    const im = new Image(); let on = true;
+    im.onload = () => { if (on) setHi(true); };
+    im.src = photoUrl(slug, photos[k], true);
+    return () => { on = false; };
+  }, [big, hi, k]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = pane.current;
     if (!big || !el) return;
@@ -685,13 +703,13 @@ function Lightbox({ slug, photos, at, name, onClose }) {
       onTouchEnd={(e) => { if (big) return; const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60 && n > 1) setK((x) => (x + (dx < 0 ? 1 : -1) + n) % n); }}>
       {big ? (
         <div className="lb-pane" ref={pane} onClick={(e) => { e.stopPropagation(); setBig(null); }}>
-          <img className="lb-big" src={photoUrl(slug, photos[k], true)} alt={`${name} – photo ${k + 1}, zoomed in`} draggable={false} />
+          <img className="lb-big" src={photoUrl(slug, photos[k], hi ? true : 1600)} decoding="async" alt={`${name} – photo ${k + 1}, zoomed in`} draggable={false} />
         </div>
       ) : (
-        <img src={photoUrl(slug, photos[k], true)} alt={`${name} – photo ${k + 1}`} title="Tap to zoom in"
+        <img src={photoUrl(slug, photos[k], 1600)} alt={`${name} – photo ${k + 1}`} title="Tap to zoom in"
           onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setBig({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); }} />
       )}
-      <span className="lb-hint">{big ? 'Tap to zoom out' : 'Tap the photo to zoom in'}</span>
+      <span className="lb-hint">{big ? (hi ? 'Full detail · tap to zoom out' : 'Loading full detail…') : 'Tap the photo to zoom in'}</span>
       <button className="lb-close" onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Close"><X size={26} /></button>
       {n > 1 && (
         <>

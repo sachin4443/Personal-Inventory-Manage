@@ -65,7 +65,11 @@ export function useAllCarts() {
 }
 
 export const money = (n, cur = '₹') => cur + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-export const photoUrl = (slug, id, full) => `/api/shop/${slug}/photo/${id}${full ? '?full=1' : ''}`;
+/** A shop photo: the small thumbnail; size = a number for a screen-size copy (w px); true for the photo as uploaded (zoom). */
+export const photoUrl = (slug, id, size) => `/api/shop/${slug}/photo/${id}${size === true ? '?full=1' : size ? `?w=${size}` : ''}`;
+/** srcset for product cards: the browser picks the size the screen needs. */
+export const cardSrcSet = (slug, id) => `${photoUrl(slug, id)} 360w, ${photoUrl(slug, id, 480)} 480w, ${photoUrl(slug, id, 720)} 720w`;
+export const CARD_SIZES = '(max-width: 640px) 48vw, (max-width: 1100px) 31vw, 240px';
 
 function ShopHeader({ shop, slug, count, back }) {
   const { settings } = useApp();

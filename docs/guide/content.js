@@ -592,6 +592,7 @@ exports.SECTIONS = [
           <li><b>Home page</b> – kaunsi shop khule, aur <b>Home page style</b>: <b>Aurora</b> (default: safed glass, chamakte logo rang), Classic, Vault (notes &amp; coins photo), Sunrise (logo gradient), Midnight (dark glass), Ivory (cream-gold, royal), Heritage (purana kagaz, maroon), Emerald (hara-gold), Ocean (neela-teal) Rose (gulabi), <b>Royal Pearl</b> (pearl white, champagne gold, serif headings), <b>Royal White</b> (safed page, navy patti, gold) ya <b>Navy &amp; Gold</b> (369Numis brand: navy header, ivory page, safed cards, gold line). Har style ke saath rang, cards aur layout apne aap badal jaate hain. "Preview this style" se bina save kiye dekh sakte hain.</li>
           <li><b>Email (SMTP)</b> – Gmail aur app password; <b>Test</b> se check.</li>
           <li><b>Sign-in rules</b>, users, businesses, system info.</li>
+          <li><b>System → Speed</b>: har page / data kitni der mein khulta hai (aam samay aur sabse dheeme 5%), dheemi database queries, disk mein kitni jagah bachi, memory aur CPU. 2 second se dheemi request aur 0.5 second se dheemi query server log mein likhi jaati hai. Site dheemi ho, errors badhein ya disk 90% bhar jaaye to admin ko email aata hai (6 ghante mein ek baar). Product photos ki chhoti copies (phone ki screen ke hisaab se) apne aap banti hain; asli photo kabhi nahi badalti aur zoom par wahi khulti hai.</li>
         </ul>`)}`
   },
   {

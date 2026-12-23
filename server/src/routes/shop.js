@@ -16,6 +16,7 @@ const { bad, notFound, forbidden } = require('../lib/errors');
 const { requireAuth, requireBiz, limit } = require('../middleware');
 const activity = require('../services/activity');
 const files = require('../services/files');
+const imgsize = require('../services/imgsize');
 const settings = require('../services/settings');
 const branding = require('../services/branding');
 const mailer = require('../services/mailer');
@@ -205,10 +206,21 @@ module.exports = function shopRoutes(cfg) {
     const f = await db.one(`SELECT f.* FROM files f JOIN items i ON i.id = f.owner_id AND f.owner_type = 'item'
       WHERE f.id = $1 AND f.business_id = $2 AND f.kind = 'photo' AND i.active AND i.in_shop`, [v.id(req.params.fileId), b.id]);
     if (!f) throw notFound();
-    const full = req.query.full === '1' || !f.thumb_path;
-    const p = files.abs(full ? f.path : f.thumb_path);
+    // ?w=… a screen-size copy (the uploaded photo is untouched); ?full=1 the photo as uploaded (zoom); else the small thumbnail
+    let p = null; let mime = null;
+    if (req.query.w && !req.query.full && /^image\/(jpeg|png|webp)$/.test(f.mime)) {
+      const webp = /image\/webp/.test(req.headers.accept || '');
+      p = await imgsize.sized(f.path, req.query.w, webp);
+      if (p) mime = webp ? 'image/webp' : 'image/jpeg';
+      res.setHeader('Vary', 'Accept');
+    }
+    if (!p) {
+      const full = req.query.full === '1' || req.query.w || !f.thumb_path;
+      p = files.abs(full ? f.path : f.thumb_path);
+      mime = full ? f.mime : ({ '.png': 'image/png', '.webp': 'image/webp' }[path.extname(p)] || 'image/jpeg');
+    }
     if (!fs.existsSync(p)) throw notFound();
-    res.setHeader('Content-Type', full ? f.mime : ({ '.png': 'image/png', '.webp': 'image/webp' }[path.extname(p)] || 'image/jpeg'));
+    res.setHeader('Content-Type', mime);
     res.setHeader('Cache-Control', 'public, max-age=86400');
     await new Promise((resolve, reject) => { const s = fs.createReadStream(p); s.on('error', reject); s.on('end', resolve); s.pipe(res); });
   }));

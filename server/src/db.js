@@ -15,9 +15,15 @@ function init(dbCfg) {
   return pool;
 }
 
-const q = (text, params) => pool.query(text, params);
-const one = async (text, params) => (await pool.query(text, params)).rows[0] || null;
-const many = async (text, params) => (await pool.query(text, params)).rows;
+const monitor = require('./services/monitor');
+// every query is timed; slow ones show in Admin → System (only the SQL text, never the values)
+async function timed(run, text) {
+  const t = process.hrtime.bigint();
+  try { return await run(); } finally { monitor.sql(text, Number(process.hrtime.bigint() - t) / 1e6); }
+}
+const q = (text, params) => timed(() => pool.query(text, params), text);
+const one = async (text, params) => (await q(text, params)).rows[0] || null;
+const many = async (text, params) => (await q(text, params)).rows;
 
 /** Runs fn(client) in a transaction. client has q/one/many helpers. */
 async function tx(fn) {

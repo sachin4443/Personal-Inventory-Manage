@@ -284,10 +284,45 @@ export default function AdminPage() {
               <div><span>Running for</span><b>{Math.floor(sys.data.uptimeSec / 3600)} h {Math.floor((sys.data.uptimeSec % 3600) / 60)} min · {sys.data.memoryMb} MB RAM</b></div>
             </div>
           )}
+          {sys.data?.speed && <SpeedPanel s={sys.data.speed} reload={sys.reload} />}
         </Section>
       </div>
       </OpenCtx.Provider>
     </Layout>
+  );
+}
+
+/** Admin → System: how fast the website answers (since the app started), slow database queries, disk and memory. */
+function SpeedPanel({ s, reload }) {
+  const worst = s.routes.slice(0, 12);
+  const slowAny = s.routes.some((r) => r.p95 > s.thresholds.slowRequestMs);
+  const diskLow = s.disk && s.disk.totalMb && s.disk.freeMb / s.disk.totalMb < 0.1;
+  return (
+    <div className="speed-panel mt">
+      <div className="flex between center-v"><h3 className="m0">Speed</h3><button className="btn ghost small" onClick={reload}>Refresh</button></div>
+      <div className="kv small">
+        <div><span>Status</span><b className={slowAny || diskLow || s.errors ? 't-orange' : 't-green'}>{slowAny ? 'Some pages are slow' : diskLow ? 'Disk almost full' : s.errors ? `${s.errors} server errors` : 'Fast'}</b></div>
+        <div><span>Requests since start</span><b>{s.requests} · {s.errors} errors</b></div>
+        <div><span>Database queries</span><b>{s.queries} · {s.slowQueryCount} slower than {s.thresholds.slowQueryMs} ms</b></div>
+        {s.db && <div><span>Database connections</span><b>{s.db.open} open · {s.db.idle} idle · {s.db.waiting} waiting</b></div>}
+        {s.disk && <div><span>Disk free</span><b className={diskLow ? 't-red' : ''}>{(s.disk.freeMb / 1024).toFixed(1)} GB of {(s.disk.totalMb / 1024).toFixed(1)} GB</b></div>}
+        <div><span>Server memory</span><b>{s.systemFreeMemMb} MB free of {s.systemMemMb} MB · CPU load {s.load[0]} ({s.cpus} cores)</b></div>
+      </div>
+      {worst.length > 0 && (
+        <div className="table-wrap mt"><table className="speed-table">
+          <thead><tr><th>Page / data</th><th>Count</th><th>Typical</th><th>Slowest 5%</th><th>Max</th></tr></thead>
+          <tbody>{worst.map((r) => (
+            <tr key={r.route} className={r.p95 > s.thresholds.slowRequestMs ? 't-red' : ''}><td className="mono">{r.route}</td><td>{r.count}</td><td>{r.p50} ms</td><td>{r.p95} ms</td><td>{r.max} ms</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      {s.slowQueries.length > 0 && (
+        <details className="mt small"><summary>Slow database queries ({s.slowQueries.length})</summary>
+          {s.slowQueries.map((q, k) => <div key={k} className="mono tiny">{q.ms} ms · {q.sql}</div>)}
+        </details>
+      )}
+      <p className="tiny t-muted">Measured on this server since the app last started. Slow requests (over {s.thresholds.slowRequestMs} ms) and slow queries are also written to the server log; admins get an email when the site is slow, shows many errors, or the disk is almost full.</p>
+    </div>
   );
 }
 
