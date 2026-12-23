@@ -164,3 +164,20 @@ test('home page style: Aurora by default, the admin can change it', async () => 
   assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'vault');
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'aurora' });
 });
+
+test('brand themes: the page arrives already in the chosen theme (no flash), and the home page style is saved', async () => {
+  const html = async () => (await fetch(srv.base + '/')).text();
+  for (const [preset, brand, skin] of [['numis-luxe', 'luxe', 'luxe'], ['numis-heritage', 'heritage', 'rheritage'], ['pro-blue', 'problue', 'problue']]) {
+    const t = await owner.put('/api/admin/theme', { preset, radius: 12, defaultMode: 'light' });
+    assert.equal(t.status, 200);
+    const page = await html();
+    assert.match(page, new RegExp(`<html lang="en"[^>]*data-preset="${preset}"`));
+    assert.match(page, new RegExp(`data-brand="${brand}"`));
+    assert.match(page, /<script src="\/theme-boot\.js"><\/script>/);
+    await owner.put('/api/admin/site', { storefront: true, homeSkin: skin });
+    assert.equal((await new Client2(srv.base).get('/api/settings/public')).data.site.homeSkin, skin);
+  }
+  await owner.put('/api/admin/theme', { preset: 'numis-navy', radius: 14, defaultMode: 'light' });
+  assert.doesNotMatch(await html(), /data-brand=/); // the older themes have no brand layer
+  await owner.put('/api/admin/site', { storefront: true, homeSkin: 'aurora' });
+});

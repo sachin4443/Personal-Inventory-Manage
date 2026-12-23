@@ -3,6 +3,9 @@
 const db = require('../db');
 
 const THEME_PRESETS = {
+  'numis-luxe': { name: '369Numis Royal Luxury (pearl, navy, champagne gold)', primary: '#142B4A', accent: '#C6A15B', glass: false, brand: 'luxe' },
+  'numis-heritage': { name: '369Numis Royal Heritage (navy, heritage gold, ivory + dark)', primary: '#102B49', accent: '#B8954E', glass: false, brand: 'heritage' },
+  'pro-blue': { name: 'Professional Blue (blue & white)', primary: '#0A66C2', accent: '#0A66C2', glass: false, brand: 'problue' },
   'numis-pearl': { name: '369Numis Royal Pearl (white & champagne gold)', primary: '#14243A', accent: '#D4AF65', glass: false },
   'numis-royal': { name: '369Numis Royal White (white, navy & gold)', primary: '#142B4A', accent: '#C6A15B', glass: false },
   'numis-navy': { name: '369Numis Navy & Gold', primary: '#14243A', accent: '#C6A15B', glass: false },

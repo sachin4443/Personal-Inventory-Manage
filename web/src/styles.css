@@ -1699,3 +1699,7 @@ select.ax-input option { color: #111; }
 :root[data-preset="numis-royal"]:not([data-theme="dark"]) :is(.c-blue, .c-green, .c-orange, .c-purple, .c-red, .c-teal) { background: #EDF1F6; color: #142B4A; }
 :root:is([data-preset="numis-pearl"], [data-preset="numis-royal"], [data-preset="numis-navy"]):not([data-theme="dark"]) .stat .icon-circle { color: var(--gold-deep, #9E793A); }
 :root[data-preset="numis-royal"]:not([data-theme="dark"]) .stat .icon-circle { color: #C6A15B; }
+/* the invoice line fits a 320–360px phone: quantity and rate wrap under each other when needed */
+.inv-line .grow > .flex { flex-wrap: wrap; row-gap: 6px; }
+.inv-line .mini-field { min-width: 0; flex: 1 1 90px; }
+.inv-line .mini-field input { width: 100%; min-width: 0; }

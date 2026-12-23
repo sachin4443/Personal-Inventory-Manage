@@ -149,6 +149,10 @@ function createApp(cfg) {
         .filter(([, val]) => val).map(([k, val]) => `<meta property="${k}" content="${esc(val)}">`).join('');
       html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(og.title)}</title><meta name="description" content="${esc(og.description)}">${tags}`);
     }
+    {
+      const pr = settings.THEME_PRESETS[s.theme.preset];
+      html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''} data-glass="${s.theme.glass ? 1 : 0}">`);
+    }
     html = html
       .replace(/__APP_NAME__/g, esc(s.branding.appName))
       .replace(/__THEME_COLOR__/g, esc(s.theme.primary))

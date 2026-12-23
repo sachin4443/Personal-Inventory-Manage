@@ -21,9 +21,19 @@ function shade(hex, f) {
   return '#' + [c(r), c(g), c(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+/* brand themes (brand.css): their own primary colour in dark mode, and the colour of the phone's status bar */
+const BRANDS = {
+  'numis-luxe': { brand: 'luxe', bar: '#142B4A', dark: { primary: '#D9BE7E', bar: '#0B1B30' } },
+  'numis-heritage': { brand: 'heritage', bar: '#102B49', dark: { primary: '#D8BD7B', bar: '#192635' } },
+  'pro-blue': { brand: 'problue', bar: '#FFFFFF', dark: { primary: '#70B5F9', bar: '#1B1F23' } },
+  'numis-pearl': { bar: '#FFFEFC' }, 'numis-royal': { bar: '#FFFFFF' }
+};
+
 export function applyTheme(theme, mode) {
   const root = document.documentElement;
-  const primary = theme?.primary || '#1F4FD8';
+  const m0 = mode === 'system' || !mode ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
+  const B = BRANDS[theme?.preset] || {};
+  const primary = (m0 === 'dark' && B.dark?.primary) || theme?.primary || '#1F4FD8';
   root.style.setProperty('--primary', primary);
   root.style.setProperty('--primary-rgb', hexToRgb(primary).join(', '));
   root.style.setProperty('--primary-dark', shade(primary, 0.78));
@@ -33,9 +43,11 @@ export function applyTheme(theme, mode) {
   root.setAttribute('data-theme', m);
   root.setAttribute('data-glass', theme && theme.glass ? '1' : '0');
   root.setAttribute('data-preset', (theme && theme.preset) || 'custom'); // a brand preset can set more tokens (styles.css)
+  if (B.brand) root.setAttribute('data-brand', B.brand); else root.removeAttribute('data-brand');
+  try { localStorage.setItem('sh_mode_last', m0); } catch (e) { /* ignore */ }
   root.style.setProperty('--accent-rgb', hexToRgb(theme?.accent || '#F59E0B').join(', '));
   const meta = document.querySelector('meta[name="theme-color"]');
-  const bar = m === 'dark' ? primary : ({ 'numis-pearl': '#FFFEFC', 'numis-royal': '#FFFFFF' }[theme?.preset] || primary); // white-header themes
+  const bar = m === 'dark' ? (B.dark?.bar || primary) : (B.bar || primary);
   if (meta) meta.setAttribute('content', bar);
   setStatusBar(bar);
 }
