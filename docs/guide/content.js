@@ -421,6 +421,8 @@ exports.SECTIONS = [
           <li>Har service ke neeche <b>Test</b> button – turant pata chalta hai key chal rahi hai ya nahi.</li>
           <li><b>Gemini + ChatGPT dono saath:</b> Gemini ke ek model ki limit khatam ho to <b>turant</b> usi key ka doosra model lag jaata hai; saare Gemini models khatam hon to <b>ChatGPT</b> kaam kar deta hai. Kuch rukta nahi, aur user ko koi switch ka message nahi dikhta.</li>
           <li>ChatGPT ka model kabhi band ho jaaye ("model not found") to app khud naya chalne wala model chun kar save kar leta hai.</li>
+          <li><b>Gemini Model: "Auto – try every model"</b> (sujhaav). Auto aapki key ke saare models ek-ek karke aazmata hai. List mein key ke models dikhte hain; chahein to ek model khud chun sakte hain. Kisi ek model ki limit khatam ho to agla turant.</li>
+          <li><b>"credit / no credit" error:</b> ChatGPT aur Claude ki API ka bill unke subscription (ChatGPT Plus/Pro, Claude Pro) se <b>alag</b> hota hai. API mein free plan nahi hai: platform.openai.com → Settings → Billing (ya console.anthropic.com → Billing) mein credit daalna padta hai. Gemini ki API mein roz ki free limit hai.</li>
           <li>Ek hi Google (Gemini) key rakhiye. Key <b>chat ya WhatsApp mein kabhi mat bhejiye</b>, seedha yahin paste kariye.</li>
         </ul>
         <h3>AI kis user ko milega</h3>
@@ -436,6 +438,7 @@ exports.SECTIONS = [
           <li>App settings → Basic se <b>App ID</b> aur <b>App secret</b> wahin paste karke <b>Save</b>. Ab <b>Continue with Facebook</b> button aa jaata hai.</li>
         </ol>
         <p>Continue with Facebook → Facebook ka apna page khulta hai → login karke apna page aur Instagram allow kariye → page chuniye. Bas, ab scheduled posts apne aap jaayengi.</p>
+        <div class="box"><b>Post "Failed" – "permission(s) must be granted before impersonating a user's page"?</b> Facebook ne page ki permissions nahi di. (1) Facebook app ki Login configuration mein ye permissions tick kariye: <b>pages_show_list, pages_read_engagement, pages_manage_posts</b> (Instagram ke liye <b>instagram_basic, instagram_content_publish</b>). (2) AI Agent → Connections → <b>Connect again</b>; Facebook par "Edit previous settings" se 369Numis page chuniye aur saari permissions <b>Allow</b> kariye. (3) <b>Check</b> dabaiye – koi permission chhooti ho to uska naam dikhta hai. Phir post par <b>Try again</b>.</div>
         <div class="box">App ko <b>Development</b> mode mein hi rehne dijiye: app ke admin (aap) apne page par bina App Review ke post kar sakte hain. Business-type app mein "Login for Business" configuration banayi ho to uska ID Admin → AI Agent mein daal sakte hain (optional). Paid ads (boost) abhi automatic nahi hain – sirf posts.</div>
         <div class="box">Keys aur secret encrypted rakhe jaate hain aur kabhi wapas screen par nahi dikhte.</div>`)}`
   },
@@ -579,7 +582,8 @@ exports.SECTIONS = [
           <li><b>Logo aur naam</b> – naya logo daalte hi icon aur favicon apne aap.</li>
           <li><b>Sign-in screen</b> – login screen ka wallpaper (built-in notes &amp; coins wali photo, ya apni photo upload), <b>Glass fill</b>, <b>Glass blur</b> aur <b>Darken wallpaper</b> sliders. Bagal mein phone jaisa live preview badalta rehta hai; <b>Save</b> ke baad sabko dikhta hai.</li>
           <li><b>Theme</b> – rang.</li>
-          <li><b>Home page</b> – kaunsi shop khule, aur <b>Home page style</b>: <b>Aurora</b> (default: safed glass, chamakte logo rang), Classic, Vault (notes &amp; coins photo), Sunrise (logo gradient), Midnight (dark glass), Ivory (cream-gold, royal), Heritage (purana kagaz, maroon), Emerald (hara-gold), Ocean (neela-teal) ya Rose (gulabi). Har style ke saath rang, cards aur layout apne aap badal jaate hain. "Preview this style" se bina save kiye dekh sakte hain.</li>
+          <li><b>Theme → 369Numis Navy &amp; Gold</b>: poore app ka brand theme – navy header (gold icons), ivory background, safed cards, navy buttons, gold doosre buttons, hara (success) aur laal (error). Saare rang ek hi jagah (theme tokens) se aate hain. Product photos ke rang nahi badalte. Home page ke liye "Navy &amp; Gold" style bhi chuniye.</li>
+          <li><b>Home page</b> – kaunsi shop khule, aur <b>Home page style</b>: <b>Aurora</b> (default: safed glass, chamakte logo rang), Classic, Vault (notes &amp; coins photo), Sunrise (logo gradient), Midnight (dark glass), Ivory (cream-gold, royal), Heritage (purana kagaz, maroon), Emerald (hara-gold), Ocean (neela-teal) Rose (gulabi) ya <b>Navy &amp; Gold</b> (369Numis brand: navy header, ivory page, safed cards, gold line). Har style ke saath rang, cards aur layout apne aap badal jaate hain. "Preview this style" se bina save kiye dekh sakte hain.</li>
           <li><b>Email (SMTP)</b> – Gmail aur app password; <b>Test</b> se check.</li>
           <li><b>Sign-in rules</b>, users, businesses, system info.</li>
         </ul>`)}`

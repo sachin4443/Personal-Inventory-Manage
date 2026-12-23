@@ -1509,3 +1509,68 @@ select.ax-input option { color: #111; }
 .mb-s { margin-bottom: 8px; }
 .user-ai { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .user-ai svg { color: var(--purple); }
+
+/* ================= 369Numis Navy & Gold – brand tokens (one place; screens use these variables) ================= */
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) {
+  --primary: #14243A; --primary-rgb: 20, 36, 58; --primary-dark: #0D1828; --accent: #C6A15B; --accent-rgb: 198, 161, 91;
+  --gold: #C6A15B; --gold-ink: #14243A; --gold-soft: #F3EBDA;
+  --bg: #F7F4EC; --surface: #FFFFFF; --surface-2: #FBF9F3; --border: #E6E0D2; --text: #1E293B; --muted: #64748B; --faint: #94A3B8;
+  --green: #267A5A; --green-bg: #E6F2EC; --red: #C94C4C; --red-bg: #FBECEC; --blue-bg: #E9EDF3;
+  --shadow: 0 1px 2px rgba(20, 36, 58, .05), 0 2px 6px rgba(20, 36, 58, .05);
+  --shadow-lg: 0 12px 28px rgba(20, 36, 58, .14);
+}
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) body { background: var(--bg); color: var(--text); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) h1, :root[data-preset="numis-navy"]:not([data-theme="dark"]) h2, :root[data-preset="numis-navy"]:not([data-theme="dark"]) h3 { font-weight: 700; }
+/* header: navy, white text, gold icons */
+:root[data-preset="numis-navy"] .topbar { background: var(--primary); box-shadow: 0 1px 0 rgba(198, 161, 91, .35); }
+:root[data-preset="numis-navy"] .topbar .tb-btn svg { color: var(--gold); }
+:root[data-preset="numis-navy"] .badge-dot { border-color: var(--primary); }
+/* buttons: navy primary, gold secondary */
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .btn { background: var(--primary); color: #fff; border-radius: 10px; }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .btn.secondary { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .btn.ghost { background: transparent; color: var(--primary); border-color: transparent; }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .btn.danger, :root[data-preset="numis-navy"]:not([data-theme="dark"]) .btn.t-red { color: var(--red); }
+/* cards, inputs */
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .card, :root[data-preset="numis-navy"]:not([data-theme="dark"]) .list { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .input { background: #fff; border-color: #D9D3C4; }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(20, 36, 58, .12); }
+/* navigation: navy active, grey inactive, gold mark */
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .bottomnav { background: #fff; border-top: 1px solid var(--border); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .bottomnav a { color: var(--muted); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .bottomnav a.active { color: var(--primary); box-shadow: inset 0 3px 0 var(--gold); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .sidebar { background: var(--primary); color: #E8ECF2; }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .sidebar a { color: #D5DCE6; }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .sidebar a.active { background: rgba(198, 161, 91, .16); color: #fff; box-shadow: inset 3px 0 0 var(--gold); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .sidebar a svg { color: var(--gold); }
+/* prices and key figures */
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .p-price, :root[data-preset="numis-navy"]:not([data-theme="dark"]) .stat .num { font-weight: 600; color: var(--primary); background: none; -webkit-text-fill-color: currentColor; }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .stat { border-top: 3px solid var(--gold); }
+/* the store header uses the same navy */
+:root[data-preset="numis-navy"] .store-top { background: var(--primary); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 1px solid rgba(198, 161, 91, .35); box-shadow: none; }
+
+/* 11 · Navy & Gold (home page style): the 369Numis brand – navy header, ivory page, white cards with a gold line */
+.store.sk-navy { --sk-o: #C6A15B; --sk-m: #14243A; --sk-i: #14243A; --sk-grad: linear-gradient(110deg, #14243A, #22395A); }
+:root:not([data-theme="dark"]) .store.sk-navy { background: #F7F4EC; color: #1E293B; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-top { background: #14243A; backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 1px solid rgba(198, 161, 91, .4); box-shadow: none; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-hero { color: #fff; background: linear-gradient(135deg, #14243A, #1C3150); } .store.sk-navy .store-hero::after { display: none; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-hero h1 { color: #fff; background: none; -webkit-text-fill-color: #fff; animation: none; font-weight: 700; }
+:root:not([data-theme="dark"]) .store.sk-navy .hero-kicker { color: #C6A15B; background: rgba(198, 161, 91, .1); border-color: rgba(198, 161, 91, .45); }
+:root:not([data-theme="dark"]) .store.sk-navy .hero-btn { background: #C6A15B; color: #14243A; box-shadow: none; }
+:root:not([data-theme="dark"]) .store.sk-navy .hero-ghost { color: #fff; border-color: rgba(255, 255, 255, .4); }
+:root:not([data-theme="dark"]) .store.sk-navy .hero-perks > div { background: rgba(255, 255, 255, .06); border-color: rgba(198, 161, 91, .3); color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-tools, :root:not([data-theme="dark"]) .store.sk-navy .partner-strip { background: rgba(247, 244, 236, .94); border-color: #E6E0D2; }
+:root:not([data-theme="dark"]) .store.sk-navy .p-card { background: #fff; border: 1px solid #E6E0D2; border-radius: 14px; box-shadow: 0 2px 8px rgba(20, 36, 58, .06); }
+:root:not([data-theme="dark"]) .store.sk-navy .p-card:hover { box-shadow: 0 8px 20px rgba(20, 36, 58, .1); border-color: #C6A15B; }
+:root:not([data-theme="dark"]) .store.sk-navy .p-img { background: #FBF9F3; }
+:root:not([data-theme="dark"]) .store.sk-navy .p-name { color: #1E293B; }
+:root:not([data-theme="dark"]) .store.sk-navy .p-price { background: none; color: #14243A; -webkit-text-fill-color: #14243A; font-weight: 600; }
+:root:not([data-theme="dark"]) .store.sk-navy .chip.on, :root:not([data-theme="dark"]) .store.sk-navy .cat-chip.on { background: #14243A; color: #fff; border-color: #14243A; }
+.skin-opt.sk-navy i { background: linear-gradient(135deg, #14243A, #22395A); box-shadow: inset 0 -5px 0 #C6A15B; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-brand, :root:not([data-theme="dark"]) .store.sk-navy .store-top { color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: #fff; -webkit-text-fill-color: #fff; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-top .btn, :root:not([data-theme="dark"]) .store.sk-navy .store-top a.btn { background: #C6A15B; color: #14243A; border-color: #C6A15B; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-top .tb-btn, :root:not([data-theme="dark"]) .store.sk-navy .store-top button:not(.btn) { color: #fff; }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .ai-smart-ico { background: var(--gold-soft); color: var(--primary); }
+:root:not([data-theme="dark"]) .store.sk-navy .store-login { background: #C6A15B; color: #14243A; border-color: #C6A15B; }
+:root:not([data-theme="dark"]) .store.sk-navy .store-top .store-search, :root:not([data-theme="dark"]) .store.sk-navy .store-top .store-search input { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .2); }
+:root[data-preset="numis-navy"]:not([data-theme="dark"]) .ai-smart-btn { background: var(--primary) !important; color: #fff !important; }

@@ -293,6 +293,11 @@ module.exports = function agentRoutes() {
     try {
       const page = await agent.inspectPage(a.fb_page_id, a.pageToken);
       if (page.ig && page.ig.id !== a.ig_user_id && !a.ig_user_id) await db.q('UPDATE social_accounts SET ig_user_id = $2, ig_username = $3 WHERE business_id = $1', [req.biz.id, page.ig.id, page.ig.username]);
+      const scopes = await agent.tokenScopes(a.pageToken);
+      if (scopes) {
+        const missing = [...agent.PAGE_PERMS, ...(page.ig ? agent.IG_PERMS : [])].filter((x) => !scopes.includes(x) && !(x === 'instagram_content_publish' && scopes.includes('instagram_content_publishing')));
+        if (missing.length) return { ok: false, perm: true, error: `Connected to ${page.name}, but Facebook did not give these permissions: ${missing.join(', ')}. Add them to the Facebook app (Use cases / Login configuration), then press Connect again and allow all of them.` };
+      }
       return { ok: true, page: page.name, instagram: page.ig ? page.ig.username || page.ig.id : null };
     } catch (e) { return { ok: false, error: e.message, expired: !!e.expired }; }
   }));

@@ -222,7 +222,7 @@ module.exports = function adminRoutes(cfg) {
     const b = req.body || {};
     const homeShop = String(b.homeShop || '').trim();
     if (homeShop && !await db.one('SELECT 1 FROM businesses WHERE shop_slug = $1', [homeShop])) throw bad('Choose a business for the home page.');
-    const homeSkin = ['classic', 'aurora', 'vault', 'sunrise', 'midnight', 'ivory', 'heritage', 'emerald', 'ocean', 'rose'].includes(b.homeSkin) ? b.homeSkin : undefined;
+    const homeSkin = ['classic', 'aurora', 'vault', 'sunrise', 'midnight', 'ivory', 'heritage', 'emerald', 'ocean', 'rose', 'navy'].includes(b.homeSkin) ? b.homeSkin : undefined;
     return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true), ...(homeSkin ? { homeSkin } : {}) });
   }));
 
@@ -260,9 +260,9 @@ module.exports = function adminRoutes(cfg) {
       effort: v.oneOf(b.effort, ['low', 'medium', 'high'], { field: 'Effort', def: s.ai.effort || 'low' }),
       geminiKeyEnc: gKey ? encrypt(gKey, cfg.secretKey) : (b.clearGeminiKey ? '' : s.ai.geminiKeyEnc),
       geminiMoreEnc: [],
-      geminiModel: b.geminiModel === undefined ? s.ai.geminiModel : modelName(b.geminiModel, 'Gemini model', 'gemini-4-hydrogen'),
+      geminiModel: b.geminiModel === undefined ? s.ai.geminiModel : (/^auto$/i.test(String(b.geminiModel).trim()) || !String(b.geminiModel).trim() ? 'auto' : modelName(b.geminiModel, 'Gemini model', 'gemini-4-hydrogen')),
       openaiKeyEnc: oKey ? encrypt(oKey, cfg.secretKey) : (b.clearOpenaiKey ? '' : s.ai.openaiKeyEnc),
-      openaiModel: b.openaiModel === undefined ? s.ai.openaiModel : modelName(b.openaiModel, 'OpenAI model', 'gpt-4o-mini'),
+      openaiModel: b.openaiModel === undefined ? s.ai.openaiModel : modelName(b.openaiModel, 'OpenAI model', 'gpt-4o-mini').toLowerCase().replace(/\s+/g, '-'), // OpenAI model names are lower case ("GPT-6" → "gpt-6")
       order: [...order, ...AI_IDS.filter((x) => !order.includes(x))]
     });
     if (b.appId !== undefined || b.appSecret !== undefined || b.graphVersion !== undefined || b.configId !== undefined || b.clearSecret) {
@@ -280,6 +280,13 @@ module.exports = function adminRoutes(cfg) {
     return { ok: true };
   }));
   /** A sample caption from one service ("provider"), or from the normal order with fall-backs. */
+  /** The Gemini models this key can use (for the Model list in Admin → AI Agent). */
+  r.get('/agent/gemini-models', h(async () => {
+    const agent = require('../services/agent');
+    const p = (await agent.aiConfig()).providers.find((x) => x.id === 'gemini');
+    return { models: p ? await agent.geminiModels(p.key) : [] };
+  }));
+
   r.post('/agent/test', h(async (req) => {
     const agent = require('../services/agent');
     const only = req.body && AI_IDS.includes(req.body.provider) ? req.body.provider : undefined;

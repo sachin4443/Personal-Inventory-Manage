@@ -72,7 +72,7 @@ async function aiConfig() {
     gemini: dec(s.geminiKeyEnc) || process.env.GEMINI_API_KEY || '',
     openai: dec(s.openaiKeyEnc) || process.env.OPENAI_API_KEY || ''
   };
-  const models = { claude: s.model || 'claude-opus-5-5', gemini: s.geminiModel || GEMINI_DEFAULT, openai: s.openaiModel || 'gpt-4o-mini' };
+  const models = { claude: s.model || 'claude-opus-5-5', gemini: (!s.geminiModel || /^auto$/i.test(s.geminiModel)) ? 'auto' : s.geminiModel, openai: s.openaiModel || 'gpt-4o-mini' };
   const order = [...new Set([...(Array.isArray(s.order) ? s.order : []), 'claude', 'gemini', 'openai'])].filter((p) => PROVIDERS[p]);
   const providers = [];
   for (const p of order) {
@@ -85,6 +85,7 @@ async function aiConfig() {
 function aiError(name, status, msg) {
   const m = String(msg || '').replace(/\s*\((path|request id|type):[^)]*\)/gi, '').replace(/^\d{3}\s+/, '').trim().slice(0, 140);
   if (status === 401 || status === 403) return `${name}: the API key was refused – check it in Admin → AI Agent.`;
+  if (/^None of the \d+ Gemini models/.test(String(msg || ''))) return `${name}: ${String(msg).slice(0, 600)} Choose another model in Admin → AI Agent, or keep “Auto”.`;
   if (/^All \d+ Gemini models/.test(String(msg || ''))) return `${name}: ${String(msg).slice(0, 600)} For more today: turn on billing for the key (aistudio.google.com), or add a Claude / ChatGPT key in Admin → AI Agent.`;
   if (/per.?day|PerDay|daily/i.test(String(msg || ''))) {
     const raw = String(msg || '');
@@ -93,6 +94,8 @@ function aiError(name, status, msg) {
     return `${name}: the free limit for today is used up${what} – it starts again tomorrow. Limits: aistudio.google.com → Usage.`;
   }
   if (status === 429 && /retry in|per.?minute|PerMinute|rate limit/i.test(String(msg || ''))) return `${name}: free limit per minute reached (too many requests).`;
+  if (/ChatGPT|OpenAI/.test(name) && /insufficient_quota|exceeded your current quota|billing/i.test(String(msg || ''))) return `${name}: the OpenAI API account has no credit. The API is billed separately from a ChatGPT Plus / Pro subscription – add credit at platform.openai.com → Settings → Billing (from $5), then press Test again.`;
+  if (/Claude/.test(name) && /credit balance/i.test(String(msg || ''))) return `${name}: the Anthropic API account has no credit. The API is billed separately from a Claude Pro subscription – add credit at console.anthropic.com → Billing.`;
   if (status === 402 || /quota|credit|billing|balance|exceeded/i.test(m)) return `${name}: credit / free limit is used up.`;
   if (status === 429) return `${name}: too many requests or the free limit is used up – try again later.`;
   if (status === 503 || status === 500 || /high demand|overloaded|unavailable/i.test(m)) return `${name}: busy right now (too many users) – try again in a few minutes.`;
@@ -217,13 +220,14 @@ const shortModel = (m) => String(m).replace(/^gemini-/, '');
  */
 async function geminiRun(p, once, kind = '') { // kind: 'search' keeps its own limits (web search has its own free quota)
   const R = (m) => keyTag(p.key) + ':' + restKey(kind, m);
-  let order = [p.model]; let listed = false;
+  const auto = p.model === 'auto'; // "Auto": every model of the key, best first
+  let order = auto ? [] : [p.model]; let listed = false;
   const more = async () => { // the key's other models, asked only when the saved one did not work
     if (listed) return false; listed = true;
     const others = (await geminiModels(p.key).catch(() => [])).filter((m) => !order.includes(m));
     order = order.concat(others); return others.length > 0;
   };
-  if (resting(R(p.model))) await more();
+  if (auto || resting(R(p.model))) await more();
   let lastErr = null; let minuteErr = null; let dayErr = null; let triedBusy = false; let tried = 0;
   const report = []; // what happened with each model, for the message when none could answer
   for (let k = 0; ; k++) {
@@ -235,7 +239,7 @@ async function geminiRun(p, once, kind = '') { // kind: 'search' keeps its own l
     tried++;
     try {
       const text = await once(m);
-      if (m !== p.model && lastErr && lastErr.status === 404) await settings.set('ai', { geminiModel: m }).catch(() => {}); // the saved model is gone
+      if (!auto && m !== p.model && lastErr && lastErr.status === 404) await settings.set('ai', { geminiModel: m }).catch(() => {}); // the saved model is gone
       return { text, model: m };
     } catch (e) {
       lastErr = e;
@@ -243,7 +247,7 @@ async function geminiRun(p, once, kind = '') { // kind: 'search' keeps its own l
       if (isDayLimit(e)) { geminiRest.set(R(m), nextPacificMidnight()); report.push(`${shortModel(m)}: today's limit used`); if (!dayErr || isNotFree(dayErr)) dayErr = e; continue; }
       if (isMinuteLimit(e)) { report.push(`${shortModel(m)}: busy this minute`); geminiRest.set(R(m), Date.now() + ((e.retryAfter || 30) + 1) * 1000); if (!minuteErr || (e.retryAfter || 60) < (minuteErr.retryAfter || 60)) minuteErr = e; continue; }
       if (GEMINI_BUSY(e)) {
-        if (!triedBusy && m === p.model) { triedBusy = true; await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await once(m), model: m }; } catch (e1) { lastErr = e1; } }
+        if (!triedBusy && (m === p.model || (auto && k === 0))) { triedBusy = true; await new Promise((r) => setTimeout(r, BUSY_WAIT)); try { return { text: await once(m), model: m }; } catch (e1) { lastErr = e1; } }
         continue;
       }
       if (e.status === 404) { report.push(`${shortModel(m)}: not available`); continue; }
@@ -266,6 +270,9 @@ async function geminiRun(p, once, kind = '') { // kind: 'search' keeps its own l
   if (dayErr || (lastErr && isNotFree(lastErr))) { // every model is used up for today, or not free
     const e = new Error(`All ${order.length} Gemini models of this key were tried – ${[...new Set(report)].slice(0, 12).join('; ')}. The free limits start again tomorrow (per day quota).`);
     e.status = 429; e.daily = true; e.allModels = true; throw e;
+  }
+  if (lastErr && (lastErr.status === 404 || lastErr.status === 400) && report.length > 1) { // none of the models could do it
+    const e = new Error(`None of the ${order.length} Gemini models of this key could answer – ${[...new Set(report)].slice(0, 12).join('; ')}.`); e.status = lastErr.status; e.allModels = true; throw e;
   }
   throw lastErr;
 }
@@ -398,7 +405,7 @@ ${opts.occasion ? 'Occasion / theme: ' + String(opts.occasion).slice(0, 120) + '
       return {
         headline: String(out.headline || '').slice(0, 80),
         caption: joinCaption(String(out.caption || '').trim(), link, tags),
-        source: 'ai', provider: p.id, providerName: p.name, model: p.usedModel || p.model, ...(p.usedModel && p.usedModel !== p.model ? { modelChanged: p.usedModel } : {}),
+        source: 'ai', provider: p.id, providerName: p.name, model: p.usedModel || p.model, ...(p.usedModel && p.usedModel !== p.model && p.model !== 'auto' ? { modelChanged: p.usedModel } : {}),
         ...(errors.length ? { warning: errors.join(' ') + ` Written by ${p.name} instead.` } : {})
       };
     } catch (e) { errors.push(e.message); }
@@ -432,6 +439,18 @@ async function metaConfig() {
 }
 
 /** One Graph API call. Returns the JSON or throws a readable error. */
+const PAGE_PERMS = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'];
+const IG_PERMS = ['instagram_basic', 'instagram_content_publish'];
+/** The permissions a page token really has (asked with the app's own token). Null when it cannot be asked. */
+async function tokenScopes(token) {
+  const m = await metaConfig();
+  if (!m.appId || !m.secret) return null;
+  try {
+    const d = (await graph('GET', 'debug_token', { input_token: token, access_token: `${m.appId}|${m.secret}` })).data || {};
+    return [...new Set([...(d.scopes || []), ...((d.granular_scopes || []).map((g) => g.scope))])];
+  } catch (e) { return null; }
+}
+
 async function graph(method, pathPart, params = {}, opts = {}) {
   const { version } = await metaConfig();
   const url = new URL(`${cfg.graphBase}/${version}/${pathPart.replace(/^\//, '')}`);
@@ -446,8 +465,9 @@ async function graph(method, pathPart, params = {}, opts = {}) {
   if (!r.ok || (j && j.error)) {
     const er = (j && j.error) || {};
     const msg = er.error_user_msg || er.message || `HTTP ${r.status}`;
-    const err = new Error(`Facebook: ${msg}`);
-    err.code = er.code; err.expired = er.code === 190;
+    const perm = /impersonat|must be granted|permission/i.test(msg) && er.code !== 190;
+    const err = new Error(perm ? `Facebook: the connection does not have the page permissions (${PAGE_PERMS.join(', ')}). Open AI Agent → Connections, press Connect again and allow every permission for the page.` : `Facebook: ${msg}`);
+    err.code = er.code; err.expired = er.code === 190; err.perm = perm;
     throw err;
   }
   return j || {};
@@ -587,7 +607,7 @@ async function publish(postId) {
   else if (!post.image_path || !fs.existsSync(files.abs(post.image_path))) errors.push('The post has no picture.');
   else {
     if (post.platforms.includes('facebook') && !fb) { try { fb = await publishFacebook(a, post); } catch (e) { errors.push(e.message); } }
-    if (post.platforms.includes('instagram') && !ig) { try { ig = await publishInstagram(a, post); } catch (e) { errors.push(e.message); } }
+    if (post.platforms.includes('instagram') && !ig) { try { ig = await publishInstagram(a, post); } catch (e) { errors.push(errors.includes(e.message) ? 'Instagram: not published for the same reason.' : e.message); } }
   }
   const done = post.platforms.filter((p) => (p === 'facebook' ? fb : ig)).length;
   const status = !errors.length ? 'published' : done ? 'partly' : 'failed';
@@ -1057,6 +1077,6 @@ async function marketPrice(biz, item) {
 module.exports = {
   checkOneItem, enhancePhotoAI, marketPrice,
   analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, resetGeminiRest: () => { geminiRest.clear(); modelCache.clear(); }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
-  publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
+  geminiModels, tokenScopes, PAGE_PERMS, IG_PERMS, publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,
   loginUrl, finishLogin, choosePage, mediaSig, mediaUrl, publish, askApproval, runDue, metaConfig, SCOPES, redirectUri, TONES, LANGS
 };

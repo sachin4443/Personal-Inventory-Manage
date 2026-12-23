@@ -32,6 +32,7 @@ export function applyTheme(theme, mode) {
   const m = mode === 'system' || !mode ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
   root.setAttribute('data-theme', m);
   root.setAttribute('data-glass', theme && theme.glass ? '1' : '0');
+  root.setAttribute('data-preset', (theme && theme.preset) || 'custom'); // a brand preset can set more tokens (styles.css)
   root.style.setProperty('--accent-rgb', hexToRgb(theme?.accent || '#F59E0B').join(', '));
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', primary);

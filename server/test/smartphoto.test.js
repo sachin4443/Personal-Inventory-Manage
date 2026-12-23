@@ -22,9 +22,11 @@ const ai = http.createServer((req, res) => {
     if (/^\/v1\/chat\/completions/.test(req.url)) { // ChatGPT
       const model = (/"model":"([\w.-]+)"/.exec(body) || [])[1];
       gptCalls.push(model);
+      if (/NO-CREDIT/.test(body)) return send(429, { error: { message: 'You exceeded your current quota, please check your plan and billing details.', type: 'insufficient_quota', code: 'insufficient_quota' } });
       if (model === 'gpt-retired') return send(404, { error: { code: 'model_not_found', message: 'The model `gpt-retired` does not exist or you do not have access to it.' } });
       return send(200, { choices: [{ message: { content: JSON.stringify({ changed: true, description: 'Fixed by GPT.', reason: 'spelling', notes: [] }) } }] });
     }
+    if (/GONE-ALL/.test(body)) return send(404, { error: { code: 404, status: 'NOT_FOUND', message: 'models/x is not found for API version v1beta.' } });
     if (/GPT-SWITCH/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: m, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     if (/LIMITED-ONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10, model: gemini-x. Please retry in 7.5s.' } });
     if (req.method === 'GET' && /\/models/.test(req.url)) return send(200, { models: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-helium', 'gemini-4-neon'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
@@ -84,7 +86,7 @@ test.before(async () => {
   await register(srv, owner, 'photo@example.com', 'Sita Ram', 'Sita Coins');
   await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins', shopEnabled: true });
 });
-test.after(async () => { await srv.stop(); ai.close(); });
+test.after(async () => { await srv.stop(); ai.closeAllConnections(); ai.close(); });
 
 function form(itemId, extra = {}) {
   const fd = new FormData();
@@ -425,7 +427,8 @@ test('AI is only for the users the admin turned it on for (the admin always has 
 test('Gemini used up → ChatGPT answers at once, without telling the user; a retired ChatGPT model is replaced by itself', async () => {
   const agent = require('../src/services/agent');
   agent.resetGeminiRest();
-  await owner.put('/api/admin/agent', { openaiKey: 'sk-' + 'o'.repeat(40), openaiModel: 'gpt-retired', order: ['gemini', 'openai', 'claude'] });
+  await owner.put('/api/admin/agent', { openaiKey: 'sk-' + 'o'.repeat(40), openaiModel: 'GPT-Retired', order: ['gemini', 'openai', 'claude'] }); // typed in capitals: saved in lower case
+  await owner.put('/api/admin/agent', { order: ['gemini', 'openai', 'claude'] });
   gptCalls.length = 0;
   const t0 = Date.now();
   const r = await owner.post('/api/items/ai-check', { name: 'GPT-SWITCH note', description: 'Note recieved.' });
@@ -436,5 +439,22 @@ test('Gemini used up → ChatGPT answers at once, without telling the user; a re
   assert.equal((await owner.get('/api/admin/agent')).data.ai.openai.model, 'gpt-5-mini', 'the working model is saved');
   const { by, ...shown } = r.data; assert.ok(by); // kept for the record, not shown in the app
   assert.ok(!JSON.stringify(shown).match(/Gemini|instead|ChatGPT/), 'no switch notice: ' + JSON.stringify(shown));
+  const nc = await owner.post('/api/items/ai-check', { name: 'GPT-SWITCH NO-CREDIT note', description: 'Note recieved.' });
+  assert.match(nc.error.message, /OpenAI API account has no credit.*separately from a ChatGPT Plus/);
   await owner.put('/api/admin/agent', { clearOpenaiKey: true, order: ['gemini', 'claude', 'openai'] });
+});
+
+test('Gemini Auto: the key\'s model list for Admin; Auto tries every model; when none is found, one clear message', async () => {
+  require('../src/services/agent').resetGeminiRest();
+  assert.equal((await owner.put('/api/admin/agent', { geminiModel: 'Auto' })).status, 200);
+  assert.equal((await owner.get('/api/admin/agent')).data.ai.gemini.model, 'auto');
+  const ms = (await owner.get('/api/admin/agent/gemini-models')).data.models;
+  assert.ok(ms.includes('gemini-3.8-flash') && ms.includes('gemini-helium'), JSON.stringify(ms));
+  const ok = await owner.post('/api/items/ai-check', { name: 'Auto note', description: 'Note recieved in UNC condition.' });
+  assert.equal(ok.status, 200, JSON.stringify(ok));
+  assert.equal((await owner.get('/api/admin/agent')).data.ai.gemini.model, 'auto', 'Auto stays Auto');
+  const gone = await owner.post('/api/items/ai-check', { name: 'GONE-ALL note', description: 'x' });
+  assert.notEqual(gone.status, 200);
+  assert.match(gone.error.message, /None of the 4 Gemini models of this key could answer/);
+  await owner.put('/api/admin/agent', { geminiModel: 'gemini-4-hydrogen' });
 });

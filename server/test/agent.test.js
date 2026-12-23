@@ -50,6 +50,8 @@ const graph = http.createServer((req, res) => {
     }
     const token = q.access_token || form.access_token || (/name="access_token"\r\n\r\n([^\r]+)/.exec(body.toString('latin1')) || [])[1];
     if (fake.failToken && token) return send(400, { error: { message: 'Error validating access token: Session has expired', code: 190 } });
+    if (path === 'perm-test') return send(400, { error: { message: "(#200) Any of the pages_read_engagement, pages_manage_metadata, pages_read_user_content, pages_manage_ads, pages_show_list or pages_messaging permission(s) must be granted before impersonating a user's page.", code: 200 } });
+    if (path === 'debug_token') return send(200, { data: { scopes: fake.scopes || ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'instagram_basic', 'instagram_content_publish'] } });
     if (path === 'oauth/access_token') return send(200, { access_token: q.code ? 'short-user' : 'long-user' });
     if (path === 'me/accounts') return send(200, { data: [{ id: '111', name: 'Page A', access_token: 'pt-a' }, { id: '222', name: 'Page B', access_token: 'pt-b', instagram_business_account: { id: '999', username: 'page_b_ig' } }] });
     if (req.method === 'GET' && /^\d+$/.test(path)) return send(200, { id: path, name: 'Sita Coins Page', instagram_business_account: { id: '1789', username: 'sitacoins' } });
@@ -309,7 +311,7 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   assert.equal(w.provider, 'gemini');
   assert.equal(w.headline, 'Gemini headline');
   assert.match(w.caption, /^Written by Gemini/);
-  assert.match(w.warning, /Claude: credit/);
+  assert.match(w.warning, /Claude: the Anthropic API account has no credit/);
   assert.equal(aiCalls[0].key, 'AIzaSy' + 'g'.repeat(33));
   assert.match(aiCalls[0].path, /gemini-2\.5-flash:generateContent$/);
   assert.equal(aiCalls[0].body.generationConfig.responseMimeType, 'application/json');
@@ -352,7 +354,7 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
   w = await write();
   assert.equal(w.source, 'template');
   assert.match(w.caption, /10 Rupees 1986/);
-  assert.match(w.warning, /ChatGPT \(OpenAI\): credit/);
+  assert.match(w.warning, /ChatGPT \(OpenAI\): the OpenAI API account has no credit/);
   assert.match(w.warning, /ready-made caption/);
 
   // Admin "Test" checks one service and shows its error
@@ -412,4 +414,18 @@ test('AI Smart Listing: product details from a photo', async () => {
   // staff of another shop cannot use it without a business
   assert.equal((await new Client2(srv.base).post('/api/items/ai-listing', { mime: 'image/jpeg', image: img })).status, 401);
   await owner.put('/api/admin/agent', { clearGeminiKey: true });
+});
+
+test('Facebook: a missing page permission gets a clear message; Check lists the permissions Facebook did not give', async () => {
+  const agent = require('../src/services/agent');
+  await assert.rejects(agent.graph('GET', 'perm-test', {}), /does not have the page permissions \(pages_show_list, pages_read_engagement, pages_manage_posts\).*Connect again/);
+  const st = (await owner.get('/api/agent/status')).data;
+  if (st.account.connected) {
+    fake.scopes = ['pages_show_list'];
+    const c = (await owner.post('/api/agent/meta/check', {})).data;
+    assert.equal(c.ok, false);
+    assert.match(c.error, /did not give these permissions: pages_read_engagement, pages_manage_posts/);
+    fake.scopes = null;
+    assert.equal((await owner.post('/api/agent/meta/check', {})).data.ok, true);
+  }
 });

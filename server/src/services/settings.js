@@ -3,6 +3,7 @@
 const db = require('../db');
 
 const THEME_PRESETS = {
+  'numis-navy': { name: '369Numis Navy & Gold', primary: '#14243A', accent: '#C6A15B', glass: false },
   'royal-glass': { name: 'Royal Glass (logo)', primary: '#3B1F9E', accent: '#D4A537', glass: true },
   'royal-night': { name: 'Royal Night', primary: '#24124F', accent: '#E9C46A', glass: true },
   'amethyst': { name: 'Amethyst Glass', primary: '#6D28D9', accent: '#F4B740', glass: true },

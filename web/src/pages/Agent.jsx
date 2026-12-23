@@ -676,9 +676,11 @@ export function AdminAgentSettings({ Section }) {
   const [busy, run] = useAction();
   const [sample, setSample] = useState(null);
   const [testing, setTesting] = useState('');
+  const [gModels, setGModels] = useState(null); // the Gemini models this key can use
   const toast = useToast();
+  useEffect(() => { if (s.data && (s.data.ai.gemini.hasKey || s.data.ai.gemini.envKey)) get('/admin/agent/gemini-models').then((r) => setGModels(r.models)).catch(() => setGModels([])); }, [s.data]);
   useEffect(() => {
-    if (s.data) setF({ apiKey: '', geminiKey: '', openaiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, geminiModel: s.data.ai.gemini.model, openaiModel: s.data.ai.openai.model, order: s.data.ai.order, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion, configId: s.data.meta.configId || '' });
+    if (s.data) setF({ apiKey: '', geminiKey: '', openaiKey: '', model: s.data.ai.model, effort: s.data.ai.effort, geminiModel: !s.data.ai.gemini.model || s.data.ai.gemini.model === 'gemini-4-hydrogen' ? 'auto' : s.data.ai.gemini.model, openaiModel: s.data.ai.openai.model, order: s.data.ai.order, appId: s.data.meta.appId || '', appSecret: '', graphVersion: s.data.meta.graphVersion, configId: s.data.meta.configId || '' });
   }, [s.data]);
   if (!s.data || !f) return null;
   const d = s.data;
@@ -734,6 +736,10 @@ export function AdminAgentSettings({ Section }) {
                 <Select label="Model" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} options={d.ai.models.map((m) => ({ value: m, label: { 'claude-opus-5-5': 'Claude Opus 5.5 – best writing', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 – balanced', 'claude-haiku-5-5': 'Claude Haiku 5.5 – cheapest' }[m] || m }))} />
                 <Select label="Effort" value={f.effort} onChange={(e) => setF({ ...f, effort: e.target.value })} options={[{ value: 'low', label: 'Low – fast, cheaper' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High – best' }]} />
               </div>
+            ) : id === 'gemini' ? (
+              <Select label="Model" value={f.geminiModel || 'auto'} onChange={(e) => setF({ ...f, geminiModel: e.target.value })}
+                hint={f.geminiModel === 'auto' || !f.geminiModel ? 'Auto tries every model of your key, best first. When one model’s limit is used up, the next one is used at once.' : 'Only when this model cannot answer are the other models of the key tried.'}
+                options={[{ value: 'auto', label: 'Auto – try every model (recommended)' }, ...[...new Set([...(gModels || []), ...(f.geminiModel && f.geminiModel !== 'auto' ? [f.geminiModel] : [])])].map((m) => ({ value: m, label: m }))]} />
             ) : (
               <Input label="Model" value={f[info.modelField]} onChange={(e) => setF({ ...f, [info.modelField]: e.target.value })} placeholder={info.def} hint={`Default ${info.def}. If the service renames its models, type the new name here.`} />
             )}
