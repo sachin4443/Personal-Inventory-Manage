@@ -23,6 +23,7 @@ function shade(hex, f) {
 
 /* brand themes (brand.css): their own primary colour in dark mode, and the colour of the phone's status bar */
 const BRANDS = {
+  'numis-glass': { brand: 'glass', looks: true, dark: { primary: '#E2C47E' } },
   'numis-luxe': { brand: 'luxe', bar: '#142B4A', dark: { primary: '#D9BE7E', bar: '#0B1B30' } },
   'numis-heritage': { brand: 'heritage', bar: '#102B49', dark: { primary: '#D8BD7B', bar: '#192635' } },
   'numis-signature': { brand: 'signature', bar: '#10243A', dark: { primary: '#D8C18A', bar: '#0B1726' } },
@@ -32,12 +33,28 @@ const BRANDS = {
   'numis-pearl': { bar: '#FFFEFC' }, 'numis-royal': { bar: '#FFFFFF' }
 };
 
+/** 369Numis Glass: the visitor picks one of three looks (light Pearl White, dark Royal Green and Luxury Black). */
+export const LOOKS = {
+  pearl: { name: 'Pearl White', mode: 'light', bar: '#F6F3EA' },
+  green: { name: 'Royal Green', mode: 'dark', bar: '#0A3326' },
+  black: { name: 'Luxury Black', mode: 'dark', bar: '#070707' }
+};
+export const hasLooks = (theme) => !!(BRANDS[theme?.preset] || {}).looks;
+/** The look to show: the one asked for, else this device's last pick, else the admin's first-visit look. */
+export function currentLook(theme, asked) {
+  if (LOOKS[asked]) return asked;
+  try { const l = localStorage.getItem('sh_look'); if (LOOKS[l]) return l; } catch (e) { /* ignore */ }
+  return LOOKS[theme?.defaultLook] ? theme.defaultLook : 'pearl';
+}
+
 /** A brand that is always dark (Royal Black & Gold): no light mode, the ☀/🌙 switch is hidden. */
 export const isDarkOnly = (theme) => !!(BRANDS[theme?.preset] || {}).darkOnly;
 
 export function applyTheme(theme, mode) {
   const root = document.documentElement;
   if (isDarkOnly(theme)) mode = 'dark';
+  let look = null;
+  if (hasLooks(theme)) { look = currentLook(theme, mode); mode = LOOKS[look].mode; }
   const m0 = mode === 'system' || !mode ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
   const B = BRANDS[theme?.preset] || {};
   const primary = (m0 === 'dark' && B.dark?.primary) || theme?.primary || '#1F4FD8';
@@ -48,13 +65,14 @@ export function applyTheme(theme, mode) {
   root.style.setProperty('--radius', (theme?.radius ?? 14) + 'px');
   const m = mode === 'system' || !mode ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
   root.setAttribute('data-theme', m);
-  root.setAttribute('data-glass', theme && theme.glass ? '1' : '0');
+  root.setAttribute('data-glass', theme && theme.glass && !look ? '1' : '0'); // the Glass looks bring their own glass (glass.css)
   root.setAttribute('data-preset', (theme && theme.preset) || 'custom'); // a brand preset can set more tokens (styles.css)
   if (B.brand) root.setAttribute('data-brand', B.brand); else root.removeAttribute('data-brand');
-  try { localStorage.setItem('sh_mode_last', m0); } catch (e) { /* ignore */ }
+  if (look) root.setAttribute('data-look', look); else root.removeAttribute('data-look');
+  try { localStorage.setItem('sh_mode_last', m0); localStorage.setItem('sh_brand_last', B.brand || ''); if (look) localStorage.setItem('sh_look_last', look); } catch (e) { /* ignore */ }
   root.style.setProperty('--accent-rgb', hexToRgb(theme?.accent || '#F59E0B').join(', '));
   const meta = document.querySelector('meta[name="theme-color"]');
-  const bar = m === 'dark' ? (B.dark?.bar || primary) : (B.bar || primary);
+  const bar = look ? LOOKS[look].bar : m === 'dark' ? (B.dark?.bar || primary) : (B.bar || primary);
   if (meta) meta.setAttribute('content', bar);
   setStatusBar(bar);
 }
@@ -113,7 +131,9 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!settings) return;
     const local = (() => { try { return localStorage.getItem('sh_mode'); } catch (e) { return null; } })();
-    const mode = me?.user?.theme_mode && me.user.theme_mode !== 'system' ? me.user.theme_mode : (local || settings.theme.defaultMode || 'light');
+    // a look saved on the account (Glass theme) means light or dark for the other themes
+    const um = !hasLooks(settings.theme) && LOOKS[me?.user?.theme_mode] ? LOOKS[me.user.theme_mode].mode : me?.user?.theme_mode;
+    const mode = hasLooks(settings.theme) ? (LOOKS[um] ? um : null) : um && um !== 'system' ? um : (local || settings.theme.defaultMode || 'light');
     applyTheme(settings.theme, mode);
     document.title = settings.branding.appName;
   }, [settings, me]);

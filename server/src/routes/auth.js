@@ -392,7 +392,7 @@ module.exports = function authRoutes(cfg) {
       req.user.id,
       b.name !== undefined ? v.str(b.name, { field: 'Name', max: 80, required: true }) : null,
       b.phone !== undefined ? v.str(b.phone, { field: 'Phone', max: 20 }) : null,
-      b.themeMode !== undefined ? v.oneOf(b.themeMode, ['light', 'dark', 'system'], { field: 'Theme' }) : null,
+      b.themeMode !== undefined ? v.oneOf(b.themeMode, ['light', 'dark', 'system', 'pearl', 'green', 'black'], { field: 'Theme' }) : null,
       b.emailReminders !== undefined ? v.bool(b.emailReminders) : null,
       b.address !== undefined ? v.str(b.address, { field: 'Address', max: 500 }) : null
     ]);

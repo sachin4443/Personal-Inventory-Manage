@@ -26,9 +26,15 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.waitForSelector('text=Verify Email OTP');
   await page.keyboard.type(code());
   await page.waitForSelector('text=Quick Actions');
-  // the default Royal Black theme is always dark (no ☀/🌙 switch): check that, then use a light / dark theme for the switch
-  if (await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).count()) errors.push('switch shown on the always-dark theme');
-  if (await page.evaluate(() => document.documentElement.getAttribute('data-theme')) !== 'dark') errors.push('Royal Black theme not dark');
+  // the default 369Numis Glass theme: three circles next to the bell (no ☀/🌙), Pearl White first; picking one is kept on the account
+  if (await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).count()) errors.push('☀/🌙 switch shown on the Glass theme');
+  if (await page.evaluate(() => document.documentElement.getAttribute('data-look')) !== 'pearl') errors.push('Glass theme does not start in Pearl White');
+  await page.locator('.topbar .look-dot.lk-black').click();
+  await page.waitForTimeout(400);
+  if (await page.evaluate(() => [document.documentElement.dataset.look, document.documentElement.dataset.theme].join()) !== 'black,dark') errors.push('Luxury Black not applied');
+  if (await page.evaluate(() => fetch('/api/auth/me').then((r) => r.json()).then((j) => j.data.user.theme_mode)) !== 'black') errors.push('look not saved on the account');
+  await page.reload(); await page.waitForSelector('text=Quick Actions');
+  if (await page.evaluate(() => document.documentElement.dataset.look) !== 'black') errors.push('look forgotten after reload');
   await page.evaluate(() => fetch('/api/admin/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-SH': '1' }, body: JSON.stringify({ preset: 'royal-glass', radius: 16, defaultMode: 'light', glass: true }) }));
   await page.reload(); await page.waitForSelector('text=Quick Actions');
 

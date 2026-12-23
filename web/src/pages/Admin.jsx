@@ -181,9 +181,16 @@ export default function AdminPage() {
           </div>
           <div className="field"><label>Corner roundness: {theme.radius}px</label><input type="range" min="4" max="22" value={theme.radius} onChange={(e) => previewTheme({ ...theme, radius: Number(e.target.value) })} style={{ width: '100%' }} /></div>
           <Switch checked={theme.glass !== false} onChange={(g) => previewTheme({ ...theme, glass: g })} label="Glass look" hint="See-through frosted cards and bars over a soft royal background" />
-          <div className="field"><label>Default mode for new users</label>
-            <Seg value={theme.defaultMode} onChange={(m) => setTheme({ ...theme, defaultMode: m })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Auto' }]} />
-          </div>
+          {presets[theme.preset]?.looks ? (
+            <div className="field"><label>Look for first-time visitors</label>
+              <Seg value={theme.defaultLook || 'pearl'} onChange={(l) => setTheme({ ...theme, defaultLook: l })} options={[{ value: 'pearl', label: 'Pearl White' }, { value: 'green', label: 'Royal Green' }, { value: 'black', label: 'Luxury Black' }]} />
+              <div className="hint">Everyone can switch with the three circles at the top right; their choice is remembered.</div>
+            </div>
+          ) : (
+            <div className="field"><label>Default mode for new users</label>
+              <Seg value={theme.defaultMode} onChange={(m) => setTheme({ ...theme, defaultMode: m })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Auto' }]} />
+            </div>
+          )}
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/theme', theme), 'Theme saved for everyone')) after(); }}>Save theme</Btn>
         </Section>
 
@@ -246,15 +253,15 @@ export default function AdminPage() {
             )}
             <div className="field"><label>Home page style</label>
               <div className="skin-pick">
-                {[['royalblack', 'Royal Black & Gold', 'Royal black, champagne gold, coins & notes header (always dark)'], ['signature', 'Signature', 'Royal pearl white, deep navy, champagne gold'], ['noir', 'Black & Gold', 'Obsidian black, royal gold (light + dark)'], ['luxe', 'Royal Luxury', 'Pearl white, navy, champagne gold'], ['rheritage', 'Royal Heritage', 'Navy top, heritage gold, ivory (light + dark)'], ['problue', 'Professional Blue', 'Clean blue & white, no gold'], ['pearl', 'Royal Pearl', 'Pearl white, champagne gold, serif headings'], ['royal', 'Royal White', 'White, navy band, gold – Discover History'], ['navy', 'Navy & Gold', '369Numis brand: navy, gold, ivory'], ['aurora', 'Aurora', 'Pearl white, glowing colours (default)'], ['classic', 'Classic', 'Royal purple top'], ['vault', 'Vault', 'Notes & coins photo, gold'], ['sunrise', 'Sunrise', 'Logo gradient, shine'],
+                {[['glass', '369Numis Glass', 'Pearl White, Royal Green or Luxury Black – visitors pick (default)'], ['royalblack', 'Royal Black & Gold', 'Royal black, champagne gold, coins & notes header (always dark)'], ['signature', 'Signature', 'Royal pearl white, deep navy, champagne gold'], ['noir', 'Black & Gold', 'Obsidian black, royal gold (light + dark)'], ['luxe', 'Royal Luxury', 'Pearl white, navy, champagne gold'], ['rheritage', 'Royal Heritage', 'Navy top, heritage gold, ivory (light + dark)'], ['problue', 'Professional Blue', 'Clean blue & white, no gold'], ['pearl', 'Royal Pearl', 'Pearl white, champagne gold, serif headings'], ['royal', 'Royal White', 'White, navy band, gold – Discover History'], ['navy', 'Navy & Gold', '369Numis brand: navy, gold, ivory'], ['aurora', 'Aurora', 'Pearl white, glowing colours (default)'], ['classic', 'Classic', 'Royal purple top'], ['vault', 'Vault', 'Notes & coins photo, gold'], ['sunrise', 'Sunrise', 'Logo gradient, shine'],
                   ['midnight', 'Midnight', 'Dark glass, glowing colours'], ['ivory', 'Ivory', 'Cream & gold, classic serif'], ['heritage', 'Heritage', 'Old paper, maroon'], ['emerald', 'Emerald', 'Currency green & gold'],
                   ['ocean', 'Ocean', 'Teal-blue, floating search'], ['rose', 'Rose', 'Soft blush, rounded']].map(([k, n, d]) => (
-                  <button key={k} type="button" className={'skin-opt sk-' + k + ((site.homeSkin || 'aurora') === k ? ' on' : '')} onClick={() => setSite({ ...site, homeSkin: k })}>
+                  <button key={k} type="button" className={'skin-opt sk-' + k + ((site.homeSkin || 'glass') === k ? ' on' : '')} onClick={() => setSite({ ...site, homeSkin: k })}>
                     <i /><b>{n}</b><small>{d}</small>
                   </button>
                 ))}
               </div>
-              <a className="small" href={'/?skin=' + (site.homeSkin || 'aurora')} target="_blank" rel="noreferrer">Preview this style ↗</a>
+              <a className="small" href={'/?skin=' + (site.homeSkin || 'glass')} target="_blank" rel="noreferrer">Preview this style ↗</a>
             </div>
             <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/site', site), 'Saved')) after(); }}>Save</Btn>
           </Section>

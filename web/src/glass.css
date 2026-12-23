@@ -1,0 +1,236 @@
+/* =====================================================================================
+   369Numis Glass – one master theme, three looks the visitor picks (top right):
+     pearl   Pearl White   pearl white, royal green, metallic gold   (light, first visit)
+     green   Royal Green   deep royal green, pearl white, gold        (dark)
+     black   Luxury Black  glossy royal black, pearl white, gold      (dark)
+   Only the --g-* tokens differ per look; everything below reads them. The layout never changes.
+   Glass: frosted blur only on bars, menus and sheets (cheap); cards are translucent with a fine edge
+   (no blur per card, so long product lists stay fast). Product photos are never tinted.
+   ===================================================================================== */
+
+/* ---------- tokens per look ---------- */
+:root[data-brand="glass"], :root[data-brand="glass"][data-look="pearl"] {
+  color-scheme: light;
+  --g-bg: #F6F3EA;
+  --g-bgimg: radial-gradient(1000px 520px at 105% -8%, rgba(201, 165, 92, .20), transparent 62%), radial-gradient(900px 620px at -12% 108%, rgba(14, 74, 56, .12), transparent 60%), linear-gradient(180deg, #F9F6EE, #F1ECDF);
+  --g-text: #1C2621; --g-muted: #55625B; --g-faint: #87918B;
+  --g-primary: #0E4A38; --g-head: #0E4A38; --g-price: #0E4A38;
+  --g-gold: #B8913F; --g-gold-ink: #85642A; --g-gold-grad: linear-gradient(180deg, #E8CF8E, #C29A4E);
+  --g-glass: rgba(255, 255, 255, .64); --g-glass-2: rgba(255, 255, 255, .9); --g-glass-bd: rgba(255, 255, 255, .92);
+  --g-edge: rgba(184, 145, 63, .32); --g-line: rgba(28, 38, 33, .09);
+  --g-hdr: rgba(250, 248, 242, .74); --g-hdr-fg: #0E4A38; --g-hdr-icon: #0E4A38;
+  --g-btn: #0E4A38; --g-btn-fg: #FBF8F0; --g-btn-bd: #0E4A38; --g-btn-hover: #0A3A2C;
+  --g-btn2-bg: rgba(255, 255, 255, .72); --g-btn2-fg: #0E4A38; --g-btn2-bd: rgba(14, 74, 56, .38);
+  --g-chip: #0E4A38; --g-chip-fg: #FBF8F0;
+  --g-input: rgba(255, 255, 255, .86); --g-input-bd: rgba(28, 38, 33, .16);
+  --g-img: #FFFFFF;
+  --g-green: #1F7A55; --g-green-bg: rgba(31, 122, 85, .1); --g-red: #B3261E; --g-red-bg: rgba(179, 38, 30, .08); --g-orange: #9A6A1E; --g-orange-bg: rgba(184, 145, 63, .12);
+  --g-hero: linear-gradient(135deg, #0E4A38, #0A3A2C); --g-hero-fg: #FBF8F0;
+  --g-hero-shade: linear-gradient(90deg, rgba(249, 246, 238, .97) 0%, rgba(249, 246, 238, .86) 52%, rgba(249, 246, 238, .5) 100%);
+  --g-hero-h: #0E4A38; --g-hero-p: #3F4B45; --g-hero-shadow: none;
+  --g-shadow: 0 1px 2px rgba(20, 40, 30, .05), 0 10px 28px rgba(20, 40, 30, .07); --g-shadow-hi: 0 14px 34px rgba(20, 40, 30, .13);
+  --g-sheen: inset 0 1px 0 rgba(255, 255, 255, .95);
+  --g-dot: #B3261E; --g-dot-fg: #FFFFFF; --g-off: #0E4A38; --g-off-fg: #FBF8F0;
+  --g-word: linear-gradient(180deg, #D9B56A 0%, #A77F33 60%, #7A5A22 100%); --g-word-i: #0E4A38;
+}
+:root[data-brand="glass"][data-look="green"] {
+  color-scheme: dark;
+  --g-bg: #0A3326;
+  --g-bgimg: radial-gradient(1000px 520px at 105% -8%, rgba(214, 180, 106, .20), transparent 62%), radial-gradient(900px 620px at -12% 108%, rgba(248, 244, 232, .07), transparent 60%), linear-gradient(180deg, #0D3D2E, #072619);
+  --g-text: #F8F4E8; --g-muted: #C2D3C9; --g-faint: #8EA99B;
+  --g-primary: #EBD08F; --g-head: #EBD08F; --g-price: #EBD08F;
+  --g-gold: #D6B46A; --g-gold-ink: #EBD08F; --g-gold-grad: linear-gradient(180deg, #EBD08F, #C9A55C);
+  --g-glass: rgba(20, 92, 68, .40); --g-glass-2: rgba(9, 50, 37, .94); --g-glass-bd: rgba(248, 244, 232, .14);
+  --g-edge: rgba(214, 180, 106, .36); --g-line: rgba(248, 244, 232, .10);
+  --g-hdr: rgba(7, 40, 30, .74); --g-hdr-fg: #F8F4E8; --g-hdr-icon: #EBD08F;
+  --g-btn: linear-gradient(180deg, #EBD08F, #C9A55C); --g-btn-fg: #08291F; --g-btn-bd: #C9A55C; --g-btn-hover: linear-gradient(180deg, #F3DDA5, #D6B46A);
+  --g-btn2-bg: rgba(248, 244, 232, .08); --g-btn2-fg: #F8F4E8; --g-btn2-bd: rgba(248, 244, 232, .36);
+  --g-chip: #EBD08F; --g-chip-fg: #08291F;
+  --g-input: rgba(4, 32, 23, .55); --g-input-bd: rgba(248, 244, 232, .18);
+  --g-img: radial-gradient(circle at 50% 35%, #F8F5EC, #E9E3D3);
+  --g-green: #7FD1A8; --g-green-bg: rgba(127, 209, 168, .14); --g-red: #F09A90; --g-red-bg: rgba(240, 154, 144, .14); --g-orange: #EBD08F; --g-orange-bg: rgba(214, 180, 106, .14);
+  --g-hero: radial-gradient(600px 240px at 85% 0, rgba(214, 180, 106, .18), transparent 70%), linear-gradient(135deg, #0F4A37, #072619); --g-hero-fg: #F8F4E8;
+  --g-hero-shade: linear-gradient(90deg, rgba(7, 38, 25, .95) 0%, rgba(7, 38, 25, .72) 55%, rgba(7, 38, 25, .86) 100%);
+  --g-hero-h: #EBD08F; --g-hero-p: #D7E2DB; --g-hero-shadow: 0 2px 12px rgba(0, 0, 0, .55);
+  --g-shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 10px 26px rgba(0, 0, 0, .22); --g-shadow-hi: 0 14px 34px rgba(0, 0, 0, .38);
+  --g-sheen: inset 0 1px 0 rgba(248, 244, 232, .08);
+  --g-dot: #EBD08F; --g-dot-fg: #08291F; --g-off: #EBD08F; --g-off-fg: #08291F;
+  --g-word: linear-gradient(180deg, #F3DDA0 0%, #D6B46A 55%, #A98338 100%); --g-word-i: #F8F4E8;
+}
+:root[data-brand="glass"][data-look="black"] {
+  color-scheme: dark;
+  --g-bg: #070707;
+  --g-bgimg: radial-gradient(1000px 520px at 105% -8%, rgba(212, 175, 98, .14), transparent 62%), radial-gradient(900px 620px at -12% 108%, rgba(255, 255, 255, .05), transparent 60%), linear-gradient(180deg, #0F0F0F, #050505);
+  --g-text: #F7F3EA; --g-muted: #B7B2A8; --g-faint: #827D75;
+  --g-primary: #E8CB85; --g-head: #E8CB85; --g-price: #E8CB85;
+  --g-gold: #D4AF62; --g-gold-ink: #E8CB85; --g-gold-grad: linear-gradient(180deg, #E8CB85, #C6A04F);
+  --g-glass: rgba(34, 34, 34, .52); --g-glass-2: rgba(16, 16, 16, .95); --g-glass-bd: rgba(255, 255, 255, .10);
+  --g-edge: rgba(212, 175, 98, .34); --g-line: rgba(255, 255, 255, .08);
+  --g-hdr: rgba(8, 8, 8, .74); --g-hdr-fg: #F7F3EA; --g-hdr-icon: #E8CB85;
+  --g-btn: linear-gradient(180deg, #E8CB85, #C6A04F); --g-btn-fg: #080808; --g-btn-bd: #C6A04F; --g-btn-hover: linear-gradient(180deg, #F0D894, #D4AF62);
+  --g-btn2-bg: rgba(255, 255, 255, .06); --g-btn2-fg: #F7F3EA; --g-btn2-bd: rgba(247, 243, 234, .32);
+  --g-chip: #E8CB85; --g-chip-fg: #080808;
+  --g-input: rgba(0, 0, 0, .45); --g-input-bd: rgba(255, 255, 255, .16);
+  --g-img: radial-gradient(circle at 50% 35%, #1E1E1E, #0B0B0B);
+  --g-green: #7CC79F; --g-green-bg: rgba(124, 199, 159, .14); --g-red: #EE9390; --g-red-bg: rgba(238, 147, 144, .14); --g-orange: #E8CB85; --g-orange-bg: rgba(212, 175, 98, .14);
+  --g-hero: radial-gradient(600px 240px at 85% 0, rgba(212, 175, 98, .16), transparent 70%), linear-gradient(135deg, #161616, #080808); --g-hero-fg: #F7F3EA;
+  --g-hero-shade: linear-gradient(90deg, rgba(8, 8, 8, .95) 0%, rgba(8, 8, 8, .6) 58%, rgba(8, 8, 8, .86) 100%);
+  --g-hero-h: #E8CB85; --g-hero-p: #D8CFBC; --g-hero-shadow: 0 2px 12px rgba(0, 0, 0, .7);
+  --g-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 26px rgba(0, 0, 0, .35); --g-shadow-hi: 0 14px 34px rgba(0, 0, 0, .6);
+  --g-sheen: inset 0 1px 0 rgba(255, 255, 255, .07);
+  --g-dot: #E8CB85; --g-dot-fg: #080808; --g-off: #E8CB85; --g-off-fg: #080808;
+  --g-word: linear-gradient(180deg, #F3DDA0 0%, #D4AF62 55%, #9E7A36 100%); --g-word-i: #F7F3EA;
+}
+
+/* ---------- the shared brand tokens (brand.css) come from the look ---------- */
+:root[data-brand="glass"] {
+  --b-bg: var(--g-bg); --b-tex: none; --b-surface: var(--g-glass-2); --b-surface2: var(--g-glass); --b-border: var(--g-line);
+  --b-text: var(--g-text); --b-muted: var(--g-muted); --b-faint: var(--g-faint);
+  --b-primary: var(--g-primary); --b-accent: var(--g-gold); --b-accent-pale: rgba(201, 165, 92, .14); --b-accent-ink: var(--g-gold-ink);
+  --b-green: var(--g-green); --b-green-bg: var(--g-green-bg); --b-orange: var(--g-orange); --b-orange-bg: var(--g-orange-bg); --b-red: var(--g-red); --b-red-bg: var(--g-red-bg); --b-info-bg: var(--g-glass);
+  --b-hdr-bg: var(--g-hdr); --b-hdr-fg: var(--g-hdr-fg); --b-hdr-icon: var(--g-hdr-icon); --b-hdr-line: var(--g-edge); --b-hdr-hover: rgba(201, 165, 92, .14); --b-hdr-av-bg: var(--g-gold); --b-hdr-av-fg: #0B1A14;
+  --b-btn-bg: var(--g-btn); --b-btn-fg: var(--g-btn-fg); --b-btn-bd: var(--g-btn-bd); --b-btn-hover: var(--g-btn-hover); --b-ring: rgba(201, 165, 92, .5);
+  --b-btn2-bg: var(--g-btn2-bg); --b-btn2-fg: var(--g-btn2-fg); --b-btn2-bd: var(--g-btn2-bd);
+  --b-prem-bg: var(--g-gold-grad); --b-prem-fg: #111;
+  --b-nav-bg: var(--g-hdr); --b-nav-fg: var(--g-muted); --b-nav-active: var(--g-primary); --b-nav-mark: var(--g-gold); --b-nav-line: var(--g-edge);
+  --b-side-bg: var(--g-hdr); --b-side-fg: var(--g-text); --b-side-muted: var(--g-muted); --b-side-active-bg: rgba(201, 165, 92, .16); --b-side-active-fg: var(--g-primary); --b-side-icon: var(--g-gold); --b-side-line: var(--g-line);
+  --b-card-bd: var(--g-glass-bd); --b-card-hover: var(--g-gold); --b-input-bg: var(--g-input); --b-input-bd: var(--g-input-bd); --b-focus: var(--g-primary);
+  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: var(--g-head); --b-price: var(--g-price);
+  --b-badge-bg: var(--g-gold-grad); --b-badge-fg: #111; --b-dot: var(--g-dot); --b-dot-fg: var(--g-dot-fg); --b-off-bg: var(--g-off); --b-off-fg: var(--g-off-fg);
+  --b-hero: var(--g-hero); --b-hero-fg: var(--g-hero-fg);
+  --b-btn-radius: 12px; --b-shadow: var(--g-shadow), var(--g-sheen); --b-shadow-lg: var(--g-shadow-hi);
+  --card: var(--g-glass); --line: var(--g-line); --bg-soft: var(--g-glass);
+  background: var(--g-bg);
+}
+:root[data-brand="glass"] body { background: var(--g-bgimg), var(--g-bg); background-color: var(--g-bg); color: var(--g-text); min-height: 100vh; }
+
+/* ---------- glass surfaces ---------- */
+:root[data-brand="glass"] :is(.card, .list, .stat, .stat-tile, .plan-card, .ma-tile, .ai-card, .qa, .contact-way, .learn-card, .banner, .ai-smart) {
+  background: var(--g-glass); border: 1px solid var(--g-glass-bd); box-shadow: var(--g-shadow), var(--g-sheen);
+}
+:root[data-brand="glass"] :is(.card, .qa, .plan-card, .ma-tile, .learn-card):hover { border-color: var(--g-edge); }
+:root[data-brand="glass"] .row { border-color: var(--g-line); }
+:root[data-brand="glass"] :is(.topbar, .bottomnav, .sidebar, .store-top) { backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+:root[data-brand="glass"] .topbar { background: var(--g-hdr); color: var(--g-hdr-fg); box-shadow: inset 0 -1px 0 var(--g-edge), 0 6px 20px rgba(0, 0, 0, .06); }
+:root[data-brand="glass"] .bottomnav { background: var(--g-hdr); border-top: 1px solid var(--g-edge); }
+:root[data-brand="glass"] .sidebar { background: var(--g-hdr); border-right: 1px solid var(--g-edge); }
+:root[data-brand="glass"] :is(.sheet, .modal, .dialog, .menu, .dropdown, .popover, .fest-mini) { background: var(--g-glass-2); color: var(--g-text); border: 1px solid var(--g-edge); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); box-shadow: var(--g-shadow-hi); }
+:root[data-brand="glass"] .overlay { background: rgba(5, 12, 9, .42); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+:root[data-brand="glass"] .input { background: var(--g-input); border-color: var(--g-input-bd); color: var(--g-text); }
+:root[data-brand="glass"] .input::placeholder { color: var(--g-faint); }
+:root[data-brand="glass"] ::selection { background: rgba(201, 165, 92, .35); }
+:root[data-brand="glass"] .t-muted, :root[data-brand="glass"] .muted { color: var(--g-muted); }
+
+/* buttons: solid / gold gradient, glass secondary; hover never loses the border */
+:root[data-brand="glass"] .btn { border: 1px solid var(--g-btn-bd); }
+:root[data-brand="glass"] .btn:hover { border-color: var(--g-btn-bd); }
+:root[data-brand="glass"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa):active { filter: brightness(.94); }
+:root[data-brand="glass"] .btn.secondary { background: var(--g-btn2-bg); color: var(--g-btn2-fg); border-color: var(--g-btn2-bd); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+:root[data-brand="glass"] .btn.secondary:hover { border-color: var(--g-gold); filter: none; }
+:root[data-brand="glass"] .btn.ghost { border-color: transparent; color: var(--g-primary); }
+:root[data-brand="glass"][data-look="pearl"] .topbar .tb-btn { color: var(--g-hdr-icon); }
+:root[data-brand="glass"] .topbar .btn { background: var(--g-btn2-bg); color: var(--g-hdr-fg); border-color: var(--g-edge); }
+
+/* pages with a coloured top (customer account, partner page) */
+:root[data-brand="glass"] :is(.portal-hero, .partner-hero, .shop-hero, .agent-hero) { background: var(--g-hero); color: var(--g-hero-fg); }
+:root[data-brand="glass"] :is(.pub-header, .shop-top, .portal-top, .select-bar, .pick-bar) { background: var(--g-hdr); color: var(--g-hdr-fg); box-shadow: inset 0 -1px 0 var(--g-edge); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+:root[data-brand="glass"] :is(.portal-top, .pub-header, .shop-top) .btn { background: var(--g-btn2-bg); color: var(--g-hdr-fg); border: 1px solid var(--g-edge); }
+
+/* product view and photos: photos stay true to life on a clean studio background */
+:root[data-brand="glass"] .pb-slider { background: var(--g-img); border: 1px solid var(--g-edge); }
+:root[data-brand="glass"] :is(.pv-sheet, .pv-panel, .pv-body) { background: var(--g-glass-2); color: var(--g-text); }
+:root[data-brand="glass"] .p-wish { background: var(--g-glass-2); border-color: var(--g-edge); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+:root[data-brand="glass"] .learn-h1 { color: var(--g-head); font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; }
+:root[data-brand="glass"] .learn-card { color: var(--g-text); }
+
+/* ---------- home page style: 369Numis Glass ---------- */
+.store.sk-glass {
+  --s-bg: transparent; --s-surface: var(--g-glass); --s-text: var(--g-text); --s-muted: var(--g-muted); --s-line: var(--g-line);
+  --s-top-bg: var(--g-hdr); --s-top-fg: var(--g-hdr-fg); --s-top-line: var(--g-edge); --s-top-mark: var(--g-gold);
+  --s-hero-bg: transparent; --s-hero-fg: var(--g-hero-h); --s-hero-muted: var(--g-hero-p); --s-hero-line: var(--g-edge);
+  --s-kicker-fg: var(--g-gold-ink); --s-kicker-bg: var(--g-glass); --s-kicker-bd: var(--g-edge);
+  --s-cta-bg: var(--g-btn); --s-cta-fg: var(--g-btn-fg); --s-ghost-fg: var(--g-btn2-fg); --s-ghost-bd: var(--g-btn2-bd); --s-ghost-bg: var(--g-btn2-bg);
+  --s-login-bg: var(--g-btn); --s-login-fg: var(--g-btn-fg);
+  --s-card-bd: var(--g-glass-bd); --s-card-hover: var(--g-gold); --s-img-bg: var(--g-img); --s-name: var(--g-text); --s-price: var(--g-price); --s-radius: 14px;
+  --s-chip-bg: var(--g-chip); --s-chip-fg: var(--g-chip-fg); --s-tag-bg: var(--g-gold-grad); --s-tag-fg: #111; --s-off-bg: var(--g-off); --s-off-fg: var(--g-off-fg);
+  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700; --s-btn-radius: 12px;
+}
+:root:not(.zz):not(.zy) .store.sk-glass .store-top { background: var(--g-hdr); border-bottom: 1px solid var(--g-edge); box-shadow: 0 8px 24px rgba(0, 0, 0, .06); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+:root:not(.zz):not(.zy) .store.sk-glass .store-top-in { min-height: 68px; }
+@media (min-width: 900px) { :root:not(.zz):not(.zy) .store.sk-glass .store-top-in { min-height: 78px; } }
+:root:not(.zz):not(.zy) .store.sk-glass .store-brand img { width: 46px; height: 46px; box-shadow: 0 0 0 2px var(--g-edge), 0 4px 12px rgba(0, 0, 0, .18) !important; }
+:root:not(.zz):not(.zy) .store.sk-glass .store-util { background: transparent; color: var(--g-muted); border-bottom: 1px solid var(--g-line); }
+:root:not(.zz):not(.zy) .store.sk-glass .store-top .store-search, :root:not(.zz):not(.zy) .store.sk-glass .store-top .store-search input { background: var(--g-input); border-color: var(--g-input-bd); color: var(--g-text); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.store-cart, .store-wish) { color: var(--g-hdr-icon) !important; }
+:root:not(.zz):not(.zy) .store.sk-glass .cart-count { background: var(--g-gold-grad); color: #111; }
+:root:not(.zz):not(.zy) .store.sk-glass .store-login { border: 1px solid var(--g-btn-bd); }
+:root:not(.zz):not(.zy) .store.sk-glass .p-card { background: var(--g-glass); border: 1px solid var(--g-glass-bd); box-shadow: var(--g-shadow), var(--g-sheen); }
+:root:not(.zz):not(.zy) .store.sk-glass .p-card:hover { border-color: var(--g-gold); box-shadow: var(--g-shadow-hi), var(--g-sheen); }
+:root:not(.zz):not(.zy) .store.sk-glass .p-img { background: var(--g-img); }
+:root:not(.zz):not(.zy) .store.sk-glass .p-add { border: 1px solid var(--g-btn-bd); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.chip, .cat-chip):not(.on) { background: var(--g-glass); border-color: var(--g-glass-bd); color: var(--g-text); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.store-tools select, .store-tools .btn.secondary) { background: var(--g-glass); color: var(--g-text); border-color: var(--g-input-bd); }
+:root:not(.zz):not(.zy) .store.sk-glass .store-foot { background: var(--g-glass); border-top: 1px solid var(--g-edge); color: var(--g-muted); }
+:root:not(.zz):not(.zy) .store.sk-glass .store-foot-links a { color: var(--g-gold-ink); }
+:root:not(.zz):not(.zy) .store.sk-glass .cat-card { background: var(--g-glass); }
+/* word mark: metallic gold 369, spaced NUMIS in the look's text colour */
+:root:not(.zz):not(.zy) .store.sk-glass .store-brand span.brand-word { font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif !important; font-size: 1em !important; letter-spacing: 0; background: none; color: inherit; -webkit-text-fill-color: initial; }
+:root:not(.zz):not(.zy) .store.sk-glass .brand-word b { background: var(--g-word); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; font-size: 30px; font-weight: 700; line-height: 1; }
+:root:not(.zz):not(.zy) .store.sk-glass .brand-word i { color: var(--g-word-i); -webkit-text-fill-color: var(--g-word-i); font-size: 15px; font-weight: 600; letter-spacing: 4px; font-family: "Cormorant Garamond", Georgia, serif; }
+@media (max-width: 400px) { :root:not(.zz):not(.zy) .store.sk-glass .brand-word b { font-size: 26px; } :root:not(.zz):not(.zy) .store.sk-glass .brand-word i { font-size: 13px; letter-spacing: 3px; } }
+
+/* welcome band: the coins & notes photo under a veil in the look's colour */
+:root:not(.zz):not(.zy) .store.sk-glass .rb-hero { background: var(--g-hero-shade), url(/img/numis-header.webp) center 55% / cover no-repeat var(--g-bg); border-bottom: 1px solid var(--g-edge); }
+:root:not(.zz):not(.zy) .store.sk-glass .rb-hero h1 { color: var(--g-hero-h); text-shadow: var(--g-hero-shadow); }
+:root:not(.zz):not(.zy) .store.sk-glass .rb-hero p { color: var(--g-hero-p); text-shadow: var(--g-hero-shadow); }
+:root:not(.zz):not(.zy) .store.sk-glass .rb-kicker { color: var(--g-gold-ink); background: var(--g-glass); border-color: var(--g-edge); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+:root:not(.zz):not(.zy) .store.sk-glass .rb-hero .btn.rb-ghost { background: var(--g-btn2-bg) !important; color: var(--g-btn2-fg) !important; border: 1px solid var(--g-btn2-bd) !important; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+/* home sections */
+:root:not(.zz):not(.zy) .store.sk-glass .rb-trust { background: var(--g-glass); border-color: var(--g-line); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-trust-in svg, .rb-sec-title svg, .rb-coll-pic, .rb-corner-card svg:first-child) { color: var(--g-gold); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-trust-in b, .rb-coll-txt b, .rb-corner-card b, .rb-tile-name) { color: var(--g-text); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-trust-in span, .rb-coll-txt small, .rb-corner-card small, .rb-sec-sub) { color: var(--g-muted); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-sec-title, .cat-icons-title, .cat-cards-title) { color: var(--g-head); font-family: "Cormorant Garamond", Georgia, serif; font-size: 19px; font-weight: 700; }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-tile, .rb-coll-card, .rb-corner-card) { background: var(--g-glass); border-color: var(--g-glass-bd); box-shadow: var(--g-shadow), var(--g-sheen); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-tile, .rb-coll-card, .rb-corner-card):hover { border-color: var(--g-gold); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-tile-img, .rb-coll-pic) { background: var(--g-img); }
+:root:not(.zz):not(.zy) .store.sk-glass .rb-tile-price { color: var(--g-price); }
+:root:not(.zz):not(.zy) .store.sk-glass .rb-active .rb-sec-in { color: var(--g-head); }
+:root:not(.zz):not(.zy) .store.sk-glass .cat-ico-pic { background: var(--g-glass); border-color: var(--g-edge); color: var(--g-gold); box-shadow: var(--g-sheen); }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.cat-ico.on, .cat-ico:hover) .cat-ico-pic { border-color: var(--g-gold); box-shadow: 0 0 0 3px rgba(201, 165, 92, .2); }
+:root:not(.zz):not(.zy) .store.sk-glass .cat-ico-name { color: var(--g-text); }
+:root:not(.zz):not(.zy) .store.sk-glass .cat-ico.on .cat-ico-name { color: var(--g-head); }
+:root:not(.zz):not(.zy) .store.sk-glass .p-label { border-color: var(--g-edge); color: var(--g-text); background: transparent; }
+:root:not(.zz):not(.zy) .store.sk-glass .p-label.new { color: var(--g-gold-ink); }
+:root:not(.zz):not(.zy) .store.sk-glass .p-count { background: var(--g-glass-2); color: var(--g-gold-ink); border: 1px solid var(--g-edge); }
+.skin-opt.sk-glass i { background: linear-gradient(90deg, #F6F3EA 0 33%, #0A3326 33% 66%, #070707 66%); box-shadow: inset 0 -5px 0 #C9A55C; }
+
+/* ---------- the three circles ---------- */
+.look-pick { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: var(--g-glass, rgba(255, 255, 255, .5)); border: 1px solid var(--g-edge, rgba(0, 0, 0, .1)); flex: 0 0 auto; }
+.look-dot { width: 28px; height: 28px; border: 0; padding: 0; background: none; border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
+.look-dot::before { content: ""; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22), 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s ease, box-shadow .15s ease; }
+.look-dot.lk-pearl::before { background: radial-gradient(circle at 35% 30%, #FFFFFF, #EFE9DA 70%); }
+.look-dot.lk-green::before { background: radial-gradient(circle at 35% 30%, #2A8466, #0A3326 72%); }
+.look-dot.lk-black::before { background: radial-gradient(circle at 35% 30%, #4A4A4A, #050505 70%); }
+.look-dot:hover::before { transform: scale(1.12); }
+.look-dot.on::before { box-shadow: 0 0 0 2px var(--g-bg, #fff), 0 0 0 4px #C9A55C; transform: scale(1.05); }
+.look-dot:focus-visible { outline: 2px solid #C9A55C; outline-offset: 1px; }
+.store-util-in .look-pick { margin-left: auto; }
+.look-pick.in-bar { background: rgba(127, 127, 127, .12); margin: 0 2px; }
+@media (max-width: 640px) { .look-dot { width: 32px; height: 32px; } .look-dot::before { width: 17px; height: 17px; } }
+/* inside the Android app the top strip shows only the three circles */
+html.in-app[data-brand="glass"] .store-util { display: block; }
+html.in-app[data-brand="glass"] .store-util-msg { display: none; }
+html.in-app[data-brand="glass"] .store-util-in { padding-top: 2px; padding-bottom: 2px; justify-content: flex-end; }
+
+/* ---------- smooth change between looks (off for people who prefer less motion) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-brand="glass"] :is(body, .card, .list, .stat, .p-card, .topbar, .bottomnav, .sidebar, .store-top, .btn, .input, .rb-tile, .rb-coll-card, .cat-ico-pic, .sheet, .store-foot, .rb-trust) {
+    transition: background-color .35s ease, color .35s ease, border-color .35s ease, box-shadow .35s ease;
+  }
+}
+
+/* fixes: the product page's buy bar is frosted; the seller button has no old glow; an even veil over the welcome photo */
+:root[data-brand="glass"] .pv-buybar { background: var(--g-hdr); border-top: 1px solid var(--g-edge); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+:root:not(.zz):not(.zy) .store.sk-glass .store-login.sell { background: var(--g-btn); color: var(--g-btn-fg); border-color: var(--g-btn-bd); box-shadow: none; }
+:root[data-brand="glass"][data-look="pearl"] { --g-hero-shade: linear-gradient(90deg, rgba(249, 246, 238, .97) 0%, rgba(249, 246, 238, .9) 50%, rgba(249, 246, 238, .78) 100%); }

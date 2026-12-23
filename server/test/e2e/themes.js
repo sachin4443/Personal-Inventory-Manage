@@ -15,7 +15,9 @@ const THEMES = [
   { key: 'heritage', preset: 'numis-heritage', skin: 'rheritage' },
   { key: 'problue', preset: 'pro-blue', skin: 'problue' },
   { key: 'noir', preset: 'numis-noir', skin: 'noir' },
-  { key: 'signature', preset: 'numis-signature', skin: 'signature' }
+  { key: 'signature', preset: 'numis-signature', skin: 'signature' },
+  // 369Numis Glass: its "modes" are the three looks the visitor picks
+  { key: 'glass', preset: 'numis-glass', skin: 'glass', looks: ['pearl', 'green', 'black'] }
 ].filter((t) => !process.env.THEMES || process.env.THEMES.split(',').includes(t.key));
 const MODES = process.env.MODES ? process.env.MODES.split(',') : process.env.QUICK ? ['light'] : ['light', 'dark'];
 const DEVICES = process.env.QUICK ? [['phone', 360, 780]] : [['phone', 360, 780], ['desk', 1280, 800]];
@@ -125,13 +127,13 @@ async function inspect(page, phone) {
     const t = await owner.put('/api/admin/theme', { preset: T.preset, radius: 12, defaultMode: 'light' });
     const s = await owner.put('/api/admin/site', { storefront: true, homeSkin: T.skin });
     if (t.status !== 200 || s.status !== 200) problems.push(`${T.key}: theme not saved (${t.status}/${s.status})`);
-    for (const mode of MODES) {
+    for (const mode of (T.looks ? (process.env.MODES ? MODES : T.looks) : MODES)) {
       for (const [dev, w, h] of DEVICES) {
         const dir = path.join(OUT, `${T.key}-${mode}-${dev}`); fs.mkdirSync(dir, { recursive: true });
         const opts = { viewport: { width: w, height: h }, deviceScaleFactor: 1, ...(dev === 'phone' ? { isMobile: true, hasTouch: true } : {}) };
         const run = async (who, routes, cookie) => {
           const ctx = await browser.newContext(opts);
-          await ctx.addInitScript((m) => { try { localStorage.setItem('sh_mode', m); localStorage.setItem('sh_fest_seen', 'all'); } catch (e) { /* */ } }, mode);
+          await ctx.addInitScript((m) => { try { localStorage.setItem(['pearl', 'green', 'black'].includes(m) ? 'sh_look' : 'sh_mode', m); localStorage.setItem('sh_fest_seen', 'all'); } catch (e) { /* */ } }, mode);
           if (cookie) await ctx.addCookies([{ name: 'sh_session', value: cookie, url: srv.base }]);
           const page = await ctx.newPage();
           const errs = [];
@@ -141,9 +143,9 @@ async function inspect(page, phone) {
             errs.length = 0;
             await page.goto(srv.base + r, { waitUntil: 'networkidle' }).catch((e) => errs.push('load: ' + e.message.slice(0, 80)));
             await page.waitForTimeout(250);
-            const theme = await page.evaluate(() => [document.documentElement.getAttribute('data-brand'), document.documentElement.getAttribute('data-theme')]);
+            const theme = await page.evaluate(() => [document.documentElement.getAttribute('data-brand'), document.documentElement.getAttribute('data-theme'), document.documentElement.getAttribute('data-look')]);
             if (theme[0] !== T.key) errs.push(`theme not applied (data-brand=${theme[0]})`);
-            if (theme[1] !== mode) errs.push(`mode not applied (${theme[1]})`);
+            if (T.looks ? theme[2] !== mode : theme[1] !== mode) errs.push(`mode not applied (${T.looks ? theme[2] : theme[1]})`);
             errs.push(...await inspect(page, dev === 'phone'));
             const name = (who + r).replace(/[^a-z0-9]+/gi, '_');
             await page.screenshot({ path: path.join(dir, name + '.png') });

@@ -6,7 +6,7 @@ import {
   Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent, Sparkles, Star,
   TrendingUp
 } from 'lucide-react';
-import { useApp, applyTheme, isDarkOnly } from './store';
+import { useApp, applyTheme, isDarkOnly, hasLooks, currentLook, LOOKS } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
 import { plainShot, releaseShot } from './smartphoto';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
@@ -158,20 +158,43 @@ export function AvatarPicker({ size = 84 }) {
 /** A small copy of the photo on this device, for the quick PIN screen (the photo itself needs a sign-in). */
 export function rememberAvatar(data) { try { if (data) localStorage.setItem('sh_last_avatar', data); else localStorage.removeItem('sh_last_avatar'); } catch (e) { /* full */ } }
 
-/** ☀ / 🌙 switch: light or dark, saved for the account (and on this device). */
+/** 369Numis Glass: three small circles – Pearl White, Royal Green, Luxury Black. Saved on this device and for the account. */
+export function LookPicker({ className = '' }) {
+  const { me, settings, acceptMe } = useApp();
+  const [look, setLook] = useState(() => currentLook(settings?.theme, me?.user?.theme_mode));
+  useEffect(() => { setLook(document.documentElement.getAttribute('data-look') || currentLook(settings?.theme, me?.user?.theme_mode)); }, [me?.user?.theme_mode, settings]);
+  if (!hasLooks(settings?.theme)) return null;
+  const pick = async (l) => {
+    if (l === look) return;
+    try { localStorage.setItem('sh_look', l); } catch (e) { /* ignore */ }
+    applyTheme(settings.theme, l);
+    setLook(l);
+    if (me?.user) { try { acceptMe(await post('/auth/me', { themeMode: l })); } catch (e) { /* stays on this device */ } }
+  };
+  return (
+    <div className={'look-pick ' + className} role="radiogroup" aria-label="Colour theme">
+      {Object.entries(LOOKS).map(([k, l]) => (
+        <button key={k} type="button" role="radio" aria-checked={look === k} aria-label={l.name} title={l.name} className={'look-dot lk-' + k + (look === k ? ' on' : '')} onClick={() => pick(k)} />
+      ))}
+    </div>
+  );
+}
+
+/** ☀ / 🌙 switch: light or dark, saved for the account (and on this device). With the Glass theme: the three looks. */
 export function ThemeToggle({ className = 'icon-btn', size = 19 }) {
   const { me, settings, acceptMe } = useApp();
   const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
   const [isDark, setDark] = useState(dark());
   useEffect(() => { setDark(dark()); }, [me?.user?.theme_mode, settings]);
   const flip = async () => {
-    const m = isDark ? 'light' : 'dark';
+    const m = dark() ? 'light' : 'dark'; // the page as it is now (the state can lag behind the account's saved mode)
     try { localStorage.setItem('sh_mode', m); } catch (e) { /* ignore */ }
     applyTheme(settings?.theme, m);
     setDark(m === 'dark');
     if (me?.user) { try { acceptMe(await post('/auth/me', { themeMode: m })); } catch (e) { /* stays on this device */ } }
   };
   if (isDarkOnly(settings?.theme)) return null; // this theme is always dark
+  if (hasLooks(settings?.theme)) return <LookPicker className="in-bar" />;
   return (
     <button type="button" className={className + ' theme-toggle'} onClick={flip} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} title={isDark ? 'Light mode' : 'Dark mode'}>
       {isDark ? <Sun size={size} /> : <Moon size={size} />}

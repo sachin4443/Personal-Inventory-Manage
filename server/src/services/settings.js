@@ -3,6 +3,7 @@
 const db = require('../db');
 
 const THEME_PRESETS = {
+  'numis-glass': { name: '369Numis Glass – visitors pick Pearl White, Royal Green or Luxury Black', primary: '#0E4A38', accent: '#C9A55C', glass: true, brand: 'glass', looks: true },
   'numis-luxe': { name: '369Numis Royal Luxury (pearl, navy, champagne gold)', primary: '#142B4A', accent: '#C6A15B', glass: false, brand: 'luxe' },
   'numis-heritage': { name: '369Numis Royal Heritage (navy, heritage gold, ivory + dark)', primary: '#102B49', accent: '#B8954E', glass: false, brand: 'heritage' },
   'numis-signature': { name: '369Numis Signature (royal pearl white, deep navy, champagne gold)', primary: '#10243A', accent: '#C6A45C', glass: false, brand: 'signature' },
@@ -28,7 +29,7 @@ const DEFAULTS = {
   branding: { appName: '369numis', shortName: '369numis', tagline: 'Keep yesterday alive', logoVersion: 0 },
   // sign-in / sign-up screens (Admin → Sign-in screen): wallpaper on/off, how see-through the glass is, how dark the photo is
   loginLook: { photo: true, glass: 35, blur: 18, shade: 45 },
-  theme: { preset: 'numis-royalblack', primary: '#080808', accent: '#D4AF62', radius: 16, defaultMode: 'dark', glass: false },
+  theme: { preset: 'numis-glass', primary: '#0E4A38', accent: '#C9A55C', radius: 16, defaultMode: 'light', defaultLook: 'pearl', glass: true },
   // Help and Terms & Conditions pages of the website (Admin → Help & T&C). Empty = the built-in text.
   pages: { help: '', terms: '', consent: '', corner: '', updatedAt: '' },
   // festival / special offer: a big picture once per visitor on the home page, then a small corner card, between startsAt and endsAt
@@ -36,7 +37,7 @@ const DEFAULTS = {
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
-  site: { homeShop: '', storefront: true, homeSkin: 'royalblack' },
+  site: { homeShop: '', storefront: true, homeSkin: 'glass' },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
@@ -88,7 +89,7 @@ async function publicView() {
   return {
     branding: s.branding,
     loginLook: s.loginLook,
-    site: { homeSkin: s.site.homeSkin || 'royalblack' },
+    site: { homeSkin: s.site.homeSkin || 'glass' },
     seo: { ga4: /^G-[A-Z0-9]{4,15}$/.test(s.seo.ga4 || '') ? s.seo.ga4 : '' },
     theme: s.theme,
     presets: THEME_PRESETS,

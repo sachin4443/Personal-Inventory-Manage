@@ -13,6 +13,7 @@ import '@fontsource/cormorant-garamond/latin-600.css';
 import '@fontsource/cormorant-garamond/latin-700.css';
 import './styles.css';
 import './brand.css';
+import './glass.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

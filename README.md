@@ -84,7 +84,8 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - You can clear selected data, for example all sales. A safety backup is made first.
 - **Admin**
   - Change the logo and the app name. The icons and favicon are made from the new logo automatically.
-  - Choose a theme and colours.
+  - Choose a theme and colours. The default, **369Numis Glass**, gives every visitor three looks to pick at the top right (Pearl White, Royal Green, Luxury Black; first visit Pearl White), remembered on the device and the account. One set of tokens in `web/src/glass.css`.
+  - **SEO & Google**: titles, canonical links and JSON-LD on every public page, `/sitemap.xml`, `/robots.txt`, a Merchant Center feed, collection pages, Learn articles, product SEO health, a change record and a backlink outreach list. See [docs/SEO.md](docs/SEO.md).
   - Set up email (SMTP) and send a test email.
   - Set sign-in rules, and manage users and system info.
   - **Website analytics**: visitors, visits, page views, registrations, shop orders, where visitors came from and the most viewed products.

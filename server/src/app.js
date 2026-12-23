@@ -235,7 +235,7 @@ function createApp(cfg) {
     }
     {
       const pr = settings.THEME_PRESETS[s.theme.preset];
-      html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''}${pr && pr.darkOnly ? ' data-theme="dark" data-dark-only="1"' : ''} data-glass="${s.theme.glass ? 1 : 0}">`);
+      html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''}${pr && pr.darkOnly ? ' data-theme="dark" data-dark-only="1"' : ''} data-glass="${s.theme.glass && !(pr && pr.looks) ? 1 : 0}">`);
     }
     html = html
       .replace(/__APP_NAME__/g, esc(s.branding.appName))

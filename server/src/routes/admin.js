@@ -171,6 +171,7 @@ module.exports = function adminRoutes(cfg) {
       accent: v.color(b.accent, base.accent || '#F59E0B'),
       radius: v.num(b.radius, { field: 'Corner radius', min: 0, max: 24, def: 14, int: true }),
       defaultMode: v.oneOf(b.defaultMode, ['light', 'dark', 'system'], { field: 'Default mode', def: 'light' }),
+      defaultLook: v.oneOf(b.defaultLook, ['pearl', 'green', 'black'], { field: 'First look', def: 'pearl' }),
       glass: b.glass === undefined ? !!base.glass : v.bool(b.glass, true)
     });
     await activity.log(req, 'admin.theme', preset, out.primary, null);
@@ -223,7 +224,7 @@ module.exports = function adminRoutes(cfg) {
     const b = req.body || {};
     const homeShop = String(b.homeShop || '').trim();
     if (homeShop && !await db.one('SELECT 1 FROM businesses WHERE shop_slug = $1', [homeShop])) throw bad('Choose a business for the home page.');
-    const homeSkin = ['classic', 'aurora', 'vault', 'sunrise', 'midnight', 'ivory', 'heritage', 'emerald', 'ocean', 'rose', 'navy', 'pearl', 'royal', 'luxe', 'problue', 'rheritage', 'noir', 'signature', 'royalblack'].includes(b.homeSkin) ? b.homeSkin : undefined;
+    const homeSkin = ['classic', 'aurora', 'vault', 'sunrise', 'midnight', 'ivory', 'heritage', 'emerald', 'ocean', 'rose', 'navy', 'pearl', 'royal', 'luxe', 'problue', 'rheritage', 'noir', 'signature', 'royalblack', 'glass'].includes(b.homeSkin) ? b.homeSkin : undefined;
     return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true), ...(homeSkin ? { homeSkin } : {}) });
   }));
 

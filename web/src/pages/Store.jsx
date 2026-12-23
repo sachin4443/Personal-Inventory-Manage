@@ -10,6 +10,7 @@ import { useApp } from '../store';
 import { Spinner, useLoad, useToast } from '../ui';
 import { share, isApp, copyText } from '../native';
 import { AppBar } from './GetApp';
+import { LookPicker } from '../components';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed } from './Shop';
 
 /* ======================================================================
@@ -46,6 +47,8 @@ const FANCY = [
 
 /* Featured collections: built from the products' own details; a collection shows only when it has products. */
 const low = (x) => String(x || '').toLowerCase();
+/** Home page styles with the luxury sections (welcome band, trust row, rails, collections, Collector's Corner). */
+const RB_SKINS = new Set(['royalblack', 'glass']);
 const COLLECTIONS = [
   ['british', 'British India', Crown, (i) => /british|east india|king|queen|victoria|george|edward/.test(low([i.region, i.category, i.subcategory, i.name].join(' ')))],
   ['fancy', 'Fancy numbers', Hash, (i) => !!i.fancy_type || /fancy|786|holy/.test(low([i.category, i.subcategory, i.name].join(' ')))],
@@ -257,7 +260,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const fancyCounts = FANCY.map(([k, t, f]) => ({ k, t, n: withSerial.filter((i) => f(digitsOf(i))).length })).filter((x) => x.n > 0);
   const goProducts = () => setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 30);
   // home page style (Admin → Home page); ?skin=… tries one without saving
-  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'royalblack';
+  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'glass';
 
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '')}>
@@ -292,7 +295,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
       </section>}
 
-      {skin === 'royalblack' && !heroShop && !wishPage && !q && !cat && (
+      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && (
         <section className="rb-hero">
           <div className="rb-hero-in">
             <span className="rb-kicker">Rare coins · Banknotes · Collectibles</span>
@@ -306,7 +309,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {skin === 'royalblack' && homeView && (
+      {RB_SKINS.has(skin) && homeView && (
         <section className="rb-trust" aria-label="Why buy here">
           <div className="rb-trust-in">
             {many && <div><BadgeCheck size={18} /><span><b>Approved sellers</b>Every partner is checked by us</span></div>}
@@ -457,7 +460,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         {shown < list.length && <div ref={more} className="center mt"><button className="btn secondary" onClick={() => setShown(shown + PAGE)}>Show more</button></div>}
       </main>
 
-      {!wishPage && skin !== 'royalblack' && (
+      {!wishPage && !RB_SKINS.has(skin) && (
         <section className="store-trust" aria-label="How buying works">
           <div className="store-trust-in">
             <div className="hero-perks">
@@ -469,7 +472,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {skin === 'royalblack' && homeView && (
+      {RB_SKINS.has(skin) && homeView && (
         <section className="rb-corner" aria-label="Collector's corner">
           <div className="rb-sec-in">
             <Link to="/corner" className="rb-corner-card">
@@ -599,6 +602,7 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
       <div className="store-util">
         <div className="store-util-in">
           <span className="store-util-msg">{market ? `Discover rare collectibles · Join the ${settings?.branding?.appName || ''} collector community` : settings?.branding?.tagline || ''}</span>
+          <LookPicker />
         </div>
       </div>
       <div className="store-top-in">

@@ -82,14 +82,23 @@ test('festival offer: admin sets picture, text and times; shown only while it ru
   assert.equal((await c.put('/api/admin/festival', { on: false })).status, 403);
 });
 
-test('theme: Royal Black & Gold (always dark) is the default; the admin can pick royal glass and switch glass off', async () => {
+test('theme: 369Numis Glass (three looks, Pearl White first) is the default; the admin can pick royal glass and switch glass off', async () => {
   const t = (await new Client2(srv.base).get('/api/settings/public')).data;
-  assert.equal(t.theme.preset, 'numis-royalblack');
-  assert.equal(t.theme.defaultMode, 'dark');
-  assert.equal(t.theme.glass, false);
+  assert.equal(t.theme.preset, 'numis-glass');
+  assert.equal(t.theme.defaultLook, 'pearl');
+  assert.ok(t.presets['numis-glass'].looks);
   assert.ok(t.presets['royal-glass']);
   const page = await (await fetch(srv.base + '/')).text();
-  assert.match(page, /<html lang="en"[^>]*data-brand="royalblack" data-theme="dark" data-dark-only="1"/, 'arrives dark, no flash');
+  assert.match(page, /<html lang="en"[^>]*data-brand="glass"[^>]*data-glass="0"/, 'the Glass looks do not use the old purple glass layer');
+  assert.doesNotMatch(page, /data-dark-only/);
+  // a signed-in visitor's pick is kept on the account
+  const lk = await owner.post('/api/auth/me', { themeMode: 'green' });
+  assert.equal(lk.status, 200);
+  assert.equal(lk.data.user.theme_mode, 'green');
+  assert.equal((await owner.post('/api/auth/me', { themeMode: 'gold' })).status, 400);
+  const fl = await owner.put('/api/admin/theme', { preset: 'numis-glass', radius: 16, defaultLook: 'black' });
+  assert.equal(fl.data.defaultLook, 'black');
+  assert.equal((await owner.put('/api/admin/theme', { preset: 'numis-glass', radius: 16, defaultLook: 'pink' })).status, 400);
   const r = await owner.put('/api/admin/theme', { preset: 'royal-glass', radius: 16, defaultMode: 'light', glass: false });
   assert.equal(r.data.glass, false);
   const r2 = await owner.put('/api/admin/theme', { preset: 'saffron', radius: 16, defaultMode: 'light' });
@@ -160,7 +169,7 @@ test('partner consent letter: must be accepted; the signed copy is kept for the 
 
 test('home page style: Royal Black & Gold by default, the admin can change it', async () => {
   const anon = new Client2(srv.base);
-  assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'royalblack');
+  assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'glass');
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'vault' });
   assert.equal((await anon.get('/api/settings/public')).data.site.homeSkin, 'vault');
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'nonsense' });
@@ -170,7 +179,7 @@ test('home page style: Royal Black & Gold by default, the admin can change it', 
 
 test('brand themes: the page arrives already in the chosen theme (no flash), and the home page style is saved', async () => {
   const html = async () => (await fetch(srv.base + '/')).text();
-  for (const [preset, brand, skin] of [['numis-luxe', 'luxe', 'luxe'], ['numis-heritage', 'heritage', 'rheritage'], ['pro-blue', 'problue', 'problue'], ['numis-noir', 'noir', 'noir'], ['numis-signature', 'signature', 'signature'], ['numis-royalblack', 'royalblack', 'royalblack']]) {
+  for (const [preset, brand, skin] of [['numis-luxe', 'luxe', 'luxe'], ['numis-heritage', 'heritage', 'rheritage'], ['pro-blue', 'problue', 'problue'], ['numis-noir', 'noir', 'noir'], ['numis-signature', 'signature', 'signature'], ['numis-royalblack', 'royalblack', 'royalblack'], ['numis-glass', 'glass', 'glass']]) {
     const t = await owner.put('/api/admin/theme', { preset, radius: 12, defaultMode: 'light' });
     assert.equal(t.status, 200);
     const page = await html();
