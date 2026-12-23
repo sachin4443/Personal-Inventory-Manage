@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Banknote, Coins, Globe2, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone } from 'lucide-react';
+import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone, Home, Check, X } from 'lucide-react';
+import '../bio.css';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { post, get } from '../api';
 import { useApp } from '../store';
@@ -59,13 +60,55 @@ function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look,
   );
 }
 
-const CHIPS = (
-  <div className="ax-chips" aria-hidden="true">
-    <span><i className="c1"><Banknote size={15} /></i><b>Old Notes</b><small>Vintage</small></span>
-    <span><i className="c2"><Coins size={15} /></i><b>Silver Coins</b><small>Rare mint</small></span>
-    <span><i className="c3"><Globe2 size={15} /></i><b>World Notes</b><small>Global</small></span>
-  </div>
-);
+/** Home icon with "Back to shop" written under it. */
+function HomeLink({ className = '' }) {
+  return <a href="/" className={'ax-home ' + className}><span className="ax-home-ico"><Home size={18} /></span><small>Back to shop</small></a>;
+}
+
+const signedOutNow = () => { try { return sessionStorage.getItem('sh_signed_out') === '1'; } catch (e) { return false; } };
+/** The fingerprint screen's look: the one the visitor picked, else Royal Green. */
+const bioLook = () => { const l = ls('sh_look'); return ['pearl', 'green', 'black'].includes(l) ? l : 'green'; };
+const BIO_TEXT = {
+  ready: 'Touch to unlock',
+  wait: 'Waiting for your fingerprint…',
+  ok: 'Unlocked. Welcome back!',
+  fail: 'Not recognised. Touch to try again.',
+  none: 'Fingerprint is not available on this device.',
+  unenrolled: 'Fingerprint is not set up here yet.'
+};
+
+/** Fingerprint / passkey unlock: logo, glass panel, gold fingerprint coin. The check itself is done by the phone
+    (Android BiometricPrompt) or the browser (passkey); this screen never sees a fingerprint. */
+function BioUnlock({ state, detail, onTouch, onPin, onOtp, canPin, web }) {
+  const { settings } = useApp();
+  const ver = settings?.branding?.loginBgVersion;
+  const off = state === 'none' || state === 'unenrolled';
+  return (
+    <div className={'bio lk-' + bioLook() + ' st-' + state} style={ver ? { '--bio-photo': `url(/api/login-bg?v=${ver})` } : undefined}>
+      <div className="bio-col">
+        <div className="bio-top"><HomeLink className="bio-home" /></div>
+        <div className="bio-logo"><img src="/img/numis-coin-logo.webp" alt="369Numis" width="280" height="280" /></div>
+        <main className="bio-glass">
+          <h1>Welcome Back, Collector</h1>
+          <p className="bio-sub">Your collection awaits you.</p>
+          <button type="button" className="bio-coin" onClick={onTouch} disabled={state === 'wait' || state === 'ok' || off}
+            aria-label={web ? 'Unlock with your passkey' : 'Unlock with your fingerprint'}>
+            <span className="bio-reed" aria-hidden="true" />
+            <span className="bio-disc" aria-hidden="true"><Fingerprint className="bio-fp" strokeWidth={1.25} /><span className="bio-scan" /></span>
+            <span className="bio-badge" aria-hidden="true">{state === 'ok' ? <Check size={20} strokeWidth={3} /> : state === 'fail' ? <X size={20} strokeWidth={3} /> : null}</span>
+          </button>
+          <p className="bio-state" role="status" aria-live="polite">{BIO_TEXT[state]}</p>
+          {detail && <p className="bio-detail">{detail}</p>}
+          <p className="bio-secure"><Lock size={12} /> Secure access to your 369Numis account</p>
+        </main>
+        <div className="bio-alt">
+          {canPin && <button type="button" className="bio-pin" onClick={onPin}><KeyRound size={16} /> Use PIN instead</button>}
+          <button type="button" className="bio-otp" onClick={onOtp}><Mail size={14} /> Sign in with Email OTP</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Keypad({ onDigit, onBack, left, right, disabled }) {
   const back = <button type="button" onClick={onBack} aria-label="Delete"><Delete size={20} /></button>;
@@ -93,7 +136,9 @@ export default function Login() {
   // collector = customer, partner = dealer / staff
   const [who, setWhoState] = useState(() => (setup || partnerLink ? 'partner' : ls('sh_login_who') === 'partner' ? 'partner' : 'collector'));
   const setWho = (w) => { setWhoState(w); lsSet('sh_login_who', w); };
-  const [view, setView] = useState(() => (setup || partnerLink ? 'register' : quickReady(auth) ? 'quick' : (!lastEmail() && auth.registrationOpen !== false && who === 'collector' ? 'login' : 'login'))); // quick | login | register | otp | pin | reset
+  const bioFirst = !setup && !partnerLink && auth.allowBiometric !== false && !signedOutNow()
+    && ((isApp() && ls('sh_bio_hint') === '1') || (!isApp() && webauthnSupported() && ls('sh_last_passkey') === '1'));
+  const [view, setView] = useState(() => (setup || partnerLink ? 'register' : bioFirst ? 'bio' : quickReady(auth) ? 'quick' : (!lastEmail() && auth.registrationOpen !== false && who === 'collector' ? 'login' : 'login'))); // quick | login | register | otp | pin | reset
   const [tab, setTab] = useState('otp'); // otp | pin
   const [email, setEmail] = useState(lastEmail());
   const [f, setF] = useState({ name: '', phone: '', bizName: '', city: '', pin: '', agree: false });
@@ -107,7 +152,16 @@ export default function Login() {
   const [timer, setTimer] = useState(0);
   const [note, setNote] = useState('');
   const [bioState, setBioState] = useState({ available: false, enrolled: false });
-  useEffect(() => { bio.status().then(setBioState).catch(() => {}); }, []);
+  const [bioUi, setBioUi] = useState('ready'); // ready | wait | ok | fail | none | unenrolled
+  const [bioMsg, setBioMsg] = useState('');
+  useEffect(() => {
+    bio.status().then((s) => {
+      setBioState(s);
+      if (!isApp()) return;
+      lsSet('sh_bio_hint', s.enrolled ? '1' : '0');
+      if (!s.enrolled) setView((v) => (v === 'bio' ? (quickReady(auth) ? 'quick' : 'login') : v));
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (timer <= 0) return undefined; const t = setTimeout(() => setTimer(timer - 1), 1000); return () => clearTimeout(t); }, [timer]);
 
   const done = (m) => {
@@ -159,15 +213,45 @@ export default function Login() {
     const response = await startAuthentication({ optionsJSON: options });
     done(await post('/auth/webauthn/login/verify', { challengeId, response }));
   });
-  // in the app, a phone with fingerprint unlock asks for the fingerprint first, as soon as the sign-in screen opens
+  /* the fingerprint screen: the phone (or the browser's passkey) does the check, the screen shows each step */
+  const bioUnlock = async () => {
+    if (busy) return;
+    setBioMsg(''); setBioUi('wait'); setBusy(true);
+    try {
+      let m;
+      if (isApp()) {
+        let key;
+        try { key = await bio.unlock(); } catch (e) {
+          if (e.code === 'CANCELLED') { setBioUi('ready'); return; }
+          if (/not set up|changed/i.test(e.message || '')) { setBioUi('unenrolled'); setBioMsg(e.message); return; }
+          setBioUi('fail'); setBioMsg(e.message && e.message !== 'Fingerprint failed.' ? e.message : ''); return;
+        }
+        try { m = await post('/auth/device/login', { deviceId: key.deviceId, secret: key.secret }); } catch (e) {
+          if (e.status === 401) { await bio.clear(); setBioState({ available: true, enrolled: false }); lsSet('sh_bio_hint', '0'); setBioUi('unenrolled'); setBioMsg('Sign in with your PIN or email code, then turn fingerprint on again in Sign-in & security.'); return; }
+          throw e;
+        }
+      } else {
+        const { options, challengeId } = await post('/auth/webauthn/login/options', email ? { email } : {});
+        let response;
+        try { response = await startAuthentication({ optionsJSON: options }); } catch (e) { setBioUi(e && e.name === 'NotAllowedError' ? 'ready' : 'fail'); return; }
+        m = await post('/auth/webauthn/login/verify', { challengeId, response });
+      }
+      setBioUi('ok');
+      await new Promise((r) => setTimeout(r, 700));
+      done(m);
+    } catch (e) {
+      setBioUi('fail'); setBioMsg((e && e.message) || '');
+    } finally { setBusy(false); }
+  };
+  // in the app, a phone with fingerprint unlock opens on the fingerprint screen and asks at once
+  // (not right after pressing Sign out: then the PIN screen shows, with the fingerprint key on it)
   const autoBio = useRef(false);
   useEffect(() => {
-    if (autoBio.current || !isApp() || !bioState.enrolled || auth.allowBiometric === false || setup) return;
-    let out = false; try { out = sessionStorage.getItem('sh_signed_out') === '1'; } catch (e) { /* ignore */ }
-    if (out) return; // just signed out: no fingerprint pop-up (the button is still there)
-    if (!['login', 'quick', 'pin'].includes(view)) return;
+    if (autoBio.current || !isApp() || !bioState.enrolled || auth.allowBiometric === false || setup || signedOutNow()) return;
+    if (!['login', 'quick', 'pin', 'bio'].includes(view)) return;
     autoBio.current = true;
-    fingerprint();
+    if (view !== 'bio') setView('bio');
+    bioUnlock();
   }, [bioState.enrolled, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const collectorSignUp = () => run(async () => {
     try {
@@ -186,6 +270,16 @@ export default function Login() {
   const switchFoot = setup ? null : isPartner
     ? <button type="button" className="ax-link center" onClick={() => { setWho('collector'); toLogin(); }}><ArrowLeft size={15} /> Back to Collector Login</button>
     : <button type="button" className="ax-pill" onClick={() => { setWho('partner'); toLogin(); }}><em>Partner</em><span>Dealer &amp; Consignor Login</span><ChevronRight size={16} /></button>;
+
+  /* ---------- fingerprint / passkey ---------- */
+  if (view === 'bio') {
+    const canPin = auth.allowPin !== false;
+    return (
+      <BioUnlock state={bioUi} detail={bioMsg} web={!isApp()} canPin={canPin} onTouch={bioUnlock}
+        onPin={() => { setEmail(email || lastEmail()); setPin(''); setBioUi('ready'); if (quickReady(auth)) setView('quick'); else { setTab('pin'); setView('login'); } }}
+        onOtp={() => { setEmail(email || lastEmail()); setBioUi('ready'); setTab('otp'); setView('login'); }} />
+    );
+  }
 
   /* ---------- email code ---------- */
   if (view === 'otp') {
@@ -215,7 +309,7 @@ export default function Login() {
         kicker={quick && ls('sh_last_avatar') ? <div className="ax-me"><UserAvatar user={{ avatarData: ls('sh_last_avatar') }} size={64} /></div> : null}
         noLogo={quick && !!ls('sh_last_avatar')}
         foot={quick
-          ? <div className="ax-foot-row"><a href="/" className="ax-link"><ArrowLeft size={15} /> Shop</a><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button></div>
+          ? <div className="ax-foot-row"><HomeLink /><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button></div>
           : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
         <p className="ax-hint">Enter your {goal}-digit PIN</p>
@@ -252,7 +346,6 @@ export default function Login() {
       <Screen kicker={partnerKicker} wide
         title={setup ? 'Set up 369numis' : isPartner ? 'Become a Partner' : 'Create Collector Account'}
         sub={setup ? 'First account on this server: you become the site admin.' : isPartner ? 'Sell your notes & coins on the marketplace' : 'Build your verified numismatic collection'}
-        chips={isPartner ? null : CHIPS}
         foot={<>{!setup && <p className="ax-foot-text">Already have an account? <button type="button" onClick={toLogin}>Login</button></p>}{!setup && !partnerLink && switchFoot}</>}>
         <form onSubmit={(e) => { e.preventDefault(); if (isPartner || setup) sendCode('register'); else collectorSignUp(); }}>
           {isPartner && !setup && <div className="ax-note"><Clock size={15} /><span>A new business opens <b>after the admin approves it</b>. Staff invited by a business join it at once.</span></div>}
@@ -292,8 +385,7 @@ export default function Login() {
     <Screen kicker={partnerKicker}
       title={isPartner ? 'Dealer & Consignor Portal' : lastName() && email === lastEmail() ? `Welcome back, ${lastName().split(' ')[0]}` : 'Welcome, Collector'}
       sub={isPartner ? 'Stock, bills & khata for certified coin and banknote sellers' : 'Buy & sell rare coins, vintage notes & world currency'}
-      chips={isPartner ? null : CHIPS}
-      foot={<>{!isPartner && <a href="/" className="ax-link center"><ArrowLeft size={15} /> Back to the shop</a>}{!isApp() && <a href="/app" className="ax-link center ax-getapp"><Smartphone size={15} /> Get the Android app</a>}{switchFoot}</>}>
+      foot={<>{!isPartner && <HomeLink />}{!isApp() && <a href="/app" className="ax-link center ax-getapp"><Smartphone size={15} /> Get the Android app</a>}{switchFoot}</>}>
       <div className="ax-seg" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'otp'} className={tab === 'otp' ? 'on' : ''} onClick={() => setTab('otp')}>Email OTP</button>
         {auth.allowPin !== false && <button type="button" role="tab" aria-selected={tab === 'pin'} className={tab === 'pin' ? 'on' : ''} onClick={() => setTab('pin')}>PIN</button>}
@@ -320,7 +412,7 @@ export default function Login() {
 export function LoginLookPreview({ look, bgVersion }) {
   return (
     <div className="ax-preview-frame" aria-hidden="true">
-      <Screen preview look={look} bgVersion={bgVersion} title="Welcome back, Collector" sub="Buy & sell rare coins, vintage notes & world currency" chips={CHIPS}
+      <Screen preview look={look} bgVersion={bgVersion} title="Welcome back, Collector" sub="Buy & sell rare coins, vintage notes & world currency"
         foot={<div className="ax-pill"><em>Partner</em><span>Dealer &amp; Consignor Login</span><ChevronRight size={16} /></div>}>
         <div className="ax-seg"><button type="button" className="on">Email OTP</button><button type="button">PIN</button></div>
         <label className="ax-label">Email address</label>
