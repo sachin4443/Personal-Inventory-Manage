@@ -30,7 +30,7 @@ const DEFAULTS = {
   loginLook: { photo: true, glass: 35, blur: 18, shade: 45 },
   theme: { preset: 'numis-royalblack', primary: '#080808', accent: '#D4AF62', radius: 16, defaultMode: 'dark', glass: false },
   // Help and Terms & Conditions pages of the website (Admin → Help & T&C). Empty = the built-in text.
-  pages: { help: '', terms: '', consent: '', updatedAt: '' },
+  pages: { help: '', terms: '', consent: '', corner: '', updatedAt: '' },
   // festival / special offer: a big picture once per visitor on the home page, then a small corner card, between startsAt and endsAt
   festival: { on: false, title: '', text: '', button: 'Shop now', link: '', code: '', startsAt: '', endsAt: '', imageVersion: 0, version: 0 },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },

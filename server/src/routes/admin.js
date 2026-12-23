@@ -154,6 +154,7 @@ module.exports = function adminRoutes(cfg) {
     const patch = { updatedAt: new Date().toISOString() };
     if (b.help !== undefined) patch.help = v.str(b.help, { field: 'Help', max: 20000 });
     if (b.terms !== undefined) patch.terms = v.str(b.terms, { field: 'Terms & Conditions', max: 20000 });
+    if (b.corner !== undefined) patch.corner = v.str(b.corner, { field: "Collector's Corner", max: 30000 });
     if (b.consent !== undefined) patch.consent = v.str(b.consent, { field: 'Partner consent letter', max: 20000 });
     const out = await settings.set('pages', patch);
     await activity.log(req, 'admin.pages', '', '', null);

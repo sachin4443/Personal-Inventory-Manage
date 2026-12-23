@@ -184,3 +184,11 @@ test('brand themes: the page arrives already in the chosen theme (no flash), and
   assert.doesNotMatch(await html(), /data-brand=/); // the older themes have no brand layer
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'aurora' });
 });
+
+test("Collector's Corner page: built-in text until the admin writes their own", async () => {
+  const anon = new Client2(srv.base);
+  assert.equal((await anon.get('/api/pages/corner')).data.text, '');
+  await owner.put('/api/admin/pages', { corner: '# Our guide\n- Hold notes by the edges.' });
+  assert.match((await anon.get('/api/pages/corner')).data.text, /Our guide/);
+  await owner.put('/api/admin/pages', { corner: '' });
+});

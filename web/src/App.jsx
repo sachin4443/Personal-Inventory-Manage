@@ -130,7 +130,7 @@ export default function App() {
       </Routes>
     );
   }
-  if (['/help', '/terms', '/contact'].includes(loc.pathname)) return <InfoPage kind={loc.pathname.slice(1)} />;
+  if (['/help', '/terms', '/contact', '/corner'].includes(loc.pathname)) return <InfoPage kind={loc.pathname.slice(1)} />;
   if (loc.pathname === '/app') return <GetAppPage />;
   if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
   if (!me?.user) {

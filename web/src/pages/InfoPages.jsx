@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HelpCircle, FileText, MessageCircle, Mail, RotateCcw, Phone, MapPin, Send, CheckCircle2 } from 'lucide-react';
+import { HelpCircle, FileText, MessageCircle, Mail, RotateCcw, Phone, MapPin, Send, CheckCircle2, BookOpen } from 'lucide-react';
 import { get, put, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Spinner, useLoad, useAction, Seg } from '../ui';
@@ -10,6 +10,51 @@ import { PlainTop } from './Market';
    until then the text below is shown. Simple format: "# " heading, "- " point, empty line = new paragraph. */
 
 export const DEFAULT_PAGES = {
+  corner: `# Collector's Corner
+Short guides for new and experienced collectors. They are general information, not a valuation or a certificate.
+
+# Reading a banknote
+- **Governor's signature** – every Indian note carries the signature of the RBI Governor of its time. The same note with a different signature is a different variety.
+- **Serial number** – a prefix (numbers and letters) and a running number. Collectors look for special numbers (see Fancy numbers below).
+- **Inset letter** – some notes have a letter (A, B, C, E, L, R…) in the number panel; it shows the press series.
+- **Star notes** – notes with a ★ in the number panel are replacement notes, printed in place of faulty ones. They are made in smaller numbers.
+- **Year** – newer Indian notes print the year on the back; older ones are dated by the governor and design.
+
+# Grades, from best to worn
+- **UNC** (uncirculated) – as issued: sharp corners, no folds, original crispness.
+- **aUNC** (almost UNC) – a light handling mark or a corner touch, no real fold.
+- **XF / EF** (extremely fine) – one or two light folds, still crisp and bright.
+- **VF** (very fine) – a few folds, some softness, clean.
+- **F** (fine) – clearly used, several folds, design all visible.
+- **VG / G** – heavy wear; collected mainly for rare dates or varieties.
+- A pinhole, tear, stain, tape or writing lowers the grade. Ask the seller for close-up photos when in doubt.
+
+# Fancy numbers
+- **786** – the number 786 anywhere in the serial, popular as a lucky number.
+- **Solid** – all digits the same, like 777777.
+- **Ladder** – digits in order, like 123456 or 654321.
+- **Radar** – the same read from both ends, like 123321.
+- **Repeater** – a block repeated, like 123123.
+- **Low number** – 000001 to 000100.
+- **Round** – ends in many zeros, like 500000.
+- Use the **Fancy Number Finder** on the home page to see notes by pattern.
+
+# Coins: what to look at
+- **Metal** – silver, copper, nickel, aluminium and others; old silver coins are often weighed to check them.
+- **Mint mark** – a small mark (for example a dot, diamond or letter) shows where the coin was struck.
+- **Year and variety** – some years and die varieties were struck in small numbers.
+- **Never clean a coin.** Cleaning removes the original surface (patina) and lowers its value.
+
+# Caring for your collection
+- Hold notes and coins by the edges, with clean dry hands.
+- Keep notes flat in acid-free sleeves or albums; do not use rubber bands, clips or tape.
+- Keep coins in holders or flips meant for coins.
+- Store away from damp, heat and direct sunlight.
+
+# Buying wisely
+- Look at both sides – every product here can show the front and the back.
+- Compare grade and price, and ask the seller on WhatsApp if anything is unclear.
+- Keep your invoice; it is your record of the purchase.`,
   help: `# How to buy
 - Open a product and tap **Buy now**, or tap the cart button on any product to add it. Add as many as you like.
 - Open the cart and tap **Checkout**. Enter your name, mobile and address. Your account is made with your email.
@@ -88,7 +133,7 @@ export function RichText({ text }) {
 export function InfoPage({ kind }) {
   const { settings } = useApp();
   const d = useLoad(() => (kind === 'contact' ? Promise.resolve({}) : get('/pages/' + kind)), [kind]);
-  const title = kind === 'help' ? 'Help' : kind === 'contact' ? 'Contact us' : 'Terms & Conditions';
+  const title = kind === 'help' ? 'Help' : kind === 'contact' ? 'Contact us' : kind === 'corner' ? "Collector's Corner" : 'Terms & Conditions';
   const name = settings?.branding?.appName || '';
   useEffect(() => { document.title = `${title} – ${name}`; window.scrollTo(0, 0); }, [title, name]);
   return (
@@ -97,7 +142,8 @@ export function InfoPage({ kind }) {
       <div className="info-tabs">
         <Link to="/help" replace className={kind === 'help' ? 'on' : ''}><HelpCircle size={16} />Help</Link>
         <Link to="/contact" replace className={kind === 'contact' ? 'on' : ''}><Mail size={16} />Contact us</Link>
-        <Link to="/terms" replace className={kind === 'terms' ? 'on' : ''}><FileText size={16} />Terms &amp; Conditions</Link>
+        <Link to="/corner" replace className={kind === 'corner' ? 'on' : ''}><BookOpen size={16} />Collector's Corner</Link>
+        <Link to="/terms" replace className={kind === 'terms' ? 'on' : ''}><FileText size={16} />Terms</Link>
       </div>
       {kind === 'contact' ? <ContactUs /> : <main className="info-body card pad">
         {!d.data && !d.error ? <Spinner /> : <RichText text={(d.data && d.data.text) || DEFAULT_PAGES[kind]} />}
@@ -154,24 +200,25 @@ function ContactUs() {
 /** Admin → Help & T&C */
 export function PagesAdmin() {
   const [kind, setKind] = useState('help');
-  const [text, setText] = useState({ help: null, terms: null, consent: null });
+  const [text, setText] = useState({ help: null, terms: null, consent: null, corner: null });
   const [busy, run] = useAction();
   const h = useLoad(() => get('/pages/help'), []);
   const t = useLoad(() => get('/pages/terms'), []);
   const cs = useLoad(() => get('/pages/consent'), []);
+  const cc = useLoad(() => get('/pages/corner'), []);
   const defaults = { ...DEFAULT_PAGES, consent: cs.data?.defaultText || '' };
-  useEffect(() => { if (h.data && t.data && cs.data && text.help === null) setText({ help: h.data.text || DEFAULT_PAGES.help, terms: t.data.text || DEFAULT_PAGES.terms, consent: cs.data.text || cs.data.defaultText }); }, [h.data, t.data, cs.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (h.data && t.data && cs.data && cc.data && text.help === null) setText({ help: h.data.text || DEFAULT_PAGES.help, terms: t.data.text || DEFAULT_PAGES.terms, consent: cs.data.text || cs.data.defaultText, corner: cc.data.text || DEFAULT_PAGES.corner }); }, [h.data, t.data, cs.data, cc.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (text.help === null) return <Spinner />;
   return (
     <div>
-      <Seg value={kind} onChange={setKind} options={[{ value: 'help', label: 'Help' }, { value: 'terms', label: 'T&C' }, { value: 'consent', label: 'Partner consent' }]} />
+      <Seg value={kind} onChange={setKind} options={[{ value: 'help', label: 'Help' }, { value: 'terms', label: 'T&C' }, { value: 'corner', label: "Collector's Corner" }, { value: 'consent', label: 'Partner consent' }]} />
       {kind === 'consent' && <p className="small t-muted">New partners must tick “I agree” under this letter when they register. The signed copy is kept with their request (Admin → Partner requests). <b>{'{name}'}</b>, <b>{'{business}'}</b>, <b>{'{date}'}</b> and <b>{'{site}'}</b> are filled in automatically.</p>}
-      <Input as="textarea" rows={14} className="mono-area mt" label={kind === 'help' ? 'Help page' : kind === 'terms' ? 'Terms & Conditions page' : 'Partner consent letter'} value={text[kind]} onChange={(e) => setText({ ...text, [kind]: e.target.value })}
+      <Input as="textarea" rows={14} className="mono-area mt" label={kind === 'help' ? 'Help page' : kind === 'terms' ? 'Terms & Conditions page' : kind === 'corner' ? "Collector's Corner page" : 'Partner consent letter'} value={text[kind]} onChange={(e) => setText({ ...text, [kind]: e.target.value })}
         hint={'"# " at the start = heading, "- " = point, **word** = bold, empty line = new paragraph.'} />
       {kind === 'consent' && <div className="consent mb"><div className="consent-head"><FileText size={15} />Preview</div><div className="consent-body"><RichText text={text.consent.replace(/\{name\}/g, 'Ravi Kumar').replace(/\{business\}/g, 'Ravi Coins').replace(/\{site\}/g, '369numis').replace(/\{date\}/g, new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }))} /></div></div>}
       <div className="flex gap wrap">
         <Btn busy={busy} onClick={() => run(() => put('/admin/pages', text), 'Pages saved')}>Save pages</Btn>
-        {kind !== 'consent' && <a className="btn secondary" href={kind === 'help' ? '/help' : '/terms'} target="_blank" rel="noreferrer">Open page</a>}
+        {kind !== 'consent' && <a className="btn secondary" href={'/' + kind} target="_blank" rel="noreferrer">Open page</a>}
         <button type="button" className="btn ghost" onClick={() => setText({ ...text, [kind]: defaults[kind] })}><RotateCcw size={16} />Default text</button>
       </div>
     </div>

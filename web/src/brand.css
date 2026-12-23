@@ -254,23 +254,23 @@
 /* ---------- 369Numis Black & Gold (obsidian black, royal gold, champagne gold) ---------- */
 :root[data-brand="noir"] {
   --b-bg: #F7F7F5; --b-tex: none; --b-surface: #FFFFFF; --b-surface2: #EEEEEA; --b-border: #E5E1D8;
-  --b-text: #171717; --b-muted: #555555; --b-faint: #8A8A8A;
-  --b-primary: #171717; --b-accent: #A47C35; --b-accent-pale: #F4ECDC; --b-accent-ink: #7A5A22;
+  --b-text: #191919; --b-muted: #555555; --b-faint: #8A8A8A;
+  --b-primary: #191919; --b-accent: #A47C35; --b-accent-pale: #F4ECDC; --b-accent-ink: #7A5A22;
   --b-green: #2F7A52; --b-green-bg: #E6F2EB; --b-orange: #9A6A1E; --b-orange-bg: #F8EEDC; --b-red: #B4413C; --b-red-bg: #F9E8E7; --b-info-bg: #F1EFE9;
   --b-hdr-bg: #080808; --b-hdr-fg: #FFFFFF; --b-hdr-icon: #E2C47E; --b-hdr-line: #C5A059; --b-hdr-hover: rgba(255, 255, 255, .1); --b-hdr-av-bg: #C5A059; --b-hdr-av-fg: #080808;
   --b-btn-bg: #080808; --b-btn-fg: #FFFFFF; --b-btn-bd: #080808; --b-btn-hover: #222222; --b-ring: rgba(197, 160, 89, .6);
-  --b-btn2-bg: #FFFFFF; --b-btn2-fg: #171717; --b-btn2-bd: #C5A059;
+  --b-btn2-bg: #FFFFFF; --b-btn2-fg: #191919; --b-btn2-bd: #C5A059;
   --b-prem-bg: #C5A059; --b-prem-fg: #080808;
   --b-nav-bg: #FFFFFF; --b-nav-fg: #6B6B6B; --b-nav-active: #080808; --b-nav-mark: #C5A059; --b-nav-line: #E5E1D8;
   --b-side-bg: #080808; --b-side-fg: #D9D9D9; --b-side-muted: #9A9A9A; --b-side-active-bg: rgba(197, 160, 89, .16); --b-side-active-fg: #FFFFFF; --b-side-icon: #C5A059; --b-side-line: rgba(255, 255, 255, .08);
   --b-card-bd: #E5E1D8; --b-card-hover: #C5A059; --b-input-bg: #FFFFFF; --b-input-bd: #D9D4C8; --b-focus: #A47C35;
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #080808; --b-price: #171717;
+  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #080808; --b-price: #191919;
   --b-badge-bg: #C5A059; --b-badge-fg: #080808; --b-dot: #C5A059; --b-dot-fg: #080808; --b-off-bg: #080808; --b-off-fg: #E2C47E;
   --b-hero: linear-gradient(135deg, #080808, #222222); --b-hero-fg: #FFFFFF;
   --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 2px 8px rgba(0, 0, 0, .05); --b-shadow-lg: 0 14px 30px rgba(0, 0, 0, .16);
 }
 :root[data-brand="noir"][data-theme="dark"] {
-  --b-bg: #080808; --b-surface: #171717; --b-surface2: #222222; --b-border: #37312A;
+  --b-bg: #080808; --b-surface: #191919; --b-surface2: #222222; --b-border: #37312A;
   --b-text: #FFFFFF; --b-muted: #C2C2C2; --b-faint: #8E8E8E;
   --b-primary: #E2C47E; --b-accent: #E2C47E; --b-accent-pale: rgba(226, 196, 126, .13); --b-accent-ink: #E2C47E;
   --b-green: #6CBF8F; --b-green-bg: rgba(78, 155, 112, .16); --b-orange: #E2B35E; --b-orange-bg: rgba(214, 163, 77, .15); --b-red: #E8857F; --b-red-bg: rgba(214, 106, 101, .15); --b-info-bg: #222222;
@@ -281,23 +281,23 @@
   --b-side-bg: #0B0B0B; --b-side-line: #37312A;
   --b-card-bd: #37312A; --b-card-hover: #C5A059; --b-input-bg: #121212; --b-input-bd: #3A342C; --b-focus: #E2C47E;
   --b-head-color: #FFFFFF; --b-price: #E2C47E; --b-off-bg: #C5A059; --b-off-fg: #080808;
-  --b-hero: linear-gradient(135deg, #080808, #171717); --b-hero-fg: #FFFFFF;
+  --b-hero: linear-gradient(135deg, #080808, #191919); --b-hero-fg: #FFFFFF;
   --b-shadow: 0 1px 2px rgba(0, 0, 0, .5); --b-shadow-lg: 0 14px 30px rgba(0, 0, 0, .6);
 }
 .store.sk-noir {
-  --s-bg: #F7F7F5; --s-surface: #FFFFFF; --s-text: #171717; --s-muted: #555555; --s-line: #E5E1D8;
+  --s-bg: #F7F7F5; --s-surface: #FFFFFF; --s-text: #191919; --s-muted: #555555; --s-line: #E5E1D8;
   --s-top-bg: #080808; --s-top-fg: #FFFFFF; --s-top-line: #C5A059; --s-top-mark: #C5A059;
   --s-hero-bg: radial-gradient(520px 240px at 92% 0, rgba(226, 196, 126, .14), transparent 70%), linear-gradient(135deg, #080808, #1B1B1B); --s-hero-fg: #FFFFFF; --s-hero-muted: #C2C2C2; --s-hero-line: #C5A059;
   --s-kicker-fg: #E2C47E; --s-kicker-bg: rgba(226, 196, 126, .08); --s-kicker-bd: rgba(226, 196, 126, .5);
   --s-cta-bg: #C5A059; --s-cta-fg: #080808; --s-ghost-fg: #FFFFFF; --s-ghost-bd: #C5A059; --s-ghost-bg: transparent;
   --s-login-bg: #C5A059; --s-login-fg: #080808;
-  --s-card-bd: #E5E1D8; --s-card-hover: #C5A059; --s-img-bg: #FFFFFF; --s-name: #171717; --s-price: #171717; --s-radius: 12px;
+  --s-card-bd: #E5E1D8; --s-card-hover: #C5A059; --s-img-bg: #FFFFFF; --s-name: #191919; --s-price: #191919; --s-radius: 12px;
   --s-chip-bg: #080808; --s-chip-fg: #E2C47E; --s-tag-bg: #C5A059; --s-tag-fg: #080808; --s-off-bg: #080808; --s-off-fg: #E2C47E;
   --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
 }
 [data-theme="dark"] .store.sk-noir {
-  --s-bg: #080808; --s-surface: #171717; --s-text: #FFFFFF; --s-muted: #C2C2C2; --s-line: #37312A;
-  --s-top-bg: #080808; --s-top-fg: #FFFFFF; --s-top-line: #37312A; --s-hero-bg: linear-gradient(135deg, #0E0E0E, #171717); --s-hero-line: #37312A;
+  --s-bg: #080808; --s-surface: #191919; --s-text: #FFFFFF; --s-muted: #C2C2C2; --s-line: #37312A;
+  --s-top-bg: #080808; --s-top-fg: #FFFFFF; --s-top-line: #37312A; --s-hero-bg: linear-gradient(135deg, #0E0E0E, #191919); --s-hero-line: #37312A;
   --s-card-bd: #37312A; --s-img-bg: #121212; --s-name: #FFFFFF; --s-price: #E2C47E; --s-chip-bg: #C5A059; --s-chip-fg: #080808; --s-off-bg: #C5A059; --s-off-fg: #080808;
 }
 /* ---------- 369Numis Signature (Royal Pearl White, Deep Royal Navy, Champagne Gold) ---------- */
@@ -418,58 +418,58 @@
 
 /* =====================================================================================
    369Numis Royal Black & Gold – always dark (no white, ivory or cream surfaces)
-   Royal Black #080808 · Obsidian #101010 · Charcoal #171717 · Graphite #202020
-   Champagne Gold #D4AF62 · Metallic #C6A04F · Light Gold #E7C77E · Antique #987536
-   Text #F0E4C5 · Muted #A8A8A8 · Border #554321 · Success #4C9A70 · Error #C45B5B
+   Royal Black #080808 · Obsidian #111111 · Card #191919 · Graphite #202020
+   Champagne Gold #D4AF62 · Metallic #C6A04F · Light Gold #E5C477 · Antique #987536
+   Text #F5F0E5 · Muted #A6A6A6 · Border #594728 · Success #4C9A70 · Error #C45B5B
    ===================================================================================== */
 :root[data-brand="royalblack"], :root[data-brand="royalblack"][data-theme="dark"] {
   color-scheme: dark;
-  --b-bg: #080808; --b-tex: none; --b-surface: #171717; --b-surface2: #202020; --b-border: #3A2F1A;
-  --b-text: #F0E4C5; --b-muted: #A8A8A8; --b-faint: #7D7A73;
-  --b-primary: #D4AF62; --b-accent: #D4AF62; --b-accent-pale: rgba(212, 175, 98, .12); --b-accent-ink: #E7C77E;
-  --b-green: #6DB890; --b-green-bg: rgba(76, 154, 112, .16); --b-orange: #E7C77E; --b-orange-bg: rgba(212, 175, 98, .14); --b-red: #E08585; --b-red-bg: rgba(196, 91, 91, .16); --b-info-bg: #101010;
-  --b-hdr-bg: #080808; --b-hdr-fg: #F0E4C5; --b-hdr-icon: #D4AF62; --b-hdr-line: #554321; --b-hdr-hover: rgba(212, 175, 98, .1); --b-hdr-av-bg: #D4AF62; --b-hdr-av-fg: #080808;
-  --b-btn-bg: linear-gradient(180deg, #E7C77E, #C6A04F); --b-btn-fg: #080808; --b-btn-bd: #C6A04F; --b-btn-hover: #E7C77E; --b-ring: rgba(231, 199, 126, .45);
-  --b-btn2-bg: #101010; --b-btn2-fg: #F0E4C5; --b-btn2-bd: #554321;
+  --b-bg: #080808; --b-tex: none; --b-surface: #191919; --b-surface2: #202020; --b-border: #3A2F1A;
+  --b-text: #F5F0E5; --b-muted: #A6A6A6; --b-faint: #7D7A73;
+  --b-primary: #D4AF62; --b-accent: #D4AF62; --b-accent-pale: rgba(212, 175, 98, .12); --b-accent-ink: #E5C477;
+  --b-green: #6DB890; --b-green-bg: rgba(76, 154, 112, .16); --b-orange: #E5C477; --b-orange-bg: rgba(212, 175, 98, .14); --b-red: #E08585; --b-red-bg: rgba(196, 91, 91, .16); --b-info-bg: #111111;
+  --b-hdr-bg: #080808; --b-hdr-fg: #F5F0E5; --b-hdr-icon: #D4AF62; --b-hdr-line: #594728; --b-hdr-hover: rgba(212, 175, 98, .1); --b-hdr-av-bg: #D4AF62; --b-hdr-av-fg: #080808;
+  --b-btn-bg: linear-gradient(180deg, #E5C477, #C6A04F); --b-btn-fg: #080808; --b-btn-bd: #C6A04F; --b-btn-hover: #E5C477; --b-ring: rgba(231, 199, 126, .45);
+  --b-btn2-bg: #111111; --b-btn2-fg: #F5F0E5; --b-btn2-bd: #594728;
   --b-prem-bg: #D4AF62; --b-prem-fg: #080808;
-  --b-nav-bg: #0C0C0C; --b-nav-fg: #A8A8A8; --b-nav-active: #E7C77E; --b-nav-mark: #D4AF62; --b-nav-line: #2A2317;
-  --b-side-bg: #0C0C0C; --b-side-fg: #E0D5B8; --b-side-muted: #8F8F8F; --b-side-active-bg: rgba(212, 175, 98, .12); --b-side-active-fg: #E7C77E; --b-side-icon: #C6A04F; --b-side-line: #2A2317;
-  --b-card-bd: #2E2616; --b-card-hover: #987536; --b-input-bg: #101010; --b-input-bd: #3A2F1A; --b-focus: #D4AF62;
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #E7C77E; --b-price: #E7C77E;
+  --b-nav-bg: #0C0C0C; --b-nav-fg: #A6A6A6; --b-nav-active: #E5C477; --b-nav-mark: #D4AF62; --b-nav-line: #2A2317;
+  --b-side-bg: #0C0C0C; --b-side-fg: #E0D5B8; --b-side-muted: #8F8F8F; --b-side-active-bg: rgba(212, 175, 98, .12); --b-side-active-fg: #E5C477; --b-side-icon: #C6A04F; --b-side-line: #2A2317;
+  --b-card-bd: #2E2616; --b-card-hover: #987536; --b-input-bg: #111111; --b-input-bd: #3A2F1A; --b-focus: #D4AF62;
+  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #E5C477; --b-price: #E5C477;
   --b-badge-bg: #D4AF62; --b-badge-fg: #080808; --b-dot: #D4AF62; --b-dot-fg: #080808; --b-off-bg: #D4AF62; --b-off-fg: #080808;
-  --b-hero: radial-gradient(600px 240px at 85% 0, rgba(212, 175, 98, .16), transparent 70%), linear-gradient(135deg, #080808, #171717); --b-hero-fg: #F0E4C5;
+  --b-hero: radial-gradient(600px 240px at 85% 0, rgba(212, 175, 98, .16), transparent 70%), linear-gradient(135deg, #080808, #191919); --b-hero-fg: #F5F0E5;
   --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(0, 0, 0, .6); --b-shadow-lg: 0 16px 34px rgba(0, 0, 0, .7);
 }
 /* the gold button is a metallic gradient: hover lifts it a little, pressed / disabled stay readable */
 :root[data-brand="royalblack"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa) { border: 1px solid #C6A04F; text-shadow: 0 1px 0 rgba(255, 240, 200, .35); }
-:root[data-brand="royalblack"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa):hover { background: linear-gradient(180deg, #F0D58E, #D4AF62); border-color: #E7C77E; }
+:root[data-brand="royalblack"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa):hover { background: linear-gradient(180deg, #F0D58E, #D4AF62); border-color: #E5C477; }
 :root[data-brand="royalblack"] .btn:not(.secondary):not(.ghost):not(.danger):not(.wa):active { background: linear-gradient(180deg, #C6A04F, #987536); }
-:root[data-brand="royalblack"] .btn.secondary:hover { border-color: #D4AF62; color: #E7C77E; filter: none; }
+:root[data-brand="royalblack"] .btn.secondary:hover { border-color: #D4AF62; color: #E5C477; filter: none; }
 :root[data-brand="royalblack"] .card, :root[data-brand="royalblack"] .list { background: linear-gradient(180deg, #191919, #151515); }
-:root[data-brand="royalblack"] .topbar { box-shadow: inset 0 -1px 0 #554321, 0 6px 18px rgba(0, 0, 0, .5); }
+:root[data-brand="royalblack"] .topbar { box-shadow: inset 0 -1px 0 #594728, 0 6px 18px rgba(0, 0, 0, .5); }
 :root[data-brand="royalblack"] .row { border-color: #241E13; }
-:root[data-brand="royalblack"] .sheet, :root[data-brand="royalblack"] .modal, :root[data-brand="royalblack"] .dialog { background: #141414; color: #F0E4C5; border: 1px solid #2E2616; }
+:root[data-brand="royalblack"] .sheet, :root[data-brand="royalblack"] .modal, :root[data-brand="royalblack"] .dialog { background: #141414; color: #F5F0E5; border: 1px solid #2E2616; }
 :root[data-brand="royalblack"] ::selection { background: rgba(212, 175, 98, .35); color: #fff; }
-:root[data-brand="royalblack"] .t-muted, :root[data-brand="royalblack"] .muted { color: #A8A8A8; }
-:root[data-brand="royalblack"] a { color: #E7C77E; }
-:root[data-brand="royalblack"] .contact-way { background: #101010; border-color: #2E2616; }
+:root[data-brand="royalblack"] .t-muted, :root[data-brand="royalblack"] .muted { color: #A6A6A6; }
+:root[data-brand="royalblack"] a { color: #E5C477; }
+:root[data-brand="royalblack"] .contact-way { background: #111111; border-color: #2E2616; }
 
 /* sign-in screens: royal black with the coins & notes wallpaper, gold card edge, gold button */
 :root[data-brand="royalblack"] .ax-logo { background: transparent; padding: 0; box-shadow: 0 0 0 3px rgba(212, 175, 98, .35), 0 12px 32px rgba(0, 0, 0, .7), 0 0 40px rgba(212, 175, 98, .18) !important; }
-:root[data-brand="royalblack"] .ax .btn.ax-go { background: linear-gradient(180deg, #E7C77E, #C6A04F) !important; color: #080808 !important; border: 1px solid #C6A04F; font-weight: 700; letter-spacing: .2px; }
+:root[data-brand="royalblack"] .ax .btn.ax-go { background: linear-gradient(180deg, #E5C477, #C6A04F) !important; color: #080808 !important; border: 1px solid #C6A04F; font-weight: 700; letter-spacing: .2px; }
 :root[data-brand="royalblack"] .ax .btn.ax-go:disabled { opacity: .55; }
-:root[data-brand="royalblack"] .ax-seg button.on { background: linear-gradient(180deg, #E7C77E, #C6A04F); color: #080808; }
+:root[data-brand="royalblack"] .ax-seg button.on { background: linear-gradient(180deg, #E5C477, #C6A04F); color: #080808; }
 :root[data-brand="royalblack"] .ax-pill em { background: #D4AF62; color: #080808; }
 
 /* ---------- home page style: Royal Black & Gold ---------- */
 .store.sk-royalblack {
-  --s-bg: #080808; --s-surface: #141414; --s-text: #F0E4C5; --s-muted: #A8A8A8; --s-line: #2A2317;
-  --s-top-bg: rgba(8, 8, 8, .92); --s-top-fg: #F0E4C5; --s-top-line: #554321; --s-top-mark: #D4AF62;
-  --s-hero-bg: #080808; --s-hero-fg: #F0E4C5; --s-hero-muted: #C9BFA6; --s-hero-line: #554321;
-  --s-kicker-fg: #E7C77E; --s-kicker-bg: rgba(8, 8, 8, .55); --s-kicker-bd: rgba(212, 175, 98, .55);
-  --s-cta-bg: linear-gradient(180deg, #E7C77E, #C6A04F); --s-cta-fg: #080808; --s-ghost-fg: #F0E4C5; --s-ghost-bd: #987536; --s-ghost-bg: rgba(8, 8, 8, .5);
-  --s-login-bg: linear-gradient(180deg, #E7C77E, #C6A04F); --s-login-fg: #080808;
-  --s-card-bd: #2A2317; --s-card-hover: #987536; --s-img-bg: #0E0E0E; --s-name: #F0E4C5; --s-price: #E7C77E; --s-radius: 12px;
+  --s-bg: #080808; --s-surface: #141414; --s-text: #F5F0E5; --s-muted: #A6A6A6; --s-line: #2A2317;
+  --s-top-bg: rgba(8, 8, 8, .92); --s-top-fg: #F5F0E5; --s-top-line: #594728; --s-top-mark: #D4AF62;
+  --s-hero-bg: #080808; --s-hero-fg: #F5F0E5; --s-hero-muted: #C9BFA6; --s-hero-line: #594728;
+  --s-kicker-fg: #E5C477; --s-kicker-bg: rgba(8, 8, 8, .55); --s-kicker-bd: rgba(212, 175, 98, .55);
+  --s-cta-bg: linear-gradient(180deg, #E5C477, #C6A04F); --s-cta-fg: #080808; --s-ghost-fg: #F5F0E5; --s-ghost-bd: #987536; --s-ghost-bg: rgba(8, 8, 8, .5);
+  --s-login-bg: linear-gradient(180deg, #E5C477, #C6A04F); --s-login-fg: #080808;
+  --s-card-bd: #2A2317; --s-card-hover: #987536; --s-img-bg: #0E0E0E; --s-name: #F5F0E5; --s-price: #E5C477; --s-radius: 12px;
   --s-chip-bg: #D4AF62; --s-chip-fg: #080808; --s-tag-bg: #D4AF62; --s-tag-fg: #080808; --s-off-bg: #D4AF62; --s-off-fg: #080808;
   --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
 }
@@ -478,35 +478,35 @@
 .store.sk-royalblack .store-top-in { min-height: 72px; padding-top: 6px; padding-bottom: 6px; }
 @media (min-width: 900px) { .store.sk-royalblack .store-top-in { min-height: 84px; } }
 .store.sk-royalblack .store-brand img { width: 48px; height: 48px; box-shadow: 0 0 0 2px rgba(212, 175, 98, .45), 0 4px 14px rgba(0, 0, 0, .6) !important; }
-.store.sk-royalblack .store-brand span { color: #E7C77E !important; -webkit-text-fill-color: #E7C77E !important; font-size: 1.35em; letter-spacing: .4px; }
+.store.sk-royalblack .store-brand span { color: #E5C477 !important; -webkit-text-fill-color: #E5C477 !important; font-size: 1.35em; letter-spacing: .4px; }
 .store.sk-royalblack .store-util { background: #050505; color: #C9BFA6; border-bottom: 1px solid #2A2317; }
-.store.sk-royalblack .store-util-wa { color: #E7C77E; }
-.store.sk-royalblack .store-top .store-search, .store.sk-royalblack .store-top .store-search input { background: rgba(16, 16, 16, .85); border-color: #554321; color: #F0E4C5; }
-.store.sk-royalblack .store-cart, .store.sk-royalblack .store-wish { color: #E7C77E !important; }
+.store.sk-royalblack .store-util-wa { color: #E5C477; }
+.store.sk-royalblack .store-top .store-search, .store.sk-royalblack .store-top .store-search input { background: rgba(16, 16, 16, .85); border-color: #594728; color: #F5F0E5; }
+.store.sk-royalblack .store-cart, .store.sk-royalblack .store-wish { color: #E5C477 !important; }
 .store.sk-royalblack .cart-count { background: #D4AF62; color: #080808; }
 .store.sk-royalblack .p-card { background: linear-gradient(180deg, #161616, #121212); }
 .store.sk-royalblack .p-card:hover { box-shadow: 0 10px 26px rgba(0, 0, 0, .6), 0 0 0 1px #987536; }
 .store.sk-royalblack .p-add { border: 1px solid #C6A04F; }
-.store.sk-royalblack .store-foot { background: #050505; border-top: 1px solid #554321; }
-.store.sk-royalblack .store-foot-links a { color: #E7C77E; }
+.store.sk-royalblack .store-foot { background: #050505; border-top: 1px solid #594728; }
+.store.sk-royalblack .store-foot-links a { color: #E5C477; }
 .store.sk-royalblack .cat-card { background: #121212; }
-.store.sk-royalblack :is(.chip, .cat-chip):not(.on) { background: #101010; border-color: #2E2616; color: #E0D5B8; }
-.store.sk-royalblack .store-tools select, .store.sk-royalblack .store-tools .btn.secondary { background: #101010; color: #F0E4C5; border-color: #2E2616; }
+.store.sk-royalblack :is(.chip, .cat-chip):not(.on) { background: #111111; border-color: #2E2616; color: #E0D5B8; }
+.store.sk-royalblack .store-tools select, .store.sk-royalblack .store-tools .btn.secondary { background: #111111; color: #F5F0E5; border-color: #2E2616; }
 /* compact cinematic welcome band above the products (home page only) */
-.rb-hero { position: relative; overflow: hidden; border-bottom: 1px solid #554321; background: linear-gradient(90deg, rgba(8, 8, 8, .94) 0%, rgba(8, 8, 8, .55) 60%, rgba(8, 8, 8, .85) 100%), url(/img/numis-header.webp) center 55% / cover no-repeat #080808; }
+.rb-hero { position: relative; overflow: hidden; border-bottom: 1px solid #594728; background: linear-gradient(90deg, rgba(8, 8, 8, .94) 0%, rgba(8, 8, 8, .55) 60%, rgba(8, 8, 8, .85) 100%), url(/img/numis-header.webp) center 55% / cover no-repeat #080808; }
 .rb-hero-in { max-width: 1240px; margin: 0 auto; padding: 22px 16px 20px; }
-.rb-hero h1 { margin: 6px 0 4px; font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; font-size: clamp(24px, 4.4vw, 40px); line-height: 1.1; color: #E7C77E; text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
+.rb-hero h1 { margin: 6px 0 4px; font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; font-size: clamp(24px, 4.4vw, 40px); line-height: 1.1; color: #E5C477; text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
 .rb-hero p { margin: 0 0 14px; max-width: 560px; color: #D8CDB2; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
-.rb-kicker { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: #E7C77E; border: 1px solid rgba(212, 175, 98, .5); border-radius: 999px; padding: 3px 10px; background: rgba(8, 8, 8, .55); }
+.rb-kicker { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: #E5C477; border: 1px solid rgba(212, 175, 98, .5); border-radius: 999px; padding: 3px 10px; background: rgba(8, 8, 8, .55); }
 .rb-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .rb-hero .btn { min-height: 42px; }
-.rb-hero .btn.rb-ghost { background: rgba(8, 8, 8, .55) !important; color: #F0E4C5 !important; border: 1px solid #987536 !important; }
+.rb-hero .btn.rb-ghost { background: rgba(8, 8, 8, .55) !important; color: #F5F0E5 !important; border: 1px solid #987536 !important; }
 @media (max-width: 480px) { .rb-hero-in { padding: 16px 14px 14px; } .rb-hero p { font-size: 13px; margin-bottom: 10px; } }
-.skin-opt.sk-royalblack i { background: linear-gradient(180deg, #080808 0 55%, #171717 55%); box-shadow: inset 0 -5px 0 #D4AF62; }
+.skin-opt.sk-royalblack i { background: linear-gradient(180deg, #080808 0 55%, #191919 55%); box-shadow: inset 0 -5px 0 #D4AF62; }
 /* product photos on a dark studio background (the photo itself is never tinted) */
 :root[data-brand="royalblack"] .pb-slider { background: radial-gradient(120% 90% at 50% 35%, #1C1C1C, #0A0A0A); border: 1px solid #2A2317; }
 :root[data-brand="royalblack"] .pb-slide img { filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .7)); }
-:root[data-brand="royalblack"] :is(.pv-sheet, .pv-panel, .pv-body) { background: #0C0C0C; color: #F0E4C5; }
+:root[data-brand="royalblack"] :is(.pv-sheet, .pv-panel, .pv-body) { background: #0C0C0C; color: #F5F0E5; }
 :root[data-brand="royalblack"] .lightbox { background: rgba(0, 0, 0, .96); }
 /* phone: the welcome band stays short so the first products are in view */
 @media (max-width: 600px) {
@@ -515,12 +515,28 @@
   .rb-hero-actions .btn { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
   .rb-hero-in { padding: 14px 14px 12px; }
 }
-:root[data-brand="royalblack"] .appbar-get { background: #101010; border-color: #2A2317; color: #F0E4C5; }
+:root[data-brand="royalblack"] .appbar-get { background: #111111; border-color: #2A2317; color: #F5F0E5; }
 :root[data-brand="royalblack"] .getapp-grid > div { border-color: #2A2317; background: #141414; }
 :root[data-brand="royalblack"] .getapp-steps li svg, :root[data-brand="royalblack"] .getapp-grid svg { color: #D4AF62; }
 :root[data-brand="royalblack"] .side-getapp { color: #D4AF62; }
 
-:root[data-brand="royalblack"] .cat-ico-pic { background: radial-gradient(circle at 50% 35%, #222, #101010); border-color: #554321; color: #D4AF62; }
+:root[data-brand="royalblack"] .cat-ico-pic { background: radial-gradient(circle at 50% 35%, #222, #111111); border-color: #594728; color: #D4AF62; }
 :root[data-brand="royalblack"] .cat-ico.on .cat-ico-pic, :root[data-brand="royalblack"] .cat-ico:hover .cat-ico-pic { border-color: #D4AF62; box-shadow: 0 0 0 3px rgba(212, 175, 98, .18); }
 :root[data-brand="royalblack"] .cat-ico.on .cat-ico-name, :root[data-brand="royalblack"] .cat-icons-title { color: #D4AF62; }
-:root[data-brand="royalblack"] .cat-ico-name { color: #F0E4C5; }
+:root[data-brand="royalblack"] .cat-ico-name { color: #F5F0E5; }
+/* Royal Black & Gold: home sections */
+:root[data-brand="royalblack"] .rb-trust { background: #111111; border-color: #2A2317; }
+:root[data-brand="royalblack"] .rb-trust-in svg, :root[data-brand="royalblack"] .rb-sec-title svg, :root[data-brand="royalblack"] .rb-coll-pic, :root[data-brand="royalblack"] .rb-corner-card svg:first-child { color: #D4AF62; }
+:root[data-brand="royalblack"] .rb-trust-in b, :root[data-brand="royalblack"] .rb-coll-txt b, :root[data-brand="royalblack"] .rb-corner-card b, :root[data-brand="royalblack"] .rb-tile-name { color: #F5F0E5; }
+:root[data-brand="royalblack"] .rb-trust-in span, :root[data-brand="royalblack"] .rb-coll-txt small, :root[data-brand="royalblack"] .rb-corner-card small, :root[data-brand="royalblack"] .rb-sec-sub { color: #A6A6A6; }
+:root[data-brand="royalblack"] .rb-sec-title { color: #D4AF62; font-family: var(--s-head-font, 'Cormorant Garamond', Georgia, serif); font-size: 18px; font-weight: 600; }
+:root[data-brand="royalblack"] :is(.rb-tile, .rb-coll-card, .rb-corner-card) { background: #191919; border-color: #2A2317; }
+:root[data-brand="royalblack"] :is(.rb-tile, .rb-coll-card, .rb-corner-card):hover { border-color: #594728; }
+:root[data-brand="royalblack"] :is(.rb-tile-img, .rb-coll-pic) { background: radial-gradient(circle at 50% 35%, #222, #111111); }
+:root[data-brand="royalblack"] .rb-tile-price { color: #E5C477; }
+:root[data-brand="royalblack"] .rb-active .rb-sec-in { color: #D4AF62; }
+:root[data-brand="royalblack"] .p-label.new { border-color: #594728; color: #E5C477; background: transparent; }
+:root[data-brand="royalblack"] .p-label.one { border-color: #594728; color: #F5F0E5; }
+:root[data-brand="royalblack"] .p-count { background: rgba(8, 8, 8, .75); color: #E5C477; border: 1px solid #2A2317; }
+:root[data-brand="royalblack"] .p-tag.off { background: #D4AF62; color: #080808; }
+:root[data-brand="royalblack"] .store-util { border-bottom: 1px solid #2A2317; }
