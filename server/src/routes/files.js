@@ -104,7 +104,7 @@ module.exports = function fileRoutes() {
    * AI HD: the photo made sharper by Gemini's image model. The new photo takes this one's place (same position,
    * same original); this one is kept as "replaced" so "Undo AI HD" can put it back.
    */
-  r.post('/:id/ai-hd', requireBiz('staff'), h(async (req) => {
+  r.post('/:id/ai-hd', require('../middleware').requireAi, requireBiz('staff'), h(async (req) => {
     require('../middleware').limit(req, 'ai-hd:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
     const row = await db.one(`SELECT * FROM files WHERE business_id = $1 AND id = $2 AND kind = 'photo'`, [req.biz.id, v.id(req.params.id)]);
     if (!row) throw notFound();

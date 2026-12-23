@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone, FileText } from 'lucide-react';
+import { Sparkles, Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone, FileText } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -103,7 +103,7 @@ export default function AdminPage() {
     { g: 'Business', id: 'market', icon: Crown, c: 'c-orange', t: 'Partners & plans', sub: 'Order, plans, limits', go: '/admin/market', n: s.data?.planRequests },
     { g: 'Business', id: 'partners', icon: Handshake, c: 'c-orange', t: 'Partner requests', sub: 'Approve new partners', go: '/admin/partners', n: s.data?.pendingPartners },
     { g: 'Business', id: 'analytics', icon: BarChart3, c: 'c-green', t: 'Website analytics', sub: 'Visitors & orders', go: '/admin/analytics' },
-    { g: 'Business', id: 'users', icon: Users, c: 'c-blue', t: 'Users', sub: 'Disable, make admin', go: '/admin/users' },
+    { g: 'Business', id: 'users', icon: Users, c: 'c-blue', t: 'Users', sub: 'Disable, admin, AI on/off', go: '/admin/users' },
     { g: 'Business', id: 'biz', icon: Building2, c: 'c-purple', t: 'Businesses', go: '/admin/businesses' },
     { g: 'Look', id: 'logo', icon: ImageIcon, c: 'c-purple', t: 'Logo & name' },
     { g: 'Look', id: 'signin', icon: Smartphone, c: 'c-blue', t: 'Sign-in screen', sub: 'Wallpaper & glass' },
@@ -313,6 +313,15 @@ export function AdminUsers() {
                   <div className="title">{u.name || u.email}{u.status === 'disabled' && <span className="pill" style={{ marginLeft: 6 }}>disabled</span>}</div>
                   <div className="sub">{u.email}{u.phone ? ' · ' + u.phone : ''}</div>
                   <div className="sub">{u.businesses || 'No business'} · {u.last_login_at ? 'seen ' + relTime(u.last_login_at) : 'never signed in'}</div>
+                  <div className="user-ai">
+                    <Sparkles size={14} /><span className="small">AI features</span>
+                    {u.is_admin ? <span className="pill purple">Always on (admin)</span> : (
+                      <label className="switch" title="AI features"><input type="checkbox" aria-label={'AI features for ' + (u.name || u.email)} checked={!!u.ai_enabled} onChange={async (e) => { const on = e.target.checked;
+                        try { await put('/admin/users/' + u.id, { aiEnabled: on }); list.setData((d) => d.map((x) => (x.id === u.id ? { ...x, ai_enabled: on } : x))); toast(on ? 'AI turned on for ' + (u.name || u.email) : 'AI turned off', 'ok'); } catch (e) { toast(e, 'err'); }
+                      }} /><span /></label>
+                    )}
+                    {!u.is_admin && <span className="tiny t-muted">{u.ai_enabled ? 'On' : 'Off'}</span>}
+                  </div>
                   {u.id !== me.user.id && (
                     <div className="flex gap wrap" style={{ marginTop: 6 }}>
                       {u.status === 'disabled'

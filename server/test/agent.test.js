@@ -87,6 +87,9 @@ function postForm(data, img = JPEG) {
 test('AI agent: captions, connection, schedule, approval email, publish to Facebook + Instagram', async () => {
   // only managers / owners; a user without the business cannot use it
   await register(srv, other, 'other@example.com', 'Other', 'Other Shop');
+  assert.equal((await other.get('/api/agent/posts/1')).status, 403, 'AI is off for a new user');
+  const otherId = (await owner.get('/api/admin/users')).data.find((u) => u.email === 'other@example.com').id;
+  await owner.put('/api/admin/users/' + otherId, { aiEnabled: true }); // with AI on, another business still sees nothing of this one
   assert.equal((await other.get('/api/agent/posts/1')).status, 404);
 
   let st = (await owner.get('/api/agent/status')).data;

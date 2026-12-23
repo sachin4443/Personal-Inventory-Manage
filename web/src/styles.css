@@ -1507,3 +1507,5 @@ select.ax-input option { color: #111; }
 .ai-more { border-top: 1px dashed var(--border); margin-top: 6px; padding-top: 10px; margin-bottom: 8px; }
 .ai-more-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .mb-s { margin-bottom: 8px; }
+.user-ai { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.user-ai svg { color: var(--purple); }

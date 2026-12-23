@@ -77,10 +77,6 @@ async function aiConfig() {
   const providers = [];
   for (const p of order) {
     if (keys[p]) providers.push({ id: p, name: PROVIDERS[p].name, key: keys[p], model: models[p], effort: s.effort || 'low' });
-    // more Google accounts: when the first account's free limit is used up, the next account's key is used
-    if (p === 'gemini') (Array.isArray(s.geminiMoreEnc) ? s.geminiMoreEnc : []).map(dec).filter(Boolean).forEach((k, i) => {
-      if (k !== keys.gemini) providers.push({ id: 'gemini', name: `Google Gemini (account ${i + 2})`, key: k, model: models.gemini, effort: s.effort || 'low' });
-    });
   }
   return { providers, order, models, key: keys.claude, model: models.claude, effort: s.effort || 'low' };
 }
@@ -278,6 +274,30 @@ async function geminiWrite(p, system, prompt) {
   return geminiRun(p, (m) => geminiOnce(p.key, m, system, prompt));
 }
 
+
+/* ChatGPT: if the saved model is retired ("model not found"), the key's model list is asked and a working one is used and saved. */
+const OPENAI_PREFER = ['gpt-5-mini', 'gpt-5.1-mini', 'gpt-4.1-mini', 'gpt-4o-mini', 'gpt-5', 'gpt-4.1', 'gpt-4o'];
+async function openaiModels(key) {
+  try {
+    const res = await fetch(`${cfg.openaiBase}/v1/models`, { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) return OPENAI_PREFER;
+    const names = ((await res.json()).data || []).map((m) => String(m.id || '')).filter((n) => /^(gpt-|o\d)/.test(n) && !/audio|realtime|tts|transcribe|image|search|instruct|codex|embedding|moderation/.test(n));
+    const rank = (n) => { const i = OPENAI_PREFER.indexOf(n); return i >= 0 ? i : /mini/.test(n) ? 20 : 40; };
+    return names.length ? names.sort((a, b) => rank(a) - rank(b) || b.localeCompare(a)).slice(0, 6) : OPENAI_PREFER;
+  } catch (e) { return OPENAI_PREFER; }
+}
+const modelGone = (e) => e && (e.status === 404 || /model_not_found|does not exist|not have access to (the )?model|unsupported model/i.test(e.message || ''));
+async function openaiRun(p, once) {
+  try { return await once(p.model); } catch (e) {
+    if (!modelGone(e)) throw e;
+    for (const m of (await openaiModels(p.key)).filter((x) => x !== p.model)) {
+      if (timeLeft() < 15_000) break;
+      try { const out = await once(m); p.usedModel = m; await settings.set('ai', { openaiModel: m }).catch(() => {}); return out; } catch (e2) { if (!modelGone(e2)) throw e2; }
+    }
+    throw e;
+  }
+}
+
 /** Calls one service; returns the parsed JSON {headline, caption, hashtags}. Throws Error(message for the owner). */
 async function callProvider(p, system, user, schema = CAPTION_SCHEMA, hint = '{"headline": string, "caption": string, "hashtags": [string]}') {
   const name = p.name;
@@ -306,14 +326,14 @@ async function callProvider(p, system, user, schema = CAPTION_SCHEMA, hint = '{"
       text = g.text;
       p.usedModel = g.model;
     } else if (p.id === 'openai') {
-      const j = await postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
-        model: p.model,
+      const j = await openaiRun(p, (model) => postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
+        model,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user + '\nAnswer only with JSON: ' + hint }
         ]
-      });
+      }));
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
     }
   } catch (e) { const err = new Error(aiError(name, e.status, e.message)); passOn(e, err); throw err; }
@@ -701,14 +721,14 @@ async function visionCall(p, system, prompt, image) {
       const g = await geminiRun(p, once);
       text = g.text; p.usedModel = g.model;
     } else if (p.id === 'openai') {
-      const j = await postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
-        model: p.model,
+      const j = await openaiRun(p, (model) => postJson(`${cfg.openaiBase}/v1/chat/completions`, { Authorization: 'Bearer ' + p.key }, {
+        model,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } }] }
         ]
-      });
+      }));
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
     }
   } catch (e) { const err = new Error(aiError(name, e.status, e.message).replace('could not write the post', 'could not read the photo')); passOn(e, err); throw err; }
@@ -981,8 +1001,9 @@ async function searchCall(p, system, prompt) {
     const texts = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text);
     return { text: texts.join(''), sources };
   }
-  const j = await postJson(`${cfg.openaiBase}/v1/responses`, { Authorization: 'Bearer ' + p.key }, {
-    model: p.model, tools: [{ type: 'web_search' }], instructions: system, input: prompt
+  const ask = (model, tool) => postJson(`${cfg.openaiBase}/v1/responses`, { Authorization: 'Bearer ' + p.key }, { model, tools: [{ type: tool }], instructions: system, input: prompt });
+  const j = await openaiRun(p, async (model) => {
+    try { return await ask(model, 'web_search'); } catch (e) { if (e.status === 400 && /web_search|tool/i.test(e.message || '')) return ask(model, 'web_search_preview'); throw e; }
   });
   const sources = []; const texts = [];
   for (const o of j.output || []) for (const c of o.content || []) {

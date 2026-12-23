@@ -42,11 +42,22 @@ window.SHAndroid = { postMessage(s) {
   await page.click('button:has-text("Turn on")');
   await page.waitForSelector('text=Fingerprint turned on for this phone');
   console.log('stored credential:', await page.evaluate(() => !!(window.__store && window.__store.secret)));
-  // sign out, then sign in with fingerprint
+  // the app opened again with the session over: the fingerprint is asked for at once, no tap needed
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }));
+  await page.goto(srv.base + '/login');
+  await page.waitForSelector('text=Quick Actions', { timeout: 8000 });
+  console.log('fingerprint asked for by itself: OK');
+  // after pressing Sign out: no pop-up; the fingerprint button (right of 0 on the keypad) signs in
+  await page.evaluate(() => fetch('/api/auth/pin', { method: 'POST', headers: { 'X-SH': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: '482615' }) }));
+  await page.evaluate(() => { localStorage.setItem('sh_last_pin', '1'); localStorage.setItem('sh_pin_len', '6'); });
+  await page.evaluate(() => { sessionStorage.setItem('sh_signed_out', '1'); return fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }); });
   await page.goto(srv.base + '/login');
   const fp = page.locator('button[aria-label="Use fingerprint"], button:has-text("Fingerprint")').first();
   await fp.waitFor();
+  await page.waitForTimeout(1200);
+  if (await page.locator('text=Quick Actions').count()) throw new Error('signed in by itself right after Sign out');
+  const keys = await page.locator('.ax-keys > *').evaluateAll((els) => els.slice(9).map((e) => e.getAttribute('aria-label') || e.textContent));
+  if (keys[2] !== 'Use fingerprint') throw new Error('keypad bottom row: ' + JSON.stringify(keys));
   await page.screenshot({ path: (process.env.SHOTS || require('os').tmpdir()) + '/app-quick-pin.png' });
   await fp.click();
   await page.waitForSelector('text=Quick Actions', { timeout: 8000 });
@@ -61,7 +72,8 @@ window.SHAndroid = { postMessage(s) {
   // back button: open a sheet then press back
   await page.goto(srv.base + '/khata'); await page.waitForSelector('.fab'); await page.click('.fab'); await page.waitForSelector('.sheet');
   const back = await page.evaluate(() => new Promise((res) => { const o = window.SHAndroid.postMessage.bind(window.SHAndroid); window.SHAndroid.postMessage = (s) => { const m = JSON.parse(s); if (m.t === 'back-result') res(m); o(s); }; window.SHAndroid.onmessage({ data: JSON.stringify({ t: 'back', id: 9 }) }); }));
-  console.log('back closes sheet:', back.handled, 'sheet gone:', !(await page.$('.sheet')));
+  await page.waitForTimeout(400);
+  console.log('back closes sheet:', back.handled, 'sheet gone:', !(await page.$('.sheet')), await page.locator('.sheet').allInnerTexts().then((t) => t.map((x) => x.slice(0, 60))));
   console.log('errors:', errors);
   await browser.close(); await srv.stop(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

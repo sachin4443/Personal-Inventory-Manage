@@ -392,3 +392,22 @@ export function releaseShot(shot) {
   if (!shot) return;
   try { URL.revokeObjectURL(shot.url); URL.revokeObjectURL(shot.originalUrl); } catch (e) { /* ignore */ }
 }
+
+/**
+ * A product photo exactly as the phone took it (no AI editing): only checked for size, with a small thumbnail made
+ * for lists. A very big file (over 12 MB) or an unusual format is saved as a high-quality JPEG instead.
+ */
+export async function plainShot(file) {
+  if (file && file.type && !/^image\//.test(file.type)) throw problem('This file is not a photo.');
+  if (file && file.size > 30 * 1024 * 1024) throw problem('This photo is bigger than 30 MB.');
+  const img = await loadImg(file);
+  const W = img.naturalWidth; const H = img.naturalHeight;
+  if (Math.min(W, H) < PHOTO_MIN) throw problem(`This photo is too small (${W}×${H} px). Use a clear photo of at least ${PHOTO_MIN}×${PHOTO_MIN} px.`);
+  const base = (file.name || 'photo').replace(/\.[^.]+$/, '') || 'photo';
+  let display = file instanceof File ? file : new File([file], base + '.jpg', { type: file.type || 'image/jpeg' });
+  if (!/^image\/(jpeg|png|webp)$/.test(display.type) || display.size > 12 * 1024 * 1024) {
+    display = new File([await toBlob(scaled(img, 4000).c, 'image/jpeg', 0.92)], base + '.jpg', { type: 'image/jpeg' });
+  }
+  const thumb = await toBlob(scaled(img, 360).c, 'image/jpeg', 0.8);
+  return { key: newKey(), display, thumb, original: null, meta: {}, checks: [], warnings: [], url: URL.createObjectURL(display) };
+}

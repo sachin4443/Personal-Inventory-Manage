@@ -11,13 +11,21 @@ const JPEG = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 /* fake Google Gemini: answers the description check */
-const seen = []; const rotateCalls = []; const imageCalls = []; const searchCalls = []; const keyCalls = []; let imageMode = 'ok';
+const seen = []; const rotateCalls = []; const imageCalls = []; const searchCalls = []; const keyCalls = []; const gptCalls = []; let imageMode = 'ok';
 const ai = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
     seen.push(body);
+    if (/^\/v1\/models/.test(req.url)) return send(200, { data: [{ id: 'gpt-old' }, { id: 'gpt-5-mini' }, { id: 'gpt-4o-mini-tts' }] });
+    if (/^\/v1\/chat\/completions/.test(req.url)) { // ChatGPT
+      const model = (/"model":"([\w.-]+)"/.exec(body) || [])[1];
+      gptCalls.push(model);
+      if (model === 'gpt-retired') return send(404, { error: { code: 'model_not_found', message: 'The model `gpt-retired` does not exist or you do not have access to it.' } });
+      return send(200, { choices: [{ message: { content: JSON.stringify({ changed: true, description: 'Fixed by GPT.', reason: 'spelling', notes: [] }) } }] });
+    }
+    if (/GPT-SWITCH/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: m, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier.' } });
     if (/LIMITED-ONE/.test(body)) return send(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10, model: gemini-x. Please retry in 7.5s.' } });
     if (req.method === 'GET' && /\/models/.test(req.url)) return send(200, { models: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-helium', 'gemini-4-neon'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
     if (/ROTATE-ONE/.test(body)) {
@@ -71,7 +79,7 @@ let srv; let owner; let base;
 test.before(async () => {
   await new Promise((r) => ai.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${ai.address().port}`;
-  srv = await startServer({ GEMINI_BASE: base });
+  srv = await startServer({ GEMINI_BASE: base, OPENAI_BASE: base });
   owner = new Client2(srv.base);
   await register(srv, owner, 'photo@example.com', 'Sita Ram', 'Sita Coins');
   await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins', shopEnabled: true });
@@ -387,26 +395,46 @@ test('Market prices: when one Gemini model cannot search (not free / used up), t
   agent.resetGeminiRest();
 });
 
-test('More Google accounts: when the first key is used up, the next account\'s key is used by itself', async () => {
-  const agent = require('../src/services/agent'); agent.resetGeminiRest();
-  const second = 'AIzaSyB' + 'k'.repeat(30) + 'WXYZ';
-  let r = await owner.put('/api/admin/agent', { geminiMoreKey: second });
-  assert.equal(r.status, 200, JSON.stringify(r));
-  assert.equal((await owner.put('/api/admin/agent', { geminiMoreKey: second })).status, 400); // the same key twice
-  const st = (await owner.get('/api/admin/agent')).data;
-  assert.deepEqual(st.ai.gemini.more, [{ end: '…WXYZ' }]);
-  assert.ok(!JSON.stringify(st).includes(second), 'the key is never sent back');
-  const it = (await owner.post('/api/items', { name: 'TWOKEYS note', salePrice: 100 })).data;
-  r = await owner.post('/api/agent/price-check/run', { id: it.id });
-  assert.equal(r.status, 200, JSON.stringify(r));
-  assert.match(r.data.by, /account 2/);
-  assert.ok(keyCalls.includes('WXYZ'));
-  // next time the used-up first account is not asked again
-  keyCalls.length = 0;
-  r = await owner.post('/api/agent/price-check/run', { id: it.id });
-  assert.equal(r.status, 200);
-  assert.deepEqual(keyCalls, ["WXYZ"], "the used-up account is not asked again");
-  assert.equal((await owner.put('/api/admin/agent', { removeGeminiMore: 0 })).status, 200);
-  assert.deepEqual((await owner.get('/api/admin/agent')).data.ai.gemini.more, []);
+
+test('AI is only for the users the admin turned it on for (the admin always has it)', async () => {
+  const inv = await owner.post('/api/team/invite', { email: 'ai-staff@example.com', role: 'manager' });
+  assert.equal(inv.status, 200, JSON.stringify(inv));
+  const staff = new Client2(srv.base);
+  const me = await register(srv, staff, 'ai-staff@example.com', 'Lakhan', '');
+  assert.equal(me.user.ai, false);
+  assert.equal((await owner.get('/api/auth/me')).data.user.ai, true, 'the admin always has AI');
+  const body = { name: 'A note', description: 'Note recieved.' };
+  for (const [m, u, b] of [['post', '/api/items/ai-check', body], ['post', '/api/items/ai-listing', { mime: 'image/jpeg', image: 'x' }], ['get', '/api/agent/status'], ['get', '/api/agent/price-check'], ['post', '/api/agent/desc-check/run', {}], ['post', '/api/agent/write', {}]]) {
+    const r = await staff[m](u, b);
+    assert.equal(r.status, 403, `${u} without AI: ${r.status}`);
+    assert.match(r.error.message, /AI features are not turned on/);
+  }
+  const users = (await owner.get('/api/admin/users')).data;
+  const u = users.find((x) => x.email === 'ai-staff@example.com');
+  assert.equal(u.ai_enabled, false);
+  assert.equal((await owner.put('/api/admin/users/' + u.id, { aiEnabled: true })).status, 200);
+  assert.equal((await staff.get('/api/auth/me')).data.user.ai, true);
+  assert.equal((await staff.post('/api/items/ai-check', body)).status, 200);
+  assert.equal((await staff.get('/api/agent/status')).status, 200);
+  await owner.put('/api/admin/users/' + u.id, { aiEnabled: false });
+  assert.equal((await staff.post('/api/items/ai-check', body)).status, 403);
+  // an approval link from the email still opens without signing in
+  assert.notEqual((await new Client2(srv.base).get('/api/agent/approval/' + 'a'.repeat(40))).status, 403);
+});
+
+test('Gemini used up → ChatGPT answers at once, without telling the user; a retired ChatGPT model is replaced by itself', async () => {
+  const agent = require('../src/services/agent');
   agent.resetGeminiRest();
+  await owner.put('/api/admin/agent', { openaiKey: 'sk-' + 'o'.repeat(40), openaiModel: 'gpt-retired', order: ['gemini', 'openai', 'claude'] });
+  gptCalls.length = 0;
+  const t0 = Date.now();
+  const r = await owner.post('/api/items/ai-check', { name: 'GPT-SWITCH note', description: 'Note recieved.' });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.equal(r.data.description, 'Fixed by GPT.');
+  assert.ok(Date.now() - t0 < 15000, 'no waiting before ChatGPT');
+  assert.deepEqual(gptCalls, ['gpt-retired', 'gpt-5-mini']);
+  assert.equal((await owner.get('/api/admin/agent')).data.ai.openai.model, 'gpt-5-mini', 'the working model is saved');
+  const { by, ...shown } = r.data; assert.ok(by); // kept for the record, not shown in the app
+  assert.ok(!JSON.stringify(shown).match(/Gemini|instead|ChatGPT/), 'no switch notice: ' + JSON.stringify(shown));
+  await owner.put('/api/admin/agent', { clearOpenaiKey: true, order: ['gemini', 'claude', 'openai'] });
 });

@@ -194,7 +194,7 @@ module.exports = function itemRoutes() {
   }));
 
   // AI check of the item being edited (the form's current values, nothing is saved): description + details that do not fit
-  r.post('/ai-check', requireBiz('staff'), h(async (req) => {
+  r.post('/ai-check', require('../middleware').requireAi, requireBiz('staff'), h(async (req) => {
     require('../middleware').limit(req, 'ai-check:' + req.biz.id, 120, 60 * 60e3, 'Too many AI requests. Please wait a while.');
     const b = req.body || {};
     const s = (x, n = 300) => String(x == null ? '' : x).slice(0, n);
@@ -213,7 +213,7 @@ module.exports = function itemRoutes() {
   }));
 
   // 369numis AI Smart Listing: the details of a product from its photo (a small JPEG, base64)
-  r.post('/ai-listing', requireBiz('staff'), h(async (req) => {
+  r.post('/ai-listing', require('../middleware').requireAi, requireBiz('staff'), h(async (req) => {
     require('../middleware').limit(req, 'ai-listing:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
     const mime = String(req.body.mime || 'image/jpeg');
     const base64 = String(req.body.image || '').replace(/^data:[^,]*,/, '');

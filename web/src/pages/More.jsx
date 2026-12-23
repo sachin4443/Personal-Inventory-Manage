@@ -42,8 +42,8 @@ export default function MorePage() {
         <div className="list">
           <Row icon={ShoppingBag} c="c-green" title="Online orders" sub="Orders from your shop, shop visitors" to="/orders" />
           {biz?.shop_url && <Row icon={Store} c="c-blue" title="Share my shop" sub={biz.shop_url} onClick={() => share({ text: `${biz.name} – shop online:\n${biz.shop_url}`, target: 'whatsapp' })} right={<Share2 size={18} className="t-muted" />} />}
-          {can('manager') && <Row icon={Bot} c="c-purple" title="AI Agent" sub="Facebook & Instagram posts – made by AI, scheduled, with your approval" to="/agent" />}
-          {can('manager') && <Row icon={TrendingUp} c="c-green" title="Market prices" sub="AI compares your prices with other portals (eBay, Mintage World…)" to="/prices" />}
+          {can('manager') && me?.user?.ai && <Row icon={Bot} c="c-purple" title="AI Agent" sub="Facebook & Instagram posts – made by AI, scheduled, with your approval" to="/agent" />}
+          {can('manager') && me?.user?.ai && <Row icon={TrendingUp} c="c-green" title="Market prices" sub="AI compares your prices with other portals (eBay, Mintage World…)" to="/prices" />}
           <Row icon={Package} c="c-orange" title="My purchases" sub="Orders I placed in shops" to="/my-orders" />
         </div>
 

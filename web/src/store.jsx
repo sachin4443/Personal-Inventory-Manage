@@ -110,7 +110,7 @@ export function AppProvider({ children }) {
     return () => { stop = true; clearInterval(t); };
   }, [me?.user?.id]);
 
-  const logout = useCallback(async () => { try { await post('/auth/logout'); } catch (e) { /* ignore */ } acceptMe(null); }, [acceptMe]);
+  const logout = useCallback(async () => { try { sessionStorage.setItem('sh_signed_out', '1'); } catch (e) { /* ignore */ } try { await post('/auth/logout'); } catch (e) { /* ignore */ } acceptMe(null); }, [acceptMe]);
   const switchBusiness = useCallback(async (id) => { const m = await post('/auth/switch-business', { businessId: id }); acceptMe(m); return m; }, [acceptMe]);
 
   const value = useMemo(() => ({

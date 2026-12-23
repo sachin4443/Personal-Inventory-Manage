@@ -101,7 +101,7 @@ export function PricesPage() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="bold">Compare with other portals</div>
               <div className="small t-muted">AI searches the internet (eBay, Mintage World, Coinbazzar, Numista, auctions…) for the same item and shows the price range, with links. <b>Your prices do not change</b> unless you press “Set price”. AI prices are an estimate – open the links before you decide.</div>
-              {d.data && <div className="tiny t-muted mt">{d.data.ai.length ? 'Searching with: ' + d.data.ai.join(' → ') : 'No AI key yet: add one in Admin → AI Agent.'}</div>}
+              {d.data && <div className="tiny t-muted mt">{d.data.ai.length ? '' : 'No AI key yet: add one in Admin → AI Agent.'}</div>}
             </div>
           </div>
           {d.data && (
@@ -189,7 +189,7 @@ export function PricesPage() {
                             ))}
                           </ul>
                         )}
-                        <div className="tiny t-muted mt-xs">Checked {relTime(x.checked_at)} · {x.by}</div>
+                        <div className="tiny t-muted mt-xs">Checked {relTime(x.checked_at)}</div>
                         <div className="flex gap wrap mt">
                           {x.found && Number(x.typical) !== Number(x.sale_price) && <button className="btn sm" onClick={() => apply(x, Number(x.typical))}><Check size={16} />Set price {money(x.typical)}</button>}
                           <button className="btn secondary sm" disabled={busyOne === x.id || running} onClick={() => again(x)}>{busyOne === x.id ? <span className="spin sm" /> : <RefreshCw size={15} />}Check again</button>

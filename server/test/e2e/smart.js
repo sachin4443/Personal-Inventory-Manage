@@ -48,42 +48,6 @@ const gemini = http.createServer((req, res) => {
   });
 });
 
-/** Draws the fake camera picture in a page and writes it as a .y4m video for Chrome's fake camera. */
-async function makeVideo(browser, file) {
-  const p = await browser.newPage();
-  const { w, h, data } = await p.evaluate(() => {
-    const W = 1280; const H = 720;
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    x.fillStyle = 'rgb(226,224,219)'; x.fillRect(0, 0, W, H);
-    const g = x.getImageData(0, 0, W, H); let s = 7; // a light grain on the table
-    for (let i = 0; i < g.data.length; i += 4) { s = (s * 16807) % 2147483647; const n = (s % 5) - 2; g.data[i] += n; g.data[i + 1] += n; g.data[i + 2] += n; }
-    x.putImageData(g, 0, 0);
-    x.save(); x.translate(W / 2 - 40, H / 2 + 10); x.rotate(-8 * Math.PI / 180);
-    x.fillStyle = 'rgb(120,84,160)'; x.fillRect(-310, -145, 620, 290);
-    x.strokeStyle = 'rgb(150,110,190)'; x.lineWidth = 3;
-    for (let i = -290; i < 250; i += 14) { x.beginPath(); x.moveTo(i, -125); x.lineTo(i + 40, 125); x.stroke(); }
-    x.fillStyle = 'rgb(205,180,120)'; x.beginPath(); x.arc(200, 0, 70, 0, Math.PI * 2); x.fill();
-    x.fillStyle = 'rgb(240,225,180)'; x.fillRect(-280, -105, 230, 50); x.fillRect(-280, 55, 170, 50);
-    x.fillStyle = 'rgb(60,40,90)'; x.font = 'bold 30px serif'; x.fillText('10 RUPEES', -270, -70);
-    x.restore();
-    return { w: W, h: H, data: Array.from(x.getImageData(0, 0, W, H).data) };
-  });
-  await p.close();
-  const Y = Buffer.alloc(w * h); const U = Buffer.alloc((w / 2) * (h / 2)); const V = Buffer.alloc((w / 2) * (h / 2));
-  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4; const r = data[i]; const g = data[i + 1]; const b = data[i + 2];
-    Y[y * w + x] = clamp(0.299 * r + 0.587 * g + 0.114 * b);
-    if (y % 2 === 0 && x % 2 === 0) {
-      const k = (y / 2) * (w / 2) + x / 2;
-      U[k] = clamp(128 - 0.168736 * r - 0.331264 * g + 0.5 * b);
-      V[k] = clamp(128 + 0.5 * r - 0.418688 * g - 0.081312 * b);
-    }
-  }
-  const frame = Buffer.concat([Buffer.from('FRAME\n'), Y, U, V]);
-  fs.writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${w} H${h} F10:1 Ip A1:1 C420jpeg\n`), frame, frame, frame]));
-}
-
 (async () => {
   await new Promise((r) => gemini.listen(0, '127.0.0.1', r));
   const srv = await startServer({ GEMINI_BASE: `http://127.0.0.1:${gemini.address().port}` });
@@ -93,12 +57,8 @@ async function makeVideo(browser, file) {
   await owner.post('/api/categories', { name: 'Banknote' });
   const errors = [];
 
-  const video = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cam-')), 'note.y4m');
-  const maker = await chromium.launch();
-  await makeVideo(maker, video);
-  await maker.close();
-  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`] });
-  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true, permissions: ['camera'] });
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true });
   await ctx.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);
   const page = await ctx.newPage();
   page.on('pageerror', (x) => errors.push('page error: ' + x.message));
@@ -110,66 +70,16 @@ async function makeVideo(browser, file) {
     x.fillStyle = K === 'dark' ? '#333' : '#fff'; x.font = '40px serif'; x.fillText('10 RUPEES', W * 0.38, H * 0.52);
     return c.toDataURL('image/jpeg', 0.9).split(',')[1];
   }, [w, h, kind]);
-  /** The edited photo: its size, where the note is, and how well the note fills its own box (1 = straight). */
-  const measure = (sel) => page.evaluate(async (s) => {
-    const img = document.querySelector(s); await img.decode();
-    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
-    const x = c.getContext('2d'); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data;
-    let x0 = 1e9; let y0 = 1e9; let x1 = -1; let y1 = -1; let n = 0; let white = 0;
-    for (let y = 0; y < c.height; y += 2) for (let X = 0; X < c.width; X += 2) {
-      const i = (y * c.width + X) * 4;
-      if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { n++; if (X < x0) x0 = X; if (X > x1) x1 = X; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    }
-    for (const [X, Y] of [[3, 3], [c.width - 4, 3], [3, c.height - 4], [c.width - 4, c.height - 4]]) { const i = (Y * c.width + X) * 4; if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) white++; }
-    const box = ((x1 - x0) / 2 + 1) * ((y1 - y0) / 2 + 1);
-    return { w: c.width, h: c.height, fill: n / box, cx: (x0 + x1) / 2 / c.width, cy: (y0 + y1) / 2 / c.height, bw: (x1 - x0) / c.width, bh: (y1 - y0) / c.height, white };
-  }, sel);
-  const cameraReady = () => page.waitForFunction(() => { const v = document.querySelector('.scam video'); return v && v.videoWidth > 0; }, null, { timeout: 15000 });
-
-  /* 1. Add Item → AI Smart Listing → the camera */
+  /* 1. Add Item → AI Smart Listing: the phone's own camera; the photo is saved exactly as taken and AI fills in the details */
   await page.goto(srv.base + '/items/new');
   await page.waitForSelector('text=369numis AI Smart Listing');
-  await page.locator('.ai-smart-btn').click();
-  await page.waitForSelector('.scam .scam-frame');
-  await cameraReady();
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/smart-1-camera.png` });
-  // too small (picked from the gallery inside the camera): asked for another photo, no way around it
-  await page.locator('.scam input[type=file]:not([capture])').setInputFiles({ name: 'tiny.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await draw(220, 160, 'ok'), 'base64') });
-  await page.waitForSelector('.scam-problem');
-  const tiny = await page.locator('.scam-problem').innerText();
-  if (!/too small \(220×160 px\)/.test(tiny)) errors.push('small photo message: ' + tiny);
-  if (await page.locator('text=Use this photo anyway').count()) errors.push('too small must not be overridable');
-  await page.getByRole('button', { name: 'Retake photo' }).click();
-  // too dark: a soft problem, it can still be used
-  await page.locator('.scam input[type=file]:not([capture])').setInputFiles({ name: 'dark.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await draw(1200, 900, 'dark'), 'base64') });
-  await page.waitForSelector('.scam-problem');
-  if (!/too dark/.test(await page.locator('.scam-problem').innerText())) errors.push('dark photo not caught: ' + await page.locator('.scam-problem').innerText());
-  await page.screenshot({ path: `${OUT}/smart-2-problem.png` });
-  if (!await page.locator('text=Use this photo anyway').count()) errors.push('soft problem has no "use anyway"');
-  await page.getByRole('button', { name: 'Retake photo' }).click();
-
-  // the real shot from the camera
-  await cameraReady();
-  await page.locator('.scam-shoot').click();
-  await page.waitForSelector('.scam-up.done', { timeout: 30000 });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${OUT}/smart-3-result.png` });
-  const checks = await page.locator('.scam-checks').innerText();
-  for (const t of ['Photo size', 'Item found', 'Whole item in the photo', 'Sharp', 'Light', 'Straightened', 'Cropped and centred', 'Original kept untouched', 'HD: light, colour, sharpness']) if (!checks.includes(t)) errors.push('check missing: ' + t);
-  const m = await measure('.scam-preview img');
-  if (m.w !== 2000 || m.h !== 1500) errors.push('edited canvas is not 2000×1500: ' + m.w + '×' + m.h);
-  if (m.fill < 0.9) errors.push('note not straightened, fill ' + m.fill.toFixed(2));
-  if (Math.abs(m.cx - 0.5) > 0.03 || Math.abs(m.cy - 0.5) > 0.03) errors.push('note not centred ' + m.cx.toFixed(2) + ',' + m.cy.toFixed(2));
-  if (m.bw < 0.55) errors.push('note not fitted to the frame, width ' + m.bw.toFixed(2));
-  if (m.white < 4) errors.push('background corners not clean');
-  console.log('edited photo:', JSON.stringify(m));
-  // the original is the camera picture as it was
-  await page.getByRole('tab', { name: 'Original' }).click();
-  const o = await page.evaluate(async () => { const i = document.querySelector('.scam-preview img'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; });
-  if (o[0] !== 1280 || o[1] !== 720) errors.push('original size ' + o.join('×'));
-  await page.screenshot({ path: `${OUT}/smart-4-original.png` });
-  await page.getByRole('button', { name: 'Done' }).click();
+  const listIn = page.locator('.ai-smart input[type=file]');
+  if (await listIn.getAttribute('capture') !== 'environment') errors.push('Smart Listing does not open the camera');
+  await listIn.setInputFiles({ name: 'tiny.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await draw(220, 160, 'ok'), 'base64') });
+  await page.waitForSelector('.ai-smart-msg.error');
+  if (!/too small \(220×160 px\)/.test(await page.locator('.ai-smart-msg').innerText())) errors.push('small photo message: ' + await page.locator('.ai-smart-msg').innerText());
+  const shotBuf = Buffer.from(await draw(1600, 1200, 'ok'), 'base64');
+  await listIn.setInputFiles({ name: 'note.jpg', mimeType: 'image/jpeg', buffer: shotBuf });
   await page.waitForSelector('.ai-smart-msg.done', { timeout: 20000 });
   if ((await page.getByLabel(/Item name/).inputValue()) !== '10 Rupees 1986 Banknote') errors.push('name not filled');
   if (await page.locator('.pending-photos .pp img').count() !== 1) errors.push('photo not kept for the new item');
@@ -179,47 +89,30 @@ async function makeVideo(browser, file) {
   const id = Number(/\/items\/(\d+)$/.exec(page.url())[1]);
   let item = (await owner.get('/api/items/' + id)).data;
   if (item.category !== 'Banknote' || item.grade !== 'UNC') errors.push('saved: ' + JSON.stringify({ c: item.category, g: item.grade }));
-  if (item.files.length !== 1 || !item.files[0].original_id) errors.push('saved photo has no original: ' + JSON.stringify(item.files));
+  if (item.files.length !== 1) errors.push('saved photos: ' + item.files.length);
   else {
-    const orig = await owner.get(`/api/files/${item.files[0].original_id}`, { raw: true });
-    if (orig.status !== 200 || orig.buf.length < 5000) errors.push('original not downloadable');
-    if (!item.files[0].meta || !item.files[0].meta.rotated) errors.push('meta: ' + JSON.stringify(item.files[0].meta));
+    const got = await owner.get(`/api/files/${item.files[0].id}`, { raw: true });
+    if (!got.buf.equals(shotBuf)) errors.push(`photo was changed: ${got.buf.length} bytes, taken ${shotBuf.length}`);
   }
 
-  /* 2. Item page → Add → Smart camera: saved at once; a dropped connection is retried without a second copy */
+  /* 2. Item page → Add → Camera: saved at once; a dropped connection is retried without a second copy */
   let dropped = 0;
   await page.route('**/api/files', async (route) => {
     if (route.request().method() === 'POST' && dropped === 0) { dropped++; await route.fetch(); return route.abort('failed'); } // the server got it, the phone did not hear back
     return route.continue();
   });
   await page.locator('.gallery .g.add').first().click();
-  await page.getByRole('button', { name: /Smart camera/ }).click();
-  await cameraReady();
-  await page.locator('.scam-shoot').click();
-  await page.waitForSelector('.scam-up.done', { timeout: 40000 });
-  if (!/edited photo \+ original/.test(await page.locator('.scam-up').innerText())) errors.push('upload status: ' + await page.locator('.scam-up').innerText());
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^Camera/ }).click()]);
+  await chooser.setFiles({ name: 'second.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await draw(1400, 1000, 'ok'), 'base64') });
+  await page.waitForFunction(() => document.querySelector('.gallery').querySelectorAll('.g:not(.add)').length === 2, null, { timeout: 30000 });
   if (!dropped) errors.push('the connection was not dropped');
   item = (await owner.get('/api/items/' + id)).data;
   if (item.files.length !== 2) errors.push('retry made ' + item.files.length + ' photos (expected 2)');
-  // Remove & retake: the saved photo goes away again
-  await page.getByRole('button', { name: 'Remove & retake' }).click();
-  await page.waitForSelector('.scam-shoot');
-  item = (await owner.get('/api/items/' + id)).data;
-  if (item.files.length !== 1) errors.push('remove & retake left ' + item.files.length + ' photos');
-  await cameraReady();
-  await page.locator('.scam-shoot').click();
-  await page.waitForSelector('.scam-up.done', { timeout: 30000 });
-  await page.getByRole('button', { name: 'Done' }).click();
-  await page.waitForFunction(() => document.querySelector('.gallery').querySelectorAll('.g:not(.add)').length === 2);
-  if (await page.locator('.gallery').first().locator('.g-ai').count() !== 2) errors.push('AI badge missing');
-  // viewer: Edited / Original, make the second photo the main one
-  item = (await owner.get('/api/items/' + id)).data;
+  // make the second photo the main one
   const secondId = item.files[1].id;
   await page.locator('.gallery').first().locator('.g:not(.add)').nth(1).click();
-  await page.waitForSelector('.viewer .v-toggle');
-  await page.locator('.viewer').getByRole('tab', { name: 'Original' }).click();
-  await page.waitForSelector('.v-note');
-  await page.screenshot({ path: `${OUT}/smart-6-viewer-original.png` });
+  await page.waitForSelector('.viewer');
+  if (await page.getByRole('button', { name: 'AI HD' }).count()) errors.push('AI HD button still shown');
   await page.getByRole('button', { name: 'Main photo' }).click();
   await page.waitForSelector('.viewer', { state: 'detached' });
   item = (await owner.get('/api/items/' + id)).data;
@@ -326,5 +219,5 @@ async function makeVideo(browser, file) {
 
   await browser.close(); await srv.stop(); gemini.close();
   if (errors.length) { console.error('FAIL\n' + errors.join('\n')); process.exit(1); }
-  console.log('OK: AI Smart Photo (camera, checks, straighten/crop/centre, original kept, upload retry), Smart Listing, description check and sharing work');
+  console.log('OK: photos saved as taken (camera, upload retry), Smart Listing, description check, prices and sharing work');
 })().catch((e) => { console.error(e); process.exit(1); });

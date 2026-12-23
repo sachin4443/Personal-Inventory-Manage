@@ -236,8 +236,7 @@ module.exports = function adminRoutes(cfg) {
     return {
       ai: {
         hasKey: !!s.ai.keyEnc, envKey: !s.ai.keyEnc && !!process.env.ANTHROPIC_API_KEY, model: s.ai.model, effort: s.ai.effort, models: MODELS,
-        gemini: { hasKey: !!s.ai.geminiKeyEnc, envKey: !s.ai.geminiKeyEnc && !!process.env.GEMINI_API_KEY, model: s.ai.geminiModel,
-          more: (s.ai.geminiMoreEnc || []).map((x) => { let k = ''; try { k = decrypt(x, cfg.secretKey); } catch (e) { /* unreadable */ } return { end: k ? '…' + k.slice(-4) : '?' }; }) },
+        gemini: { hasKey: !!s.ai.geminiKeyEnc, envKey: !s.ai.geminiKeyEnc && !!process.env.GEMINI_API_KEY, model: s.ai.geminiModel },
         openai: { hasKey: !!s.ai.openaiKeyEnc, envKey: !s.ai.openaiKeyEnc && !!process.env.OPENAI_API_KEY, model: s.ai.openaiModel },
         order
       },
@@ -251,16 +250,6 @@ module.exports = function adminRoutes(cfg) {
     if (key && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw bad('This does not look like a Claude API key (it starts with sk-ant-).');
     const gKey = v.str(b.geminiKey, { max: 300 }).trim();
     if (gKey && !/^[A-Za-z0-9._-]{20,}$/.test(gKey)) throw bad('This does not look like a Gemini API key (it starts with AIza or AQ.).');
-    const gMore = v.str(b.geminiMoreKey, { max: 300 }).trim();
-    if (gMore && !/^[A-Za-z0-9._-]{20,}$/.test(gMore)) throw bad('This does not look like a Gemini API key (it starts with AIza or AQ.).');
-    let more = Array.isArray(s.ai.geminiMoreEnc) ? [...s.ai.geminiMoreEnc] : [];
-    if (Number.isInteger(b.removeGeminiMore) && b.removeGeminiMore >= 0) more.splice(b.removeGeminiMore, 1);
-    if (gMore) {
-      const have = [s.ai.geminiKeyEnc, ...more].map((x) => { try { return decrypt(x, cfg.secretKey); } catch (e) { return ''; } });
-      if (have.includes(gMore)) throw bad('This Gemini key is already saved.');
-      if (more.length >= 5) throw bad('At most 5 more Google accounts.');
-      more = [...more, encrypt(gMore, cfg.secretKey)];
-    }
     const oKey = v.str(b.openaiKey, { max: 400 }).trim();
     if (oKey && !/^sk-[A-Za-z0-9_-]{20,}$/.test(oKey)) throw bad('This does not look like an OpenAI API key (it starts with sk-).');
     const modelName = (x, field, def) => { const m = v.str(x, { max: 80 }).trim(); if (m && !/^[A-Za-z0-9._:-]+$/.test(m)) throw bad(field + ': use only the model name, like ' + def + '.'); return m || def; };
@@ -270,7 +259,7 @@ module.exports = function adminRoutes(cfg) {
       model: v.oneOf(b.model, MODELS, { field: 'Model', def: s.ai.model || 'claude-opus-5-5' }),
       effort: v.oneOf(b.effort, ['low', 'medium', 'high'], { field: 'Effort', def: s.ai.effort || 'low' }),
       geminiKeyEnc: gKey ? encrypt(gKey, cfg.secretKey) : (b.clearGeminiKey ? '' : s.ai.geminiKeyEnc),
-      geminiMoreEnc: more,
+      geminiMoreEnc: [],
       geminiModel: b.geminiModel === undefined ? s.ai.geminiModel : modelName(b.geminiModel, 'Gemini model', 'gemini-4-hydrogen'),
       openaiKeyEnc: oKey ? encrypt(oKey, cfg.secretKey) : (b.clearOpenaiKey ? '' : s.ai.openaiKeyEnc),
       openaiModel: b.openaiModel === undefined ? s.ai.openaiModel : modelName(b.openaiModel, 'OpenAI model', 'gpt-4o-mini'),
@@ -306,19 +295,20 @@ module.exports = function adminRoutes(cfg) {
     });
   }));
 
-  r.get('/users', h(() => db.many(`SELECT u.id, u.email, u.name, u.phone, u.is_admin, u.account_type, u.status, u.created_at, u.last_login_at,
+  r.get('/users', h(() => db.many(`SELECT u.id, u.email, u.name, u.phone, u.is_admin, u.ai_enabled, u.account_type, u.status, u.created_at, u.last_login_at,
       (SELECT string_agg(b.name || ' (' || m.role || ')', ', ') FROM memberships m JOIN businesses b ON b.id = m.business_id WHERE m.user_id = u.id) AS businesses
     FROM users u ORDER BY u.id`)));
 
   r.put('/users/:id', h(async (req) => {
     const id = v.id(req.params.id);
-    if (id === req.user.id) throw bad('You cannot change your own admin status here.');
     const status = req.body.status !== undefined ? v.oneOf(req.body.status, ['active', 'disabled'], { field: 'Status' }) : null;
     const isAdmin = req.body.isAdmin !== undefined ? v.bool(req.body.isAdmin) : null;
-    const row = await db.one(`UPDATE users SET status = COALESCE($2, status), is_admin = COALESCE($3, is_admin) WHERE id = $1 RETURNING id, status, is_admin`, [id, status, isAdmin]);
+    const ai = req.body.aiEnabled !== undefined ? v.bool(req.body.aiEnabled) : null;
+    if (id === req.user.id && (status !== null || isAdmin !== null)) throw bad('You cannot change your own admin status here.');
+    const row = await db.one(`UPDATE users SET status = COALESCE($2, status), is_admin = COALESCE($3, is_admin), ai_enabled = COALESCE($4, ai_enabled) WHERE id = $1 RETURNING id, status, is_admin, ai_enabled`, [id, status, isAdmin, ai]);
     if (!row) throw notFound();
     if (row.status === 'disabled') await db.q('DELETE FROM sessions WHERE user_id = $1', [id]);
-    await activity.log(req, 'admin.user', String(id), JSON.stringify({ status, isAdmin }), null);
+    await activity.log(req, 'admin.user', String(id), JSON.stringify({ status, isAdmin, ai }), null);
     return row;
   }));
 

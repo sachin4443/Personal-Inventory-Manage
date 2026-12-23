@@ -29,6 +29,8 @@ function view(p) {
 
 module.exports = function agentRoutes() {
   const r = express.Router();
+  // AI Agent (posts, captions, description check, market prices): only users with AI turned on; links opened from emails / Facebook stay open
+  r.use((req, res, next) => (/^\/(media|approval|meta\/callback)(\/|$)/.test(req.path) ? next() : require('../middleware').requireAi(req, res, next)));
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
 
   async function loadPost(req, id) {

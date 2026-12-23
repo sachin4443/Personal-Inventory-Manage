@@ -8,8 +8,7 @@ import {
 } from 'lucide-react';
 import { useApp, applyTheme } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
-import { smartShot, releaseShot } from './smartphoto';
-import SmartCamera from './SmartCamera';
+import { plainShot, releaseShot } from './smartphoto';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
 import { initials, money, qty } from './format';
 import { isApp, saveFile, share, viewPdf } from './native';
@@ -31,8 +30,8 @@ export function Layout({ children }) {
       <aside className="sidebar">
         <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
         {NAV.slice(0, 4).map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
-        {can('manager') && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
-        {can('manager') && <NavLink to="/prices"><TrendingUp size={19} />Market prices</NavLink>}
+        {can('manager') && me?.user?.ai && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
+        {can('manager') && me?.user?.ai && <NavLink to="/prices"><TrendingUp size={19} />Market prices</NavLink>}
         <NavLink to="/reminders"><AlarmClock size={19} />Reminders</NavLink>
         <NavLink to="/reports"><BarChart3 size={19} />Reports</NavLink>
         <NavLink to="/expenses"><Wallet size={19} />Expenses</NavLink>
@@ -225,8 +224,7 @@ export async function uploadSmart({ ownerType = 'item', ownerId, shot, onProgres
   fd.append('meta', JSON.stringify(shot.meta || {}));
   fd.append('file', shot.display, shot.display.name);
   fd.append('thumb', shot.thumb, shot.display.name.replace(/\.jpg$/, '_thumb.jpg'));
-  fd.append('original', shot.original, shot.original.name || 'original.jpg');
-  fd.append('originalName', shot.original.name || 'original.jpg');
+  if (shot.original) { fd.append('original', shot.original, shot.original.name || 'original.jpg'); fd.append('originalName', shot.original.name || 'original.jpg'); }
   const waits = [0, 1500, 3000, 6000, 10000];
   let last;
   for (let attempt = 0; attempt < waits.length; attempt++) {
@@ -241,13 +239,10 @@ export async function uploadSmart({ ownerType = 'item', ownerId, shot, onProgres
   throw last;
 }
 
-/** A photo picked from the gallery for an item: checked + edited (problems become warnings), uploaded with its original. */
-export async function uploadItemPhoto({ file, ownerId, onWarn }) {
-  const shot = await smartShot(file, { strict: false });
-  try {
-    if (shot.warnings.length && onWarn) onWarn(`${file.name || 'Photo'}: ${shot.warnings[0]}`);
-    return await uploadSmart({ ownerType: 'item', ownerId, shot });
-  } finally { releaseShot(shot); }
+/** A product photo from the camera or the gallery: checked for size and saved exactly as the phone took it (full quality). */
+export async function uploadItemPhoto({ file, ownerId }) {
+  const shot = await plainShot(file);
+  try { return await uploadSmart({ ownerType: 'item', ownerId, shot }); } finally { releaseShot(shot); }
 }
 
 /** Uploads one picked file (item photo → smart photo; other photos → compressed + thumbnail; PDF as is). */
@@ -276,9 +271,8 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState(null);
   const [pick, setPick] = useState(false);
-  const [cam, setCam] = useState(false);
   const [orig, setOrig] = useState(false);
-  const [hd, setHd] = useState(false);
+  const hd = false;
   const smart = ownerType === 'item' && kind === 'photo'; // product photos: 369numis AI Smart Photo
   const camRef = useRef(); const galRef = useRef(); const docRef = useRef();
   async function onFiles(list) {
@@ -304,15 +298,6 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
   }
   async function makeMain(f) {
     try { await post(`/files/${f.id}/primary`, {}); toast('Now the main photo', 'ok'); setView(null); onChange && onChange(); } catch (e) { toast(e, 'err'); }
-  }
-  async function aiHd(f) {
-    setHd(true);
-    try {
-      const n = await post(`/files/${f.id}/ai-hd`, {});
-      toast('AI HD photo ready – the shop shows it now', 'ok');
-      setOrig(false); setView({ ...f, ...n, mime: n.mime, id: n.id }); onChange && onChange();
-    } catch (e) { toast(e, 'err'); }
-    finally { setHd(false); }
   }
   async function undoHd(f) {
     try { const o = await post(`/files/${f.id}/ai-hd/undo`, {}); toast('The photo from before AI HD is back', 'ok'); setView(null); onChange && onChange(); return o; } catch (e) { toast(e, 'err'); }
@@ -345,18 +330,11 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
       {pick && (
         <Sheet title="Add file" onClose={() => setPick(false)}>
           <div className="grid three">
-            {smart
-              ? <button className="qa" onClick={() => { setPick(false); setCam(true); }}><div className="icon-circle c-purple"><Sparkles size={22} /></div>Smart camera<span className="small t-muted">AI edits it</span></button>
-              : <button className="qa" onClick={() => camRef.current.click()}><div className="icon-circle c-blue"><Camera size={22} /></div>Camera</button>}
+            <button className="qa" onClick={() => camRef.current.click()}><div className="icon-circle c-blue"><Camera size={22} /></div>Camera{smart && <span className="small t-muted">full quality</span>}</button>
             <button className="qa" onClick={() => galRef.current.click()}><div className="icon-circle c-green"><ImageIcon size={22} /></div>Gallery<span className="small t-muted">many at once</span></button>
             <button className="qa" onClick={() => docRef.current.click()}><div className="icon-circle c-red"><FileText size={22} /></div>PDF / file</button>
           </div>
         </Sheet>
-      )}
-      {cam && (
-        <SmartCamera onShot={(shot, onProgress) => uploadSmart({ ownerType, ownerId, shot, onProgress })}
-          onRemove={(row) => row && apiDel(`/files/${row.id}`)}
-          onClose={(n) => { setCam(false); if (n) onChange && onChange(); }} />
       )}
       {view && createPortal(
         <div className="viewer" role="dialog" aria-label={view.name}>
@@ -367,7 +345,6 @@ export function FileGallery({ files, ownerType, ownerId, kind = 'photo', onChang
                 <button type="button" role="tab" aria-selected={orig} className={orig ? 'on' : ''} onClick={() => setOrig(true)}>Original</button>
               </div>
             )}
-            {canEdit && smart && !(view.meta && view.meta.aiHd) && <button className="btn small" onClick={() => aiHd(view)} disabled={hd}>{hd ? <span className="spin sm" /> : <Sparkles size={16} />}AI HD</button>}
             {canEdit && smart && view.meta && view.meta.aiHd && <button className="btn small secondary" onClick={() => undoHd(view)}>Undo AI HD</button>}
             {canEdit && smart && files[0] && files[0].id !== view.id && <button className="btn small secondary" onClick={() => makeMain(view)}><Star size={16} />Main photo</button>}
             <button className="btn small secondary" onClick={() => shareIt(view)}><Share2 size={16} />Share</button>

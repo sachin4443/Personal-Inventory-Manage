@@ -11,6 +11,7 @@ exports.SECTIONS = [
           <li>Website ya Android app kholte hi <b>shop</b> dikhti hai. Upar <b>Login</b> dabaiye.</li>
           <li>Login page pehle <b>Collector (customer)</b> ke liye khulta hai: shopping aur apne orders. Neeche <b>"Partner – Dealer &amp; Consignor Login"</b> se partner / staff login khulta hai (stock, bills, khata). Wapas jaane ke liye "Back to Collector Login".</li>
           <li>Dono mein upar <b>Email OTP</b> / <b>PIN</b> chuniye, email (partner: email ya username) likhiye, aur <b>Continue</b> dabaiye. Fingerprint juda ho to <b>Fingerprint Login</b>.</li>
+          <li><b>Android app mein fingerprint pehle:</b> fingerprint juda ho to app kholte hi fingerprint ka popup apne aap aata hai. Ungli lagaiye, login ho gaya. Popup band kar diya to PIN ya email se login kar sakte hain. Aapne khud <b>Sign out</b> dabaya ho to popup nahi aata; fingerprint button (keypad mein 0 ke right) se login kar sakte hain.</li>
           <li>Email code (OTP) aur PIN, dono ke liye screen par number pad aata hai. PIN bhool gaye to <b>Forgot PIN?</b> → email par code aata hai, phir Sign-in &amp; security mein naya PIN rakhiye.</li>
           <li><b>Login screen ka wallpaper</b>: Admin → <b>Sign-in screen</b> se photo aur glass badal sakte hain, live preview ke saath.</li>
           <li>PIN: More → Sign-in &amp; security. PIN ab <b>6 ank</b> ka hota hai; 6 ank poore hote hi login apne aap ho jaata hai. Purane 4 ank ke PIN se login karne par ek baar naya 6 ank ka PIN rakhne ko kaha jaata hai. Fingerprint: Android app mein wahi se "Turn on".</li>
@@ -81,21 +82,14 @@ exports.SECTIONS = [
           <li>Cost price, sale price, opening stock (qty) aur location (Album 3, Page 2) bhariye.</li>
           <li>Neeche <b>Photos</b> mein ek saath kai photo chuniye (2–5 ya 10 tak), phir <b>Save item</b>.</li>
         </ol>
-        <p><b>✨ 369numis AI Smart Photo + Smart Listing</b> (Add Item ke sabse upar <b>Photo</b> button, ya item page par <b>Add → Smart camera</b>):</p>
+        <p><b>📷 Photo aur ✨ 369numis AI Smart Listing</b> (Add Item ke sabse upar <b>Photo</b> button, ya item page par <b>Add → Camera</b>):</p>
         <ol>
-          <li>App ke andar hi camera khulta hai, ek <b>frame</b> ke saath. Neeche <b>Note / Coin / Other</b> chun kar item ko frame ke andar, saade (plain) background par rakhiye aur gol button dabaiye.</li>
-          <li>Photo lete hi AI apne aap jaanchta hai: size (kam se kam <b>400×400 px</b>), <b>blur</b>, <b>roshni</b> (andhera / chamak), item mila ya nahi, aur poora item photo mein hai ya nahi. Kuch gadbad ho to saaf message aata hai aur <b>Retake photo</b>. Blur / roshni wali photo zaroorat ho to "Use this photo anyway" se bhi le sakte hain; chhoti photo nahi chalti.</li>
-          <li>Phir AI <b>edited photo</b> banata hai: thoda tircha item seedha karta hai, aas-paas ki khaali jagah kaat-ta hai, item ko HD canvas (note: 2000×1500, coin: 1800×1800) ke beech mein barabar margin ke saath rakhta hai, background saaf safed kar deta hai, aur <b>roshni, rang aur sharpness</b> sudhaar deta hai (peeli bulb ki roshni ka rang bhi theek). Kuch bhi haath se crop ya rotate nahi karna padta.</li>
-          <li><b>HD camera</b> button (shutter ke right): phone ka apna camera poori quality mein khulta hai. Frame wale camera ki photo dhundhli lage to isse lijiye. Frame wala camera bhi ab phone ki poori resolution mein photo leta hai.</li>
-          <li><b>AI HD</b> (photo kholiye → <b>AI HD</b>): Google Gemini ka image model (Nano Banana) photo ko aur saaf aur sharp bana deta hai. Item ki koi detail nahi badalni chahiye, phir bhi ek baar zaroor dekh lijiye; galat lage to <b>Undo AI HD</b>. Original photo tab bhi waisi hi rehti hai. <b>Ye Gemini ke free plan mein nahi hai</b> (limit 0): aistudio.google.com par key ki billing chalu karni padti hai, lagbhag ₹3–4 ek photo. Kuch bhi haath se crop ya rotate nahi karna padta.</li>
-          <li><b>Original photo kabhi nahi badalti.</b> Jo photo aapne li, woh waisi ki waisi alag save hoti hai (asli hone ke saboot ke liye). Shop mein sirf edited photo dikhti hai.</li>
-          <li>Dono photo <b>apne aap upload</b> ho jaati hain. Net toot jaaye to app khud dobara bhejta hai, aur ek hi photo do baar nahi banti.</li>
-          <li>Result screen par: <b>Edited / Original</b> dekhiye, <b>Remove &amp; retake</b>, <b>Next photo</b> ya <b>Done</b>.</li>
-          <li>Item page par photo kholne par bhi <b>Edited / Original</b> dono dekh sakte hain, aur <b>Main photo</b> dabakar use pehli (shop wali) photo bana sakte hain. AI wali photo par chhota ✨ nishaan hota hai.</li>
-          <li>Gallery se chuni photo bhi isi tarah jaanchi aur edit hoti hai (original ke saath).</li>
-          <li>Pehli photo ke baad AI photo dekh kar <b>naam, category, sub category, region, country, denomination, year, governor, serial no., grade aur description</b> bhar deta hai. Sirf khaali boxes bharta hai. Price AI nahi bharta. Save se pehle zaroor check kariye.</li>
-          <li>Android app mein frame wala camera <b>app 3.1.0</b> se chalta hai (369numis.shop/download/android). Purane app mein phone ka apna camera khulta hai; photo phir bhi isi tarah edit hoti hai.</li>
-          <li>AI details ke liye Admin → AI Agent mein Claude, Gemini ya ChatGPT mein se kisi ek ki key chahiye. Photo ki jaanch aur editing bina key ke bhi chalti hai.</li>
+          <li>Phone ka <b>apna camera</b> khulta hai, poori quality mein. Item ko saade (plain) background par, achhi roshni mein rakh kar photo lijiye.</li>
+          <li>Photo <b>bilkul waisi hi save hoti hai jaisi phone ne li</b>: koi crop, rang badalna ya AI editing nahi. Sirf size check hota hai (kam se kam <b>400×400 px</b>); chhoti photo par saaf message aata hai.</li>
+          <li>Photo <b>apne aap upload</b> ho jaati hai. Net toot jaaye to app khud dobara bhejta hai, aur ek hi photo do baar nahi banti.</li>
+          <li>Item page par photo kholkar <b>Main photo</b> dabaiye to wahi pehli (shop wali) photo ban jaati hai.</li>
+          <li><b>AI Smart Listing</b>: photo lete hi AI photo dekh kar <b>naam, category, sub category, region, country, denomination, year, governor, serial no., grade aur description</b> bhar deta hai. Sirf khaali boxes bharta hai. Price AI nahi bharta. Save se pehle zaroor check kariye.</li>
+          <li>AI Smart Listing aur "Check with AI" sirf un users ko dikhte hain jinke liye admin ne AI on kiya hai (neeche "AI kis user ko milega" dekhiye).</li>
         </ol>`)}
       ${two(img, 'item-detail', 'Item page', `
         <h3>Item page</h3>
@@ -422,11 +416,17 @@ exports.SECTIONS = [
           <li>Teeno mein se <b>koi bhi ek ya zyada</b> ki API key daal sakte hain. Koi key na ho tab bhi sab chalta hai – <b>ready-made caption</b> banta hai.</li>
           <li><b>Claude</b>: console.anthropic.com → API keys (prepaid credit).</li>
           <li><b>Google Gemini</b>: aistudio.google.com → <b>Get API key</b>. Isme roz ki <b>free limit</b> hoti hai – backup ke liye achha. Key <b>AIza…</b> ya <b>AQ.…</b> dono chalti hain. Google purana model band kar de ("model not found") to app khud naya chalne wala model (jaise gemini-4-hydrogen) chun kar save kar leta hai.</li>
-          <li><b>More Google accounts (backup)</b>: Gemini ke neeche doosre Google account ki key bhi daal sakte hain (5 tak). Har account ki free limit alag hoti hai. Pehle account ki limit khatam hote hi agle account ki key apne aap lag jaati hai, aur khatam hua account us din dobara nahi poocha jaata. Key ka sirf aakhri 4 akshar dikhta hai; <b>Remove</b> se hata sakte hain.</li>
           <li><b>ChatGPT (OpenAI)</b>: platform.openai.com → API keys (prepaid credit). ChatGPT Plus ka subscription API mein kaam nahi aata.</li>
           <li><b>↑ ↓</b> se kram (order) badaliye. Pehla fail ho (credit khatam, key galat, internet) to <b>agla apne aap</b> try hota hai; sab fail hon to ready-made caption. Post kabhi nahi rukti.</li>
           <li>Har service ke neeche <b>Test</b> button – turant pata chalta hai key chal rahi hai ya nahi.</li>
-          <li>Kaunsi service ne likha, aur kaunsi fail hui, ye post banate waqt neeche message mein dikhta hai.</li>
+          <li><b>Gemini + ChatGPT dono saath:</b> Gemini ke ek model ki limit khatam ho to <b>turant</b> usi key ka doosra model lag jaata hai; saare Gemini models khatam hon to <b>ChatGPT</b> kaam kar deta hai. Kuch rukta nahi, aur user ko koi switch ka message nahi dikhta.</li>
+          <li>ChatGPT ka model kabhi band ho jaaye ("model not found") to app khud naya chalne wala model chun kar save kar leta hai.</li>
+          <li>Ek hi Google (Gemini) key rakhiye. Key <b>chat ya WhatsApp mein kabhi mat bhejiye</b>, seedha yahin paste kariye.</li>
+        </ul>
+        <h3>AI kis user ko milega</h3>
+        <ul>
+          <li><b>Admin → Users</b> mein har user ke neeche <b>AI features</b> ka switch hai. Naye users ke liye ye <b>Off</b> rehta hai; aap (admin) ke liye hamesha On.</li>
+          <li>Off hone par us user ko AI Agent, Market prices, AI Smart Listing aur "Check with AI" nahi dikhte, aur server bhi unhe AI chalane nahi deta.</li>
         </ul>
         <h3>2. Facebook app ("Continue with Facebook" ke liye) – sirf ek baar</h3>
         <p>AI Agent → <b>Connections</b> (Facebook &amp; Instagram) kholiye. Admin ko wahin 3 step dikhte hain:</p>

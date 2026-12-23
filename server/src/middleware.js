@@ -91,4 +91,7 @@ function csrfGuard(req, res, next) {
   next(forbidden('Request blocked.'));
 }
 
-module.exports = { COOKIE, ROLE_RANK, loadSession, requireAuth, requireAdmin, requireBiz, can, limit, hit, resetLimits, csrfGuard, parseCookies, tokenOf };
+/** AI features: only for the site admin and the users the admin turned AI on for. */
+const aiAllowed = (u) => !!u && (u.is_admin || u.ai_enabled);
+const requireAi = (req, res, next) => (!req.user ? next(unauthorized()) : aiAllowed(req.user) ? next() : next(forbidden('AI features are not turned on for your account. Ask the admin to turn them on.')));
+module.exports = { aiAllowed, requireAi, COOKIE, ROLE_RANK, loadSession, requireAuth, requireAdmin, requireBiz, can, limit, hit, resetLimits, csrfGuard, parseCookies, tokenOf };

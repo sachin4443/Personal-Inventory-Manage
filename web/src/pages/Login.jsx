@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Banknote, Coins, Globe2, Lock, KeyRound, ChevronRight, BadgeCheck } from 'lucide-react';
 import { startAuthentication } from '@simplewebauthn/browser';
@@ -67,13 +67,14 @@ const CHIPS = (
   </div>
 );
 
-function Keypad({ onDigit, onBack, left, disabled }) {
+function Keypad({ onDigit, onBack, left, right, disabled }) {
+  const back = <button type="button" onClick={onBack} aria-label="Delete"><Delete size={20} /></button>;
   return (
     <div className="ax-keys">
       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} type="button" onClick={() => onDigit(d)} disabled={disabled}>{d}</button>)}
-      {left || <span />}
+      {right ? back : (left || <span />)}
       <button type="button" onClick={() => onDigit('0')} disabled={disabled}>0</button>
-      <button type="button" onClick={onBack} aria-label="Delete"><Delete size={20} /></button>
+      {right || back}
     </div>
   );
 }
@@ -110,6 +111,7 @@ export default function Login() {
   useEffect(() => { if (timer <= 0) return undefined; const t = setTimeout(() => setTimer(timer - 1), 1000); return () => clearTimeout(t); }, [timer]);
 
   const done = (m) => {
+    try { sessionStorage.removeItem('sh_signed_out'); } catch (e) { /* ignore */ }
     acceptMe(m);
     if (!m.business && m.partner?.status === 'pending') nav('/account', { replace: true });
     toast(`Welcome${m.user.name ? ', ' + m.user.name.split(' ')[0] : ''}!`, 'ok');
@@ -157,6 +159,16 @@ export default function Login() {
     const response = await startAuthentication({ optionsJSON: options });
     done(await post('/auth/webauthn/login/verify', { challengeId, response }));
   });
+  // in the app, a phone with fingerprint unlock asks for the fingerprint first, as soon as the sign-in screen opens
+  const autoBio = useRef(false);
+  useEffect(() => {
+    if (autoBio.current || !isApp() || !bioState.enrolled || auth.allowBiometric === false || setup) return;
+    let out = false; try { out = sessionStorage.getItem('sh_signed_out') === '1'; } catch (e) { /* ignore */ }
+    if (out) return; // just signed out: no fingerprint pop-up (the button is still there)
+    if (!['login', 'quick', 'pin'].includes(view)) return;
+    autoBio.current = true;
+    fingerprint();
+  }, [bioState.enrolled, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const collectorSignUp = () => run(async () => {
     try {
       done(await post('/auth/customer/register', { name: f.name, phone: f.phone, email, address: '', pin: f.pin }));
@@ -208,7 +220,7 @@ export default function Login() {
         <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
         <p className="ax-hint">Enter your {goal}-digit PIN</p>
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
-          left={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
+          right={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
         <div className="ax-pin-under">
           <button type="button" className="hl" onClick={() => { lsSet('sh_pin6', 'otp'); setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>Forgot PIN? Use Email OTP</button>
           {quick && <KeepSignedIn compact />}
