@@ -155,6 +155,8 @@ class MainActivity : AppCompatActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             mediaPlaybackRequiresUserGesture = true
             setSupportZoom(false)
+            // follow the phone's font size, but only a little: a very large system font made the screens crowded
+            textZoom = (resources.configuration.fontScale * 100).toInt().coerceIn(90, 110)
             userAgentString = "$userAgentString SeetaramApp/${BuildConfig.VERSION_NAME}"
             builtInZoomControls = false
             loadWithOverviewMode = true

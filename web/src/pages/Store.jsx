@@ -528,6 +528,13 @@ export function ShopLogo({ shop, size = 40 }) {
     : <span className="shop-logo letters" style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${hue} 55% 45%)` }} aria-hidden="true">{letters}</span>;
 }
 
+/** The site name next to the logo: "369numis" is written as a gold 369 and spaced NUMIS. */
+function BrandWord({ name }) {
+  const m = /^(\d+)\s*([A-Za-z].*)$/.exec(String(name || '').trim());
+  if (!m) return <span>{name}</span>;
+  return <span className="brand-word" aria-label={name}><b>{m[1]}</b><i>{m[2].toUpperCase()}</i></span>;
+}
+
 /** The WhatsApp mark (official green, any theme). */
 function WhatsAppIcon({ size = 22 }) {
   return (
@@ -590,11 +597,11 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
       <div className="store-top-in">
         <Link to={base} className="store-brand" onClick={() => window.scrollTo(0, 0)}>
           {shop?.logo ? <img src={shop.logo} alt="" /> : <img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" />}
-          <span>{market ? settings?.branding?.appName || '' : shop?.name}</span>
+          <BrandWord name={market ? settings?.branding?.appName || '' : shop?.name} />
         </Link>
         {setQ && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} onChange={(e) => { setQ(e.target.value); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }} placeholder="Search notes, coins, year, serial…" aria-label="Search products" /></div>}
         <nav className="store-nav">
-          {market && !me?.business && <Link to="/partner" className="store-login sell" title="Sell your notes & coins on this site" aria-label="Sell with us"><Handshake size={17} /><span className="sell-long">Sell with us</span><span className="sell-short">Sell</span></Link>}
+          {market && !me?.business && <Link to="/partner" className="store-login sell hide-phone" title="Sell your notes & coins on this site" aria-label="Sell with us"><Handshake size={17} /><span className="sell-long">Sell with us</span><span className="sell-short">Sell</span></Link>}
           {account}
           {wa && <a className="store-wa" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer" title="Chat with us on WhatsApp" aria-label="Chat with us on WhatsApp"><WhatsAppIcon /></a>}
           <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title="Wishlist"><Heart size={20} />{wishCount > 0 && <span className="cart-count">{wishCount}</span>}</Link>

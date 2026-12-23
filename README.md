@@ -8,7 +8,7 @@ Inventory, purchases, sales, khata (customer and vendor balances), expenses and 
 |---|---|---|
 | Server (API, PDFs, emails, backups) | `server/` | Node.js 20+, Express, PostgreSQL |
 | Web app (phone and desktop layout) | `web/` → built into `server/public/` | React 18, Vite |
-| Android app | `android/` → `dist/369numis-3.2.2.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
+| Android app | `android/` → `dist/369numis-3.2.3.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
 | Windows server setup | `install-server.bat`, `deploy/windows/install.ps1` | IIS (URL Rewrite + ARR), win-acme SSL |
 
 ## Install on the Windows server

@@ -1868,3 +1868,24 @@ a.contact-way:hover { border-color: var(--accent); }
 .rb-corner-card svg:first-child { color: var(--primary); }
 .info-tabs { overflow-x: auto; scrollbar-width: none; }
 .info-tabs a { white-space: nowrap; flex: 0 0 auto; }
+/* ---- header: one seller button only on phones (the home page has "Become a seller") ---- */
+@media (max-width: 640px) { .store-login.sell.hide-phone { display: none; } }
+html.in-app .store-login.sell.hide-phone { display: none; }
+/* site name as a word mark: 369 + NUMIS */
+.brand-word { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; overflow: visible !important; }
+.brand-word b { font-weight: 700; font-size: 1.25em; letter-spacing: .5px; }
+.brand-word i { font-style: normal; font-weight: 600; font-size: .78em; letter-spacing: 3px; }
+
+/* ---- inside the Android app: a calmer, cleaner shop ---- */
+html.in-app .store-util, html.in-app .rb-trust, html.in-app .rb-kicker, html.in-app .rb-hero p { display: none; }
+html.in-app .rb-hero h1 { font-size: 21px; margin: 0 0 10px; }
+html.in-app .rb-hero-in { padding: 14px 14px 12px; }
+html.in-app .rb-hero-actions .btn { min-height: 38px; padding: 6px 12px; font-size: 13.5px; }
+html.in-app .store-top-in { padding-top: 8px; padding-bottom: 8px; }
+html.in-app .store-brand img { width: 40px !important; height: 40px !important; }
+html.in-app .cat-icons-title, html.in-app .rb-sec-title { font-size: 16px !important; }
+html.in-app .cat-ico { width: 62px; } html.in-app .cat-ico-pic { width: 50px; height: 50px; } html.in-app .cat-ico-name { font-size: 11px; max-width: 62px; }
+html.in-app .rb-tile { width: 118px; } html.in-app .rb-tile-img { height: 80px; }
+html.in-app .rb-tile-name { font-size: 11.5px; } html.in-app .rb-tile-price { font-size: 12.5px; }
+html.in-app .rb-coll-grid { grid-template-columns: 1fr 1fr; gap: 8px; } html.in-app .rb-coll-pic { width: 42px; height: 42px; } html.in-app .rb-coll-txt b { font-size: 12.5px; }
+html.in-app .rb-rail, html.in-app .rb-coll, html.in-app .rb-fancy, html.in-app .rb-corner { padding-top: 10px; }

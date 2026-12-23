@@ -540,3 +540,8 @@
 :root[data-brand="royalblack"] .p-count { background: rgba(8, 8, 8, .75); color: #E5C477; border: 1px solid #2A2317; }
 :root[data-brand="royalblack"] .p-tag.off { background: #D4AF62; color: #080808; }
 :root[data-brand="royalblack"] .store-util { border-bottom: 1px solid #2A2317; }
+/* Royal Black & Gold word mark: metallic gold 369, ivory-gold spaced NUMIS */
+.store.sk-royalblack .store-brand span.brand-word { font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif !important; font-size: 1em !important; letter-spacing: 0; }
+.store.sk-royalblack .brand-word b { background: linear-gradient(180deg, #F3DDA0 0%, #D4AF62 55%, #9E7A36 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; font-size: 30px; font-weight: 700; line-height: 1; }
+.store.sk-royalblack .brand-word i { color: #F5F0E5; -webkit-text-fill-color: #F5F0E5; font-size: 15px; font-weight: 600; letter-spacing: 4px; font-family: 'Cormorant Garamond', Georgia, serif; }
+@media (max-width: 400px) { .store.sk-royalblack .brand-word b { font-size: 26px; } .store.sk-royalblack .brand-word i { font-size: 13px; letter-spacing: 3px; } }
