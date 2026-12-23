@@ -519,3 +519,8 @@
 :root[data-brand="royalblack"] .getapp-grid > div { border-color: #2A2317; background: #141414; }
 :root[data-brand="royalblack"] .getapp-steps li svg, :root[data-brand="royalblack"] .getapp-grid svg { color: #D4AF62; }
 :root[data-brand="royalblack"] .side-getapp { color: #D4AF62; }
+
+:root[data-brand="royalblack"] .cat-ico-pic { background: radial-gradient(circle at 50% 35%, #222, #101010); border-color: #554321; color: #D4AF62; }
+:root[data-brand="royalblack"] .cat-ico.on .cat-ico-pic, :root[data-brand="royalblack"] .cat-ico:hover .cat-ico-pic { border-color: #D4AF62; box-shadow: 0 0 0 3px rgba(212, 175, 98, .18); }
+:root[data-brand="royalblack"] .cat-ico.on .cat-ico-name, :root[data-brand="royalblack"] .cat-icons-title { color: #D4AF62; }
+:root[data-brand="royalblack"] .cat-ico-name { color: #F0E4C5; }

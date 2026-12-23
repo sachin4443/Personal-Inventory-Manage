@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone } from 'lucide-react';
+, Mail, Smartphone, LayoutGrid, Coins, Banknote, Gem, Medal, Stamp, Globe2, Landmark, Crown, Hash, Layers } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp } from '../store';
@@ -205,7 +205,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
   // the site's own shop (Admin → Home page) answers WhatsApp questions on the home page
   const siteShop = heroShop || shopBy.get(settings?.site?.homeShop) || shops.find((x) => x.whatsapp) || shops[0] || null;
-  const catCards = !wishPage && !heroShop && !q && !cat && cats.length > 1 ? cats.map((c) => {
+  const catCards = !wishPage && !heroShop && !q && cats.length > 0 ? cats.map((c) => {
     const inCat = items.filter((i) => i.category === c);
     const pic = inCat.find((i) => i.photos.length);
     return { name: c, count: inCat.length, pic };
@@ -283,17 +283,24 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
 
       {catCards.length > 0 && (
-        <section className="cat-cards" aria-label="Categories">
-          <div className="cat-cards-in">
-            <h2 className="cat-cards-title">Shop by category</h2>
-            <div className="cat-cards-grid">
-              {catCards.map((c) => (
-                <button key={c.name} className="cat-card" onClick={() => { setCat(c.name); setSub(''); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }}>
-                  <span className="cat-card-img">{c.pic ? <img src={photoUrl(c.pic.shop, c.pic.photos[0])} alt="" loading="lazy" /> : <Package size={30} />}</span>
-                  <span className="cat-card-name">{c.name}</span>
-                  <span className="cat-card-n">{c.count} item{c.count === 1 ? '' : 's'}</span>
-                </button>
-              ))}
+        <section className="cat-icons" aria-label="Shop by category">
+          <div className="cat-icons-in">
+            <h2 className="cat-icons-title">Shop by category</h2>
+            <div className="cat-icons-row">
+              <button className={'cat-ico' + (!cat ? ' on' : '')} onClick={() => { setCat(''); setSub(''); }}>
+                <span className="cat-ico-pic"><LayoutGrid size={22} /></span>
+                <span className="cat-ico-name">All</span>
+              </button>
+              {catCards.map((c) => {
+                const Icon = catIcon(c.name);
+                return (
+                  <button key={c.name} className={'cat-ico' + (cat === c.name ? ' on' : '')} title={`${c.name} (${c.count})`}
+                    onClick={() => { setCat(cat === c.name ? '' : c.name); setSub(''); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                    <span className="cat-ico-pic">{c.pic ? <img src={photoUrl(c.pic.shop, c.pic.photos[0], 160)} alt="" loading="lazy" /> : <Icon size={22} />}</span>
+                    <span className="cat-ico-name">{c.name}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -302,9 +309,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       <div className="store-tools" id="products">
         <div className="store-tools-in">
           <div className="store-search mobile-only"><Search size={18} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes, coins, year, serial…" aria-label="Search products" /></div>
-          <div className="cat-row">
+          {catCards.length === 0 && <div className="cat-row">
             {[''].concat(cats).map((c) => <button key={c || 'all'} className={'cat-chip' + (cat === c ? ' on' : '')} onClick={() => { setCat(c); setSub(''); }}>{c || 'All'}</button>)}
-          </div>
+          </div>}
           {cat && subs.length > 0 && (
             <div className="cat-row sub-row">
               {[''].concat(subs).map((c) => <button key={c || 'all'} className={'cat-chip sm' + (sub === c ? ' on' : '')} onClick={() => setSub(c)}>{c || `All ${cat}`}</button>)}
@@ -415,6 +422,22 @@ export function ShopLogo({ shop, size = 40 }) {
   return shop?.logo && !bad
     ? <img className="shop-logo" src={shop.logo} alt="" width={size} height={size} style={{ width: size, height: size }} onError={() => setBad(true)} />
     : <span className="shop-logo letters" style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${hue} 55% 45%)` }} aria-hidden="true">{letters}</span>;
+}
+
+/** A small icon for a category, from its name (the category's own photo is used when it has one). */
+function catIcon(name) {
+  const n = String(name || '').toLowerCase();
+  if (/coin|paisa|anna|rupee coin|mint/.test(n)) return Coins;
+  if (/note|bank|currency|paper/.test(n)) return Banknote;
+  if (/fancy|serial|number|786|holy/.test(n)) return Hash;
+  if (/stamp|postal|cover/.test(n)) return Stamp;
+  if (/medal|token|badge/.test(n)) return Medal;
+  if (/foreign|world|international|country/.test(n)) return Globe2;
+  if (/british|king|queen|royal|princely|mughal/.test(n)) return Crown;
+  if (/silver|gold|jewel|gem|proof/.test(n)) return Gem;
+  if (/set|lot|bundle|album|collection/.test(n)) return Layers;
+  if (/republic|india|ancient|antique|histor/.test(n)) return Landmark;
+  return Package;
 }
 
 function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCount = 0 }) {
