@@ -70,9 +70,17 @@ Read this first in a new session. Keep it short and current.
   source. Grading guide: text per banknote/coin grade with your own or licensed photos; drafts and any grade with a new
   photo are hidden until approved; the review screen shows the approved guide next to a grade suggestion. The library is
   empty until you add entries (nothing copied from websites). Tests: `test/reference.test.js`, `test/e2e/library.js`.
+- Phase 1 step 9 – download page (/app): the button is a plain button (no link navigation), checks the file first,
+  shows "Download started" or "Download failed – Retry" next to it, ignores taps for 5 s and puts the scroll position
+  back. Shows version, size, release date, "Android 8.0 or newer" and the file's SHA-256 (copyable). The server sends the
+  APK as application/vnd.android.package-archive. In the Android app, an older app version sees "New app version … is
+  ready" with Update / Later. Signing-key backup and publishing steps in docs/ANDROID.md. **Tested in Chromium only**
+  (desktop and an emulated Pixel 7, with a 1.5 s delay, 1 and 5 fast taps): scroll unchanged, one download. Firefox and
+  Safari engines are not installed here, and **the jump you saw has not been reproduced** – still needs your phone model,
+  browser and a screen recording. Tests: `test/apk.test.js`, `test/e2e/download.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 9, download page).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 11, backup restore test).
 
 ## Decisions
 | Date | Decision |

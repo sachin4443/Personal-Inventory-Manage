@@ -53,4 +53,32 @@ cd android
 - `testDebugUnitTest assembleDebug` runs the unit tests and writes `app/build/outputs/apk/debug/app-debug.apk`.
 - `assembleRelease` makes a signed release build. It needs `android/keystore.properties` (storeFile, storePassword, keyAlias, keyPassword). Never commit that file or the keystore.
 
+### Back up the signing key (do this once, today)
+
+Every update must be signed with **the same key**. If the keystore file or its passwords are lost, phones cannot
+install updates over the old app: everyone would have to uninstall (losing their sign-in on that phone) and install a
+new app. There is no way to recover a lost key.
+
+1. Find the keystore file named in `android/keystore.properties` (`storeFile`) and the two passwords in that file.
+2. Copy the keystore file to **two** places that are not this computer, for example an encrypted USB stick kept at
+   home and a password manager or private cloud folder that supports file attachments.
+3. Store the store password, key alias and key password in the password manager (not in the same folder as the file).
+4. Write down where the copies are, and who else (one trusted person) can reach them.
+5. Once a year, check that a copy still opens:
+   ```bash
+   keytool -list -v -keystore /path/to/your.keystore
+   ```
+   It asks for the store password and shows the SHA-256 fingerprint of the key. It must match the fingerprint of the
+   APK on the server (`apksigner verify --print-certs 369numis-x.y.z.apk`).
+
+Never email the keystore, never put it in the project folder, Git, WhatsApp or a shared drive.
+
+### Publishing a new version
+
+1. Raise `versionCode` and `versionName` in `android/app/build.gradle.kts`.
+2. Build the signed release, then copy it to the server as `369numis.apk` (and its name into `369numis-apk.txt`, for
+   example `369numis-3.2.4.apk`) – `install-server.bat` does this when the APK is in `dist/`.
+3. The download page (`/app`) then shows the new version, size, release date, minimum Android and the file's SHA-256.
+   People with an older app see "New app version … is ready" with an Update button.
+
 To use another domain, change `APP_URL` in `gradle.properties` or build with `-PAPP_URL=https://other.domain`.

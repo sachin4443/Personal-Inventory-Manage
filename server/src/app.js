@@ -197,7 +197,7 @@ function createApp(cfg) {
     if (!p) return res.status(404).type('text').send('The Android app has not been uploaded to this server yet.');
     const v = apkInfo(cfg);
     res.setHeader('Cache-Control', 'no-cache');
-    res.download(p, v && v.version ? `369numis-${v.version}.apk` : '369numis.apk');
+    res.download(p, v && v.version ? `369numis-${v.version}.apk` : '369numis.apk', { headers: { 'Content-Type': 'application/vnd.android.package-archive', ...(v && v.sha256 ? { 'X-Checksum-SHA256': v.sha256 } : {}) } });
   });
 
 
@@ -352,7 +352,18 @@ function apkInfo(cfg) {
   try { name = fs.readFileSync(path.join(path.dirname(p), '369numis-apk.txt'), 'utf8').trim() || name; } catch { /* no note: use the file's own name */ }
   const st = fs.statSync(p);
   const m = /(\d+\.\d+\.\d+)/.exec(name);
-  return { available: true, version: m ? m[1] : null, sizeMB: Math.round(st.size / 1048576 * 10) / 10, updatedAt: st.mtime.toISOString(), url: '/download/android' };
+  return { available: true, version: m ? m[1] : null, sizeMB: Math.round(st.size / 1048576 * 10) / 10, bytes: st.size, updatedAt: st.mtime.toISOString(), url: '/download/android',
+    sha256: sha256Of(p, st), minAndroid: 'Android 8.0 or newer' };
+}
+/** SHA-256 of the APK, worked out once per file version (size + date), so the page can show it and people can check the file. */
+const shaCache = new Map();
+function sha256Of(p, st) {
+  const k = `${p}|${st.size}|${st.mtimeMs}`;
+  if (!shaCache.has(k)) {
+    shaCache.clear();
+    shaCache.set(k, require('crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex'));
+  }
+  return shaCache.get(k);
 }
 
 module.exports = { createApp };

@@ -2081,3 +2081,13 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 .grade-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; margin: 6px 0; }
 .grade-photos img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 8px; background: rgba(0,0,0,.04); }
 .grade-hint { margin: 6px 0; }
+
+/* download page + update notice (Phase 1 step 9) */
+.getapp-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.getapp-dl-msg { font-size: 14px; min-height: 1.4em; }
+.getapp-dl-msg.started { color: #1d6a4c; } .getapp-dl-msg.failed { color: #b42318; }
+.getapp-sha { margin-top: 8px; } .getapp-sha code { display: block; overflow-wrap: anywhere; font-size: 12px; margin: 6px 0; }
+.update-notice { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; display: flex; gap: 8px; align-items: center;
+  padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.update-notice span { flex: 1; font-size: 14px; }
+.update-notice .btn { min-height: 44px; }
