@@ -1996,3 +1996,19 @@ html[data-brand="glass"] .sf-phone .icon-btn { color: var(--g-text); }
 html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 :root:not(.zz) .field.has-err .hint.t-red, :root:not(.zz) .field-err { color: var(--err); font-weight: 600; }
 :root:not(.zz) .field.has-err :is(.input, select) { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
+
+/* Phase 3: serial line under the short card title; a calm "Single piece" label (no urgency colour) */
+.p-serial { font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.p-label.one { border-color: currentColor; color: inherit; opacity: .75; }
+.p-tag.one { background: rgba(255, 255, 255, .94); color: #1F2A24; border: 1px solid rgba(0, 0, 0, .08); font-weight: 600; }
+.appbar-x { min-width: 44px; min-height: 44px; }
+/* collection pages: breadcrumb, H1, one line, count (no home hero) */
+.coll-head { padding: 14px 0 4px; }
+.coll-head .rb-sec-in { display: block; }
+.crumbs ol { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; }
+.crumbs li + li::before { content: "›"; margin-right: 4px; opacity: .6; }
+.crumbs a { color: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; align-items: center; min-height: 44px; }
+.crumbs li[aria-current] { display: inline-flex; align-items: center; opacity: .8; }
+.coll-head h1 { margin: 0 0 4px; font-size: clamp(22px, 5.4vw, 32px); line-height: 1.2; }
+.coll-line { margin: 0; opacity: .85; }
+.coll-count { margin: 4px 0 0; font-size: 13px; font-weight: 700; opacity: .8; }

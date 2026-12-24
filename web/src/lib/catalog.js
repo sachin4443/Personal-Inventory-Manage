@@ -358,3 +358,45 @@ export function orderStepsOf({ status = 'new', invoice = null, placed = true } =
     ['Delivered', status === 'delivered', 'Record an unboxing video – needed for any return.']
   ];
 }
+
+/* ---------------- short product titles for cards ---------------- */
+
+const FILLER = new Set(['one', 'two', 'five', 'ten', 'twenty', 'fifty', 'hundred', 'thousand', 'half', 'quarter', 'fancy', 'number', 'serial', 'note', 'notes', 'banknote', 'banknotes', 'coin', 'coins', 'the', 'of', 'and', 'a', 'an', 'issue', 'rs', 're', 'with', 'for', 'in']);
+const GRADE_WORDS = new Set(['unc', 'aunc', 'au', 'xf', 'ef', 'vf', 'f', 'vg', 'g', 'gem', 'proof', 'circulated', 'uncirculated', 'fine', 'xf+', 'vf+', 'au+', 'unc+']);
+const ttlWords = (s) => norm(s).split(' ').filter(Boolean);
+const stem = (w) => w.replace(/(ies)$/, 'y').replace(/(s)$/, '');
+/**
+ * The short card title "Country Denomination · Year · Key feature", from the product's own fields,
+ * and the serial / prefix as a second line, so similar notes can be told apart.
+ * Without a denomination the full name is kept (nothing is guessed). The product page keeps the full name.
+ */
+export function cardTitle(i) {
+  const serial = String(i.serial_no || '').trim();
+  const second = serial ? `Serial ${serial}` : '';
+  const country = String(i.country || '').trim();
+  const denom = String(i.denomination || '').trim();
+  if (!denom) return { title: String(i.name || '').trim(), second, short: false };
+  const head = country && !norm(denom).includes(norm(country)) ? `${country} ${denom}` : denom;
+  const y = yearOf(i);
+  const year = y ? String(y) : String(i.year_series || '').trim().slice(0, 14);
+  const fancy = String(i.fancy_type || '').trim();
+  let feature = fancy && norm(fancy) !== 'none' ? fancy : '';
+  if (!feature) {
+    // what the name says beyond country, denomination, year and grade, e.g. "Gandhi Centenary"
+    const used = new Set([...ttlWords(country), ...ttlWords(denom), ...ttlWords(i.year_series), ...ttlWords(i.grade)].map(stem));
+    const raw = String(i.name || '').split(/[\s,()/|–-]+/).filter(Boolean);
+    const keep = raw.filter((w) => { const n = norm(w); return n && !used.has(stem(n)) && !FILLER.has(n) && !GRADE_WORDS.has(n) && !/^\d{1,4}$/.test(n) && !/^₹/.test(w); });
+    feature = keep.slice(0, 3).join(' ');
+  }
+  return { title: [head, year, feature].filter(Boolean).join(' · '), second, short: true };
+}
+
+/* ---------------- "Get the app" bar ---------------- */
+
+export const APPBAR_SNOOZE_DAYS = 30;
+/** Shown from the second visit on, and not for 30 days after it was closed. */
+export function appBarDue({ visits, closedAt, now }) {
+  if (!(Number(visits) >= 2)) return false;
+  if (closedAt && now - Number(closedAt) < APPBAR_SNOOZE_DAYS * 86400000) return false;
+  return true;
+}

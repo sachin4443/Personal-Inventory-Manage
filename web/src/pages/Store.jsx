@@ -8,7 +8,7 @@ import {
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp, hasLooks } from '../store';
-import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams } from '../lib/catalog';
+import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, cardTitle } from '../lib/catalog';
 import { Spinner, useLoad, useToast } from '../ui';
 import { share, isApp, copyText } from '../native';
 import { AppBar } from './GetApp';
@@ -81,7 +81,7 @@ function WishButton({ i, className = 'p-wish', size = 18, label }) {
 /** Labels on the product page, from the product's own data only. */
 function labelsFor(i) {
   const out = [];
-  if (i.inStock && Number(i.stock) === 1) out.push(['one', 'Only 1 available']);
+  if (i.inStock && Number(i.stock) === 1) out.push(['one', 'Single piece']);
   if (i.inStock && newLabels && isNew(i)) out.push(['new', 'New arrival']);
   return out;
 }
@@ -90,7 +90,7 @@ function badgeFor(i) {
   if (!i.inStock) return ['red', 'Sold out'];
   if (i.off > 0) return ['off', `${i.off}% OFF`];
   if (i.fancy_type) return ['gold', i.fancy_type];
-  if (Number(i.stock) === 1) return ['one', 'Only 1 left'];
+  if (Number(i.stock) === 1) return ['one', 'Single piece'];
   if (newLabels && isNew(i)) return ['new', 'New arrival'];
   return null;
 }
@@ -243,7 +243,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const cats = useMemo(() => (shopSel ? [...new Set(items.filter((i) => i.shop === shopSel).map((i) => i.category).filter(Boolean))].sort() : raw?.categories || []), [items, shopSel, raw]);
   const subs = useMemo(() => (cat ? [...new Set(items.filter((i) => i.category === cat && (!shopSel || i.shop === shopSel)).map((i) => i.subcategory).filter(Boolean))].sort() : []), [items, cat, shopSel]);
   const filtersOn = [shopSel && !focusShop, cat, inStock, price[0] !== '' || price[1] !== ''].filter(Boolean).length + filterCount(nf);
-  const clearAll = () => { setQ(''); setColl(''); setCat(''); setSub(''); setInStock(false); setPrice(['', '']); setNf(noFilters()); if (!focusShop) setShopSel(''); };
+  const clearAll = () => { setQ(''); if (!collection) setColl(''); setCat(''); setSub(''); setInStock(false); setPrice(['', '']); setNf(noFilters()); if (!focusShop) setShopSel(''); };
   const firstList = useRef(true);
   useEffect(() => { if (firstList.current) { firstList.current = false; return; } setShown(PAGE); }, [q, cat, sub, sort, inStock, shopSel, price, coll, nf]);
   // keep the address in step (replace, not a new history step; the search words after a short pause)
@@ -271,7 +271,21 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   newLabels = items.length > 0 && items.filter(isNew).length <= items.length / 3;
   const focus = shopSel ? shopBy.get(shopSel) : null;
   const siteName = settings?.branding?.appName || raw?.name || '';
-  useEffect(() => { if (raw && !productId) document.title = market ? (focus ? `${focus.name} – ${siteName}` : siteName) : raw.shop.name; }, [raw, productId, market, focus, siteName]);
+  const collInfo = coll ? CATALOG_COLLECTIONS.find((c) => c.key === coll) : null;
+  const collTotal = collInfo ? items.filter(collInfo.test).length : 0;
+  useEffect(() => {
+    if (!raw || productId) return undefined;
+    if (collInfo && !focus) {
+      // the same title and description as the server sends for /collection/<slug>
+      document.title = `${collInfo.title} | ${siteName}`;
+      const el = document.querySelector('meta[name="description"]');
+      const before = el ? el.getAttribute('content') : null;
+      if (el) el.setAttribute('content', collInfo.intro.replace(/\{site\}/g, siteName) + (collTotal ? ` ${collTotal} piece${collTotal === 1 ? '' : 's'} now.` : ''));
+      return () => { if (el && before !== null) el.setAttribute('content', before); };
+    }
+    document.title = market ? (focus ? `${focus.name} – ${siteName}` : siteName) : raw.shop.name;
+    return undefined;
+  }, [raw, productId, market, focus, siteName, collInfo, collTotal]);
 
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data) return <div className="boot"><Spinner /></div>;
@@ -283,7 +297,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
   // the site's own shop (Admin → Home page) answers WhatsApp questions on the home page
   const siteShop = heroShop || shopBy.get(settings?.site?.homeShop) || shops.find((x) => x.whatsapp) || shops[0] || null;
-  const catCards = !wishPage && !heroShop && !q && cats.length > 0 ? cats.map((c) => {
+  const catCards = !wishPage && !heroShop && !q && !coll && cats.length > 0 ? cats.map((c) => {
     const inCat = items.filter((i) => i.category === c);
     const pic = inCat.find((i) => i.photos.length);
     return { name: c, count: inCat.length, pic };
@@ -330,7 +344,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
       </section>}
 
-      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && (
+      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && (
         <section className="rb-hero">
           <div className="rb-hero-in">
             <span className="rb-kicker">Rare coins · Banknotes · Collectibles</span>
@@ -364,7 +378,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {offerShops.length > 0 && !wishPage && (
+      {offerShops.length > 0 && !wishPage && !coll && (
         <section className="offer-ribbon" aria-label="Offers">
           <div className="offer-ribbon-in">
             {offerShops.map((x) => (
@@ -410,7 +424,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
             <h2 className="rb-sec-title">Featured collections</h2>
             <div className="rb-coll-grid">
               {collections.map((c) => (
-                <a key={c.k} href={`/collection/${COLL_SLUG[c.k]}`} className="rb-coll-card" onClick={(e) => { e.preventDefault(); setColl(c.k); setCat(''); setSub(''); goProducts(); }}>
+                <a key={c.k} href={`/collection/${COLL_SLUG[c.k]}`} className="rb-coll-card" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); nav(`/collection/${COLL_SLUG[c.k]}`); window.scrollTo(0, 0); }}>
                   <span className="rb-coll-pic">{c.pic ? <img src={photoUrl(c.pic.shop, c.pic.photos[0], 320)} alt="" loading="lazy" /> : <c.Icon size={30} />}</span>
                   <span className="rb-coll-txt"><b>{c.t}</b><small>{c.n} piece{c.n === 1 ? '' : 's'}</small></span>
                 </a>
@@ -420,18 +434,25 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {coll && (
-        <div className="rb-active">
+      {collInfo && (
+        <section className="coll-head" aria-labelledby="coll-h1">
           <div className="rb-sec-in">
-            <span>{COLLECTIONS.find((c) => c[0] === coll)[1]}</span>
-            <button type="button" className="btn small secondary" onClick={() => { setColl(''); if (loc.pathname.startsWith('/collection/')) nav('/', { replace: true }); }}><X size={14} />Show all</button>
+            <nav className="crumbs" aria-label="Breadcrumb">
+              <ol>
+                <li><Link to="/">Home</Link></li>
+                <li aria-current="page">{collInfo.name}</li>
+              </ol>
+            </nav>
+            <h1 id="coll-h1">{collInfo.title}</h1>
+            <p className="coll-line">{collInfo.line}</p>
+            <p className="coll-count">{list.length === collTotal ? `${collTotal} piece${collTotal === 1 ? '' : 's'}` : `${list.length} of ${collTotal} pieces`}</p>
           </div>
-        </div>
+        </section>
       )}
 
       <div className="store-tools" id="products">
         <div className="store-tools-in">
-          {catCards.length === 0 && <div className="cat-row">
+          {catCards.length === 0 && !coll && <div className="cat-row">
             {[''].concat(cats).map((c) => <button key={c || 'all'} className={'cat-chip' + (cat === c ? ' on' : '')} onClick={() => { setCat(c); setSub(''); }}>{c || 'All'}</button>)}
           </div>}
           {cat && subs.length > 0 && (
@@ -809,7 +830,7 @@ function Rail({ title, icon: Icon, list, shopBy, onOpen }) {
           {list.map((i) => (
             <button key={wishKey(i)} type="button" className="rb-tile" onClick={() => onOpen(i)}>
               <span className="rb-tile-img">{i.photos.length ? <img src={photoUrl(i.shop, i.photos[0], 320)} alt="" loading="lazy" /> : <Package size={26} />}</span>
-              <span className="rb-tile-name">{i.name}</span>
+              <span className="rb-tile-name" title={i.name}>{cardTitle(i).title}</span>
               <span className="rb-tile-price">{money(i.price, shopBy.get(i.shop)?.currency)}</span>
             </button>
           ))}
@@ -887,8 +908,10 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
 
 function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
   const toast = useToast();
-  const meta = [i.country, i.denomination, i.year_series, i.grade].filter(Boolean).join(' · ');
-  const short = [i.year_series, i.grade].filter(Boolean).join(' · '); // phone: year and condition
+  // short title "Country Denomination · Year · Key feature" + serial line (the full name stays on the product page)
+  const t = cardTitle(i);
+  const meta = t.short ? [i.grade, i.governor && `Sign. ${i.governor}`].filter(Boolean).join(' · ') : [i.country, i.denomination, i.year_series, i.grade].filter(Boolean).join(' · ');
+  const short = t.short ? String(i.grade || '') : [i.year_series, i.grade].filter(Boolean).join(' · '); // phone: condition (and year when the title has none)
   const badge = badgeFor(i);
   return (
     <article className={'p-card' + (i.inStock ? '' : ' soldout')}>
@@ -906,7 +929,8 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
       <div className="p-body">
         {showShop && <button type="button" className="p-shop" onClick={() => onShop(i.shop)} title={`More from ${shop.name}`}><ShopLogo shop={shop} size={20} /><span>{shop.name}</span></button>}
         {i.category && <span className="p-cat">{i.subcategory ? `${i.category} › ${i.subcategory}` : i.category}</span>}
-        <a className="p-name" href={productHref(i.shop, i.id, i.name)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(i); }}>{i.name}</a>
+        <a className="p-name" href={productHref(i.shop, i.id, i.name)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(i); }} title={t.title !== i.name ? i.name : undefined}>{t.title}</a>
+        {t.second && <span className="p-meta p-serial">{t.second}</span>}
         {meta && <span className="p-meta p-meta-full">{meta}</span>}
         {short && <span className="p-meta p-meta-short">{short}</span>}
         <div className="p-foot">

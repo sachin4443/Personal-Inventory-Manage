@@ -154,3 +154,20 @@ test('order timeline follows the order', () => {
   assert.deepEqual(done({ status: 'delivered', invoice: { due: 0 } }), [true, true, true, true, true, true]);
   assert.deepEqual(cat.orderStepsOf().map((x) => x[0]), ['Order placed', 'Seller confirms', 'Invoice sent', 'You pay', 'Shipped', 'Delivered']);
 });
+
+test('short card titles: Country Denomination · Year · Key feature, serial second line; no guessing', () => {
+  assert.deepEqual(cat.cardTitle({ name: 'India 10 Rupees Gandhi Centenary 1969 UNC', country: 'India', denomination: '10 Rupees', year_series: '1969', grade: 'UNC', serial_no: '12A 345678' }),
+    { title: 'India 10 Rupees · 1969 · Gandhi Centenary', second: 'Serial 12A 345678', short: true });
+  assert.equal(cat.cardTitle({ name: '1943 India One Anna coin', country: 'India', denomination: '1 Anna', year_series: '1943' }).title, 'India 1 Anna · 1943');
+  assert.equal(cat.cardTitle({ name: 'India 500 Rupees fancy', country: 'India', denomination: '500 Rupees', year_series: '2017', fancy_type: '786' }).title, 'India 500 Rupees · 2017 · 786', 'the fancy type is the key feature');
+  assert.deepEqual(cat.cardTitle({ name: 'Old note bundle' }), { title: 'Old note bundle', second: '', short: false }, 'no denomination: the full name');
+  assert.equal(cat.cardTitle({ name: 'India 5 Rupees note', country: 'India', denomination: 'India 5 Rupees' }).title, 'India 5 Rupees', 'country not repeated');
+});
+
+test('app bar: from the second visit, and 30 days after it was closed', () => {
+  const now = Date.now(); const day = 86400000;
+  assert.equal(cat.appBarDue({ visits: 1, closedAt: 0, now }), false, 'first visit: not shown');
+  assert.equal(cat.appBarDue({ visits: 2, closedAt: 0, now }), true);
+  assert.equal(cat.appBarDue({ visits: 5, closedAt: now - 29 * day, now }), false, 'closed 29 days ago');
+  assert.equal(cat.appBarDue({ visits: 5, closedAt: now - 31 * day, now }), true, 'back after 30 days');
+});

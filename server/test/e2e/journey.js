@@ -57,7 +57,7 @@ const CONTRAST = () => {
     await b.get('/api/auth/me');
     await b.put('/api/business', { name: 'Ravi Numismatics' });
     const bNotes = await cat(b, 'Banknotes');
-    await add(b, { name: 'USA 1 Dollar 1957 Silver Certificate', categoryId: bNotes, country: 'USA', denomination: '1 Dollar', yearSeries: '1957', grade: 'VF', salePrice: 900 });
+    await add(b, { name: 'USA 1 Dollar 1957 Silver Certificate', categoryId: bNotes, country: 'USA', denomination: '1 Dollar', yearSeries: '1957', grade: 'VF', salePrice: 900, openingStock: 1 });
     const shops = (await new Client2(srv.base).get('/api/market')).data.shops;
     const slugA = shops.find((s) => s.name === 'Sita Coins').slug;
     const slugB = shops.find((s) => s.name === 'Ravi Numismatics').slug;
@@ -83,9 +83,31 @@ const CONTRAST = () => {
         ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${tag}: no sideways scrolling on the home page`);
         await shot('1-home');
 
+        // 1b. short card titles with the serial line; "Single piece" (no urgency); collection page
+        const card = pg.locator('.store-grid .p-card', { hasText: 'Centenary' }).first();
+        ok((await card.locator('.p-name').innerText()) === 'India 10 Rupees · 1969 · Gandhi Centenary' && (await card.locator('.p-serial').innerText()) === 'Serial 76A 123456', `${tag}: short card title + serial line`);
+        ok((await card.locator('.p-name').getAttribute('title')) === 'India 10 Rupees Gandhi Centenary 1969', `${tag}: full name kept as the tooltip`);
+        const usa = await pg.locator('.store-grid .p-card', { hasText: '1 Dollar' }).first().locator('.one-badge').innerText().catch(() => '');
+        ok(usa === 'Single piece', `${tag}: quantity 1 shows "Single piece" (${usa})`);
+        ok(!(await pg.getByText(/Only 1 left/).count()), `${tag}: no "Only 1 left"`);
+        const fc = pg.locator('.rb-coll-card', { hasText: 'Rare coins' });
+        if (await fc.count()) {
+          await fc.first().click();
+          await pg.waitForURL(/\/collection\/rare-coins$/);
+        } else await pg.goto(srv.base + '/collection/rare-coins', { waitUntil: 'networkidle' });
+        await pg.waitForSelector('.coll-head h1');
+        const served = (/<title>([^<]*)<\/title>/.exec(await (await fetch(srv.base + '/collection/rare-coins')).text()) || [])[1];
+        const ch = await pg.evaluate(() => ({ h1: document.querySelector('.coll-head h1').textContent, crumb: [...document.querySelectorAll('.crumbs li')].map((l) => l.textContent).join(' > '), count: document.querySelector('.coll-count').textContent,
+          hero: !!document.querySelector('.rb-hero, .rb-trust, .cat-icons, .rb-coll, .rb-rail'), title: document.title, desc: document.querySelector('meta[name=description]').content, cards: document.querySelectorAll('.store-grid .p-card').length }));
+        ok(ch.h1 === 'Old & Rare Coins for Collectors' && ch.crumb === 'Home > Rare coins' && ch.count === '2 pieces' && ch.cards === 2 && !ch.hero, `${tag}: collection page: breadcrumb, H1, count, products, no hero (${JSON.stringify(ch)})`);
+        ok(served && ch.title === served.replace(/&amp;/g, '&') && /2 pieces now\./.test(ch.desc), `${tag}: collection title/description match the server (${ch.title} | ${served})`);
+        await shot('1c-collection');
+        await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
+
         // 2. search
         const box = pg.locator('input[type=search]:visible').first();
-        const names = async () => pg.locator('.store-grid .p-card .p-name').allTextContents();
+        // the full product name (cards show a short title; the full name is in its tooltip)
+        const names = async () => pg.locator('.store-grid .p-card .p-name').evaluateAll((els) => els.map((e) => e.title || e.textContent));
         await box.fill('1943 anna'); await pg.waitForTimeout(250);
         let n = await names();
         ok(n[0] && /1943 India One Anna/.test(n[0]), `${tag}: "1943 anna" finds the One Anna first (${n[0]})`);
@@ -142,11 +164,11 @@ const CONTRAST = () => {
         // a shared link opens with the same filters
         const p2 = await ctx.newPage();
         await p2.goto(srv.base + '/?grade=UNC&country=India&y=-1970', { waitUntil: 'networkidle' });
-        const shared = await p2.locator('.store-grid .p-card .p-name').allTextContents();
+        const shared = await p2.locator('.store-grid .p-card .p-name').evaluateAll((els) => els.map((e) => e.title || e.textContent));
         ok(shared.length === 1 && /Centenary/.test(shared[0]) && (await p2.locator('.active-chips .act-chip').count()) === 3, `${tag}: a shared filter link opens filtered (${shared.join('|')})`);
         await p2.close();
         await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
-        await pg.locator('.store-grid .p-card', { hasText: 'One Anna' }).first().locator('.p-name').click();
+        await pg.locator('.store-grid .p-card', { hasText: '1 Anna' }).first().locator('.p-name').click();
         await pg.waitForSelector('.pv-delivery');
         const del = await pg.locator('.pv-delivery').innerText();
         ok(/Delivery & handling ₹80/.test(del) && /free above ₹2,000/.test(del) && /Dispatched in 2 days/.test(del), `${tag}: product page delivery line (${del})`);
@@ -161,7 +183,7 @@ const CONTRAST = () => {
 
         // 5. cart: one seller, then two
         await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
-        await pg.locator('.store-grid .p-card', { hasText: 'One Anna' }).first().locator('.p-add').click();
+        await pg.locator('.store-grid .p-card', { hasText: '1 Anna' }).first().locator('.p-add').click();
         await pg.goto(srv.base + `/shop/${slugA}/cart`, { waitUntil: 'networkidle' });
         const one = await pg.evaluate(() => { const s = document.querySelector('.cart-sum'); const firstInput = document.querySelector('.shop-body input:not([type=search])'); return { text: s && s.innerText, before: !!(s && (!firstInput || (s.compareDocumentPosition(firstInput) & Node.DOCUMENT_POSITION_FOLLOWING))) }; });
         ok(one.text && /Items\s*₹300/.test(one.text) && /Delivery & handling\s*₹80/.test(one.text) && /Total to pay\s*₹380/.test(one.text), `${tag}: one-seller cart totals (${one.text && one.text.replace(/\s+/g, ' ')})`);
