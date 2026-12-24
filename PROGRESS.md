@@ -142,7 +142,7 @@ Read this first in a new session. Keep it short and current.
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 4, the stock movement log. The 8 questions in the plan are still
+2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 4, QR labels. The 8 questions in the plan are still
    open (defaults used meanwhile).
 
 ## Decisions
