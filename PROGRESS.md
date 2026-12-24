@@ -4,8 +4,8 @@ Read this first in a new session. Keep it short and current.
 
 ## Where we are
 - **Brief**: "369numis platform build prompt (revised 24 Dec 2026)" – seven core requirements, phases 0–5 (+4B).
-- **Current phase**: **Phase 1 – core catalog**, plan approved 24 Dec 2026, all 12 steps built (`docs/phase1/plan.md`); the exit checks are still open (see Next).
-- Phase 0 signed off by the owner on 24 Dec 2026.
+- **All phases are built** (owner asked on 24 Dec 2026 to build every remaining phase in one go, without stopping for
+  phase approvals). What is still open is real-world checking: see "Next" and "Waiting on the owner".
 - Branch: `claude/sleepy-cray-ht1ie1`. Live site: 369numis.shop (owner deploys with `install-server.bat`).
 
 ## Done
@@ -169,12 +169,46 @@ Read this first in a new session. Keep it short and current.
   `test/e2e/stocktake.js` (with a stand-in for the app). **Not device-tested**: camera, ML Kit reading, beep,
   vibration, offline sync on a real phone.
 
+- Phase 2 steps 7–9 – alerts (ageing, unlisted, low stock, holds ending; Home + daily summary), provenance PDF (internal
+  and buyer versions), inventory / stock-take / stock-value exports. Tests: `test/alerts.test.js`, `test/provenance.test.js`.
+- Phase 3 – sales documents (migration 040, `routes/documents.js`): quotation, proforma, receipt, credit note (manager;
+  per invoice line, can't exceed what is left, optional restock and refund), cancel, quote/proforma → invoice once;
+  multi-page invoice PDF with repeating header, HSN column, due date, place of supply; "lock issued invoices" option
+  (then fix with a credit note); 4 SAMPLE PDFs in Settings for the accountant; courier + tracking on shipped orders;
+  payment notice to the customer; price history per product. Tests: `test/documents.test.js`.
+  **Accountant has not approved the format yet** (exit check of Phase 3).
+- Phase 3 – smart offers (migration 041, `services/offerplans.js`, `/settings/offers/smart`): suggestions from a market
+  estimate or from ageing, each with reason, source and date; owner approves; max discount / min margin limits (off
+  until the owner sets them) hold everywhere a price is shown; recheck every N days flags offers for review.
+  Tests: `test/smartoffers.test.js`.
+- Phase 4 – leads and CRM (migration 042, `services/crm.js`, `routes/crm.js`, Khata → Leads): the agent finds leads only
+  in the business's own data (wishlists, new stock in a category a customer bought, good customers who stopped buying),
+  each with source, score, reason and a draft; nothing sent without consent and a staff member pressing Send (email
+  sent, WhatsApp opens a wa.me link); pipeline with lost reason, thread, follow-up into Reminders, customer groups;
+  consent tick-box at sign-up and in My orders, consent recorded by staff on a customer page; server-side wishlist with
+  back-in-stock / price-drop alerts (email only with consent). Tests: `test/crm.test.js`.
+- Phase 4 – shop chat (migration 043, `services/chatbot.js`, `routes/chat.js`): rule-based assistant (no AI call)
+  answering products, delivery, payment, invoices, returns and – signed in – the customer's own orders only; never looks
+  up an order number or name typed into the chat; unsure / authenticity / "talk to the team" → enquiry lead +
+  notification; staff reply in Khata → Leads → Shop chat; switch in Settings. Tests: `test/chat.test.js` (agreed
+  questions, privacy, handover). **Question list should be agreed with the owner** (current list in the test).
+- Phase 4B – partner store account (migration 044, `routes/storeAccount.js`, Settings → Store account): rename with
+  history, disable / reactivate, delete (export first, no open orders or balances, ticked consent, hidden at once,
+  14-day cancel, then details removed and access ended, invoices kept); a fresh emailed code per action (wrong, expired,
+  reused refused; resend after 60 s); public `/delete-account` request page → Admin → Deletion requests.
+  Tests: `test/storeaccount.test.js`. **What must be kept and for how long is a lawyer/accountant question.**
+- Phase 5 – market intelligence (migration 045, `routes/intel.js`): product → Market & value (estimate / confirmed sale
+  with source and date, ranges, own sales, similar sales, rarity and demand tags, signals, offer suggestion within
+  limits); branches are places and transfers move pieces between them (missing pieces stay and the owner is told);
+  Reports → Owner dashboard. Tests: `test/intel.test.js`.
+
 ## Next
-1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
-   (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
-   on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 7, alerts. The 8 questions in the plan are still
-   open (defaults used meanwhile).
+1. Real-world checks the code cannot do by itself: labelled AI test set (exit check of Phase 1), restore test on the live
+   server, app 3.4.0 on a real phone (camera, offline drafts, QR scan, sync), a label test print, the accountant's
+   approval of the sample invoices, the chat question list.
+2. Owner settings: offer limits (Smart offers), lock-invoices yes/no, HSN codes on products, state of the business.
+3. Not built (no free service or no data yet): automatic market prices from other websites beyond the existing AI price
+   check, WhatsApp Business API sending, more languages.
 
 ## Decisions
 | Date | Decision |
@@ -183,11 +217,16 @@ Read this first in a new session. Keep it short and current.
 | 24 Dec 2026 | Android stays a WebView app; native screens only for camera/QR scan and offline drafts |
 | 24 Dec 2026 | Offers = core requirement 7; partner store = Phase 4B |
 | 24 Dec 2026 | Working defaults in `docs/phase0/00-overview.md` (model, partners, chatbot on web first, AI cap, test set…) |
+| 24 Dec 2026 | Owner: build all remaining phases in one task, one final report |
+| 24 Dec 2026 | Shop chat is rule-based (predictable, no AI cost, cannot leak data); AI can be added later behind the same checks |
+| 24 Dec 2026 | Offer limits are off until the owner sets them, so live prices don't change on install |
 
 ## Waiting on the owner
-- Labelled test set (200 + 50 items); real-phone tester and deadline; product list + photos to import; licensed catalogs for the
-  reference library; confirm ID prefixes INPB / INBS / INPS; confirm quantity rule for low-value items.
-- Lawyer and accountant answers: `docs/phase0/08-legal-questions.md`.
+- Labelled test set (200 + 50 items); real-phone tester; label sheet brand; product list + photos; licensed catalogs for
+  the reference library; confirm ID prefixes INPB / INBS / INPS; confirm quantity rule for low-value items.
+- Accountant: sample invoices, GST, HSN, lock-invoices. Lawyer: consent wording (marketing, partner deletion), what to
+  keep after deletion and for how long – `docs/phase0/08-legal-questions.md`.
+- Signing key decision for the Android app (docs/ANDROID.md).
 
 ## Known issues
 - Browser journey test (`test/e2e/journey.js`) failed once and passed on the re-run (24 Dec); cause not found yet.

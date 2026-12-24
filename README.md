@@ -89,6 +89,13 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - Set up email (SMTP) and send a test email.
   - Set sign-in rules, and manage users and system info.
   - **Website analytics**: visitors, visits, page views, registrations, shop orders, where visitors came from and the most viewed products.
+- **Growth and partners**
+  - Leads (Khata → Leads): found in your own data, each with a reason and a draft; nothing is sent without consent and a press on Send.
+  - Shop chat: an assistant answers simple questions; the rest comes to your team.
+  - Partners can rename, disable or delete their store (Settings → Store account), each with a code emailed to them.
+- **Market and branches**
+  - Market & value on each product: prices labelled estimate or confirmed sale, with sources.
+  - Transfers between branches, and an owner dashboard under Reports.
 - **User guide**: [docs/369numis-User-Guide.pdf](docs/369numis-User-Guide.pdf) (Hinglish), also under **More → User guide** in the app. Rebuild it with `cd server && node ../docs/guide/build-guide.js`.
 
 ## Development

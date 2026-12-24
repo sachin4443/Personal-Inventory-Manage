@@ -88,8 +88,9 @@ function itemIntelRoutes() {
     const url = v.str(b.sourceUrl, { field: 'Link', max: 500 });
     if (url && !/^https?:\/\//.test(url)) throw bad('The link must start with https://');
     const on = b.observedOn ? v.str(b.observedOn, { max: 10 }) : null;
-    if (on && (!/^\d{4}-\d{2}-\d{2}$/.test(on) || new Date(on) > new Date())) throw bad('Choose a date that is not in the future.');
-    await db.q(`INSERT INTO market_prices(business_id, item_id, kind, amount, source, source_url, observed_on, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9)`,
+    const istToday = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10); // dates are Indian dates
+    if (on && (!/^\d{4}-\d{2}-\d{2}$/.test(on) || on > istToday)) throw bad('Choose a date that is not in the future.');
+    await db.q(`INSERT INTO market_prices(business_id, item_id, kind, amount, source, source_url, observed_on, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::date, (now() AT TIME ZONE 'Asia/Kolkata')::date),$8,$9)`,
       [req.biz.id, id, kind, amount, v.str(b.source, { field: 'Source (where you saw it)', max: 200, required: true }), url, on, v.str(b.note, { max: 500 }), req.user.id]);
     await activity.log(req, 'intel.price', String(id), `${kind} ${amount}`);
     return marketView(req, id);

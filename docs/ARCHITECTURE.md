@@ -1,11 +1,11 @@
 # 369numis – architecture
 
-Current system plus the changes agreed in Phase 0 (24 Dec 2026). "Planned" marks what is not built yet.
+Current system, including every phase of the 24 Dec 2026 brief.
 
 ```
  Android app (WebView + native screens)        Browser (public shop, customers, back office)
-   │  native: camera/QR scan (planned),             │
-   │  offline drafts + sync (planned),              │
+   │  native: camera + QR scan (3.3/3.4),           │
+   │  offline drafts + scans + sync (3.3/3.4),      │
    │  fingerprint, file save/share                  │
    └───────────────── HTTPS ───────────────────────┘
                          │
@@ -16,10 +16,14 @@ Current system plus the changes agreed in Phase 0 (24 Dec 2026). "Planned" marks
    ├─ auth: OTP, password, PIN, passkey/fingerprint, sessions
    ├─ permissions: roles per business, checked on every route
    ├─ services: items, import, files/photos, invoices/PDF, shop/orders, offers, plans, SEO, backups, scheduler
-   ├─ AI gateway: Gemini / OpenAI / Claude switch + fallback
-   │      planned: usage + cost log, monthly cap, versioned prompts, batch runner
-   ├─ planned: reservations, stock-take, documents & tax rules, leads, chat, store changes
-   └─ jobs (scheduler): backups, social posts, planned: AI batches, reservation expiry, price rechecks
+   ├─ AI gateway: Gemini / OpenAI / Claude switch + fallback, usage + cost log, monthly cap, versioned prompts, batch runner
+   ├─ inventory: places + transfers, one-off rule (DB trigger), order holds, QR labels, stock-take, alerts, provenance
+   ├─ sales: documents (quote, proforma, receipt, credit note), invoice lock, smart offers with limits
+   ├─ growth: leads + CRM (routes/crm.js), shop chat (routes/chat.js, services/chatbot.js), wishlist alerts
+   ├─ partner store account: rename / disable / delete with emailed codes (routes/storeAccount.js)
+   ├─ market intelligence: labelled price history, similar sales, owner dashboard (routes/intel.js)
+   └─ jobs (scheduler): backups + monthly restore test, social posts, AI batches, offer rechecks, wishlist alerts,
+      store deletions after the cancel window
                          │
         PostgreSQL (business data)      Files folder (originals, display copies, sized copies, backups)
 ```
