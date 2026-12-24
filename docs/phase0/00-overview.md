@@ -1,6 +1,6 @@
 # 369numis platform – Phase 0 (discovery)
 
-Status: **draft for owner sign-off** · 24 December 2026 · no code changed in this phase.
+Status: **signed off by the owner, 24 Dec 2026** · 24 December 2026 · no code changed in this phase.
 
 Phase 0 turns the revised build brief into an agreed plan before any code is written.
 Phase 0 is finished when the owner signs off these documents (see "Sign-off" below).
