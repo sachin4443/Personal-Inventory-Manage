@@ -18,11 +18,12 @@ const PROMPTS = {
   photo_hd: 'photo-hd-v1',
   price_check: 'price-check-v1',
   item_read: 'item-read-v1',
+  ai_eval: 'item-read-v1',
   test: 'caption-v1'
 };
 const FEATURES = {
   caption: 'Social post text', listing: 'Smart listing (photo)', desc_check: 'Description check',
-  photo_hd: 'Photo HD', price_check: 'Market price check', item_read: 'Product read (review queue)', test: 'Admin test', other: 'Other'
+  photo_hd: 'Photo HD', price_check: 'Market price check', item_read: 'Product read (review queue)', ai_eval: 'AI accuracy test', test: 'Admin test', other: 'Other'
 };
 
 const store = new AsyncLocalStorage();

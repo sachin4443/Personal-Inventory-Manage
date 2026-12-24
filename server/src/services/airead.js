@@ -79,24 +79,12 @@ async function loadItem(c, bizId, itemId, lock) {
   return it;
 }
 
-/** One AI read of one product. Returns { runId, proposals, by }. */
-async function readItem(bizId, itemId, userId, { batchId = null } = {}) {
+/** The AI call itself, shared by the product read and the accuracy evaluation (scripts/ai-eval.js). */
+const PROMPT_VERSION = 'item-read-v1';
+async function aiRead(images, refs) {
   const agent = require('./agent');
-  usage.feature('item_read');
-  await usage.checkBudget();
-  const item = await loadItem(db, bizId, itemId);
-  const photos = await db.many(`SELECT id, path, mime FROM files WHERE business_id = $1 AND owner_type = 'item' AND owner_id = $2 AND kind = 'photo'
-    ORDER BY position, id LIMIT 3`, [bizId, itemId]);
-  if (!photos.length) throw bad('Add a photo of the front (and back) first.');
-  const images = [];
-  for (const p of photos) {
-    try { images.push({ mime: /^image\/(jpeg|png|webp)$/.test(p.mime) ? p.mime : 'image/jpeg', base64: fs.readFileSync(files.abs(p.path)).toString('base64') }); } catch (e) { /* missing file: skip */ }
-  }
-  if (!images.length) throw bad('The photos of this product could not be read.');
   const conf = await agent.aiConfig();
   if (!conf.providers.length) { const e = new Error('Reading products needs an AI key: ask the admin to add one in Admin → AI Agent.'); e.noKey = true; throw e; }
-  const refs = await require('../routes/reference').forItem(bizId, item);
-  const refIds = new Set(refs.map((r) => Number(r.id)));
   const refText = refs.length
     ? 'Reference entries approved by the dealer (use basis "matched" only for a value taken from one of these, with its id in ref):\n'
       + agent.asData(refs.map((r) => `#${r.id} ${r.kind}: ${r.title}; ${[r.country, r.denomination, r.year_from && `${r.year_from}${r.year_to ? '–' + r.year_to : ''}`].filter(Boolean).join(', ')}; ${Object.entries(r.details || {}).map(([k, x]) => `${k}=${x}`).join(', ')}`).join('\n'))
@@ -113,6 +101,25 @@ async function readItem(bizId, itemId, userId, { batchId = null } = {}) {
     if (tried.length && agent.timeLeft() < 20_000) break;
     try { out = await agent.visionCall(p, SYSTEM, prompt, images, SCHEMA); by = p; model = p.usedModel || p.model || ''; break; } catch (e) { tried.push(e.message); }
   }
+  return { out, by, model, tried };
+}
+
+/** One AI read of one product. Returns { runId, proposals, by }. */
+async function readItem(bizId, itemId, userId, { batchId = null } = {}) {
+  usage.feature('item_read');
+  await usage.checkBudget();
+  const item = await loadItem(db, bizId, itemId);
+  const photos = await db.many(`SELECT id, path, mime FROM files WHERE business_id = $1 AND owner_type = 'item' AND owner_id = $2 AND kind = 'photo'
+    ORDER BY position, id LIMIT 3`, [bizId, itemId]);
+  if (!photos.length) throw bad('Add a photo of the front (and back) first.');
+  const images = [];
+  for (const p of photos) {
+    try { images.push({ mime: /^image\/(jpeg|png|webp)$/.test(p.mime) ? p.mime : 'image/jpeg', base64: fs.readFileSync(files.abs(p.path)).toString('base64') }); } catch (e) { /* missing file: skip */ }
+  }
+  if (!images.length) throw bad('The photos of this product could not be read.');
+  const refs = await require('../routes/reference').forItem(bizId, item);
+  const refIds = new Set(refs.map((r) => Number(r.id)));
+  const { out, by, model, tried } = await aiRead(images, refs);
   if (!out) {
     await db.q(`INSERT INTO ai_runs(business_id, item_id, batch_id, status, error, file_ids, created_by, prompt_version) VALUES ($1,$2,$3,'failed',$4,$5,$6,$7)`,
       [bizId, itemId, batchId, tried.join(' · ').slice(0, 1000), photos.map((p) => p.id), userId, 'item-read-v1']);
@@ -237,4 +244,4 @@ async function review(bizId, itemId) {
   };
 }
 
-module.exports = { readItem, decide, acceptHigh, queue, review, summaryDraft, READ_FIELDS, SCHEMA, HIGH };
+module.exports = { aiRead, canonical, PROMPT_VERSION, BASIS, HIGHLIGHTS, readItem, decide, acceptHigh, queue, review, summaryDraft, READ_FIELDS, SCHEMA, HIGH };

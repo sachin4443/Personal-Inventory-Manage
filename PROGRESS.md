@@ -4,7 +4,7 @@ Read this first in a new session. Keep it short and current.
 
 ## Where we are
 - **Brief**: "369numis platform build prompt (revised 24 Dec 2026)" – seven core requirements, phases 0–5 (+4B).
-- **Current phase**: **Phase 1 – core catalog**, plan approved 24 Dec 2026, building step by step (`docs/phase1/plan.md`).
+- **Current phase**: **Phase 1 – core catalog**, plan approved 24 Dec 2026, all 12 steps built (`docs/phase1/plan.md`); the exit checks are still open (see Next).
 - Phase 0 signed off by the owner on 24 Dec 2026.
 - Branch: `claude/sleepy-cray-ht1ie1`. Live site: 369numis.shop (owner deploys with `install-server.bat`).
 
@@ -99,9 +99,19 @@ Read this first in a new session. Keep it short and current.
   airplane-mode scenario have only run in unit tests. The APK is signed with the build machine's debug key (same as
   3.2.3) – see docs/ANDROID.md "Which key signs the app today". The build machine reads already-downloaded libraries
   from a local copy because Maven Central was rate-limiting it (not part of the project).
+- Phase 1 step 12 – AI accuracy report: `node src/cli.js ai-eval <folder>` reads `labels.csv` + photos, sends each item
+  through the same AI read as the review queue (`airead.aiRead`, prompt `item-read-v1`), caches answers per model and
+  prompt (a stopped run continues), logs usage as "AI accuracy test" under the monthly budget, and writes a Markdown
+  report and a per-item CSV: accuracy, coverage, guessing rate, high-confidence calibration, targets from
+  docs/phase0/05, and exit check 1 (needs ≥ 200 items). How-to: docs/AI-EVALUATION.md. Tests:
+  `server/test/aieval.test.js` (matching rules, scoring, CSV, command against a fake AI). **Not yet run on real photos
+  or a real AI model** – waiting for the labelled set; so exit check 1 is still open.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 12, AI accuracy report).
+1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
+   (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
+   on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
+2. After sign-off: Phase 2 plan (inventory: QR stock-take, sold-once rule, ageing and low-stock alerts, provenance PDF).
 
 ## Decisions
 | Date | Decision |
@@ -112,11 +122,12 @@ Read this first in a new session. Keep it short and current.
 | 24 Dec 2026 | Working defaults in `docs/phase0/00-overview.md` (model, partners, chatbot on web first, AI cap, test set…) |
 
 ## Waiting on the owner
-- Phase 1 plan approval; labelled test set (200 + 50 items); real-phone tester and deadline; product list + photos to import; licensed catalogs for the
+- Labelled test set (200 + 50 items); real-phone tester and deadline; product list + photos to import; licensed catalogs for the
   reference library; confirm ID prefixes INPB / INBS / INPS; confirm quantity rule for low-value items.
 - Lawyer and accountant answers: `docs/phase0/08-legal-questions.md`.
 
 ## Known issues
 - Browser journey test (`test/e2e/journey.js`) failed once and passed on the re-run (24 Dec); cause not found yet.
 - Collection page: opening Filters measures 200–216 ms on a 4×-slowed phone (target 200 ms).
+- App 3.3.0 is signed with the build machine's debug key (only copy is there); back it up or move to a release key – docs/ANDROID.md.
 - Download-page scroll jump: not reproduced (Chromium, Pixel 7 emulation, normal + slow network, 3 taps); need the phone model, browser and a screen recording.

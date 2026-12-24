@@ -21,6 +21,37 @@ async function main() {
     await db.close();
     return;
   }
+  if (cmd === 'ai-eval') {
+    // node src/cli.js ai-eval <folder with labels.csv> [--business N] [--limit N] [--min-items 200]
+    const path = require('path'); const fs = require('fs');
+    const ev = require('./services/aieval');
+    const args = process.argv.slice(3);
+    const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : ''; };
+    const dir = path.resolve(arg || '.');
+    db.init(cfg.db);
+    require('./services/agent').init(cfg);
+    const set = ev.loadSet(dir);
+    for (const p of set.problems) console.log('!!  ' + p);
+    if (!set.items.length) throw new Error('No usable rows in labels.csv.');
+    const bizId = Number(opt('--business')) || (await db.one('SELECT id FROM businesses ORDER BY id LIMIT 1') || {}).id || null;
+    const refs = bizId ? await db.many(`SELECT id, kind, title, country, denomination, year_from, year_to, details FROM ref_entries WHERE business_id = $1 AND status = 'approved' ORDER BY id LIMIT 200`, [bizId]) : [];
+    const airead = require('./services/airead');
+    const out = path.join(dir, 'results'); fs.mkdirSync(out, { recursive: true });
+    const conf = await require('./services/agent').aiConfig();
+    const tag = (conf.providers[0] ? conf.providers[0].id + '-' + String(conf.providers[0].model).replace(/[^\w.-]+/g, '_') : 'none') + '-' + airead.PROMPT_VERSION;
+    console.log(`==> ${set.items.length} items, ${refs.length} reference entries, answers cached in results/answers-${tag}.json`);
+    const r = await ev.run(set, { cacheFile: path.join(out, `answers-${tag}.json`), refs, businessId: bizId, limit: Number(opt('--limit')) || 0, log: (x) => console.log('    ' + x) });
+    const labels = set.items.filter((it) => r.items.includes(it));
+    const s = ev.score(labels, r.answers, { minItems: Number(opt('--min-items')) || 200 });
+    const date = new Date().toISOString().slice(0, 10);
+    const name = `report-${date}-${tag}`;
+    fs.writeFileSync(path.join(out, name + '.md'), ev.markdown(s, { setName: path.basename(dir), date, model: r.model, provider: r.provider, promptVersion: airead.PROMPT_VERSION, refs: refs.length }));
+    fs.writeFileSync(path.join(out, name + '.csv'), ev.csv(s));
+    console.log(`${s.exit.pass ? 'OK ' : '!! '} exit check 1: ${s.exit.pass ? 'PASS' : 'FAIL'}${s.exit.failing.length ? ' (' + s.exit.failing.join(', ') + ')' : ''}`);
+    console.log(`OK  report: ${path.join(out, name + '.md')}`);
+    await db.close();
+    return;
+  }
   if (cmd === 'test-smtp') {
     const mailer = require('./services/mailer');
     db.init(cfg.db);
