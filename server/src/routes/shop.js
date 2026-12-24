@@ -49,7 +49,9 @@ async function shopBySlug(slug) {
 }
 const shopLogoFile = (cfg, id) => path.join(cfg.dataDir, 'shoplogos', `${Number(id)}.img`);
 const shopInfo = (b, cfg) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
-  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b) });
+  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: deliveryOf(b) });
+/** The seller's delivery terms for buyers; null fields are not set. */
+const deliveryOf = (b) => ({ charge: b.delivery_charge == null ? null : Number(b.delivery_charge), freeAbove: b.free_delivery_above == null ? null : Number(b.free_delivery_above), time: b.delivery_time || null });
 // price = what the customer pays (after an offer), mrp = the price before it
 const shopItem = (i, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b), inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined, discount_pct: undefined });
 

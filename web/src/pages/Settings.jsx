@@ -229,7 +229,8 @@ export function BusinessPage() {
   useEffect(() => {
     if (b.data) {
       const x = b.data;
-      setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0, shopEnabled: x.shop_enabled !== false, shopSlug: x.shop_slug || '', shopNote: x.shop_note || '', upiId: x.upi_id || '' });
+      setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0, shopEnabled: x.shop_enabled !== false, shopSlug: x.shop_slug || '', shopNote: x.shop_note || '', upiId: x.upi_id || '',
+        deliveryCharge: x.delivery_charge == null ? '' : String(Number(x.delivery_charge)), freeDeliveryAbove: x.free_delivery_above == null ? '' : String(Number(x.free_delivery_above)), deliveryTime: x.delivery_time || '' });
     }
   }, [b.data]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -263,6 +264,13 @@ export function BusinessPage() {
               <Input label="Shop link" value={f.shopSlug} onChange={(e) => setF({ ...f, shopSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} maxLength={40} hint={`${location.origin}/shop/${f.shopSlug}`} />
               <Input label="Message on the shop page" as="textarea" value={f.shopNote} onChange={set('shopNote')} maxLength={500} placeholder="e.g. Free delivery above ₹999. Payment by UPI." />
               <Input label="UPI ID for payments" value={f.upiId} onChange={set('upiId')} maxLength={60} placeholder="name@okbank" hint="Shown to the customer after an order, with a Pay button." />
+              <div className="section-title"><h2>Delivery (shown before ordering)</h2></div>
+              <p className="small t-muted">Buyers see this on every product and in the cart. Leave empty if you prefer to tell the charge on the invoice.</p>
+              <div className="grid two">
+                <Input label="Delivery charge (₹)" type="number" inputMode="decimal" min="0" value={f.deliveryCharge} onChange={set('deliveryCharge')} placeholder="e.g. 80" hint="0 = always free" />
+                <Input label="Free delivery above (₹)" type="number" inputMode="decimal" min="0" value={f.freeDeliveryAbove} onChange={set('freeDeliveryAbove')} placeholder="e.g. 999" hint="Optional" />
+              </div>
+              <Input label="Delivery time" value={f.deliveryTime} onChange={set('deliveryTime')} maxLength={120} placeholder="e.g. Dispatched in 2 days, delivered in 4–7 days" />
               {b.data?.shop_url && (
                 <div className="grid two">
                   <button type="button" className="btn secondary" onClick={async () => { await copyText(b.data.shop_url); }}>Copy shop link</button>

@@ -355,6 +355,32 @@ module.exports = function adminRoutes(cfg) {
   require('./market-admin').mount(r, cfg);
 
   r.get('/analytics', h((req) => require('./analytics').adminAnalytics(req)));
+
+  /* Data check (read only): published products whose country, year, type or grade is missing or doubtful.
+     Collections and filters depend on these fields; nothing is changed or guessed here. ?format=csv to download. */
+  r.get('/data-check', h(async (req, res) => {
+    const cat = require('../lib/catalog');
+    const { items } = await require('../services/seo').catalogue();
+    const rows = [];
+    for (const i of items) {
+      const probs = cat.dataProblems(i);
+      if (probs.length) rows.push({ id: Number(i.id), code: i.code, name: i.name, shop: i.shop, seller: i.seller, country: i.country, year: i.year_series, category: [i.category, i.subcategory].filter(Boolean).join(' / '),
+        grade: i.grade, denomination: i.denomination, problems: probs.map(([field, text]) => ({ field, text })), collections: cat.COLLECTIONS.filter((c) => c.test(i)).map((c) => c.name) });
+    }
+    const counts = {};
+    for (const r0 of rows) for (const p of r0.problems) counts[p.field] = (counts[p.field] || 0) + 1;
+    const collections = cat.COLLECTIONS.map((c) => ({ key: c.key, name: c.name, count: items.filter(c.test).length }));
+    if (req.query.format === 'csv') {
+      const esc = (s) => { const t = String(s == null ? '' : s); return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? '"' + t.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"' : t; };
+      const head = ['Code', 'Name', 'Seller', 'Country', 'Year', 'Category', 'Denomination', 'Grade', 'Problems', 'In collections'];
+      const lines = rows.map((x) => [x.code, x.name, x.seller, x.country, x.year, x.category, x.denomination, x.grade, x.problems.map((p) => p.text).join('; '), x.collections.join('; ')].map(esc).join(','));
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="data-check.csv"');
+      res.end('\ufeff' + [head.join(','), ...lines].join('\r\n'));
+      return undefined;
+    }
+    return { total: items.length, withProblems: rows.length, counts, collections, historicalUntil: cat.HISTORICAL_UNTIL, rows };
+  }));
   r.get('/system', h(async () => {
     const dbv = await db.one(`SELECT version() AS version, pg_database_size(current_database()) AS size, current_database() AS name`);
     const last = await db.one('SELECT name, created_at FROM backups ORDER BY id DESC LIMIT 1');

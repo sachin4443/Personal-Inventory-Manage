@@ -84,6 +84,11 @@ module.exports = function businessRoutes(cfg) {
       o.upi_id = v.str(b.upiId, { field: 'UPI ID', max: 60 });
       if (o.upi_id && !/^[\w.-]{2,}@[\w.-]{2,}$/.test(o.upi_id)) throw bad('Enter a valid UPI ID, like name@okbank.');
     }
+    // delivery shown to buyers before they order (empty = "confirmed on the invoice")
+    const optMoney = (x, field) => (x === '' || x === null ? null : v.num(x, { field, min: 0, max: 1e7 }));
+    if (b.deliveryCharge !== undefined) o.delivery_charge = optMoney(b.deliveryCharge, 'Delivery charge');
+    if (b.freeDeliveryAbove !== undefined) o.free_delivery_above = optMoney(b.freeDeliveryAbove, 'Free delivery above');
+    if (b.deliveryTime !== undefined) o.delivery_time = v.str(b.deliveryTime, { field: 'Delivery time', max: 120 }) || null;
     if (b.shopSlug !== undefined) {
       const slug = v.str(b.shopSlug, { field: 'Shop link', max: 40 }).toLowerCase();
       if (!/^[a-z0-9][a-z0-9-]{3,39}$/.test(slug)) throw bad('Shop link: use 4–40 small letters, numbers or "-".');

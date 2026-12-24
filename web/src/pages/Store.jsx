@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
@@ -7,11 +7,12 @@ import {
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp, hasLooks } from '../store';
+import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches } from '../lib/catalog';
 import { Spinner, useLoad, useToast } from '../ui';
 import { share, isApp, copyText } from '../native';
 import { AppBar } from './GetApp';
 import { LookPicker } from '../components';
-import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed } from './Shop';
+import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './Shop';
 
 /* ======================================================================
    Online storefront: the website's home page and every shop / product link.
@@ -33,17 +34,11 @@ function readRecent() { try { const a = JSON.parse(localStorage.getItem(RECENT_K
 function addRecent(k) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([k, ...readRecent().filter((x) => x !== k)].slice(0, 20))); } catch (e) { /* blocked */ } }
 
 /* Featured collections: built from the products' own details; a collection shows only when it has products. */
-const low = (x) => String(x || '').toLowerCase();
 /** Home page styles with the luxury sections (welcome band, trust row, rails, collections, Collector's Corner). */
 const RB_SKINS = new Set(['royalblack', 'glass']);
-const COLLECTIONS = [
-  ['british', 'British India', Crown, (i) => /british|east india|king|queen|victoria|george|edward/.test(low([i.region, i.category, i.subcategory, i.name].join(' ')))],
-  ['fancy', 'Fancy numbers', Hash, (i) => !!i.fancy_type || /fancy|786|holy/.test(low([i.category, i.subcategory, i.name].join(' ')))],
-  ['coins', 'Rare coins', Coins, (i) => /coin|paisa|anna/.test(low([i.category, i.subcategory].join(' ')))],
-  ['notes', 'Historical banknotes', Banknote, (i) => /note|bank|currency/.test(low([i.category, i.subcategory].join(' ')))],
-  ['foreign', 'Foreign currency', Globe2, (i) => (i.country && !/india/.test(low(i.country))) || /foreign|world/.test(low([i.region, i.category, i.subcategory].join(' ')))],
-  ['proof', 'Proof & UNC sets', Gem, (i) => /proof|set|unc set/.test(low([i.category, i.subcategory, i.name].join(' ')))]
-];
+// the rules live in lib/catalog.js (the server uses the same ones for the collection pages): country, year and type fields only
+const COLL_ICON = { british: Crown, fancy: Hash, coins: Coins, notes: Banknote, foreign: Globe2, proof: Gem };
+const COLLECTIONS = CATALOG_COLLECTIONS.map((c) => [c.key, c.name, COLL_ICON[c.key], c.test, c]);
 
 /* The address of a product: /shop/<shop>/p/<id>-<words from the name> (the server sends old links here with a 301). */
 export const slugWords = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
@@ -172,7 +167,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const all = useAllCarts();
   const d = useLoad(() => (market ? (initial ? Promise.resolve(initial) : get('/market')) : get(`/shop/${slug}`)), [slug, market]);
   const homeSlug = useLoad(() => (market || home ? Promise.resolve({ slug }) : get('/shop')), [slug, home, market]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || ''); // ?q= from the "Page not found" search
   const [coll, setColl] = useState(() => Object.keys(COLL_SLUG).find((k) => COLL_SLUG[k] === collection) || '');
   const [recent] = useState(readRecent);
   const [cat, setCat] = useState('');
@@ -223,16 +218,20 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const cartLink = market ? (cart.carts.length === 1 ? `/shop/${cart.carts[0].slug}/cart` : '/cart') : `/shop/${slug}/cart`;
 
   const [pMin, pMax] = price.map((x) => (x === '' ? null : Number(x)));
+  const shopNameOf = useCallback((i) => (many ? shopBy.get(i.shop)?.name || '' : ''), [many, shopBy]);
+  // filtered by everything except the search words (the "no result" help looks here for close matches)
+  const filtered = useMemo(() => items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
+      && (pMin === null || i.price >= pMin) && (pMax === null || i.price <= pMax)),
+  [items, cat, sub, inStock, shopSel, pMin, pMax, wishPage, wish.list, coll]);
   const list = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    const out = items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
-      && (pMin === null || i.price >= pMin) && (pMax === null || i.price <= pMax)
-      && (!t || [i.name, i.code, i.country, i.denomination, i.year_series, i.grade, i.serial_no, i.fancy_type, i.governor, many ? shopBy.get(i.shop)?.name : ''].join(' ').toLowerCase().includes(t)));
+    // every word, in any order, small typos allowed (not in numbers); best matches first unless a sort is chosen
+    const out = q.trim() ? searchItems(filtered, q, shopNameOf) : [...filtered];
     if (sort === 'low') out.sort((a, b) => a.price - b.price);
     if (sort === 'high') out.sort((a, b) => b.price - a.price);
     if (sort === 'latest') out.sort((a, b) => Number(b.id) - Number(a.id));
     return out;
-  }, [items, q, cat, sub, sort, inStock, shopSel, pMin, pMax, many, shopBy, wishPage, wish.list, coll]);
+  }, [filtered, q, sort, shopNameOf]);
+  const suggestions = useMemo(() => (q.trim() && !list.length ? closeMatches(items, q, shopNameOf) : []), [q, list.length, items, shopNameOf]);
   const cats = useMemo(() => (shopSel ? [...new Set(items.filter((i) => i.shop === shopSel).map((i) => i.category).filter(Boolean))].sort() : raw?.categories || []), [items, shopSel, raw]);
   const subs = useMemo(() => (cat ? [...new Set(items.filter((i) => i.category === cat && (!shopSel || i.shop === shopSel)).map((i) => i.subcategory).filter(Boolean))].sort() : []), [items, cat, shopSel]);
   const filtersOn = [shopSel && !focusShop, cat, inStock, price[0] !== '' || price[1] !== ''].filter(Boolean).length;
@@ -409,7 +408,6 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
       <div className="store-tools" id="products">
         <div className="store-tools-in">
-          <div className="store-search mobile-only"><Search size={18} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notes, coins, year, serial…" aria-label="Search products" /></div>
           {catCards.length === 0 && <div className="cat-row">
             {[''].concat(cats).map((c) => <button key={c || 'all'} className={'cat-chip' + (cat === c ? ' on' : '')} onClick={() => { setCat(c); setSub(''); }}>{c || 'All'}</button>)}
           </div>}
@@ -457,6 +455,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           <div className="store-grid">
             {list.slice(0, shown).map((i) => <ProductCard key={`${i.shop}:${i.id}`} i={i} shop={shopBy.get(i.shop) || {}} showShop={many && !shopSel} cart={cart} onOpen={open} onShop={pickShop} />)}
           </div>
+        ) : q.trim() && !wishPage ? (
+          <NoResults q={q} suggestions={suggestions} cats={cats} wa={siteShop?.whatsapp} shopBy={shopBy} cart={cart} many={many} onOpen={open}
+            onCat={(c) => { setQ(''); setCat(c); setSub(''); }} onClear={clearAll} />
         ) : <div className="store-empty">{wishPage ? <Heart size={40} /> : <Package size={40} />}<p>{wishPage ? 'Your wishlist is empty.' : 'No products found.'}</p>{wishPage && <Link className="btn" to="/">Browse products</Link>}{!!(q || cat || inStock || filtersOn) && <button className="btn secondary" onClick={clearAll}>Show all products</button>}</div>}
         {shown < list.length && <div ref={more} className="center mt"><button className="btn secondary" onClick={() => setShown(shown + PAGE)}>Show more</button></div>}
       </main>
@@ -528,6 +529,36 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       {productId && <ProductView key={`${pShop}:${productId}`} slug={pShop} shop={shopBy.get(pShop) || (market ? null : raw.shop)} id={productId} items={list.some((x) => String(x.id) === String(productId) && x.shop === pShop) ? list : items}
         cart={cart} cartLink={cartLink} market={market}
         onClose={() => (loc.state?.fromStore ? nav(-1) : nav(market && focusShop === '' && !loc.state ? '/' : base, { replace: true }))} />}
+    </div>
+  );
+}
+
+/** A search with no result: close matches, the categories and WhatsApp – never a dead end. */
+function NoResults({ q, suggestions, cats, wa, shopBy, cart, many, onOpen, onCat, onClear }) {
+  return (
+    <div className="no-results" role="status">
+      <div className="store-empty"><Search size={36} /><p>No products match “{q.trim()}”.</p>
+        <p className="small t-muted">Check the spelling, use fewer words, or try the year or the value (for example “1943 anna”).</p>
+        <button className="btn secondary small" onClick={onClear}>Show all products</button>
+      </div>
+      {suggestions.length > 0 && (
+        <section className="nr-block">
+          <h2 className="rb-sec-title">Close matches</h2>
+          <div className="store-grid">{suggestions.map((i) => <ProductCard key={`${i.shop}:${i.id}`} i={i} shop={shopBy.get(i.shop) || {}} showShop={many} cart={cart} onOpen={onOpen} onShop={() => {}} />)}</div>
+        </section>
+      )}
+      {cats.length > 0 && (
+        <section className="nr-block">
+          <h2 className="rb-sec-title">Browse a category</h2>
+          <div className="nr-cats">{cats.slice(0, 12).map((c) => <button key={c} type="button" className="cat-chip" onClick={() => onCat(c)}>{c}</button>)}</div>
+        </section>
+      )}
+      {wa && (
+        <section className="nr-block nr-wa">
+          <p>Looking for a particular note or coin? Ask us – we may have it or can find it.</p>
+          <a className="btn" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste, I am looking for: ${q.trim()}`)}`} target="_blank" rel="noreferrer"><WhatsAppIcon /> Ask on WhatsApp</a>
+        </section>
+      )}
     </div>
   );
 }
@@ -662,8 +693,16 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
   const account = !me?.user ? <Link to="/login" className="store-login" aria-label="Login"><UserRound size={17} /><span>Login</span></Link>
     : me.business ? <Link to="/" className="store-login" aria-label="Dashboard"><LayoutDashboard size={17} /><span>Dashboard</span></Link>
       : <Link to="/account" className="store-login" aria-label="My account"><User size={17} /><span>My account</span></Link>;
+  // the filter bar sticks just under this header: tell it the header's height (it changes with the width and the search row)
+  const head = useRef(null);
+  useEffect(() => {
+    const el = head.current; if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const set = () => document.documentElement.style.setProperty('--store-head', `${Math.round(el.getBoundingClientRect().height)}px`);
+    const ro = new ResizeObserver(set); ro.observe(el); set();
+    return () => ro.disconnect();
+  }, []);
   return (
-    <header className="store-top">
+    <header className="store-top" ref={head}>
       <AppBar />
       <div className="store-util">
         <div className="store-util-in">
@@ -685,6 +724,16 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
           <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} />{count > 0 && <span className="cart-count">{count}</span>}</Link>
         </nav>
       </div>
+      {setQ && (
+        <div className="store-search-m">
+          <div className="store-search"><Search size={18} aria-hidden="true" />
+            <input type="search" enterKeyHint="search" value={q} aria-label="Search products" placeholder="Search notes, coins, year, serial…"
+              onChange={(e) => { setQ(e.target.value); const g = document.getElementById('products'); if (g && g.getBoundingClientRect().top > window.innerHeight * 0.6) g.scrollIntoView({ behavior: 'smooth' }); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); } }} />
+            {q && <button type="button" className="ss-clear" aria-label="Clear search" onClick={() => setQ('')}><X size={16} /></button>}
+          </div>
+        </div>
+      )}
     </header>
   );
 }
@@ -767,7 +816,23 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
     return (
       <div className="pv-backdrop" onClick={onClose}>
         <div className="pv pv-small" onClick={(e) => e.stopPropagation()}>
-          {d.error ? <div className="pad center"><Package size={40} className="t-muted" /><p><b>{d.error.message}</b></p><button className="btn" onClick={onClose}>See all products</button></div> : <Spinner />}
+          {d.error ? (
+            <div className="pad center pv-gone" role="status">
+              <Package size={40} className="t-muted" aria-hidden="true" />
+              <h2>{d.error.status === 404 ? 'This item is no longer available' : 'Could not open this item'}</h2>
+              <p className="small t-muted">{d.error.status === 404 ? 'It may have been sold or removed by the seller.' : d.error.message}</p>
+              {d.error.status !== 404 && <button className="btn secondary" onClick={d.reload}>Try again</button>}
+              {items.some((x) => x.inStock) && <>
+                <h3 className="rb-sec-title">You may also like</h3>
+                <div className="pv-gone-list">{items.filter((x) => x.inStock).slice(0, 6).map((x) => (
+                  <Link key={`${x.shop}:${x.id}`} className="pv-gone-item" to={productHref(x.shop, x.id, x.name)} replace>
+                    <span className="img">{x.photos?.[0] ? <img src={photoUrl(x.shop, x.photos[0], 320)} alt="" loading="lazy" width="160" height="160" /> : <Package size={22} />}</span>
+                    <span className="clamp2">{x.name}</span><b>{money(x.price, shop.currency)}</b>
+                  </Link>))}</div>
+              </>}
+              <button className="btn" onClick={onClose}>See all products</button>
+            </div>
+          ) : <Spinner />}
         </div>
       </div>
     );
@@ -825,6 +890,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
               <Price i={i} cur={shop.currency} big />
               {i.inStock ? <span className="pv-stock in"><Check size={14} /> In stock{i.stock > 1 ? ` · ${i.stock} available` : ''}</span> : <span className="pv-stock out">Sold out</span>}
             </div>
+            <p className="pv-delivery"><Truck size={16} aria-hidden="true" /><span>{deliveryLine(shop.delivery, shop.currency) || 'Delivery charge: confirmed by the seller on the invoice, before you pay.'}</span></p>
             {labelsFor(i).length > 0 && <div className="p-labels pv-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</div>}
             {specs.length > 0 && <dl className="pv-specs">{specs.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
             {i.description && <p className="pv-desc">{i.description}</p>}

@@ -110,7 +110,7 @@ async function tellOwner(bizId, sub, publicUrl) {
 async function marketShops({ ranks, hidden } = {}) {
   const m = await settings.get('market');
   const today = istToday();
-  const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency, b.offer_pct, b.offer_label, b.offer_until,
+  const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.delivery_charge, b.free_delivery_above, b.delivery_time, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency, b.offer_pct, b.offer_label, b.offer_until,
       u.is_admin AS owner_admin,
       EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on >= $1::date) AS has_plan,
       (SELECT count(*)::int FROM items i WHERE i.business_id = b.id AND i.active AND i.in_shop) AS products
@@ -151,6 +151,7 @@ async function marketItems(shops, order, max = 3000) {
 }
 
 const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, platform: !!b.owner_admin, note: b.shop_note, products: b.products, currency: b.currency, offer: offers.shopOffer(b),
-  logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null });
+  logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null,
+  delivery: { charge: b.delivery_charge == null ? null : Number(b.delivery_charge), freeAbove: b.free_delivery_above == null ? null : Number(b.free_delivery_above), time: b.delivery_time || null } });
 
 module.exports = { istToday, addDays, ymd, listPlans, planOut, PLAN_COLS, current, latest, limitFor, checkLimit, statusFor, assign, tellOwner, marketShops, marketItems, shopCard };

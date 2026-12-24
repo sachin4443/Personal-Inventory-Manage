@@ -1909,3 +1909,33 @@ a.rb-coll-card { text-decoration: none; }
 /* Home (dashboard): shimmer in place of numbers while they load */
 .dash-sk { display: inline-block; width: 64px; height: 1em; vertical-align: middle; border-radius: 6px; }
 .dash-sk-cards { margin-top: 16px; } .dash-sk-cards .skeleton { height: 160px; border-radius: 16px; }
+/* search with no result */
+.no-results .nr-block { margin-top: 22px; }
+.no-results .store-empty .small { max-width: 420px; margin: 0 auto 12px; }
+.nr-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+.nr-wa { text-align: center; padding: 16px; border: 1px solid var(--border); border-radius: 14px; }
+.nr-wa p { margin: 0 0 10px; }
+.nr-wa .btn svg { width: 18px; height: 18px; }
+/* cart: items, delivery and total per seller */
+.cart-sum { display: flex; flex-direction: column; gap: 6px; }
+.cart-sum-h { font-weight: 800; margin-bottom: 2px; }
+.cs-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.cs-total { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 2px; font-size: 18px; }
+.pv-delivery { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin: 10px 0 0; color: var(--text); }
+.pv-delivery svg { flex: none; margin-top: 2px; color: var(--g-gold, var(--primary)); }
+.cart-shop-sum { padding: 8px 14px 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.dc-probs { margin: 4px 0; padding-left: 18px; }
+/* page not found */
+.nf-body { text-align: center; padding-top: 32px; padding-bottom: 40px; }
+.nf-body h1 { margin: 10px 0 4px; font-size: 24px; }
+.nf-search { display: flex; align-items: center; gap: 8px; margin: 18px auto 0; max-width: 460px; min-height: 48px; padding: 0 6px 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--muted); }
+.nf-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font-size: 16px; outline: none; padding: 10px 0; }
+.nf-search:focus-within { border-color: var(--primary); }
+.nf-h2 { font-size: 16px; margin: 26px 0 10px; }
+.nf-cats { justify-content: center; }
+.nf-cats .cat-chip { min-height: 40px; display: inline-flex; align-items: center; text-decoration: none; }
+.pv-gone h2 { font-size: 19px; margin: 8px 0 4px; }
+.pv-gone-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 16px; text-align: left; }
+.pv-gone-item { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; font-size: 12.5px; }
+.pv-gone-item .img { aspect-ratio: 1; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.pv-gone-item img { width: 100%; height: 100%; object-fit: contain; }

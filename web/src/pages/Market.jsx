@@ -11,6 +11,7 @@ import { Layout, TopBar } from '../components';
 import { useAllCarts, money, photoUrl } from './Shop';
 import { PartnerSheet } from './Account';
 import { ShopLogo } from './Store';
+import { cartTotals } from '../lib/catalog';
 
 const fmtDate = (d) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -41,7 +42,7 @@ export function AllCartsPage() {
             {cart.carts.length > 1 && <div className="muted-box small mb">Your cart has products from <b>{cart.carts.length} shops</b>. Each shop confirms and sends its own invoice, so place one order per shop.</div>}
             {cart.carts.map((c) => {
               const s = shopBy.get(c.slug) || { slug: c.slug, name: 'Shop', currency: '₹' };
-              const total = c.lines.reduce((x, l) => x + l.qty * l.price, 0);
+              const sums = cartTotals(c.lines, s.delivery);
               return (
                 <section key={c.slug} className="card mb cart-shop">
                   <div className="cart-shop-head"><ShopLogo shop={s} size={36} /><b className="grow">{s.name}</b><span className="small t-muted">{c.lines.length} item{c.lines.length === 1 ? '' : 's'}</span></div>
@@ -56,10 +57,22 @@ export function AllCartsPage() {
                       <button className="icon-btn" onClick={() => cart.remove(c.slug, l.id)} aria-label={`Remove ${l.name}`}><Trash2 size={17} /></button>
                     </div>
                   ))}
-                  <div className="cart-shop-foot"><span>Total <b>{money(total, s.currency)}</b></span><Link className="btn" to={`/shop/${c.slug}/cart`}>Checkout<ChevronRight size={17} /></Link></div>
+                  <div className="cart-shop-sum">
+                    <div className="cs-row"><span>Items</span><span>{money(sums.subtotal, s.currency)}</span></div>
+                    <div className="cs-row"><span>Delivery</span>{sums.delivery == null ? <span className="t-muted small">confirmed on the invoice</span> : <span>{sums.free ? <b className="t-green">Free</b> : money(sums.delivery, s.currency)}</span>}</div>
+                    {s.delivery?.time && <div className="tiny t-muted">{s.delivery.time}</div>}
+                  </div>
+                  <div className="cart-shop-foot"><span>{sums.total == null ? 'Total (without delivery)' : 'Total'} <b>{money(sums.total == null ? sums.subtotal : sums.total, s.currency)}</b></span><Link className="btn" to={`/shop/${c.slug}/cart`}>Checkout<ChevronRight size={17} /></Link></div>
                 </section>
               );
             })}
+            {cart.carts.length > 1 && (() => {
+              const all = cart.carts.map((c) => { const s = shopBy.get(c.slug) || {}; return cartTotals(c.lines, s.delivery); });
+              const unknown = all.some((x) => x.total == null);
+              const sum = all.reduce((a, x) => a + (x.total == null ? x.subtotal : x.total), 0);
+              const cur = (shopBy.get(cart.carts[0].slug) || {}).currency || '₹';
+              return <div className="card pad mb cs-row cs-total" role="status"><b>{unknown ? 'All shops (without some delivery)' : 'All shops together'}</b><b>{money(sum, cur)}</b></div>;
+            })()}
             <Link className="btn ghost block" to="/">Continue shopping</Link>
           </>
         )}

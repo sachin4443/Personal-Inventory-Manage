@@ -15,6 +15,7 @@ import { GetAppPage } from './pages/GetApp';
 import { LearnList, LearnArticle } from './pages/Learn';
 import { gaPage } from './ga';
 import { startUpdateCheck, reloadIfStale } from './update';
+import { NotFound, serverNotFound } from './pages/NotFound';
 
 /* Back-office pages load only when they are opened: shoppers on the home page never download them. */
 function L(load, name = 'default') {
@@ -38,6 +39,7 @@ const ProfilePage = L(sett, 'ProfilePage'); const SecurityPage = L(sett, 'Securi
 const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const AdminBusinesses = L(admin, 'AdminBusinesses'); const AdminAnalytics = L(admin, 'AdminAnalytics'); const AdminPartners = L(admin, 'AdminPartners');
 const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
 const AdminSeo = L(() => import('./pages/Seo'), 'AdminSeo');
+const DataCheck = L(() => import('./pages/DataCheck'), 'DataCheck');
 const OrdersPage = L(orders, 'OrdersPage'); const OrderDetail = L(orders, 'OrderDetail');
 const PublicCatalog = L(() => import('./pages/Public'));
 const PricesPage = L(() => import('./pages/Prices'), 'PricesPage');
@@ -130,6 +132,8 @@ export default function App() {
   const loc = useLocation();
   useAndroidBack();
   useTrack();
+  // an address the server answered with 404 (not a product: a removed product opens the shop with "no longer available")
+  if (serverNotFound && serverNotFound === (loc.pathname.replace(/\/+$/, '') || '/') && !/^\/shop\/[^/]+\/p\//.test(loc.pathname)) return <NotFound />;
   if (loc.pathname === '/agent-connected') return <AgentConnectedPage />;
   if (loc.pathname.startsWith('/approve-post/')) return <Routes><Route path="/approve-post/:token" element={<ApprovePostPage />} /></Routes>;
   if (loc.pathname.startsWith('/p/')) return <Routes><Route path="/p/:token" element={<PublicCatalog />} /></Routes>;
@@ -230,6 +234,7 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin/users" element={<AdminUsers />} />}
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
       {me.user.is_admin && <Route path="/admin/seo" element={<AdminSeo />} />}
+      {me.user.is_admin && <Route path="/admin/data-check" element={<DataCheck />} />}
       {me.user.is_admin && <Route path="/admin/businesses" element={<AdminBusinesses />} />}
       {me.user.is_admin && <Route path="/admin/partners" element={<AdminPartners />} />}
       {me.user.is_admin && <Route path="/admin/market" element={<AdminMarket />} />}

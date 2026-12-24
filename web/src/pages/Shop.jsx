@@ -7,6 +7,7 @@ import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedI
 import { share, saveFile, viewPdf, isApp } from '../native';
 import { PinSheet } from './Settings';
 import { gaEvent } from '../ga';
+import { cartTotals } from '../lib/catalog';
 
 /* ---------------- cart (kept on this phone / browser, per shop) ---------------- */
 const cartKey = (slug) => `sh_cart_${slug}`;
@@ -205,7 +206,8 @@ export function ShopCart() {
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data || !ready) return <Spinner />;
   const { shop } = d.data;
-  const total = cart.cart.reduce((s, l) => s + l.qty * l.price, 0);
+  const sums = cartTotals(cart.cart, shop.delivery);
+  const total = sums.total == null ? sums.subtotal : sums.total; // what the buyer pays before GST (if the seller adds it)
   const soldOut = cart.cart.filter((l) => !(l.stock > 0));
   async function order(details) {
     setBusy(true);
@@ -240,7 +242,7 @@ export function ShopCart() {
                 </div>
               ))}
             </div>
-            <div className="card pad mt flex" style={{ justifyContent: 'space-between' }}><b>Total</b><b style={{ fontSize: 20 }}>{money(total, shop.currency)}</b></div>
+            <CartSummary sums={sums} shop={shop} />
             {soldOut.length > 0 && <div className="danger-box mt small">Please remove the sold out item(s) to continue.</div>}
             <div className="mt">
               {!me?.user ? <GuestCheckout total={total} shop={shop} blocked={soldOut.length > 0} onOrder={order} busy={busy} /> : (
@@ -258,6 +260,33 @@ export function ShopCart() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Delivery terms of a seller in one line, from the seller's own settings; null when none are set. */
+export function deliveryLine(d, cur) {
+  if (!d || (d.charge == null && d.freeAbove == null && !d.time)) return null;
+  const parts = [];
+  if (d.charge != null) parts.push(Number(d.charge) === 0 ? 'Free delivery' : `Delivery ${money(d.charge, cur)}`);
+  if (d.freeAbove != null && Number(d.charge) !== 0) parts.push(`free above ${money(d.freeAbove, cur)}`);
+  if (d.time) parts.push(d.time);
+  return parts.join(' · ');
+}
+
+/** One seller's money before any details are asked: items, delivery and the amount to pay. */
+export function CartSummary({ sums, shop, title }) {
+  const cur = shop.currency;
+  const d = shop.delivery || {};
+  return (
+    <div className="card pad mt cart-sum" aria-label={`Order summary${title ? ' for ' + title : ''}`}>
+      {title && <div className="cart-sum-h">{title}</div>}
+      <div className="cs-row"><span>Items</span><span>{money(sums.subtotal, cur)}</span></div>
+      <div className="cs-row"><span>Delivery</span>{sums.delivery == null ? <span className="t-muted small">confirmed on the invoice</span> : <span>{sums.free ? <b className="t-green">Free</b> : money(sums.delivery, cur)}</span>}</div>
+      {sums.delivery != null && !sums.free && d.freeAbove != null && sums.subtotal < d.freeAbove && <div className="tiny t-muted">Add {money(d.freeAbove - sums.subtotal, cur)} more for free delivery.</div>}
+      {d.time && <div className="tiny t-muted">{d.time}</div>}
+      <div className="cs-row cs-total"><b>{sums.total == null ? 'Total (without delivery)' : 'Total to pay'}</b><b>{money(sums.total == null ? sums.subtotal : sums.total, cur)}</b></div>
+      <div className="tiny t-muted">You pay after {shop.name} confirms and sends the invoice{shop.upi ? ' (UPI accepted)' : ''}. GST, if the seller charges it, is shown on the invoice.</div>
     </div>
   );
 }

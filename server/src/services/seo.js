@@ -17,28 +17,8 @@ const productPath = (shop, id, name) => { const w = slugify(name); return `/shop
 const imagePath = (shop, fileId, name, k) => `/img/${shop}/${fileId}/${slugify(name) || 'photo'}-${k === 0 ? 'front' : k === 1 ? 'back' : 'photo-' + (k + 1)}.jpg`;
 
 const low = (x) => String(x || '').toLowerCase();
-const join = (...a) => low(a.join(' '));
-/** Collections across every seller: the same groups the home page shows (Featured collections). */
-const COLLECTIONS = [
-  { key: 'british', slug: 'british-india', title: 'British India Coins & Banknotes', name: 'British India',
-    intro: 'Coins and banknotes of British India, issued under British rule, listed by sellers on {site}.',
-    test: (i) => /british|east india|king|queen|victoria|george|edward/.test(join(i.region, i.category, i.subcategory, i.name)) },
-  { key: 'fancy', slug: 'fancy-number-notes', title: 'Fancy Number Banknotes (786, Solid, Ladder, Radar)', name: 'Fancy numbers',
-    intro: 'Banknotes with special serial numbers – 786, solid, ladder, radar, repeater and low numbers – listed on {site}.',
-    test: (i) => !!i.fancy_type || /fancy|786|holy/.test(join(i.category, i.subcategory, i.name)) },
-  { key: 'coins', slug: 'rare-coins', title: 'Old & Rare Coins for Collectors', name: 'Rare coins',
-    intro: 'Old and collectible coins – Indian and from around the world – listed by sellers on {site}.',
-    test: (i) => /coin|paisa|anna/.test(join(i.category, i.subcategory)) },
-  { key: 'notes', slug: 'old-banknotes', title: 'Old Banknotes & Currency Notes for Collectors', name: 'Historical banknotes',
-    intro: 'Old and collectible banknotes and currency notes listed by sellers on {site}.',
-    test: (i) => /note|bank|currency/.test(join(i.category, i.subcategory)) },
-  { key: 'foreign', slug: 'foreign-coins-banknotes', title: 'Foreign Coins & Banknotes', name: 'Foreign currency',
-    intro: 'Coins and banknotes from countries around the world, listed by sellers on {site}.',
-    test: (i) => (i.country && !/india/.test(low(i.country))) || /foreign|world/.test(join(i.region, i.category, i.subcategory)) },
-  { key: 'proof', slug: 'proof-and-unc-sets', title: 'Proof Sets & UNC Sets', name: 'Proof & UNC sets',
-    intro: 'Proof sets and uncirculated (UNC) sets listed by sellers on {site}.',
-    test: (i) => /proof|set|unc set/.test(join(i.category, i.subcategory, i.name)) }
-];
+/** Collections across every seller: the same groups and rules the home page uses (lib/catalog.js, from country, year and type). */
+const { COLLECTIONS } = require('../lib/catalog');
 const INFO = {
   '/help': ['Help & FAQ', 'Answers about ordering, invoices, payment, delivery and accounts at {site}.'],
   '/terms': ['Terms, Shipping, Returns & Privacy', 'The terms of use, shipping, return and privacy policy of {site}.'],
@@ -146,7 +126,8 @@ async function pageMeta(p, cfg) {
   const tagline = s.branding.tagline ? `${s.branding.tagline} – ` : '';
   const out = { type: 'website', image: logo, ld: [], robots: 'index,follow' };
   if (!PUBLIC_PREFIX.test(p) || /\/cart\/?$/.test(p)) {
-    return { ...out, title: site, ogTitle: site, description: `${tagline}old coins, banknotes & collectibles`, canonical: base + p, robots: 'noindex,follow' };
+    const known = require('../lib/routes').isAppPath(p);  // an address the app does not have: "Page not found" with a real 404
+    return { ...out, title: known ? site : `Page not found – ${site}`, ogTitle: site, description: `${tagline}old coins, banknotes & collectibles`, canonical: base + p, robots: 'noindex,follow', ...(known ? {} : { status: 404 }) };
   }
   const cat = await catalogue();
   const org = { '@context': 'https://schema.org', '@type': 'Organization', name: site, url: base + '/', logo };

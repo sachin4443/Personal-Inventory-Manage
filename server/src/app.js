@@ -218,7 +218,9 @@ function createApp(cfg) {
     if (!meta) {  // a shop or product that is not listed publicly (e.g. a hidden partner): keep its link preview, but not in search
       const og = await shopMeta(req.path, s, cfg).catch(() => null);
       meta = og ? { title: og.title, ogTitle: og.title, description: og.description, canonical: og.url, image: og.image, type: og.type, robots: 'noindex,follow', ld: [] }
-        : { title: s.branding.appName, ogTitle: s.branding.appName, description: '', canonical: cfg.publicUrl + req.path, robots: 'noindex,follow', ld: [], status: /^\/shop\/[^/]+\/p\//.test(req.path) ? 404 : 200,
+        : { title: s.branding.appName, ogTitle: s.branding.appName, description: '', canonical: cfg.publicUrl + req.path, robots: 'noindex,follow', ld: [],
+          // a deleted product, a closed or unknown shop, or an address the app does not have: a real 404 (the app shows "Page not found")
+          status: /^\/shop\/[^/]+(\/p\/[^/]+)?\/?$/.test(req.path) || !isAppPath(req.path) ? 404 : 200,
           image: `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`, type: 'website' };
     }
     {
@@ -240,7 +242,7 @@ function createApp(cfg) {
     // the public settings ride along with the page, so the app can draw at once instead of waiting for /api/settings/public
     // (type="application/json" is data, not a script: the Content Security Policy is not touched)
     {
-      const boot = JSON.stringify({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg) }).replace(/</g, '\\u003c');
+      const boot = JSON.stringify({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg), ...(res.statusCode === 404 ? { notFound: req.path.replace(/\/+$/, '') || '/' } : {}) }).replace(/</g, '\\u003c');
       html = html.replace('</head>', () => `<script type="application/json" id="sh-settings">${boot}</script></head>`); // a function: a "$" in the settings is not a pattern
     }
     html = html
@@ -269,6 +271,8 @@ function createApp(cfg) {
 }
 
 /** Link-preview tags (WhatsApp, Facebook) for shop and product pages: title, price and the first photo. */
+const { isAppPath } = require('./lib/routes');
+
 async function shopMeta(p, s, cfg) {
   let m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15}))?\/?$/.exec(p);
   if (!m && p === '/' && (await settings.get('market')).enabled !== false && (await settings.get('site')).storefront !== false) {

@@ -22,7 +22,7 @@
   .store-foot .foot-look .look-pick { margin: 0; }
 }
 /* the smallest phones: the word mark fits next to the logo */
-@media (max-width: 359px) {
+@media (max-width: 389px) {
   :root:not(.zz):not(.zy):not(.zx) .store.store .brand-word b { font-size: 21px; }
   :root:not(.zz):not(.zy):not(.zx) .store.store .brand-word i { font-size: 10px; letter-spacing: 1.5px; }
   .store.store .store-brand { gap: 6px; min-width: 0; }
@@ -64,3 +64,18 @@
   .store:has(.cart-float) .to-top { bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .fs-track { transition: none; } }
+
+/* search in the header on phones and small tablets (visible without scrolling); from 860 px the search is in the top bar */
+.store-search-m { display: none; }
+@media (max-width: 859px) {
+  .store .store-search-m { display: block; padding: 0 12px 8px; }
+  .store .store-search-m .store-search { display: flex; align-items: center; gap: 8px; margin: 0; width: 100%; max-width: none; min-height: 44px; padding: 0 6px 0 12px; border-radius: 12px;
+    background: var(--g-glass-2, var(--surface)); border: 1px solid var(--g-line, var(--border)); color: var(--g-muted, var(--muted)); }
+  .store .store-search-m input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--g-ink, var(--text)); font-size: 16px; padding: 10px 0; outline: none; }
+  .store .store-search-m input::placeholder { color: var(--g-muted, var(--muted)); opacity: 1; }
+  .store .store-search-m .store-search:focus-within { border-color: var(--g-gold, var(--primary)); box-shadow: 0 0 0 3px rgba(184, 145, 63, .22); }
+  .store .store-search-m .ss-clear { width: 36px; height: 36px; border: 0; background: none; color: inherit; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+  .store .store-search-m input::-webkit-search-cancel-button { display: none; }
+  /* the filter bar sticks under the taller header */
+  .store .store-tools { top: var(--store-head, 112px); }
+}

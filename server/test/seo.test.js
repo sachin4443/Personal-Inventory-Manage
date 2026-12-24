@@ -15,7 +15,7 @@ test.before(async () => {
   await register(srv, owner, 'seo@example.com', 'Owner', '369numis');
   await owner.put('/api/business', { name: '369numis' });
   const cat = (await owner.post('/api/categories', { name: 'Banknotes' })).data.id;
-  note = (await owner.post('/api/items', { name: '10 Rupees 786786 fancy note', salePrice: 3900, categoryId: cat, country: 'India', yearSeries: '1985', denomination: '10 Rupees', grade: 'UNC', serialNo: '2AB 786786', openingStock: 1, description: 'Signed by the governor. Crisp, no folds.' })).data;
+  note = (await owner.post('/api/items', { name: '10 Rupees 786786 fancy note', salePrice: 3900, categoryId: cat, country: 'India', yearSeries: '1985', denomination: '10 Rupees', grade: 'UNC', serialNo: '2AB 786786', fancyType: '786', openingStock: 1, description: 'Signed by the governor. Crisp, no folds.' })).data;
   coin = (await owner.post('/api/items', { name: 'Half Rupee', salePrice: 800, country: 'British India', yearSeries: '1946', openingStock: 0 })).data;
   const img = await sharp({ create: { width: 400, height: 300, channels: 3, background: { r: 200, g: 150, b: 60 } } }).jpeg().toBuffer();
   for (const side of [1, 2]) { const fd = new FormData(); fd.append('file', new Blob([img], { type: 'image/jpeg' }), side + '.jpg'); fd.append('ownerType', 'item'); fd.append('ownerId', String(note.id)); fd.append('kind', 'photo'); await owner.post('/api/files', fd); }
@@ -41,7 +41,7 @@ test('product page: SEO title, description with the seller, canonical address, P
   assert.equal(prod.image.length, 2);
   assert.match(prod.image[0], /\/img\/[a-z0-9-]+\/\d+\/10-rupees-786786-fancy-note-front\.jpg$/);
   assert.match(prod.image[1], /-back\.jpg$/);
-  assert.deepEqual(prod.additionalProperty.map((x) => x.name), ['Country', 'Denomination', 'Year / series', 'Grade', 'Serial number']);
+  assert.deepEqual(prod.additionalProperty.map((x) => x.name), ['Country', 'Denomination', 'Year / series', 'Grade', 'Serial number', 'Fancy number']);
   assert.equal(crumbs['@type'], 'BreadcrumbList');
   // the descriptive photo address serves the same photo
   const ph = await fetch(prod.image[0].replace('https://369numis.example', srv.base));
