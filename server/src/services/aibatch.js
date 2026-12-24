@@ -12,6 +12,7 @@ let delayMs = 1500; let idleMs = 15000; let timer = null; let busy = false; let 
 function scopeSql(scope) {
   const p = []; const w = [];
   if (scope.categoryId) { p.push(Number(scope.categoryId)); w.push(`(i.category_id = $${p.length + 1} OR i.subcategory_id = $${p.length + 1})`); }
+  if (scope.itemIds) { p.push(scope.itemIds); w.push(`i.id = ANY($${p.length + 1}::bigint[])`); }
   if (scope.notReadDays) { p.push(Number(scope.notReadDays)); w.push(`NOT EXISTS (SELECT 1 FROM ai_runs r WHERE r.item_id = i.id AND r.status = 'done' AND r.created_at > now() - make_interval(days => $${p.length + 1}))`); }
   return { p, w: w.length ? ' AND ' + w.join(' AND ') : '' };
 }
@@ -20,6 +21,7 @@ const NO_PENDING = `NOT EXISTS (SELECT 1 FROM ai_proposals x WHERE x.item_id = i
 
 function cleanScope(s = {}) {
   const out = {};
+  if (Array.isArray(s.itemIds)) out.itemIds = s.itemIds.map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 20000);
   if (s.categoryId) out.categoryId = Number(s.categoryId) || null;
   if (s.notReadDays !== undefined && s.notReadDays !== null && s.notReadDays !== '') {
     const d = Number(s.notReadDays);

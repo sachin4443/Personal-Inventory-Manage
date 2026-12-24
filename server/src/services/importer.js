@@ -38,7 +38,20 @@ const COLUMNS = {
     notes: ['notes', 'note', 'remarks'],
     description: ['description', 'details'],
     unit: ['unit'],
-    active: ['active']
+    active: ['active'],
+    itemType: ['item_type', 'kind'],
+    issuer: ['issuer', 'issuing_authority'],
+    printer: ['printer', 'press', 'printing_press'],
+    prefix: ['prefix', 'serial_prefix'],
+    insetLetter: ['inset_letter', 'inset'],
+    signatoryTitle: ['signatory_title'],
+    ruler: ['ruler', 'authority'],
+    mintMark: ['mint_mark', 'mint'],
+    metal: ['metal', 'composition'],
+    variety: ['variety'],
+    weightG: ['weight_g', 'weight', 'weight_grams'],
+    diameterMm: ['diameter_mm', 'diameter'],
+    summary: ['summary']
   },
   parties: {
     name: ['name', 'party', 'party_name', 'customer', 'customer_name', 'vendor', 'vendor_name'],
@@ -86,7 +99,10 @@ function readTable(kind, buf, filename, parseCsv) {
           if (at >= 0) ix[field] = at;
         }
         if (!REQUIRED[kind].some((f) => ix[f] !== undefined)) continue;
-        return { sheet: t.name, headerRow: hr + 1, ix, rows: t.rows.slice(hr + 1), prefixes: listPrefixes(tables) };
+        const used = new Set(Object.values(ix));
+        const mapping = (t.rows[hr] || []).map((name, n) => ({ column: String(name == null ? '' : name).trim(), field: Object.keys(ix).find((f) => ix[f] === n) || null }))
+          .filter((m) => m.column || m.field);
+        return { sheet: t.name, headerRow: hr + 1, ix, rows: t.rows.slice(hr + 1), prefixes: listPrefixes(tables), mapping, unused: mapping.filter((m, n) => !used.has(n) && m.column).map((m) => m.column) };
       }
     }
   }
@@ -135,9 +151,12 @@ class DryRun extends Error {}
  * Imports rows. mode: 'skip' (existing records stay as they are) or 'update' (existing records are changed).
  * Returns { sheet, total, created, updated, skipped, errors: [{row, message}], warnings: [...], preview: [...] }.
  */
-async function run(kind, req, table, { dryRun, mode }) {
+async function run(kind, req, table, { dryRun, mode, dup = 'skip' }) {
   if (!COLUMNS[kind]) throw bad('Unknown import type.');
-  const out = { kind, sheet: table.sheet, columns: Object.keys(table.ix), total: 0, created: 0, updated: 0, skipped: 0, errors: [], warnings: [], preview: [] };
+  const out = { kind, sheet: table.sheet, columns: Object.keys(table.ix), mapping: table.mapping || [], unused: (table.mapping || []).filter((m) => !m.field).map((m) => m.column),
+    total: 0, created: 0, updated: 0, skipped: 0, duplicates: [], errors: [], warnings: [], preview: [], createdIds: [] };
+  const shared = { dup, seen: new Map() }; // seen: duplicate key → first row of this file
+  const dupCtx = (rowNo) => Object.assign(shared, { rowNo });
   const B = req.biz.id;
   const note = (arr, row, message) => { if (arr.length < 200) arr.push({ row, message }); };
   const show = (row, status, label) => { if (out.preview.length < 100) out.preview.push({ row, status, label }); };
@@ -161,7 +180,11 @@ async function run(kind, req, table, { dryRun, mode }) {
         await c.q('SAVEPOINT row');
         try {
           let res;
-          if (kind === 'items') res = await db.actor.as('import', () => importItem(c, req, g, catId, mode, table.prefixes, (m) => note(out.warnings, rowNo, m)));
+          if (kind === 'items') {
+            res = await db.actor.as('import', () => importItem(c, req, g, catId, mode, table.prefixes, (m) => note(out.warnings, rowNo, m), dupCtx(rowNo)));
+            if (res.dupOf) { out.duplicates.length < 500 && out.duplicates.push({ row: rowNo, label: res.label, with: res.dupOf }); }
+            if (res.id) out.createdIds.push(res.id);
+          }
           else if (kind === 'parties') res = await importParty(c, req, g, mode);
           else res = await importExpense(c, req, g);
           out[res.status]++;
@@ -183,7 +206,22 @@ async function run(kind, req, table, { dryRun, mode }) {
   return out;
 }
 
-async function importItem(c, req, g, catId, mode, prefixes, warn) {
+/** What makes two rows "possibly the same piece". Notes: country, denomination, year/series, prefix, serial (a serial is needed).
+   Coins and others: type, country, denomination, year, mint mark, metal, variety (denomination and year are needed). */
+const squash = (x) => String(x == null ? '' : x).toLowerCase().replace(/[^a-z0-9]+/g, '');
+function dupKey(t) {
+  const type = t.item_type || '';
+  if (type === 'banknote' || (!type && t.serial_no)) return squash(t.serial_no) ? ['n', t.country, t.denomination, t.year_series, t.prefix, t.serial_no].map(squash).join('|') : null;
+  if (!squash(t.denomination) || !squash(t.year_series)) return null;
+  return ['c', type, t.country, t.denomination, t.year_series, t.mint_mark, t.metal, t.variety].map(squash).join('|');
+}
+const SQ = (c) => `regexp_replace(lower(COALESCE(${c}::text, '')), '[^a-z0-9]+', '', 'g')`;
+const DUP_SQL = `CASE WHEN COALESCE(item_type, '') = 'banknote' OR (COALESCE(item_type, '') = '' AND ${SQ('serial_no')} <> '') THEN
+    CASE WHEN ${SQ('serial_no')} = '' THEN NULL ELSE concat_ws('|', 'n', ${['country', 'denomination', 'year_series', 'prefix', 'serial_no'].map(SQ).join(', ')}) END
+  WHEN ${SQ('denomination')} = '' OR ${SQ('year_series')} = '' THEN NULL
+  ELSE concat_ws('|', 'c', ${['item_type', 'country', 'denomination', 'year_series', 'mint_mark', 'metal', 'variety'].map(SQ).join(', ')}) END`;
+
+async function importItem(c, req, g, catId, mode, prefixes, warn, dupCtx = {}) {
   const B = req.biz.id;
   const category = text(g('category'));
   const b = {
@@ -193,7 +231,10 @@ async function importItem(c, req, g, catId, mode, prefixes, warn) {
     governor: text(g('governor')), serialNo: text(g('serialNo')), fancyType: text(g('fancyType')), grade: text(g('grade')),
     costPrice: number(g('costPrice'), 'cost_price'), salePrice: number(g('salePrice'), 'selling_price'), minStock: number(g('minStock'), 'min_stock'),
     location: text(g('location')), imageRef: text(g('imageRef')), notes: text(g('notes')), description: text(g('description')), unit: text(g('unit')) || undefined,
-    active: yes(g('active'))
+    active: yes(g('active')),
+    itemType: text(g('itemType')).toLowerCase() || undefined, issuer: text(g('issuer')), printer: text(g('printer')), prefix: text(g('prefix')),
+    insetLetter: text(g('insetLetter')), signatoryTitle: text(g('signatoryTitle')), ruler: text(g('ruler')), mintMark: text(g('mintMark')),
+    metal: text(g('metal')), variety: text(g('variety')), weightG: number(g('weightG'), 'weight_g'), diameterMm: number(g('diameterMm'), 'diameter_mm'), summary: text(g('summary'))
   };
   const subName = text(g('subcategory'));
   if (subName) { if (!b.categoryId) throw bad('sub_category needs a category.'); b.subcategoryId = await catId(subName, b.categoryId); }
@@ -222,9 +263,23 @@ async function importItem(c, req, g, catId, mode, prefixes, warn) {
     return { status: 'updated', label: b.code };
   }
   if (!b.name && !b.denomination) throw bad('name (or denomination) is empty.');
+  // possible duplicate of a product already in stock, or of an earlier row of this file
+  const type = b.itemType || (category ? String(numis.canon(numis.CATEGORIES, category)).toLowerCase() : '');
+  const k = dupKey({ item_type: ['banknote', 'coin', 'set', 'other'].includes(type) ? type : '', country: b.country, denomination: b.denomination, year_series: b.yearSeries,
+    prefix: b.prefix, serial_no: b.serialNo, mint_mark: b.mintMark, metal: b.metal, variety: b.variety });
+  let dupOf = null;
+  if (k) {
+    if (!dupCtx.stock) dupCtx.stock = new Map((await c.many(`SELECT code, name, ${DUP_SQL} AS k FROM items WHERE business_id = $1 ORDER BY id DESC`, [B])).filter((x) => x.k).map((x) => [x.k, x]));
+    const same = dupCtx.stock.get(k);
+    if (same) dupOf = `${same.code} · ${same.name} (already in stock)`;
+    else if (dupCtx.seen && dupCtx.seen.has(k)) dupOf = `row ${dupCtx.seen.get(k)} of this file`;
+    if (dupCtx.seen && !dupCtx.seen.has(k)) dupCtx.seen.set(k, dupCtx.rowNo);
+  }
+  const label0 = b.name || b.denomination;
+  if (dupOf && dupCtx.dup !== 'import') return { status: 'skipped', label: `${label0} – possible duplicate of ${dupOf}`, dupOf };
   const id = await createItem(c, B, req.user.id, { ...b, openingStock: qty || 0 }, { prefixes });
   const row = await c.one('SELECT code, name FROM items WHERE id = $1', [id]);
-  return { status: 'created', label: `${row.code} · ${row.name}` };
+  return { status: 'created', label: `${row.code} · ${row.name}`, dupOf, id };
 }
 
 async function importParty(c, req, g, mode) {
@@ -257,4 +312,4 @@ async function importExpense(c, req, g) {
   return { status: 'created', label: `${o.date} · ${o.category} · ${o.amount}` };
 }
 
-module.exports = { readTable, run, COLUMNS, key };
+module.exports = { readTable, run, COLUMNS, key, dupKey };

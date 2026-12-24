@@ -54,9 +54,16 @@ Read this first in a new session. Keep it short and current.
   3 times, then the product is marked failed and the scan goes on; products without photos or with suggestions still to
   review are left out. A notification says when it finished. "Clear data → Products" also clears AI reads and scans.
   Tested with a fake AI service only. Tests: `test/aibatch.test.js`, `test/e2e/aiscan.js`.
+- Phase 1 step 7 – import: "Check file" (nothing saved) now also shows which sheet column goes to which field and which
+  columns are not used, and **possible duplicates** – notes: same country, denomination, year/series, prefix and serial
+  (spaces and dashes ignored); coins and others: same type, country, denomination, year, mint mark, metal and variety –
+  against stock already in the app and against earlier rows of the same file. Duplicates are skipped unless "Import them
+  too" is chosen. New columns: item_type, issuer, printer, prefix, inset_letter, signatory_title, ruler, mint_mark, metal,
+  variety, weight_g, diameter_mm, summary. Optional "Then let the AI read new products that have photos" starts a scan of
+  just those products (step 6). Tests: `test/import-dups.test.js`, `test/e2e/importdups.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 7, import that reports bad rows and duplicates).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 8, reference library and grading guide).
 
 ## Decisions
 | Date | Decision |

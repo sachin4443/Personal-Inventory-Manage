@@ -221,8 +221,16 @@ module.exports = function dataRoutes() {
     const table = importer.readTable(kind, buf, filename, parseCsv);
     const dryRun = v.bool(req.query.dryRun || (req.body && req.body.dryRun));
     const mode = v.oneOf(req.query.mode || (req.body && req.body.mode), ['skip', 'update'], { field: 'mode', def: 'skip' });
-    const out = await importer.run(kind, req, table, { dryRun, mode });
-    if (!dryRun) await activity.log(req, `${kind}.import`, filename.slice(0, 100), `${out.created} new, ${out.updated} updated, ${out.skipped} skipped`);
+    const dup = v.oneOf(req.query.dup || (req.body && req.body.dup), ['skip', 'import'], { field: 'dup', def: 'skip' });
+    const out = await importer.run(kind, req, table, { dryRun, mode, dup });
+    if (!dryRun) {
+      await activity.log(req, `${kind}.import`, filename.slice(0, 100), `${out.created} new, ${out.updated} updated, ${out.skipped} skipped${out.duplicates.length ? `, ${out.duplicates.length} possible duplicates` : ''}`);
+      // optional: the AI reads the new products that have photos (they go to the review queue, nothing changes until accepted)
+      if (kind === 'items' && v.bool(req.query.aiCheck || (req.body && req.body.aiCheck)) && out.createdIds.length) {
+        try { out.aiScan = await require('../services/aibatch').create(req.biz.id, req.user.id, { itemIds: out.createdIds }); } catch (e) { out.aiScanError = e.message; }
+      }
+    }
+    delete out.createdIds;
     return out;
   }
   const bodyParsers = [upload.single('file'), express.text({ type: ['text/*', 'application/csv'], limit: '15mb' })];
