@@ -30,6 +30,7 @@ export function Layout({ children }) {
     <div className="shell with-nav">
       <aside className="sidebar">
         <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
+        <div className="side-scroll">
         {nav.filter((n) => n.to !== '/more').map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
         {can('manager', 'agent') && me?.user?.ai && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
         {can('manager', 'agent') && me?.user?.ai && <NavLink to="/prices"><TrendingUp size={19} />Market prices</NavLink>}
@@ -50,6 +51,7 @@ export function Layout({ children }) {
         <S to="/settings/offers"><Percent size={19} />Offers</S>
         {me?.user && !me.user.is_admin && sees('/settings/plan') && <NavLink to="/settings/plan"><Crown size={19} />My plan</NavLink>}
         <NavLink to="/more"><MoreHorizontal size={19} />More</NavLink>
+        </div>
         <SideUser />
       </aside>
       <div className="main">{children}</div>

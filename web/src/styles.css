@@ -2099,3 +2099,12 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 .place-row.muted .title { opacity: .6; }
 .row.is-blocked, .row:disabled { cursor: not-allowed; opacity: .6; }
 .row.is-blocked:hover { background: var(--surface); }
+/* desktop sidebar: only the menu scrolls; the name / app / sign-out block stays at the foot in its own space, so
+   no menu item slides under it (it used to show through in the glass looks and sat on white in the dark ones) */
+@media (min-width: 960px) {
+  .sidebar { overflow: hidden; }
+  .side-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; margin: 0 -10px; padding: 0 10px; }
+  .sidebar > .side-user { position: static; margin-top: 0; background: transparent; padding-bottom: 0; }
+}
+/* "Sign out" stays red but readable on the sidebar's own colour (light text on a dark sidebar → a lighter red) */
+@media (min-width: 960px) { .sidebar .side-signout { color: color-mix(in srgb, var(--red) 55%, var(--b-side-fg, var(--text))); } }

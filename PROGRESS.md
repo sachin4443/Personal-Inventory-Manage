@@ -124,6 +124,9 @@ Read this first in a new session. Keep it short and current.
   Also fixed: the Items "Import / photos" menu crashed (missing icon import from step 1) – new `test/jsx-imports.test.js`
   checks every page for unknown components; `test/e2e/places.js` now opens Places from that menu; `test/e2e/agent.js`
   updated to the silent AI switch.
+  Also fixed: desktop sidebar – only the menu scrolls now; the name / Android app / Sign out block keeps its own space
+  (it used to cover the last menu items in the glass looks, and sat on white in the dark-sidebar looks, where
+  "Android app (APK)" was unreadable – all 204 problems of the all-themes test).
 
 ## Next
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
