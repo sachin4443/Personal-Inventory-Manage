@@ -5,7 +5,7 @@ import { usePlaces, PlaceSelect } from './Places';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History } from 'lucide-react';
+import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -343,6 +343,7 @@ export function ItemForm() {
     const body = { ...f, categoryId: f.categoryId || null, subcategoryId: f.subcategoryId || null, placeId: f.placeId || null, consignorPartyId: f.consignorPartyId || null, acquiredOn: f.acquiredOn || null };
     if (!seesCost(me?.role)) { delete body.acquiredFrom; delete body.consignorPartyId; delete body.consignTerms; }
     if (!isNew) delete body.openingStock;
+    else if (Number(f.openingStock) > 1) body.quantityItem = true; // more than one = counted by quantity
     const r = await run(async () => {
       const item = isNew ? await post('/items', body) : await put('/items/' + id, body);
       for (const [n, p] of photos.entries()) {
@@ -578,7 +579,9 @@ export function ItemDetail() {
               {i.description && <p className="small" style={{ whiteSpace: 'pre-line' }}>{i.description}</p>}
               {details.length > 0 && <dl className="details mt">{details.map(([k, x]) => <React.Fragment key={k}><dt>{k}</dt><dd>{x}</dd></React.Fragment>)}</dl>}
               <div className="grid three mt">
-                <div className={'stat ' + (i.stock <= 0 ? 'red' : i.min_stock > 0 && i.stock <= i.min_stock ? 'orange' : 'blue')} style={{ display: 'block', cursor: 'default' }}><div className="lbl">Stock</div><div className="val">{qty(i.stock)} <span className="small">{i.unit}</span></div></div>
+                <div className={'stat ' + (i.stock <= 0 ? 'red' : i.min_stock > 0 && i.stock <= i.min_stock ? 'orange' : 'blue')} style={{ display: 'block', cursor: 'default' }}><div className="lbl">Stock</div>{i.quantity_item === false
+                  ? <div className="val">{Number(i.stock) > 0 ? 'In stock' : 'Sold'} <span className="small">single piece</span></div>
+                  : <div className="val">{qty(i.stock)} <span className="small">{i.unit}</span></div>}</div>
                 <div className="stat green" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Sale price</div><div className="val">{money(i.sale_price)}</div></div>
                 {seesCost(me?.role) && <div className="stat purple" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Cost price</div><div className="val">{money(i.cost_price)}</div></div>}
               </div>
@@ -595,9 +598,9 @@ export function ItemDetail() {
             </div>
             {can('staff') && (
               <div className="grid three mt">
-                <button className="qa" onClick={() => nav(`/bills/new?type=sale&item=${i.id}`)}><div className="icon-circle c-green"><Tag size={20} /></div>Sell</button>
-                <button className="qa" onClick={() => nav(`/bills/new?type=purchase&item=${i.id}`)}><div className="icon-circle c-orange"><ShoppingCart size={20} /></div>Purchase</button>
-                <button className="qa" onClick={() => setAdjust({ dir: 1, qty: '', reason: '' })}><div className="icon-circle c-blue"><PackagePlus size={20} /></div>Adjust stock</button>
+                {!(i.quantity_item === false && Number(i.stock) <= 0) && <button className="qa" onClick={() => nav(`/bills/new?type=sale&item=${i.id}`)}><div className="icon-circle c-green"><Tag size={20} /></div>Sell</button>}
+                {!(i.quantity_item === false && Number(i.stock) >= 1) && <button className="qa" onClick={() => nav(`/bills/new?type=purchase&item=${i.id}`)}><div className="icon-circle c-orange"><ShoppingCart size={20} /></div>Purchase</button>}
+                <button className="qa" onClick={() => setAdjust(i.quantity_item === false ? { dir: Number(i.stock) > 0 ? -1 : 1, qty: '1', reason: '', one: true } : { dir: 1, qty: '', reason: '' })}><div className="icon-circle c-blue"><PackagePlus size={20} /></div>Adjust stock</button>
                 <button className="qa" onClick={shareWhatsApp} disabled={sharing}><div className="icon-circle c-green">{sharing ? <span className="spin" /> : <Share2 size={20} />}</div>WhatsApp</button>
                 <button className="qa" onClick={async () => { if (!productUrl) return setLink(true); await copyText(productUrl); toast('Product link copied', 'ok'); }}><div className="icon-circle c-purple"><Store size={20} /></div>Copy shop link</button>
                 <button className="qa" onClick={() => nav(`/reminders?new=1&item=${i.id}&title=${encodeURIComponent('Re-order ' + i.name)}`)}><div className="icon-circle c-red"><AlarmClock size={20} /></div>Reminder</button>
@@ -631,11 +634,15 @@ export function ItemDetail() {
             try { const r = await post(`/items/${id}/adjust`, { qty: Number(adjust.qty) * adjust.dir, reason: adjust.reason, date: today() }); it.setData((d) => ({ ...d, ...r })); it.reload(); setAdjust(null); toast('Stock updated', 'ok'); } catch (e) { toast(e, 'err'); }
           }} disabled={!Number(adjust.qty)}>Save</Btn>
         </>}>
+          {adjust.one ? (
+            <p className="small">{adjust.dir < 0 ? 'This single piece is in stock. Take it out of stock, e.g. damaged, lost or gone to an expert.' : 'This single piece is not in stock. Put it back, e.g. found or returned.'} To keep several identical pieces, turn on “Quantity item” in Edit.</p>
+          ) : <>
           <div className="seg mb">
             <button className={adjust.dir > 0 ? 'on' : ''} onClick={() => setAdjust({ ...adjust, dir: 1 })}>+ Add stock</button>
             <button className={adjust.dir < 0 ? 'on' : ''} onClick={() => setAdjust({ ...adjust, dir: -1 })}>− Remove stock</button>
           </div>
           <Input label={`Quantity (${i.unit})`} type="number" inputMode="decimal" min="0" step="any" value={adjust.qty} onChange={(e) => setAdjust({ ...adjust, qty: e.target.value })} autoFocus />
+          </>}
           <Input label="Reason" value={adjust.reason} onChange={(e) => setAdjust({ ...adjust, reason: e.target.value })} placeholder={adjust.dir > 0 ? 'e.g. Found in store, gift' : 'e.g. Damaged, lost, personal use'} />
         </Sheet>
       )}
@@ -737,7 +744,7 @@ function InventoryFields({ f, setF, cost }) {
           {f.consignorPartyId && <Input label="Consignment terms" value={f.consignTerms} onChange={set('consignTerms')} maxLength={500} placeholder="e.g. 15% commission, return after 90 days" />}
         </div>
       )}
-      <Switch label="Quantity item" hint={f.quantityItem ? 'Several identical pieces counted together.' : 'One unique piece (stock is 0 or 1).'} checked={f.quantityItem} onChange={(x) => setF((p) => ({ ...p, quantityItem: x }))} />
+      <Switch label="Quantity item" hint={f.quantityItem ? 'Several identical pieces counted together.' : Number(f.openingStock) > 1 ? 'Turns on by itself: opening stock is more than 1.' : 'One unique piece: stock is 0 or 1, and it can be sold once.'} checked={f.quantityItem} onChange={(x) => setF((p) => ({ ...p, quantityItem: x }))} />
     </>
   );
 }

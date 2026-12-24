@@ -426,13 +426,19 @@ export function ItemPicker({ items, onPick, onClose, allowNew, type }) {
         {allowNew && q.trim() && !items.some((i) => i.name.toLowerCase() === q.trim().toLowerCase()) && (
           <button className="row" onClick={() => onPick({ newName: q.trim() })}><div className="icon-circle c-green"><Plus size={20} /></div><div className="grow"><div className="title">Add “{q.trim()}”</div><div className="sub">New item, created with this purchase</div></div></button>
         )}
-        {list.map((i) => (
-          <button key={i.id} className="row" onClick={() => onPick(i)}>
-            <div className="thumb" style={{ width: 42, height: 42 }}>{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" /> : <Package size={20} />}</div>
-            <div className="grow"><div className="title">{i.name}</div><div className="sub">{i.code} · Stock {qty(i.stock)} {i.unit}</div></div>
-            <div className="end small bold">{money(type === 'purchase' ? i.cost_price : i.sale_price)}</div>
-          </button>
-        ))}
+        {list.map((i) => {
+          // a one-off piece: sold once (no sale at 0), and only one copy (no purchase at 1)
+          const one = i.quantity_item === false;
+          const blocked = one && (type === 'purchase' ? Number(i.stock) >= 1 : Number(i.stock) <= 0);
+          return (
+            <button key={i.id} className={'row' + (blocked ? ' is-blocked' : '')} disabled={blocked} onClick={() => onPick(i)}>
+              <div className="thumb" style={{ width: 42, height: 42 }}>{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" /> : <Package size={20} />}</div>
+              <div className="grow"><div className="title">{i.name}</div>
+                <div className="sub">{i.code} · {blocked ? (type === 'purchase' ? 'One-off piece, already in stock' : 'Sold – a one-off piece is sold once') : one ? (Number(i.stock) > 0 ? 'Single piece' : 'Not in stock') : `Stock ${qty(i.stock)} ${i.unit}`}</div></div>
+              {blocked ? <span className="pill">{type === 'purchase' ? 'In stock' : 'Sold'}</span> : <div className="end small bold">{money(type === 'purchase' ? i.cost_price : i.sale_price)}</div>}
+            </button>
+          );
+        })}
         {!list.length && !allowNew && <div className="empty small">No items found</div>}
       </div>
     </Sheet>

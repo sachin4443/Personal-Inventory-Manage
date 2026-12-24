@@ -197,6 +197,8 @@ async function createItem(c, bizId, userId, b, opts = {}) {
   await itemids.assertUsable(c, bizId, code);
   const opening = v.round3(v.num(b.openingStock, { field: 'Opening stock', min: 0 }));
   if (opts.clientKey) o.client_key = opts.clientKey;
+  // opening with more than one (or a part) means it is counted by quantity
+  if (o.quantity_item === undefined && (opening > 1 || opening !== Math.trunc(opening))) o.quantity_item = true;
   const extra = [...CATALOG_COLS.filter((k) => o[k] !== undefined), ...(opts.clientKey ? ['client_key'] : [])];
   const item = await c.one(`INSERT INTO items(business_id, code, name, category_id, unit, description, cost_price, sale_price, stock, min_stock, location, notes,
       active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id, discount_pct${extra.map((k) => ', ' + k).join('')})

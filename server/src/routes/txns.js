@@ -4,7 +4,7 @@ const express = require('express');
 const db = require('../db');
 const v = require('../lib/validate');
 const { h } = require('../lib/http');
-const { bad, notFound } = require('../lib/errors');
+const { AppError, bad, notFound } = require('../lib/errors');
 const { requireBiz } = require('../middleware');
 const activity = require('../services/activity');
 const files = require('../services/files');
@@ -42,7 +42,7 @@ async function resolveLines(c, req, type, rawLines) {
       const name = v.str(l.itemName, { field: `Line ${i + 1} item`, max: 150, required: true });
       const found = await c.one('SELECT id FROM items WHERE business_id = $1 AND lower(name) = lower($2) ORDER BY id LIMIT 1', [req.biz.id, name]);
       if (found) itemId = found.id;
-      else if (type === 'purchase') itemId = await createItem(c, req.biz.id, req.user.id, { name, costPrice: rate, salePrice: l.salePrice || 0, unit: l.unit });
+      else if (type === 'purchase') itemId = await createItem(c, req.biz.id, req.user.id, { name, costPrice: rate, salePrice: l.salePrice || 0, unit: l.unit, quantityItem: qty > 1 || qty !== Math.trunc(qty) });
       else throw bad(`"${name}" is not in your items. Add it first.`);
     }
     const item = await c.one('SELECT id, name, cost_price, stock, unit FROM items WHERE business_id = $1 AND id = $2 FOR UPDATE', [req.biz.id, itemId]);
@@ -58,8 +58,12 @@ async function applyStock(c, bizId, type, lines, sign, opts = {}) {
   for (const [itemId, qty] of per) {
     const delta = (type === 'purchase' ? 1 : -1) * sign * qty;
     if (delta < 0 && !opts.allowNegative) {
-      const it = await c.one('SELECT name, stock, unit FROM items WHERE id = $1 FOR UPDATE', [itemId]);
-      if (it && Number(it.stock) + delta < -0.0005) throw bad(`Not enough stock of "${it.name}": only ${Number(it.stock)} ${it.unit} left.`, { code: 'STOCK', itemId });
+      const it = await c.one('SELECT name, code, stock, unit, quantity_item FROM items WHERE id = $1 FOR UPDATE', [itemId]);
+      if (it && Number(it.stock) + delta < -0.0005) {
+        // a one-off piece is never sold twice, so there is no "save anyway" for it
+        if (!it.quantity_item) throw new AppError(409, 'SOLD', Number(it.stock) > 0 ? `"${it.name}" (${it.code}) is a single piece – it can be sold once.` : `"${it.name}" (${it.code}) is already sold – a one-off piece cannot be sold twice.`, { code: 'SOLD', itemId });
+        throw bad(`Not enough stock of "${it.name}": only ${Number(it.stock)} ${it.unit} left.`, { code: 'STOCK', itemId });
+      }
     }
     await c.q('UPDATE items SET stock = stock + $2, updated_at = now() WHERE id = $1 AND business_id = $3', [itemId, v.round3(delta), bizId]);
   }

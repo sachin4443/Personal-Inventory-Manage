@@ -2097,3 +2097,5 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 .place-row { display: flex; align-items: center; gap: 8px; }
 .place-row .link-row { flex: 1; min-width: 0; background: none; border: 0; padding: 4px 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .place-row.muted .title { opacity: .6; }
+.row.is-blocked, .row:disabled { cursor: not-allowed; opacity: .6; }
+.row.is-blocked:hover { background: var(--surface); }

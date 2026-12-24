@@ -17,7 +17,10 @@ const SHOTS = process.env.SHOTS || '';
     await ctx.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
     try {
-      await pg.goto(`${srv.base}/items/places`, { waitUntil: 'networkidle' });
+      await pg.goto(`${srv.base}/items`, { waitUntil: 'networkidle' });
+      await pg.getByRole('button', { name: 'Import / photos' }).click();
+      await pg.getByRole('button', { name: /^Places/ }).click();
+      await pg.waitForURL(/\/items\/places$/);
       await pg.getByRole('button', { name: 'New place' }).click();
       await pg.getByLabel('Name').fill('Vault A'); await pg.getByRole('button', { name: 'Save' }).click();
       await pg.getByText('Vault A', { exact: true }).waitFor();

@@ -114,11 +114,22 @@ Read this first in a new session. Keep it short and current.
   in Excel export, places in backups (parents first). Supplier/consignor hidden from Scanner like cost. Tests:
   `test/places.test.js`, `test/e2e/places.js`. The "quantity item" switch is stored but not enforced until step 2.
 
+- Phase 2 step 2 – sold once, never twice: a database rule (migration 035, trigger `items_one_off`) keeps a one-off
+  piece (not a "quantity item") at stock 0 or 1 whatever changes it (bills, shop invoices, adjustments, import), and two
+  sales at the same moment cannot both win (row lock; the second gets "already sold"). No "Save anyway" for one-offs;
+  quantity items keep the old behaviour. Products with stock above 1 (or a part) were marked quantity items; opening
+  stock, a purchase quick-add or an import count above 1 marks it too. Bill picker greys out sold pieces, qty fixed at
+  1; product page "Sold · single piece"; Adjust stock = one piece in or out. Tests: `test/one-off.test.js` (incl. 5
+  parallel sales), `test/e2e/oneoff.js`.
+  Also fixed: the Items "Import / photos" menu crashed (missing icon import from step 1) – new `test/jsx-imports.test.js`
+  checks every page for unknown components; `test/e2e/places.js` now opens Places from that menu; `test/e2e/agent.js`
+  updated to the silent AI switch.
+
 ## Next
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 steps 2–9 (`docs/phase2/plan.md`); next: step 2, sold once never twice. The 8 questions in the plan are still
+2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 3, order holds. The 8 questions in the plan are still
    open (defaults used meanwhile).
 
 ## Decisions

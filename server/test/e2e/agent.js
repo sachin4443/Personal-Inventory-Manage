@@ -167,7 +167,8 @@ async function productPhoto(browser, label, hue) {
   await pp.goto(srv.base + '/agent/new?auto=1');
   await pp.waitForFunction(() => document.querySelector('textarea')?.value.startsWith('Freedom year'), null, { timeout: 15000 }).catch(async (e) => { await pp.screenshot({ path: path.join(OUT, 'agent-debug.png') }); console.log(await pp.evaluate(() => document.body.innerText.slice(0, 600))); throw e; });
   await pp.waitForTimeout(500);
-  if (!(await pp.locator('text=Claude: credit').count())) errors.push('no warning that Claude had no credit');
+  // switching from Claude (no credit) to Gemini is silent: the owner asked not to see which AI wrote it
+  if (await pp.getByText(/no credit|credit \/ free limit/).count()) errors.push('a warning showed although another AI wrote the caption');
   await pp.screenshot({ path: path.join(OUT, 'agent-10-phone-editor.png') });
   await pp.goto(srv.base + '/agent');
   await pp.waitForSelector('.agent-hero');

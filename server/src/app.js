@@ -274,6 +274,7 @@ function createApp(cfg) {
     else if (err && err.code === 'LIMIT_FILE_SIZE') { status = 400; code = 'VALIDATION'; message = 'The file is too large (max 15 MB).'; }
     else if (err && err.type === 'entity.parse.failed') { status = 400; code = 'VALIDATION'; message = 'Bad request.'; }
     else if (err && err.type === 'entity.too.large') { status = 413; code = 'VALIDATION'; message = 'The request is too large.'; }
+    else if (err && /^SH00[123]$/.test(err.code)) { status = 409; code = err.code === 'SH001' ? 'SOLD' : err.code === 'SH002' ? 'ONE_OFF' : 'QUANTITY_ITEM'; message = err.message; extra = { itemId: Number(err.detail) || null }; }
     else if (err && err.code === '23505') { status = 409; code = 'CONFLICT'; message = 'This record already exists.'; }
     else if (err && err.code === '23503') { status = 409; code = 'CONFLICT'; message = 'This record is linked to other records.'; }
     else console.error('[error]', req.method, req.originalUrl, err && err.stack ? err.stack : err);

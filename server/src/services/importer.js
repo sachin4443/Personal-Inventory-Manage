@@ -257,6 +257,8 @@ async function importItem(c, req, g, catId, mode, prefixes, warn, dupCtx = {}) {
     if (keys.length) await c.q(`UPDATE items SET ${keys.map((k, n) => `${k} = $${n + 3}`).join(', ')}, updated_at = now() WHERE business_id = $1 AND id = $2`, [B, existing.id, ...keys.map((k) => o[k])]);
     if (qty !== undefined && Math.abs(qty - Number(existing.stock)) > 0.0005) {
       const diff = v.round3(qty - Number(existing.stock));
+      // a count above 1 (or a part) in the sheet means the product is counted by quantity
+      if (qty > 1 || qty !== Math.trunc(qty)) await c.q('UPDATE items SET quantity_item = true WHERE business_id = $1 AND id = $2 AND NOT quantity_item', [B, existing.id]);
       await c.q(`INSERT INTO stock_adjustments(business_id, item_id, qty, reason, date, created_by) VALUES ($1,$2,$3,'Excel import', CURRENT_DATE, $4)`, [B, existing.id, diff, req.user.id]);
       await c.q('UPDATE items SET stock = $3 WHERE business_id = $1 AND id = $2', [B, existing.id, qty]);
     }

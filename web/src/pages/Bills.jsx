@@ -91,10 +91,11 @@ export function BillForm() {
   function addItem(it) {
     setPickItem(false);
     if (it.newName) { setLines((l) => [...l, { key: Math.random(), itemId: null, name: it.newName, unit: 'pcs', qty: 1, rate: '', isNew: true, salePrice: '' }]); return; }
+    if (lines.some((x) => x.itemId === it.id && x.one)) { toast(`"${it.name}" is a single piece – it is already on the bill`, 'err'); return; }
     setLines((l) => {
       const ex = l.find((x) => x.itemId === it.id);
       if (ex) return l.map((x) => (x === ex ? { ...x, qty: Number(x.qty) + 1 } : x));
-      return [...l, { key: Math.random(), itemId: it.id, name: it.name, unit: it.unit, qty: 1, rate: isSale ? it.sale_price : it.cost_price, stock: it.stock }];
+      return [...l, { key: Math.random(), itemId: it.id, name: it.name, unit: it.unit, qty: 1, rate: isSale ? it.sale_price : it.cost_price, stock: it.stock, one: it.quantity_item === false }];
     });
   }
   const setLine = (k, patch) => setLines((l) => l.map((x) => (x.key === k ? { ...x, ...patch } : x)));
@@ -151,7 +152,8 @@ export function BillForm() {
             <div className="flex gap"><b style={{ flex: 1 }}>{l.name}{l.isNew && <span className="pill green" style={{ marginLeft: 6 }}>new</span>}</b>
               <button className="icon-btn" style={{ width: 32, height: 32 }} aria-label="Remove line" onClick={() => setLines(lines.filter((x) => x.key !== l.key))}><X size={16} /></button></div>
             <div className="row3 mt">
-              <Input label={`Qty (${l.unit})`} type="number" inputMode="decimal" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} />
+              {l.one ? <div className="field"><label>Qty</label><div className="input" style={{ background: 'var(--surface-2)' }} title="A one-off piece">1 · single piece</div></div>
+                : <Input label={`Qty (${l.unit})`} type="number" inputMode="decimal" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} />}
               <Input label={isSale ? 'Rate' : 'Cost rate'} type="number" inputMode="decimal" min="0" step="0.01" value={l.rate} onChange={(e) => setLine(l.key, { rate: e.target.value })} />
               <div className="field"><label>Amount</label><div className="input" style={{ background: 'var(--surface-2)', fontWeight: 700 }}>{money((Number(l.qty) || 0) * (Number(l.rate) || 0))}</div></div>
             </div>
