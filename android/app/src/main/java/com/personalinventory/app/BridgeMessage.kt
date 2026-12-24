@@ -18,6 +18,8 @@ sealed class BridgeMessage {
     data class Bio(val id: Int, val op: String, val deviceId: Long = 0, val secret: String = "", val email: String = "") : BridgeMessage()
     /** Open the native camera screen; bizId = the business the drafts belong to. */
     data class Scan(val bizId: Long) : BridgeMessage()
+    /** Native QR scanning: mode find (reply = the label read) or stocktake (scans queued; reply when closed). */
+    data class Qr(val id: Int, val mode: String, val bizId: Long, val stocktakeId: Long, val label: String) : BridgeMessage()
     /** How many offline drafts wait to sync / need attention; replied to with the same id. */
     data class Drafts(val id: Int) : BridgeMessage()
     /** Upcoming reminders to show as phone notifications. */
@@ -62,6 +64,16 @@ sealed class BridgeMessage {
             return Reminders(out)
         }
 
+        private fun qr(o: JSONObject): Qr? {
+            val id = o.optInt("id", -1)
+            val d = o.optJSONObject("data") ?: JSONObject()
+            val mode = d.optString("mode")
+            if (id < 0 || mode !in setOf("find", "stocktake")) return null
+            val st = d.optLong("st", 0)
+            if (mode == "stocktake" && st <= 0) return null
+            return Qr(id, mode, d.optLong("biz", 0).coerceAtLeast(0), st.coerceAtLeast(0), d.optString("label").take(80))
+        }
+
         fun parse(raw: String?): BridgeMessage? {
             if (raw == null || raw.length > 1_000_000) return null
             val o = try { JSONObject(raw) } catch (_: Exception) { return null }
@@ -74,6 +86,7 @@ sealed class BridgeMessage {
                 "bio" -> bio(o)
                 "reminders" -> reminders(o.optJSONArray("list"))
                 "scan" -> Scan(o.optLong("biz", 0).coerceAtLeast(0))
+                "qr" -> qr(o)
                 "drafts" -> o.optInt("id", -1).let { if (it < 0) null else Drafts(it) }
                 "shareText" -> o.optString("text").take(5000).let { if (it.isBlank()) null else ShareText(it, ShareTargets.clean(o.optString("target"))) }
                 "file" -> try {

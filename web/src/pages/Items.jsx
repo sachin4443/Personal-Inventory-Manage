@@ -6,7 +6,7 @@ import { LabelSheet } from './Labels';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck } from 'lucide-react';
+import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck, ScanLine } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -14,7 +14,7 @@ import { plainShot, releaseShot } from '../smartphoto';
 import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, Switch, useAction } from '../ui';
 import { DiffText } from './Agent';
 import { money, qty, date, dateTime, today } from '../format';
-import { copyText, share, saveFile, canScan, openScan, draftCounts } from '../native';
+import { copyText, share, saveFile, canScan, openScan, draftCounts, canQr, qrFind } from '../native';
 import { ImportSheet } from '../importer';
 import { useCategories, reloadCategories, CategoryPicker } from '../catalog';
 import { FILTER_KEYS, filterQuery, activeFilters, FilterSheet, ItemTable, BulkEditSheet, PhotoSheet, deleteItem, pendingDeletes, onDeletesChange } from './ItemTools';
@@ -110,6 +110,11 @@ export function ItemsPage() {
   return (
     <Layout>
       <TopBar title="Items" right={<>
+        {canQr() && <TbBtn icon={ScanLine} label="Scan a label" onClick={async () => {
+          const t = (await qrFind(me?.business?.id)).trim(); if (!t) return;
+          const m = /\/q\/([0-9A-Za-z]+)/.exec(t);
+          if (m) nav('/q/' + m[1]); else setQ(t);
+        }} />}
         {can('staff') && <TbBtn icon={Upload} label="Import / photos" onClick={() => setMenu(true)} />}
         <TbBtn icon={Download} label="Export PDF" onClick={() => setPdf(true)} />
         {view === 'list' && <TbBtn icon={sel ? X : CheckSquare} label={sel ? 'Cancel selection' : 'Select'} onClick={() => setSel(sel ? null : new Set())} />}

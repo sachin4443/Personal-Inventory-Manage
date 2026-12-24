@@ -70,4 +70,12 @@ class BridgeMessageTest {
         assertEquals(BridgeMessage.Drafts(4), BridgeMessage.parse("""{"t":"drafts","op":"count","id":4}"""))
         assertNull(BridgeMessage.parse("""{"t":"drafts"}"""))
     }
+
+    @Test fun parsesQr() {
+        assertEquals(BridgeMessage.Qr(5, "find", 2, 0, ""), BridgeMessage.parse("""{"t":"qr","op":"find","id":5,"data":{"mode":"find","biz":2}}"""))
+        assertEquals(BridgeMessage.Qr(6, "stocktake", 2, 9, "Vault A"), BridgeMessage.parse("""{"t":"qr","op":"stocktake","id":6,"data":{"mode":"stocktake","biz":2,"st":9,"label":"Vault A"}}"""))
+        assertNull(BridgeMessage.parse("""{"t":"qr","id":7,"data":{"mode":"stocktake","biz":2}}"""))
+        assertNull(BridgeMessage.parse("""{"t":"qr","id":7,"data":{"mode":"other"}}"""))
+        assertNull(BridgeMessage.parse("""{"t":"qr","data":{"mode":"find"}}"""))
+    }
 }

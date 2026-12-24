@@ -13,6 +13,8 @@
  *   reminders(list)            phone notifications for upcoming reminders
  *   scan({biz})                native camera screen; photos + details kept as offline drafts until uploaded
  *   drafts()                   {waiting, conflicts} offline drafts on this phone (promise)
+ *   qr({mode,biz,st,label})    native QR scanning (app 3.4.0+): mode 'find' → {text}; 'stocktake' → scans queued on
+ *                              the phone and sent when online; resolves {scanned, waiting, conflicts} when closed
  * The hardware Back button asks window.SHBack() (set by the web app) first.
  *
  * Messages go through the "SHAndroid" object that androidx.webkit injects only into pages of the
@@ -77,6 +79,11 @@
     }),
     scan: function (o) { send({ t: 'scan', biz: Math.max(0, Number((o && o.biz) || 0) || 0) }); },
     drafts: function () { return call('count', null, 'drafts'); },
+    qr: function (o) {
+      o = o || {};
+      var mode = o.mode === 'stocktake' ? 'stocktake' : 'find';
+      return call(mode, { mode: mode, biz: Math.max(0, Number(o.biz) || 0), st: Math.max(0, Number(o.st) || 0), label: String(o.label || '').slice(0, 80) }, 'qr');
+    },
     reminders: function (list) {
       var out = [];
       (Array.isArray(list) ? list : []).slice(0, 50).forEach(function (r) {

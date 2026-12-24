@@ -83,6 +83,16 @@ class MainActivity : AppCompatActivity() {
         pendingCameraRequest?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
         pendingCameraRequest = null
     }
+    private var qrWaiting: Pair<JavaScriptReplyProxy, Int>? = null
+    private val qrScan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val (proxy, id) = qrWaiting ?: return@registerForActivityResult
+        qrWaiting = null
+        val d = r.data
+        reply(proxy, id, JSONObject().put("text", d?.getStringExtra(QrScanActivity.RES_TEXT) ?: "")
+            .put("scanned", d?.getIntExtra(QrScanActivity.RES_SCANNED, 0) ?: 0)
+            .put("waiting", d?.getIntExtra(QrScanActivity.RES_WAITING, 0) ?: 0)
+            .put("conflicts", d?.getIntExtra(QrScanActivity.RES_CONFLICTS, 0) ?: 0), null)
+    }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
         pendingReminders?.let { ReminderScheduler.replaceAll(this, it) }
         pendingReminders = null
@@ -229,6 +239,11 @@ class MainActivity : AppCompatActivity() {
             is BridgeMessage.ShareText -> share(msg.text, null, null, msg.target)
             is BridgeMessage.Theme -> applyTheme(msg)
             is BridgeMessage.Scan -> ScanActivity.open(this, msg.bizId)
+            is BridgeMessage.Qr -> {
+                qrWaiting?.let { (p, i) -> reply(p, i, null, "CANCELLED") }
+                qrWaiting = proxy to msg.id
+                qrScan.launch(QrScanActivity.intent(this, msg.mode, msg.bizId, msg.stocktakeId, msg.label))
+            }
             is BridgeMessage.Drafts -> {
                 val c = DraftStore(this).use { it.counts() }
                 reply(proxy, msg.id, JSONObject().put("waiting", c.waiting).put("conflicts", c.conflicts), null)

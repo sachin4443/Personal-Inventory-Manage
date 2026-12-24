@@ -83,6 +83,31 @@ const SHOTS = process.env.SHOTS || '';
     } catch (e) { fails.push(`${w} owner: ${e.message.split('\n')[0]}`); if (SHOTS) await op.screenshot({ path: path.join(SHOTS, `st-fail-o-${w}.png`), fullPage: true }); }
     await oc.close();
   }
+  // inside the Android app (3.4.0): the camera buttons hand over to native scanning
+  {
+    const it = (await owner.post('/api/items', { name: 'App scan note', salePrice: 100, openingStock: 1 })).data;
+    const tk = (await srv.db.one('SELECT qr_token FROM items WHERE id = $1', [it.id])).qr_token;
+    const ctx = await b.newContext({ viewport: { width: 412, height: 900 }, isMobile: true, hasTouch: true });
+    await ctx.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);
+    await ctx.addInitScript(([base, tok]) => {
+      window.__qrCalls = [];
+      window.SHNative = { isApp: true, theme() {}, reminders() {}, qr(o) { window.__qrCalls.push(o); return Promise.resolve(o.mode === 'find' ? { text: base + '/q/' + tok } : { scanned: 2, waiting: 1, conflicts: 0 }); } };
+    }, [srv.base, tk]);
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => fails.push('app: ' + e.message));
+    try {
+      await pg.goto(`${srv.base}/items`, { waitUntil: 'networkidle' });
+      await pg.getByRole('button', { name: 'Scan a label' }).click();
+      await pg.waitForURL(new RegExp(`/items/${it.id}$`));
+      const st = (await owner.post('/api/items/stocktakes', {})).data;
+      await pg.goto(`${srv.base}/items/stocktake/${st.id}`, { waitUntil: 'networkidle' });
+      await pg.getByRole('button', { name: 'Scan with the phone camera' }).click();
+      await pg.getByText('2 scanned with the camera · 1 waiting to send (no signal)').waitFor();
+      const calls = await pg.evaluate(() => window.__qrCalls);
+      if (calls.length !== 1 || calls[0].mode !== 'stocktake' || calls[0].st !== Number(st.id)) fails.push('app: stocktake call ' + JSON.stringify(calls));
+      if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, 'st-app-412.png'), fullPage: true });
+    } catch (e) { fails.push(`app: ${e.message.split('\n')[0]}`); if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, 'st-fail-app.png'), fullPage: true }); }
+    await ctx.close();
+  }
   await b.close(); await srv.stop();
   console.log(fails.length ? 'FAIL\n' + fails.join('\n') : 'stocktake e2e ok');
   process.exit(fails.length ? 1 : 0);

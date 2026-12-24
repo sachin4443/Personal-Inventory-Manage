@@ -24,10 +24,14 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val store = DraftStore(applicationContext)
+        val scans = ScanQueue(applicationContext)
         try {
-            val out = DraftSync(store, HttpSyncApi(BuildConfig.APP_URL) { CookieManager.getInstance().getCookie(BuildConfig.APP_URL) }).run()
-            if (out.retryLater && !out.needsSignIn) Result.retry() else Result.success()
-        } finally { store.close() }
+            val api = HttpSyncApi(BuildConfig.APP_URL) { CookieManager.getInstance().getCookie(BuildConfig.APP_URL) }
+            val out = DraftSync(store, api).run()
+            val s = ScanSync(scans, api).run()
+            scans.prune()
+            if ((out.retryLater && !out.needsSignIn) || (s.retryLater && !s.needsSignIn)) Result.retry() else Result.success()
+        } finally { store.close(); scans.close() }
     }
 
     companion object {
@@ -44,7 +48,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 }
 
 /** The app's own server, with the same session cookie as the web pages. */
-class HttpSyncApi(private val base: String, private val cookie: () -> String?) : DraftSync.Api {
+class HttpSyncApi(private val base: String, private val cookie: () -> String?) : DraftSync.Api, ScanSync.Api {
     private fun open(path: String, bizId: Long): HttpURLConnection {
         val c = URL(base + path).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000; c.readTimeout = 60_000
@@ -66,6 +70,14 @@ class HttpSyncApi(private val base: String, private val cookie: () -> String?) :
     @Throws(IOException::class)
     override fun createItem(bizId: Long, json: JSONObject): DraftSync.Resp {
         val c = open("/api/items", bizId)
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(json.toString().toByteArray()) }
+        return read(c)
+    }
+
+    @Throws(IOException::class)
+    override fun scan(bizId: Long, stocktakeId: Long, json: JSONObject): DraftSync.Resp {
+        val c = open("/api/items/stocktakes/$stocktakeId/scan", bizId)
         c.setRequestProperty("Content-Type", "application/json")
         c.outputStream.use { it.write(json.toString().toByteArray()) }
         return read(c)

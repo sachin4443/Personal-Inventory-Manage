@@ -25,8 +25,10 @@ android {
         applicationId = "com.personalinventory.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "3.3.0"
+        versionCode = 17
+        versionName = "3.4.0"
+        // phones only (ARM): leaves out the x86 copies of the QR reader, which only emulators use (saves about 12 MB)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
 
         buildConfigField("String", "APP_URL", "\"$appUrl\"")
         buildConfigField("String", "APP_HOST", "\"$appHost\"")
@@ -106,6 +108,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.5.1")
     implementation("androidx.camera:camera-view:1.5.1")
     implementation("androidx.work:work-runtime-ktx:2.10.5")
+    // QR labels: Google ML Kit barcode scanning with the model inside the app (works offline, free)
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

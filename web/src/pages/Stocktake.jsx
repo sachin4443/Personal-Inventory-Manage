@@ -6,6 +6,9 @@ import { Layout, TopBar } from '../components';
 import { Spinner, ErrorBox, Empty, useLoad, useToast, useConfirm, Btn, Sheet, Input, useAction } from '../ui';
 import { dateTime } from '../format';
 import { usePlaces, PlaceSelect } from './Places';
+import { useApp } from '../store';
+import { canQr, qrStocktake } from '../native';
+import { Camera } from 'lucide-react';
 
 const STATUS = { open: 'Scanning', finished: 'To resolve', closed: 'Closed', cancelled: 'Cancelled' };
 const KIND = {
@@ -111,6 +114,8 @@ function Scanning({ s, reload }) {
   const [done, act] = useAction();
   const box = useRef(null);
   const queue = useRef(Promise.resolve());
+  const { me } = useApp();
+  const [cam, setCam] = useState(null); // what the phone camera screen reported when it closed
   useEffect(() => { box.current?.focus(); }, []);
   // scans are sent one after another, so a fast scanner never loses one
   function send(body) {
@@ -153,6 +158,13 @@ function Scanning({ s, reload }) {
   return (
     <>
       <Totals t={totals} />
+      {canQr() && (
+        <div className="card pad mt">
+          <Btn className="primary block" onClick={async () => { const r = await qrStocktake(me?.business?.id, s.id, `#${s.number} · ${s.place_path || 'Everything'}`); setCam(r); reload(); }}><Camera size={16} />Scan with the phone camera</Btn>
+          <p className="small t-muted">Works without signal: scans are kept on the phone and sent when it is online.</p>
+          {cam && <div className="small" role="status">{cam.scanned} scanned with the camera{cam.waiting ? ` · ${cam.waiting} waiting to send (no signal)` : ''}{cam.conflicts ? ` · ${cam.conflicts} refused by the server` : ''}</div>}
+        </div>
+      )}
       <form className="card pad mt st-scan" onSubmit={submit}>
         <Input label="Scan a label or type a product ID" inputRef={box} value={raw} onChange={(e) => setRaw(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} icon={ScanLine}
           hint="A USB or Bluetooth scanner types here by itself. Keep this box selected while you scan." />

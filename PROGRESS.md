@@ -160,12 +160,20 @@ Read this first in a new session. Keep it short and current.
   `/items/stocktake` and `/items/stocktake/:id`; the scan box stays focused for USB/Bluetooth scanners.
   Tests: `test/stocktake.test.js` (the plan's 50/48+1 check), `test/e2e/stocktake.js`. Not tried: a real USB or
   Bluetooth scanner, real stock.
+- Phase 2 step 6 – app 3.4.0, QR scanning: `QrScanActivity` (CameraX + ML Kit `barcode-scanning:17.3.0`, bundled
+  model, QR only). Bridge `SHNative.qr({mode,biz,st,label})`: `find` returns the text read (Items → Scan a label opens
+  `/q/<token>`), `stocktake` queues scans in `ScanQueue` (`scans.db`) and `ScanSync` sends them with a `clientKey`
+  (server keeps a resent scan once; 401 waits for sign-in; 400/403/404/409 kept as refused with the reason; 409
+  RETRY and 5xx wait). `SyncWorker` now sends drafts and scans. Web: Stock-take page "Scan with the phone camera"
+  (only in the app). Tests: `ScanSyncTest` (Robolectric), `BridgeMessageTest.parsesQr`, the app part of
+  `test/e2e/stocktake.js` (with a stand-in for the app). **Not device-tested**: camera, ML Kit reading, beep,
+  vibration, offline sync on a real phone.
 
 ## Next
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 6, Android scan screen (APK 3.4.0). The 8 questions in the plan are still
+2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 7, alerts. The 8 questions in the plan are still
    open (defaults used meanwhile).
 
 ## Decisions

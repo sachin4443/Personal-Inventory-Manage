@@ -90,3 +90,10 @@ export const canScan = () => isApp() && typeof N().scan === 'function';
 export function openScan(bizId) { if (canScan()) N().scan({ biz: bizId || 0 }); }
 /** {waiting, conflicts} drafts kept on this phone, or null outside the app / older app. */
 export function draftCounts() { return canScan() && N().drafts ? N().drafts().catch(() => null) : Promise.resolve(null); }
+
+/* Native QR scanning (app 3.4.0 and newer). */
+export const canQr = () => isApp() && typeof N().qr === 'function';
+/** Reads one QR label; resolves the text read ('' if cancelled). */
+export function qrFind(bizId) { return N().qr({ mode: 'find', biz: bizId || 0 }).then((r) => (r && r.text) || '').catch(() => ''); }
+/** Stock-take scanning with the phone camera: scans are kept on the phone and sent when online. Resolves {scanned, waiting, conflicts}. */
+export function qrStocktake(bizId, stocktakeId, label) { return N().qr({ mode: 'stocktake', biz: bizId || 0, st: stocktakeId, label: label || '' }).catch(() => ({ scanned: 0, waiting: 0, conflicts: 0 })); }
