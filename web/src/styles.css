@@ -776,7 +776,7 @@ body { overflow-wrap: break-word; }
 .filter-btn { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 13px; cursor: pointer; margin-left: auto; }
 .filter-btn.on { border-color: var(--primary); color: var(--primary); }
 .store-filters { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-@media (min-width: 860px) { .store-filters { grid-template-columns: auto 1fr auto auto; align-items: end; } }
+@media (min-width: 860px) { .store-filters .sf-scroll { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: start; } }
 .sf-field { display: grid; gap: 6px; font-size: 13px; } .sf-field > span { font-weight: 700; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
 .sf-field select, .price-range input { border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
 .price-chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1939,3 +1939,60 @@ a.rb-coll-card { text-decoration: none; }
 .pv-gone-item { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; font-size: 12.5px; }
 .pv-gone-item .img { aspect-ratio: 1; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
 .pv-gone-item img { width: 100%; height: 100%; object-fit: contain; }
+/* filter sheet: facets with counts; a bottom sheet on phones */
+.sf-head { display: flex; align-items: center; justify-content: space-between; }
+.sf-head b { font-size: 16px; }
+.sf-scroll { display: grid; gap: 14px; }
+.sf-n { font-style: normal; opacity: .7; font-size: 11.5px; margin-left: 4px; }
+.store-filters .cat-chip.sm { min-height: 36px; }
+.cat-chip.ghost { background: transparent; border-style: dashed; }
+.field-err { font-size: 12.5px; }
+.active-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
+.act-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid var(--g-gold, var(--primary)); background: transparent; color: var(--g-ink, var(--text)); font: inherit; font-size: 13px; cursor: pointer; }
+.act-chip:focus-visible, .act-clear:focus-visible { outline: 2px solid var(--g-gold, var(--primary)); outline-offset: 2px; }
+.act-clear { min-height: 36px; padding: 0 8px; border: 0; background: none; color: var(--g-gold, var(--primary)); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+@media (max-width: 767px) {
+  .sf-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .45); animation: pvfade .15s ease; }
+  .store-filters.sf-phone { position: fixed; left: 0; right: 0; bottom: 0; z-index: 71; max-height: 86vh; display: flex; flex-direction: column; gap: 0; padding: 0;
+    border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text); box-shadow: 0 -10px 40px rgba(0, 0, 0, .3); animation: pvup .2s ease; }
+  .store-filters.sf-phone .sf-head { padding: 12px 12px 8px 16px; border-bottom: 1px solid var(--g-line, var(--border)); }
+  .store-filters.sf-phone .sf-scroll { overflow-y: auto; padding: 12px 16px; overscroll-behavior: contain; }
+  .store-filters.sf-phone .sf-actions { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--g-line, var(--border)); }
+  .store-filters.sf-phone .sf-actions .btn { flex: 1; min-height: 44px; }
+}
+@media (min-width: 768px) { .sf-head { display: none; } }
+/* checkout address */
+.addr-fields { border: 0; padding: 0; margin: 4px 0 0; min-width: 0; }
+.addr-fields legend { font-weight: 800; font-size: 15px; padding: 0; margin: 6px 0 8px; }
+
+/* order timeline */
+.order-steps .os-title { font-size: 15px; margin: 0 0 4px; }
+.steps li .st-txt { display: flex; flex-direction: column; gap: 1px; }
+.steps li .st-h { font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.steps li.now { color: var(--text); font-weight: 700; }
+.steps li.now .dot { border-color: var(--g-gold, var(--primary)); color: var(--g-gold, var(--primary)); }
+.steps li .dot { font-size: 11px; font-weight: 700; }
+.how-buy summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.how-buy[open] summary { margin-bottom: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* product page: grade, seller, returns */
+.pv-assure { display: grid; gap: 6px; margin: 14px 0; }
+.pv-t-item { border: 1px solid var(--g-line, var(--border)); border-radius: 12px; padding: 0 12px; background: var(--g-glass-2, var(--surface)); }
+.pv-t-item summary, .pv-t-flat { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 14px; list-style: none; }
+.pv-t-item summary::-webkit-details-marker { display: none; }
+.pv-t-item summary::after { content: '+'; margin-left: auto; font-size: 18px; opacity: .6; }
+.pv-t-item[open] summary::after { content: '–'; }
+.pv-t-item summary svg, .pv-t-flat svg { color: var(--g-gold, var(--primary)); flex: none; }
+.pv-t-item p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; }
+.pv-t-flat { cursor: default; }
+html[data-brand="glass"] .store-filters.sf-phone { background: var(--g-bg); color: var(--g-text); border-top: 1px solid var(--g-edge); }
+html[data-brand="glass"] .store-filters.sf-phone .sf-field > span { color: var(--g-muted); }
+html[data-brand="glass"] .sf-phone .cat-chip:not(.on) { background: var(--g-glass); border-color: var(--g-glass-bd); color: var(--g-text); }
+html[data-brand="glass"] .sf-phone :is(select, input) { background: var(--g-glass-2); border-color: var(--g-edge); color: var(--g-text); }
+html[data-brand="glass"] .sf-phone .stock-toggle { color: var(--g-text); }
+html[data-brand="glass"] .sf-phone .icon-btn { color: var(--g-text); }
+/* form errors: readable red in every look (light: dark red on cream; dark looks: soft red on green/black) */
+:root { --err: #B42318; }
+html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
+:root:not(.zz) .field.has-err .hint.t-red, :root:not(.zz) .field-err { color: var(--err); font-weight: 600; }
+:root:not(.zz) .field.has-err :is(.input, select) { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }

@@ -7,7 +7,7 @@ import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedI
 import { share, saveFile, viewPdf, isApp } from '../native';
 import { PinSheet } from './Settings';
 import { gaEvent } from '../ga';
-import { cartTotals } from '../lib/catalog';
+import { cartTotals, orderStepsOf, STATES, emptyAddress, okPin, okMobile, joinAddress, splitAddress, addressErrors } from '../lib/catalog';
 
 /* ---------------- cart (kept on this phone / browser, per shop) ---------------- */
 const cartKey = (slug) => `sh_cart_${slug}`;
@@ -191,11 +191,17 @@ export function ShopCart() {
   const cart = useCart(slug);
   const d = useLoad(() => get(`/shop/${slug}`), [slug]);
   const saved = (() => { try { return JSON.parse(localStorage.getItem('sh_ship') || '{}'); } catch (e) { return {}; } })();
-  const [f, setF] = useState({ name: '', phone: '', address: '', note: '' });
+  const [f, setF] = useState({ name: '', phone: '', note: '' });
+  const [a, setA] = useState(emptyAddress());
+  const [show, setShow] = useState({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
-  // saved details of the account fill the form
-  useEffect(() => { if (me?.user) setF((x) => ({ ...x, name: x.name || me.user.name || saved.name || '', phone: x.phone || me.user.phone || saved.phone || '', address: x.address || me.user.address || saved.address || '' })); }, [me?.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // saved details of the account fill the form (an older one-line address is split back into its boxes as far as it can be)
+  useEffect(() => {
+    if (!me?.user) return;
+    setF((x) => ({ ...x, name: x.name || me.user.name || saved.name || '', phone: x.phone || me.user.phone || saved.phone || '' }));
+    setA((x) => (x.line || x.pin ? x : saved.addr && (!me.user.address || saved.address === me.user.address) ? { ...emptyAddress(), ...saved.addr } : splitAddress(me.user.address || saved.address)));
+  }, [me?.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // refresh names / prices / stock from the shop
   useEffect(() => {
     if (!d.data) return;
@@ -209,11 +215,14 @@ export function ShopCart() {
   const sums = cartTotals(cart.cart, shop.delivery);
   const total = sums.total == null ? sums.subtotal : sums.total; // what the buyer pays before GST (if the seller adds it)
   const soldOut = cart.cart.filter((l) => !(l.stock > 0));
+  const errs = { ...contactErrors(f), ...addressErrors(a) };
   async function order(details) {
+    if (!details && Object.keys(errs).length) { setShow(Object.fromEntries(Object.keys(FIRST_FIELD).map((k) => [k, true]))); focusFirst(errs); return; }
     setBusy(true);
+    const address = joinAddress(a);
     try {
-      const r = await post(`/shop/${slug}/orders`, { lines: cart.cart.map((l) => ({ itemId: l.id, qty: l.qty })), ...(details || f) });
-      try { localStorage.setItem('sh_ship', JSON.stringify({ name: f.name, phone: f.phone, address: f.address })); } catch (e) { /* ignore */ }
+      const r = await post(`/shop/${slug}/orders`, { lines: cart.cart.map((l) => ({ itemId: l.id, qty: l.qty })), ...(details || { name: f.name, phone: f.phone, note: f.note, address }) });
+      if (!details) { try { localStorage.setItem('sh_ship', JSON.stringify({ name: f.name, phone: f.phone, address, addr: a })); } catch (e) { /* ignore */ } }
       gaEvent('generate_lead', { currency: 'INR', value: cart.cart.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0) });
       cart.clear(); setDone(r); window.scrollTo(0, 0);
     } catch (e) { toast(e, 'err'); d.reload(); } finally { setBusy(false); }
@@ -243,18 +252,23 @@ export function ShopCart() {
               ))}
             </div>
             <CartSummary sums={sums} shop={shop} />
+            <details className="card pad mt how-buy"><summary><b>How buying works</b> <span className="small t-muted">– you pay only after the invoice</span></summary><OrderSteps status="new" preview /></details>
             {soldOut.length > 0 && <div className="danger-box mt small">Please remove the sold out item(s) to continue.</div>}
             <div className="mt">
-              {!me?.user ? <GuestCheckout total={total} shop={shop} blocked={soldOut.length > 0} onOrder={order} busy={busy} /> : (
-                <div className="card pad">
-                  <div className="flex gap" style={{ alignItems: 'center' }}><h3 style={{ margin: 0, flex: 1 }}>Delivery details</h3><button className="btn ghost small" onClick={logout}><LogOut size={14} />{me.user.email}</button></div>
-                  <Input label="Name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} required />
-                  <Input label="Mobile number *" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} required />
-                  <Input label="Full address with PIN code *" as="textarea" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} maxLength={500} required />
-                  <Input label="Note (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
-                  <Btn className="block" busy={busy} disabled={!f.name.trim() || !f.phone.trim() || !f.address.trim() || soldOut.length > 0} onClick={() => order()}>Place order · {money(total, shop.currency)}</Btn>
-                  <p className="tiny t-muted">{shop.name} will confirm your order and send the invoice (with GST / delivery charges, if any) to your account and email. Pay after you get the invoice{shop.upi ? ' (UPI accepted)' : ''}.</p>
-                </div>
+              {!me?.user ? <GuestCheckout total={total} shop={shop} blocked={soldOut.length > 0} onOrder={order} busy={busy} unknownDelivery={sums.total == null} /> : (
+                <form className="card pad" noValidate onSubmit={(e) => { e.preventDefault(); order(); }}
+                  onBlur={(e) => { const k = { 'co-name': 'name', 'co-phone': 'phone', 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
+                  <div className="flex gap" style={{ alignItems: 'center' }}><h3 style={{ margin: 0, flex: 1 }}>Delivery details</h3><button type="button" className="btn ghost small" onClick={logout}><LogOut size={14} />{me.user.email}</button></div>
+                  <div className="grid two-sm">
+                    <Input label="Name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoComplete="name" error={show.name && errs.name} />
+                    <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={16} autoComplete="tel" placeholder="+91 98765 43210" error={show.phone && errs.phone} />
+                  </div>
+                  <AddressFields a={a} setA={setA} errs={errs} show={show} />
+                  <Input label="Note for the seller (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
+                  {Object.keys(errs).length > 0 && Object.keys(show).length > 3 && <div className="danger-box small mb" role="alert">Please check the boxes marked in red.</div>}
+                  <Btn className="block" type="submit" busy={busy} disabled={soldOut.length > 0}>{placeLabel(total, shop.currency, sums.total == null)}</Btn>
+                  <p className="tiny t-muted">{shop.name} confirms your order and sends the invoice to your account and email. You pay after you get the invoice{shop.upi ? ' (UPI accepted)' : ''}.</p>
+                </form>
               )}
             </div>
           </>
@@ -292,20 +306,105 @@ export function CartSummary({ sums, shop, title }) {
 }
 
 /** Checkout without an account: the same form makes the account (email) and places the order. */
-function GuestCheckout({ total, shop, blocked, onOrder, busy }) {
+/* ---------------- checkout: delivery address with PIN-code autofill ---------------- */
+let pinData = null;
+/** The India Post PIN-code list (served by this site, loaded once, only at checkout). */
+function loadPins() {
+  if (!pinData) pinData = fetch('/data/pincodes.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error('lookup')))).catch((e) => { pinData = null; throw e; });
+  return pinData;
+}
+async function lookupPin(pin) {
+  const d = await loadPins();
+  const k = d.pins[pin];
+  if (k == null) return null;
+  const [district, s] = d.districts[k];
+  const st = d.states[s].replace(/^The\s+/i, '');
+  return { city: district, state: STATES.find((x) => x.toLowerCase() === st.toLowerCase()) || st };
+}
+
+/** PIN code first (fills city and state), then house/street and an optional landmark. Errors show under each box. */
+export function AddressFields({ a, setA, errs, show }) {
+  const [look, setLook] = useState(null); // null | 'busy' | 'found' | 'none' | 'fail'
+  const auto = useRef({ city: '', state: '' });
+  const err = (k) => (show[k] ? errs[k] : null);
+  const setPin = async (v) => {
+    const pin = v.replace(/\D/g, '').slice(0, 6);
+    setA((x) => ({ ...x, pin }));
+    if (!okPin(pin)) { setLook(null); return; }
+    setLook('busy');
+    try {
+      const r = await lookupPin(pin);
+      if (!r) { setLook('none'); return; }
+      setLook('found');
+      setA((x) => {
+        if (x.pin !== pin) return x;
+        // fill what is empty or was filled by an earlier PIN code; never overwrite what the buyer typed
+        const city = !x.city || x.city === auto.current.city ? r.city : x.city;
+        const state = !x.state || x.state === auto.current.state ? r.state : x.state;
+        auto.current = { city: r.city, state: r.state };
+        return { ...x, city, state };
+      });
+    } catch (e) { setLook('fail'); }
+  };
+  const pinHint = look === 'busy' ? 'Looking up…' : look === 'found' ? `✓ ${a.city || ''}${a.state ? ', ' + a.state : ''}` : look === 'none' ? 'PIN code not found in the India Post list – please type the city and choose the state.'
+    : look === 'fail' ? 'Could not look up the PIN code – please type the city and choose the state.' : 'City and state fill in from the PIN code.';
+  const set = (k) => (e) => setA((x) => ({ ...x, [k]: e.target.value }));
+  return (
+    <fieldset className="addr-fields">
+      <legend>Delivery address</legend>
+      <div className="grid two-sm">
+        <Input label="PIN code *" id="addr-pin" value={a.pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[1-8][0-9]{5}" placeholder="6 digits" error={err('pin')} hint={pinHint} />
+        <Input label="City / district *" id="addr-city" value={a.city} onChange={set('city')} autoComplete="address-level2" maxLength={80} error={err('city')} />
+      </div>
+      <div className={'field' + (err('state') ? ' has-err' : '')}>
+        <label htmlFor="addr-state">State *</label>
+        <select id="addr-state" className="input" value={a.state} onChange={set('state')} autoComplete="address-level1" aria-invalid={err('state') ? true : undefined} aria-describedby={err('state') ? 'addr-state-msg' : undefined}>
+          <option value="">Choose…</option>
+          {(STATES.includes(a.state) || !a.state ? STATES : [a.state, ...STATES]).map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        {err('state') && <div className="hint t-red" id="addr-state-msg" role="alert">{err('state')}</div>}
+      </div>
+      <Input label="House / flat, street, area *" id="addr-line" value={a.line} onChange={set('line')} autoComplete="address-line1" maxLength={300} placeholder="e.g. 12, MG Road, Shastri Nagar" error={err('line')} />
+      <Input label="Landmark (optional)" id="addr-landmark" value={a.landmark} onChange={set('landmark')} autoComplete="address-line2" maxLength={120} placeholder="e.g. near City Mall" />
+    </fieldset>
+  );
+}
+
+/** Name, mobile, (email) and address with their checks. Returns { field: message }. */
+export function contactErrors(f, { email } = {}) {
+  const e = {};
+  if (!f.name.trim()) e.name = 'Enter your name.';
+  if (!okMobile(f.phone)) e.phone = 'Enter a 10-digit mobile number (with or without +91).';
+  if (email && !okEmail(f.email)) e.email = 'Enter a valid email address.';
+  if (f.pin && f.pin.length !== 6) e.pinCode = 'The PIN for signing in has 6 digits (or leave it empty).';
+  return e;
+}
+const FIRST_FIELD = { name: 'co-name', phone: 'co-phone', email: 'co-email', pinCode: 'co-pin', pin: 'addr-pin', city: 'addr-city', state: 'addr-state', line: 'addr-line' };
+const focusFirst = (errs) => { const k = Object.keys(FIRST_FIELD).find((x) => errs[x]); if (k) setTimeout(() => document.getElementById(FIRST_FIELD[k])?.focus(), 0); };
+const placeLabel = (total, cur, unknownDelivery) => `Place order · ${money(total, cur)}${unknownDelivery ? ' + delivery' : ''}`;
+
+function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery }) {
   const { acceptMe } = useApp();
   const toast = useToast();
   const [mode, setMode] = useState(lastEmail() ? 'signin' : 'new');
-  const [f, setF] = useState({ name: '', phone: '', email: '', address: '', pin: '', note: '' });
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('sh_ship') || '{}'); } catch (e) { return {}; } })();
+  const [f, setF] = useState({ name: saved.name || '', phone: saved.phone || '', email: '', pin: '', note: '' });
+  const [a, setA] = useState(() => (saved.addr ? { ...emptyAddress(), ...saved.addr } : splitAddress(saved.address)));
+  const [show, setShow] = useState({}); // which errors to show: after leaving a box, or all after pressing Place order
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
+  const errs = { ...contactErrors(f, { email: true }), ...addressErrors(a) };
+  const blur = (k) => () => setShow((s) => ({ ...s, [k]: true }));
   async function go() {
+    if (Object.keys(errs).length) { setShow(Object.fromEntries(Object.keys(FIRST_FIELD).map((k) => [k, true]))); focusFirst(errs); return; }
     setWorking(true);
+    const address = joinAddress(a);
     try {
-      const m = await post('/auth/customer/register', { name: f.name, phone: f.phone, email: f.email, address: f.address, pin: f.pin });
+      try { localStorage.setItem('sh_ship', JSON.stringify({ name: f.name, phone: f.phone, address, addr: a })); } catch (e) { /* ignore */ }
+      const m = await post('/auth/customer/register', { name: f.name, phone: f.phone, email: f.email, address, pin: f.pin });
       rememberEmail(f.email);
       acceptMe(m);
-      await onOrder({ name: f.name, phone: f.phone, address: f.address, note: f.note });
+      await onOrder({ name: f.name, phone: f.phone, address, note: f.note });
     } catch (e) {
       if (e.status === 409) { setMode('signin'); setNote('This email already has an account. Sign in with your PIN or an email code – your cart stays as it is.'); } else toast(e, 'err');
     } finally { setWorking(false); }
@@ -318,12 +417,21 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy }) {
         <button type="button" role="tab" aria-selected={mode !== 'new'} className={mode !== 'new' ? 'on' : ''} onClick={() => setMode('signin')}>I have an account</button>
       </div>
       {mode === 'new' ? (
-        <form onSubmit={(e) => { e.preventDefault(); go(); }}>
-          <CustomerFields f={f} setF={setF} withAddress addressRequired />
-          <Input label="Note (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
+        <form noValidate onSubmit={(e) => { e.preventDefault(); go(); }}>
+          <div className="grid two-sm">
+            <Input label="Your name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} onBlur={blur('name')} maxLength={80} autoComplete="name" error={show.name && errs.name} />
+            <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} onBlur={blur('phone')} maxLength={16} autoComplete="tel" placeholder="+91 98765 43210" error={show.phone && errs.phone} />
+          </div>
+          <Input label="Email *" id="co-email" type="email" inputMode="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} onBlur={blur('email')} autoComplete="email" placeholder="you@gmail.com" error={show.email && errs.email} hint="Order updates and the invoice come here." />
+          <div onBlur={(e) => { const k = { 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
+            <AddressFields a={a} setA={setA} errs={errs} show={show} />
+          </div>
+          <Input label="Note for the seller (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
+          <Input label="Create a PIN to sign in later (optional)" id="co-pin" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} onBlur={blur('pinCode')} error={show.pinCode && errs.pinCode} hint="6 digits. You can also set it later." />
           <KeepSignedIn />
-          <Btn className="block" type="submit" busy={working || busy} disabled={!fieldsOk(f, true) || blocked}>Create account & place order · {money(total, shop.currency)}</Btn>
-          <p className="tiny t-muted">Your account is made with your email – no code needed. Your name, mobile and address are saved for next time. {shop.name} confirms the order and sends the invoice; pay after that{shop.upi ? ' (UPI accepted)' : ''}.</p>
+          {Object.keys(errs).length > 0 && Object.keys(show).length > 3 && <div className="danger-box small mb" role="alert">Please check the boxes marked in red.</div>}
+          <Btn className="block" type="submit" busy={working || busy} disabled={blocked}>{placeLabel(total, shop.currency, unknownDelivery)}</Btn>
+          <p className="tiny t-muted">Placing the order also makes your free account with this email (no code needed), so you can follow the order and get the invoice. Your name, mobile and address are saved for next time. {shop.name} confirms the order and sends the invoice; you pay after that{shop.upi ? ' (UPI accepted)' : ''}.</p>
         </form>
       ) : <CustomerSignIn note={note} startEmail={f.email} />}
     </div>
@@ -342,7 +450,7 @@ function OrderDone({ shop, slug, order }) {
           <p className="small t-muted" style={{ margin: 0 }}>Items total {money(order.total, shop.currency)}</p>
           <div className="mt"><StatusBadge s="new" /></div>
         </div>
-        <OrderSteps status="new" published={false} />
+        <OrderSteps status="new" title="What happens next" />
         <div className="muted-box small mt">{shop.name} will check your order and make the invoice. You will see it in <b>My orders</b>{order.emailed ? ' and get it by email' : ''}. Please pay only after the invoice comes.</div>
         {me?.user && !me.user.has_pin && <SetPinCard />}
         <div className="grid two mt">
@@ -375,13 +483,22 @@ export function StatusBadge({ s, business }) {
   return <span className={'pill ' + c}>{s === 'new' ? (business ? 'New – needs invoice' : t) : t}</span>;
 }
 
-function OrderSteps({ status, published }) {
-  if (status === 'cancelled') return null;
-  const steps = [['Order placed', true, CheckCircle2], ['Shop confirms & sends invoice', published, FileText], ['Shipped', ['shipped', 'delivered'].includes(status), Truck], ['Delivered', status === 'delivered', Package]];
+export function OrderSteps({ status, invoice, preview, title }) {
+  if (status === 'cancelled') return <div className="danger-box small mt" role="status">This order was cancelled.</div>;
+  const steps = orderStepsOf({ status, invoice, placed: !preview });
+  const now = steps.findIndex((x) => !x[1]);
   return (
-    <ol className="steps mt">
-      {steps.map(([t, done, Icon], k) => <li key={t} className={done ? 'done' : (k && steps[k - 1][1] ? 'now' : '')}><span className="dot">{done ? <Check size={13} strokeWidth={3} /> : k === 1 && !done ? <Clock size={13} /> : <Icon size={13} />}</span>{t}</li>)}
-    </ol>
+    <section className="order-steps mt" aria-label={title || 'Order progress'}>
+      {title && <h3 className="os-title">{title}</h3>}
+      <ol className="steps">
+        {steps.map(([t, done, hint], k) => (
+          <li key={t} className={done ? 'done' : k === now ? 'now' : ''} aria-current={k === now ? 'step' : undefined}>
+            <span className="dot" aria-hidden="true">{done ? <Check size={13} strokeWidth={3} /> : k === now ? <Clock size={13} /> : k + 1}</span>
+            <span className="st-txt"><span className="st-t">{t}{done ? <span className="sr-only"> – done</span> : k === now ? <span className="sr-only"> – next</span> : ''}</span>{(k === now || preview) && <span className="st-h">{hint}</span>}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -421,7 +538,7 @@ function OrderCard({ o, embedded }) {
         <div className="wait-box mt small"><Clock size={16} /> <span>Items total <b>{money(o.items_total, o.currency)}</b>. Waiting for {o.shop} to confirm and send the invoice.</span></div>
       )}
       {o.status === 'cancelled' && <div className="warn-box red mt small"><b>This order was cancelled by {o.shop}.</b>{o.cancel_reason ? <> Reason: {o.cancel_reason}</> : null}</div>}
-      {!embedded && <OrderSteps status={o.status} published={!!inv} />}
+      {!embedded && <OrderSteps status={o.status} invoice={inv} />}
       <div className="flex gap mt" style={{ flexWrap: 'wrap' }}>
         {inv && <button className="btn secondary small" onClick={view}><FileText size={14} />Invoice {inv.number}</button>}
         {inv && <button className="btn ghost small" onClick={download}><Download size={14} />Download</button>}

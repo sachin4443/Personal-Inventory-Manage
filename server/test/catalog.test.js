@@ -89,3 +89,61 @@ test('every page of the web app is a known address (others get 404)', () => {
   for (const p of ['/help', '/learn', '/app', '/agent-connected']) assert.ok(isAppPath(p));
   for (const p of ['/no-such-page', '/shop', '/items/1/2/3', '/wp-admin', '/.env']) assert.equal(isAppPath(p), false, p);
 });
+
+test('filters: facets with counts among the other filters, empty options hidden, chosen kept, years, address round trip', () => {
+  const I = [
+    it(11, 'A', { grade: 'UNC', country: 'India', year: '1969', governor: 'L K Jha', fancy: '786', denomination: '10 Rupees' }),
+    it(12, 'B', { grade: 'unc', country: 'India', year: '2017', denomination: '500 Rupees' }),
+    it(13, 'C', { grade: 'XF', country: 'USA', year: '1957', fancy: 'Solid', denomination: '1 Dollar' }),
+    it(14, 'D', { grade: 'VF', country: 'India', year: '1943', fancy: 'None' })
+  ];
+  const f = cat.noFilters();
+  f.country = ['India'];
+  assert.deepEqual(cat.facetOptions(I, f, 'grade').map((o) => [o.label, o.count]), [['UNC', 2], ['VF', 1]], 'UNC/unc grouped; XF (USA only) hidden');
+  assert.deepEqual(cat.facetOptions(I, f, 'country').map((o) => [o.label, o.count]), [['India', 3], ['USA', 1]], 'a facet counts without its own choice');
+  assert.deepEqual(cat.facetOptions(I, cat.noFilters(), 'fancy').map((o) => o.value), ['solid', '786'], '"None" is not fancy; fixed order');
+  const g = { ...cat.noFilters(), grade: ['Gem UNC'] };
+  assert.deepEqual(cat.facetOptions(I, g, 'grade').find((o) => o.value === 'Gem UNC'), { value: 'Gem UNC', label: 'Gem UNC', count: 0 }, 'a chosen option stays so it can be removed');
+  f.yMin = '1940'; f.yMax = '1970';
+  assert.deepEqual(I.filter((i) => cat.matchFilters(i, f)).map((i) => i.id), [11, 14]);
+  assert.equal(cat.filterCount(f), 2);
+  assert.deepEqual(cat.yearSpan(I, cat.noFilters()), { min: 1943, max: 2017 });
+  const sp = cat.filtersToParams({ ...f, sign: ['Jha, L K'] }, new URLSearchParams('q=gandhi'));
+  assert.equal(sp.get('q'), 'gandhi', 'other address parts kept');
+  assert.deepEqual(cat.filtersFromParams(new URLSearchParams(sp.toString())), { ...f, sign: ['Jha, L K'] }, 'filters survive the address (commas in values too)');
+  assert.deepEqual(cat.filtersFromParams(new URLSearchParams('y=abc&grade=')), cat.noFilters(), 'junk in the address is ignored');
+});
+
+test('checkout address: PIN code, mobile, one-line address and back', () => {
+  assert.ok(cat.okPin('302001')); assert.ok(!cat.okPin('012345')); assert.ok(!cat.okPin('99999')); assert.ok(!cat.okPin('999999'));
+  for (const p of ['9876543210', '+91 98765 43210', '09876543210', '+91-98765-43210']) assert.ok(cat.okMobile(p), p);
+  for (const p of ['12345', '5876543210', '98765432']) assert.ok(!cat.okMobile(p), p);
+  const a = { line: '12, MG Road, Shastri Nagar', landmark: 'near City Mall', city: 'Jaipur', state: 'Rajasthan', pin: '302001' };
+  const s = cat.joinAddress(a);
+  assert.equal(s, '12, MG Road, Shastri Nagar, Near City Mall, Jaipur, Rajasthan - 302001');
+  assert.deepEqual(cat.splitAddress(s), { ...a, landmark: 'City Mall' });
+  assert.deepEqual(cat.splitAddress('House 5, Sector 7, Gurgaon 122001'), { line: 'House 5, Sector 7, Gurgaon', landmark: '', city: '', state: '', pin: '122001' }, 'an older free-text address keeps its text and PIN');
+  assert.deepEqual(Object.keys(cat.addressErrors(cat.emptyAddress())).sort(), ['city', 'line', 'pin', 'state']);
+  assert.deepEqual(cat.addressErrors(a), {});
+});
+
+test('PIN-code list (India Post, served by the site) finds city and state', () => {
+  const d = JSON.parse(fs.readFileSync(path.join(__dirname, '../../web/public/data/pincodes.json'), 'utf8'));
+  assert.ok(Object.keys(d.pins).length > 19000);
+  const look = (p) => { const k = d.pins[p]; return k == null ? null : `${d.districts[k][0]}, ${d.states[d.districts[k][1]]}`; };
+  assert.equal(look('110001'), 'New Delhi, Delhi');
+  assert.equal(look('302001'), 'Jaipur, Rajasthan');
+  assert.equal(look('400001'), 'Mumbai, Maharashtra');
+  assert.equal(look('999999'), null);
+  for (const s of d.states) assert.ok(cat.STATES.includes(s.replace(/^The\s+/i, '')), `${s} is in the State list`);
+});
+
+test('order timeline follows the order', () => {
+  const done = (o) => cat.orderStepsOf(o).map((x) => x[1]);
+  assert.deepEqual(done({ status: 'new' }), [true, false, false, false, false, false]);
+  assert.deepEqual(done({ status: 'new', placed: false }), [false, false, false, false, false, false], 'at checkout: a preview');
+  assert.deepEqual(done({ status: 'confirmed', invoice: { due: 500 } }), [true, true, true, false, false, false], 'invoice published, not paid');
+  assert.deepEqual(done({ status: 'shipped', invoice: { due: 0 } }), [true, true, true, true, true, false]);
+  assert.deepEqual(done({ status: 'delivered', invoice: { due: 0 } }), [true, true, true, true, true, true]);
+  assert.deepEqual(cat.orderStepsOf().map((x) => x[0]), ['Order placed', 'Seller confirms', 'Invoice sent', 'You pay', 'Shipped', 'Delivered']);
+});

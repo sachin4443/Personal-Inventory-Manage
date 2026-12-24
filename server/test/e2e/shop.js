@@ -134,10 +134,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.getByLabel('Your name *').fill('Mohan Lal');
   await cp.getByLabel('Mobile number *').fill('9876500000');
   await cp.getByLabel('Email *').fill('buyer@example.com');
-  await cp.getByLabel('Full address with PIN code *').fill('MI Road, Jaipur 302001');
-  await cp.getByLabel('Create a PIN (optional)').fill('482613');
+  await cp.locator('#addr-pin').fill('302001');
+  await cp.waitForFunction(() => document.getElementById('addr-city').value === 'Jaipur');
+  await cp.locator('#addr-line').fill('MI Road');
+  await cp.locator('#co-pin').fill('482613');
   await shot(cp, '07-checkout');
-  await cp.getByRole('button', { name: /Create account & place order/ }).click();
+  await cp.getByRole('button', { name: /^Place order · ₹/ }).click();
   await cp.waitForSelector('text=Order ORD-0001 placed');
   await shot(cp, '08-done');
   await cp.getByRole('link', { name: 'My orders' }).click();
@@ -178,14 +180,15 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.waitForSelector('text=INV-');
   await shot(cp, '13a-portal-invoices');
   await cp.getByRole('tab', { name: 'Profile' }).click();
-  if (await cp.getByLabel('Delivery address with PIN code').inputValue() !== 'MI Road, Jaipur 302001') errors.push('address not saved on the account');
+  if (await cp.getByLabel('Delivery address with PIN code').inputValue() !== 'MI Road, Jaipur, Rajasthan - 302001') errors.push('address not saved on the account');
   await shot(cp, '13b-portal-profile');
   // next order: the checkout is filled from the account
   await cp.goto(`${srv.base}/shop/${slug}/p/${coin.id}`);
   await cp.getByRole('button', { name: 'Add to cart' }).first().click();
   await cp.goto(`${srv.base}/shop/${slug}/cart`);
   await cp.waitForSelector('text=Delivery details');
-  if (await cp.getByLabel('Full address with PIN code *').inputValue() !== 'MI Road, Jaipur 302001') errors.push('checkout not filled from the account');
+  const back = await cp.evaluate(() => ['addr-pin', 'addr-city', 'addr-state', 'addr-line'].map((id) => document.getElementById(id).value).join('|'));
+  if (back !== '302001|Jaipur|Rajasthan|MI Road') errors.push('checkout not filled from the account: ' + back);
   // sign out, sign in again with the PIN from the login page (Customer tab)
   await cp.goto(srv.base + '/account/security');
   await cp.locator('.portal-actions').getByRole('button', { name: 'Sign out' }).click(); // top of "My account"

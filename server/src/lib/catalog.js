@@ -206,4 +206,150 @@ function cartTotals(lines, d) {
   return { subtotal, delivery: del.amount, free: del.free, total: del.amount == null ? null : Math.round((subtotal + del.amount) * 100) / 100 };
 }
 
-module.exports = { norm, words, distance, searchFields, scoreItem, search, closeMatches, HISTORICAL_UNTIL, yearOf, isIndia, isBritishIndia, kindOf, COLLECTIONS, GRADES, dataProblems, deliveryFor, cartTotals };
+/* ---------------- filters (shop sheet; kept in the address so Back and sharing work) ---------------- */
+
+const clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+/** Fancy-number groups for buyers; "None" or empty = not fancy. */
+const FANCY_GROUPS = [['solid', 'Solid'], ['radar', 'Radar'], ['repeater', 'Repeater'], ['786', '786'], ['other', 'Other fancy']];
+function fancyGroup(i) {
+  const f = norm(i.fancy_type);
+  if (!f || f === 'none') return null;
+  if (/solid/.test(f)) return 'solid';
+  if (/radar/.test(f)) return 'radar';
+  if (/repeat/.test(f)) return 'repeater';
+  if (/786/.test(f)) return '786';
+  return 'other';
+}
+/** The list facets: key in the address, label, and the value of a product (a key for matching, a label to show). */
+const FACETS = [
+  { key: 'grade', label: 'Grade', value: (i) => clean(i.grade) },
+  { key: 'country', label: 'Country', value: (i) => clean(i.country) },
+  { key: 'denom', label: 'Denomination', value: (i) => clean(i.denomination) },
+  { key: 'sign', label: 'Signatory', value: (i) => clean(i.governor) },
+  { key: 'fancy', label: 'Fancy number', value: (i) => fancyGroup(i) || '', name: (v) => (FANCY_GROUPS.find((g) => g[0] === v) || [v, v])[1] }
+];
+const facetKey = (v) => norm(v);
+
+/** An empty set of filters. */
+const noFilters = () => ({ grade: [], country: [], denom: [], sign: [], fancy: [], yMin: '', yMax: '' });
+
+/** Does the product pass the filters (leaving out one facet, for that facet's counts)? */
+function matchFilters(i, f, skip = '') {
+  for (const fc of FACETS) {
+    if (fc.key === skip) continue;
+    const want = f[fc.key] || [];
+    if (want.length && !want.some((w) => facetKey(w) === facetKey(fc.value(i)))) return false;
+  }
+  if (skip !== 'year' && (f.yMin !== '' || f.yMax !== '')) {
+    const y = yearOf(i);
+    if (y == null) return false;
+    if (f.yMin !== '' && y < Number(f.yMin)) return false;
+    if (f.yMax !== '' && y > Number(f.yMax)) return false;
+  }
+  return true;
+}
+
+/** Options of one facet with counts among the products that pass every other filter; empty options are left out
+ *  (a chosen option stays, with its count, so it can be removed). Most common first. */
+function facetOptions(items, f, key) {
+  const fc = FACETS.find((x) => x.key === key);
+  const by = new Map();
+  for (const i of items) {
+    const v = fc.value(i);
+    if (!v || !matchFilters(i, f, key)) continue;
+    const k = facetKey(v);
+    const e = by.get(k) || { value: v, label: fc.name ? fc.name(v) : v, count: 0 };
+    e.count += 1; by.set(k, e);
+  }
+  for (const w of f[key] || []) if (!by.has(facetKey(w))) by.set(facetKey(w), { value: w, label: fc.name ? fc.name(w) : w, count: 0 });
+  const out = [...by.values()];
+  if (key === 'fancy') return out.sort((a, b) => FANCY_GROUPS.findIndex((g) => g[0] === a.value) - FANCY_GROUPS.findIndex((g) => g[0] === b.value));
+  return out.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+/** The years present among the products that pass the other filters: { min, max } or null. */
+function yearSpan(items, f) {
+  let min = null; let max = null;
+  for (const i of items) { const y = yearOf(i); if (y == null || !matchFilters(i, f, 'year')) continue; if (min == null || y < min) min = y; if (max == null || y > max) max = y; }
+  return min == null ? null : { min, max };
+}
+
+/** How many filters are on. */
+const filterCount = (f) => FACETS.reduce((n, fc) => n + (f[fc.key] || []).length, 0) + (f.yMin !== '' || f.yMax !== '' ? 1 : 0);
+
+/** Filters ⇄ address (?grade=UNC,XF&country=India&y=1940-1970). Values are joined with "|" so commas in values are safe. */
+function filtersToParams(f, sp) {
+  for (const fc of FACETS) { if ((f[fc.key] || []).length) sp.set(fc.key, f[fc.key].join('|')); else sp.delete(fc.key); }
+  if (f.yMin !== '' || f.yMax !== '') sp.set('y', `${f.yMin}-${f.yMax}`); else sp.delete('y');
+  return sp;
+}
+function filtersFromParams(sp) {
+  const f = noFilters();
+  for (const fc of FACETS) { const v = sp.get(fc.key); if (v) f[fc.key] = v.split('|').map(clean).filter(Boolean).slice(0, 30); }
+  const y = /^(\d{4})?-(\d{4})?$/.exec(sp.get('y') || '');
+  if (y) { f.yMin = y[1] || ''; f.yMax = y[2] || ''; }
+  return f;
+}
+
+/* ---------------- delivery address (checkout) ---------------- */
+
+/** States and union territories, for the State list when the PIN code is not found. */
+const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra',
+  'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
+const emptyAddress = () => ({ line: '', landmark: '', city: '', state: '', pin: '' });
+const okPin = (p) => /^[1-8]\d{5}$/.test(String(p || ''));
+/** Indian mobile: 10 digits starting 6–9, with or without +91 / 0. */
+const okMobile = (p) => /^(?:\+?91|0)?[6-9]\d{9}$/.test(String(p || '').replace(/[\s-]/g, ''));
+/** The one-line address saved on the order: "House, street, Near landmark, City, State - 123456". */
+function joinAddress(a) {
+  const parts = [a.line, a.landmark && `Near ${a.landmark.replace(/^near\s+/i, '')}`, a.city, a.state].map((x) => clean(x)).filter(Boolean);
+  return `${parts.join(', ')}${okPin(a.pin) ? ` - ${a.pin}` : ''}`;
+}
+/** Back from that line (or an older free-text address): the PIN code and, if it was written by joinAddress, the parts. */
+function splitAddress(s, states = STATES) {
+  const a = emptyAddress();
+  let t = clean(s);
+  if (!t) return a;
+  const pm = /[\s,-]*\b([1-8]\d{5})\b\s*\.?$/.exec(t) || /\b([1-8]\d{5})\b/.exec(t);
+  if (pm) { a.pin = pm[1]; t = clean(t.slice(0, pm.index) + t.slice(pm.index + pm[0].length)).replace(/[,\s-]+$/, ''); }
+  const parts = t.split(',').map(clean).filter(Boolean);
+  const st = parts.length > 2 && states.find((x) => x.toLowerCase() === parts[parts.length - 1].toLowerCase());
+  if (st) {
+    a.state = st; parts.pop(); a.city = parts.pop();
+    const lm = parts.length > 1 && /^near\s+/i.test(parts[parts.length - 1]) ? parts.pop().replace(/^near\s+/i, '') : '';
+    a.landmark = lm; a.line = parts.join(', ');
+  } else a.line = t;
+  return a;
+}
+/** Checks of the address form: { field: message } (empty = all right). */
+function addressErrors(a) {
+  const e = {};
+  if (!okPin(a.pin)) e.pin = 'Enter the 6-digit PIN code.';
+  if (clean(a.line).length < 5) e.line = 'Enter the house number and street.';
+  if (!clean(a.city)) e.city = 'Enter the city or district.';
+  if (!clean(a.state)) e.state = 'Choose the state.';
+  return e;
+}
+
+/* ---------------- order timeline ---------------- */
+
+/**
+ * What happens to an order: Order placed > Seller confirms > Invoice sent > You pay > Shipped > Delivered.
+ * From the order itself: publishing the invoice confirms the order; "You pay" is done when nothing is due on the invoice.
+ * preview = at checkout, before the order exists.
+ */
+function orderStepsOf({ status = 'new', invoice = null, placed = true } = {}) {
+  const published = !!invoice;
+  const shipped = ['shipped', 'delivered'].includes(status);
+  return [
+    ['Order placed', placed, 'You send the order. Nothing to pay yet.'],
+    ['Seller confirms', published || ['confirmed', 'shipped', 'delivered'].includes(status), 'The seller checks the item is ready for you.'],
+    ['Invoice sent', published, 'The invoice comes to My orders and your email.'],
+    ['You pay', published && Number(invoice.due) <= 0.004, 'Pay the invoice amount (UPI if the seller has it).'],
+    ['Shipped', shipped, 'The seller packs and sends it.'],
+    ['Delivered', status === 'delivered', 'Record an unboxing video – needed for any return.']
+  ];
+}
+
+module.exports = { norm, words, distance, searchFields, scoreItem, search, closeMatches, HISTORICAL_UNTIL, yearOf, isIndia, isBritishIndia, kindOf, COLLECTIONS, GRADES, dataProblems, deliveryFor, cartTotals, FANCY_GROUPS, fancyGroup, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, STATES, emptyAddress, okPin, okMobile, joinAddress, splitAddress, addressErrors, orderStepsOf };

@@ -106,12 +106,56 @@ const CONTRAST = () => {
         const chip = pg.locator('.cat-ico:visible, .cat-chip:visible', { hasText: 'Coins' }).first();
         if (await chip.count()) { await chip.click(); await pg.waitForTimeout(250); ok((await names()).every((x) => /Anna/.test(x)), `${tag}: Coins filter shows coins only`); }
         else ok(false, `${tag}: no category filter found`);
+
+        // 3b. filter sheet: grade with counts, chips, the address, Back and a shared link
+        await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
+        await pg.locator('.filter-btn:visible').first().click();
+        await pg.waitForSelector('.sf-sheet'); await pg.waitForTimeout(350); // slides up
+        const sheet = await pg.evaluate(() => { const s = document.querySelector('.sf-sheet'); const r = s.getBoundingClientRect(); return { fixed: getComputedStyle(s).position === 'fixed', bottom: Math.round(window.innerHeight - r.bottom), dialog: s.getAttribute('role'), groups: [...s.querySelectorAll('.sf-field[role=group]')].map((g) => g.getAttribute('aria-label')) }; });
+        if (phone) ok(sheet.fixed && sheet.bottom === 0 && sheet.dialog === 'dialog', `${tag}: phone filters open as a bottom sheet (${JSON.stringify(sheet)})`);
+        else ok(!sheet.fixed, `${tag}: bigger screens keep the filter panel in the page`);
+        ok(['Grade', 'Country', 'Denomination', 'Signatory'].every((g) => sheet.groups.includes(g)), `${tag}: filter groups ${sheet.groups.join(',')}`);
+        const unc = pg.locator('.sf-sheet .sf-field[aria-label="Grade"] .cat-chip', { hasText: 'UNC' }).first();
+        ok(/UNC\s*2/.test(await unc.innerText()), `${tag}: UNC shows its count (${await unc.innerText()})`);
+        ok(!(await pg.locator('.sf-sheet .sf-field[aria-label="Fancy number"]').count()), `${tag}: an empty filter group (no fancy notes) is hidden`);
+        await unc.click();
+        await pg.locator('.sf-sheet .sf-field[aria-label="Country"] .cat-chip', { hasText: 'India' }).first().click();
+        await pg.locator('.sf-sheet input[aria-label="To year"]').fill('1970');
+        await pg.waitForTimeout(300);
+        ok(/Show 1 product\b/.test(await pg.locator('.sf-actions .btn').last().innerText()), `${tag}: the sheet button counts the result`);
+        if (phone) { await shot('3b-filter-sheet'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); ok(!(await pg.locator('.sf-sheet').count()), `${tag}: Esc closes the sheet`); }
+        else await pg.locator('.sf-actions .btn').last().click();
+        n = await names();
+        ok(n.length === 1 && /Centenary/.test(n[0]), `${tag}: UNC + India + up to 1970 leaves the 1969 note (${n.join('|')})`);
+        const url = pg.url();
+        ok(/grade=UNC/.test(url) && /country=India/.test(url) && /y=-1970/.test(url), `${tag}: filters are in the address (${url})`);
+        const chips = await pg.locator('.active-chips .act-chip').allTextContents();
+        ok(chips.length === 3, `${tag}: 3 removable chips (${chips.join(',')})`);
+        await shot('3c-filtered');
+        await pg.locator('.active-chips .act-chip', { hasText: 'Year' }).click(); await pg.waitForTimeout(250);
+        ok((await names()).length === 2 && !/[?&]y=/.test(pg.url()), `${tag}: removing the year chip widens the list and the address`);
+        // open a product and come Back: the filters stay
+        await pg.locator('.store-grid .p-card .p-name').first().click();
+        await pg.waitForSelector('.pv-assure');
+        await pg.goBack(); await pg.waitForTimeout(500);
+        ok((await names()).length === 2 && /grade=UNC/.test(pg.url()), `${tag}: Back from a product keeps the filters (${pg.url()})`);
+        // a shared link opens with the same filters
+        const p2 = await ctx.newPage();
+        await p2.goto(srv.base + '/?grade=UNC&country=India&y=-1970', { waitUntil: 'networkidle' });
+        const shared = await p2.locator('.store-grid .p-card .p-name').allTextContents();
+        ok(shared.length === 1 && /Centenary/.test(shared[0]) && (await p2.locator('.active-chips .act-chip').count()) === 3, `${tag}: a shared filter link opens filtered (${shared.join('|')})`);
+        await p2.close();
         await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
         await pg.locator('.store-grid .p-card', { hasText: 'One Anna' }).first().locator('.p-name').click();
         await pg.waitForSelector('.pv-delivery');
         const del = await pg.locator('.pv-delivery').innerText();
         ok(/Delivery ₹80/.test(del) && /free above ₹2,000/.test(del) && /Dispatched in 2 days/.test(del), `${tag}: product page delivery line (${del})`);
         await pg.waitForTimeout(600); // the product view slides in
+        const trust = await pg.locator('.pv-assure').innerText();
+        ok(/Grade: XF/.test(trust) && /Extremely Fine/.test(trust) && /Seller: Sita Coins/.test(trust) && /Returns/.test(trust), `${tag}: product page grade, seller and returns (${trust.replace(/\s+/g, ' ').slice(0, 120)})`);
+        await pg.locator('.pv-assure summary', { hasText: 'Returns' }).click();
+        ok(/unboxing video/.test(await pg.locator('.pv-assure').innerText()), `${tag}: returns summary with the unboxing video rule`);
+        ok(!/guarantee/i.test(await pg.locator('.pv-assure').innerText()), `${tag}: no guarantee text (none given)`);
         await shot('3-product');
         await pg.keyboard.press('Escape');
 
@@ -126,6 +170,30 @@ const CONTRAST = () => {
         ok(cr.text >= 4.5, `${tag}: cart header text contrast ${cr.text}:1`);
         ok(cr.icon >= 3, `${tag}: cart header icon contrast ${cr.icon}:1`);
         await shot('4-cart-one');
+        // checkout form: PIN code fills city and state; inline errors; the button names the amount
+        const form = await pg.evaluate(() => {
+          const g = (id) => document.getElementById(id);
+          return { pin: g('addr-pin') && [g('addr-pin').getAttribute('inputmode'), g('addr-pin').getAttribute('autocomplete')], tel: g('co-phone') && [g('co-phone').type, g('co-phone').getAttribute('autocomplete')],
+            email: g('co-email') && g('co-email').getAttribute('autocomplete'), line: g('addr-line') && g('addr-line').getAttribute('autocomplete'), city: !!g('addr-city'), state: !!g('addr-state'), lm: !!g('addr-landmark'),
+            btn: [...document.querySelectorAll('.checkout-card button[type=submit]')].map((b) => b.innerText).join('|') };
+        });
+        ok(form.pin && form.pin[0] === 'numeric' && form.pin[1] === 'postal-code' && form.tel[0] === 'tel' && form.tel[1] === 'tel' && form.email === 'email' && form.line === 'address-line1' && form.city && form.state && form.lm, `${tag}: checkout fields and their keyboard/autofill hints (${JSON.stringify(form)})`);
+        ok(/^Place order · ₹380$/.test(form.btn), `${tag}: button "Place order · ₹380" (${form.btn})`);
+        await pg.locator('#co-name').fill('Asha');
+        await pg.locator('#co-phone').fill('12345');
+        await pg.locator('.checkout-card button[type=submit]').click(); await pg.waitForTimeout(200);
+        const inl = await pg.evaluate(() => ({ alerts: [...document.querySelectorAll('.checkout-card .field.has-err')].length, focus: document.activeElement && document.activeElement.id, name: document.getElementById('co-name').value }));
+        ok(inl.alerts >= 4 && inl.focus === 'co-phone' && inl.name === 'Asha', `${tag}: inline errors, focus on the first wrong box, typed data kept (${JSON.stringify(inl)})`);
+        await pg.locator('#addr-pin').fill('302001');
+        await pg.waitForFunction(() => document.getElementById('addr-city').value === 'Jaipur', null, { timeout: 5000 }).catch(() => {});
+        const filled = await pg.evaluate(() => [document.getElementById('addr-city').value, document.getElementById('addr-state').value]);
+        ok(filled[0] === 'Jaipur' && filled[1] === 'Rajasthan', `${tag}: PIN code 302001 fills Jaipur, Rajasthan (${filled})`);
+        await pg.locator('#addr-pin').fill('199999'); await pg.waitForTimeout(400);
+        ok(/not found/.test(await pg.locator('#addr-pin-msg').innerText()), `${tag}: an unknown PIN code asks for manual entry`);
+        await pg.locator('.how-buy summary').click();
+        const steps = (await pg.locator('.how-buy .steps li .st-t').allTextContents()).map((x) => x.replace(/ – (done|next)$/, ''));
+        ok(steps.join('>') === 'Order placed>Seller confirms>Invoice sent>You pay>Shipped>Delivered', `${tag}: the order timeline at checkout (${steps.join('>')})`);
+        await shot('4b-checkout');
         await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
         await pg.locator('.store-grid .p-card', { hasText: 'USA 1 Dollar' }).first().locator('.p-add').click();
         await pg.goto(srv.base + '/cart', { waitUntil: 'networkidle' });

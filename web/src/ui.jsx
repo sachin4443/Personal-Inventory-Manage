@@ -112,22 +112,23 @@ export function Btn({ busy, children, className = '', ...rest }) {
 
 export function Field({ label, hint, children, error, htmlFor }) {
   return (
-    <div className="field">
+    <div className={'field' + (error ? ' has-err' : '')}>
       {label && <label htmlFor={htmlFor}>{label}</label>}
       {children}
-      {error ? <div className="hint t-red">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+      {error ? <div className="hint t-red" id={htmlFor ? `${htmlFor}-msg` : undefined} role="alert">{error}</div> : hint ? <div className="hint" id={htmlFor ? `${htmlFor}-msg` : undefined}>{hint}</div> : null}
     </div>
   );
 }
 
-export function Input({ label, hint, icon: Icon, suffix, className = '', id, as, ...rest }) {
+export function Input({ label, hint, icon: Icon, suffix, className = '', id, as, error, ...rest }) {
   const auto = useId();
   const fid = id || auto;
+  const aria = { 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hint ? `${fid}-msg` : undefined };
   const el = as === 'textarea'
-    ? <textarea id={fid} className={'input ' + className} {...rest} />
-    : <input id={fid} className={'input ' + className} {...rest} />;
+    ? <textarea id={fid} className={'input ' + className} {...aria} {...rest} />
+    : <input id={fid} className={'input ' + className} {...aria} {...rest} />;
   return (
-    <Field label={label} hint={hint} htmlFor={fid}>
+    <Field label={label} hint={hint} htmlFor={fid} error={error}>
       {Icon || suffix ? <div className="input-wrap">{Icon && <Icon size={18} />}{el}{suffix && <span className="suffix">{suffix}</span>}</div> : el}
     </Field>
   );

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
@@ -7,7 +8,7 @@ import {
 import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp, hasLooks } from '../store';
-import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches } from '../lib/catalog';
+import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams } from '../lib/catalog';
 import { Spinner, useLoad, useToast } from '../ui';
 import { share, isApp, copyText } from '../native';
 import { AppBar } from './GetApp';
@@ -167,15 +168,18 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const all = useAllCarts();
   const d = useLoad(() => (market ? (initial ? Promise.resolve(initial) : get('/market')) : get(`/shop/${slug}`)), [slug, market]);
   const homeSlug = useLoad(() => (market || home ? Promise.resolve({ slug }) : get('/shop')), [slug, home, market]);
-  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || ''); // ?q= from the "Page not found" search
+  // search, filters and sort live in the address too (?q=…&cat=…&grade=UNC|XF&y=1940-1970), so Back and a shared link keep them
+  const [sp0] = useState(() => new URLSearchParams(window.location.search));
+  const [q, setQ] = useState(() => sp0.get('q') || '');
   const [coll, setColl] = useState(() => Object.keys(COLL_SLUG).find((k) => COLL_SLUG[k] === collection) || '');
   const [recent] = useState(readRecent);
-  const [cat, setCat] = useState('');
-  const [sort, setSort] = useState('new');
-  const [inStock, setInStock] = useState(false);
-  const [sub, setSub] = useState('');
-  const [shopSel, setShopSel] = useState(focusShop);
-  const [price, setPrice] = useState(['', '']);
+  const [cat, setCat] = useState(() => sp0.get('cat') || '');
+  const [sort, setSort] = useState(() => (['new', 'latest', 'low', 'high'].includes(sp0.get('sort')) ? sp0.get('sort') : 'new'));
+  const [inStock, setInStock] = useState(() => sp0.get('stock') === '1');
+  const [sub, setSub] = useState(() => sp0.get('sub') || '');
+  const [shopSel, setShopSel] = useState(() => focusShop || sp0.get('shop') || '');
+  const [price, setPrice] = useState(() => { const m = /^(\d*)-(\d*)$/.exec(sp0.get('p') || ''); return m ? [m[1], m[2]] : ['', '']; });
+  const [nf, setNf] = useState(() => filtersFromParams(sp0)); // grade, country, denomination, signatory, fancy, years
   const [showFilters, setShowFilters] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const wish = useWish();
@@ -192,7 +196,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       sessionStorage.removeItem('sh_scroll:' + loc.pathname);
       const v = JSON.parse(raw0);
       firstList.current = true; // the filters below must not reset the number shown
-      setQ(v.q || ''); setCat(v.cat || ''); setSub(v.sub || ''); setSort(v.sort || 'new'); setColl(v.coll || ''); setInStock(!!v.inStock); setPrice(v.price || ['', '']);
+      setQ(v.q || ''); setCat(v.cat || ''); setSub(v.sub || ''); setSort(v.sort || 'new'); setColl(v.coll || ''); setInStock(!!v.inStock); setPrice(v.price || ['', '']); setNf({ ...noFilters(), ...(v.nf || {}) });
       if (v.shopSel !== undefined && !focusShop) setShopSel(v.shopSel);
       setShown((n) => Math.max(n, v.shown || PAGE));
       restoreY.current = v.y || 0;
@@ -219,10 +223,14 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
   const [pMin, pMax] = price.map((x) => (x === '' ? null : Number(x)));
   const shopNameOf = useCallback((i) => (many ? shopBy.get(i.shop)?.name || '' : ''), [many, shopBy]);
-  // filtered by everything except the search words (the "no result" help looks here for close matches)
-  const filtered = useMemo(() => items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
+  // the page's own choices (wishlist, collection, partner, category, stock, price): the base for the filter counts
+  const based = useMemo(() => items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
       && (pMin === null || i.price >= pMin) && (pMax === null || i.price <= pMax)),
   [items, cat, sub, inStock, shopSel, pMin, pMax, wishPage, wish.list, coll]);
+  // filtered by everything except the search words (the "no result" help looks here for close matches)
+  const filtered = useMemo(() => based.filter((i) => matchFilters(i, nf)), [based, nf]);
+  // counts in the filter sheet: among the products that pass the search and every other filter
+  const facetBase = useMemo(() => (q.trim() ? searchItems(based, q, shopNameOf) : based), [based, q, shopNameOf]);
   const list = useMemo(() => {
     // every word, in any order, small typos allowed (not in numbers); best matches first unless a sort is chosen
     const out = q.trim() ? searchItems(filtered, q, shopNameOf) : [...filtered];
@@ -234,10 +242,25 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const suggestions = useMemo(() => (q.trim() && !list.length ? closeMatches(items, q, shopNameOf) : []), [q, list.length, items, shopNameOf]);
   const cats = useMemo(() => (shopSel ? [...new Set(items.filter((i) => i.shop === shopSel).map((i) => i.category).filter(Boolean))].sort() : raw?.categories || []), [items, shopSel, raw]);
   const subs = useMemo(() => (cat ? [...new Set(items.filter((i) => i.category === cat && (!shopSel || i.shop === shopSel)).map((i) => i.subcategory).filter(Boolean))].sort() : []), [items, cat, shopSel]);
-  const filtersOn = [shopSel && !focusShop, cat, inStock, price[0] !== '' || price[1] !== ''].filter(Boolean).length;
-  const clearAll = () => { setQ(''); setColl(''); setCat(''); setSub(''); setInStock(false); setPrice(['', '']); if (!focusShop) setShopSel(''); };
+  const filtersOn = [shopSel && !focusShop, cat, inStock, price[0] !== '' || price[1] !== ''].filter(Boolean).length + filterCount(nf);
+  const clearAll = () => { setQ(''); setColl(''); setCat(''); setSub(''); setInStock(false); setPrice(['', '']); setNf(noFilters()); if (!focusShop) setShopSel(''); };
   const firstList = useRef(true);
-  useEffect(() => { if (firstList.current) { firstList.current = false; return; } setShown(PAGE); }, [q, cat, sub, sort, inStock, shopSel, price, coll]);
+  useEffect(() => { if (firstList.current) { firstList.current = false; return; } setShown(PAGE); }, [q, cat, sub, sort, inStock, shopSel, price, coll, nf]);
+  // keep the address in step (replace, not a new history step; the search words after a short pause)
+  useEffect(() => {
+    if (productId) return undefined;
+    const t = setTimeout(() => {
+      const sp = new URLSearchParams(window.location.search);
+      const put = (k, v) => (v ? sp.set(k, v) : sp.delete(k));
+      put('q', q.trim()); put('cat', cat); put('sub', sub); put('stock', inStock ? '1' : ''); put('sort', sort === 'new' ? '' : sort);
+      put('p', price[0] !== '' || price[1] !== '' ? `${price[0]}-${price[1]}` : ''); put('shop', !focusShop && market ? shopSel : '');
+      filtersToParams(nf, sp);
+      const s = sp.toString();
+      const want = s ? `?${s}` : '';
+      if (want !== window.location.search) nav({ pathname: loc.pathname, search: want, hash: loc.hash }, { replace: true, state: loc.state });
+    }, q.trim() ? 400 : 0);
+    return () => clearTimeout(t);
+  }, [q, cat, sub, inStock, sort, price, shopSel, nf, productId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = more.current;
     if (!el || shown >= list.length) return undefined;
@@ -253,7 +276,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data) return <div className="boot"><Spinner /></div>;
   const pShop = productShop || slug;
-  const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, JSON.stringify({ y: window.scrollY, shown, q, cat, sub, sort, coll, inStock, price, shopSel })); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
+  const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, JSON.stringify({ y: window.scrollY, shown, q, cat, sub, sort, coll, inStock, price, shopSel, nf })); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   const heroShop = market ? focus : raw.shop;
   const cur = (heroShop || shops[0] || {}).currency || '₹';
@@ -423,8 +446,10 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               <option value="new">{many ? 'Recommended' : 'Newest'}</option>{many && <option value="latest">Newest</option>}<option value="low">Price: low → high</option><option value="high">Price: high → low</option>
             </select></label>
           </div>
+          <ActiveChips nf={nf} setNf={setNf} cat={cat} sub={sub} setCat={setCat} setSub={setSub} inStock={inStock} setInStock={setInStock} price={price} setPrice={setPrice}
+            shop={!focusShop && shopSel ? shopBy.get(shopSel)?.name || shopSel : ''} clearShop={() => pickShop('')} onClear={clearAll} />
           {showFilters && (
-            <div className="store-filters">
+            <FilterSheet onClose={() => setShowFilters(false)} count={list.length} onClear={clearAll} items={facetBase} nf={nf} setNf={setNf}>
               {many && (
                 <label className="sf-field"><span>Partner</span>
                   <select value={shopSel} onChange={(e) => pickShop(e.target.value)}>
@@ -435,7 +460,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               )}
               <div className="sf-field"><span>Price</span>
                 <div className="price-chips">
-                  {PRICE_RANGES.map(([v, t]) => { const on = (price.join('-') === v) || (!v && price[0] === '' && price[1] === ''); return <button key={t} className={'cat-chip sm' + (on ? ' on' : '')} onClick={() => setPrice(v ? v.split('-') : ['', ''])}>{t}</button>; })}
+                  {PRICE_RANGES.map(([v, t]) => { const on = (price.join('-') === v) || (!v && price[0] === '' && price[1] === ''); return <button type="button" key={t} aria-pressed={on} className={'cat-chip sm' + (on ? ' on' : '')} onClick={() => setPrice(v ? v.split('-') : ['', ''])}>{t}</button>; })}
                 </div>
                 <div className="price-range">
                   <input type="number" inputMode="numeric" min="0" placeholder="Min ₹" value={price[0]} onChange={(e) => setPrice([e.target.value, price[1]])} aria-label="Lowest price" />
@@ -444,8 +469,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
                 </div>
               </div>
               <label className="stock-toggle"><input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} /> In stock only</label>
-              <div className="sf-actions"><button className="btn ghost small" onClick={clearAll}>Clear all</button><button className="btn small" onClick={() => setShowFilters(false)}>Show {list.length}</button></div>
-            </div>
+            </FilterSheet>
           )}
         </div>
       </div>
@@ -529,6 +553,129 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       {productId && <ProductView key={`${pShop}:${productId}`} slug={pShop} shop={shopBy.get(pShop) || (market ? null : raw.shop)} id={productId} items={list.some((x) => String(x.id) === String(productId) && x.shop === pShop) ? list : items}
         cart={cart} cartLink={cartLink} market={market}
         onClose={() => (loc.state?.fromStore ? nav(-1) : nav(market && focusShop === '' && !loc.state ? '/' : base, { replace: true }))} />}
+    </div>
+  );
+}
+
+/* Plain-language grades (the usual collector scale); the seller gives the grade, the photos show the piece. */
+const GRADE_TEXT = [
+  [/^(gem\s*unc|gem\s*uncirculated|gunc)$/, 'Gem UNC', 'Perfect uncirculated: as issued, sharp corners and full original look, no marks to see.'],
+  [/^(unc|uncirculated|ms\s*\d*)$/, 'UNC – Uncirculated', 'Never used: no wear or folds. A coin may show tiny marks from bags or handling at the mint.'],
+  [/^(a\.?\s*unc|au|about\s*unc(irculated)?)$/, 'AU – About Uncirculated', 'Almost new: only the slightest traces of handling, such as one light fold or a bent corner on a note.'],
+  [/^(xf|ef|extremely\s*fine)$/, 'XF / EF – Extremely Fine', 'Very light use: nearly all detail sharp; a note may have up to three light folds.'],
+  [/^(vf|very\s*fine)$/, 'VF – Very Fine', 'Light, even wear: details still clear; a note has a few folds but is still fairly crisp.'],
+  [/^(f|fine)$/, 'F – Fine', 'Moderate wear: the main design is clear, finer details are worn.'],
+  [/^(vg|very\s*good)$/, 'VG – Very Good', 'Well used: the design is visible but worn flat in places.'],
+  [/^(g|good)$/, 'G – Good', 'Heavily used: the main outline and date are visible.'],
+  [/^(proof|pr|pf)(\s*\d+)?$/, 'Proof', 'Made specially for collectors: struck twice with polished dies, mirror-like background.']
+];
+const gradeText = (g) => { const k = String(g || '').toLowerCase().replace(/[^a-z0-9. ]/g, ' ').replace(/\s+/g, ' ').trim(); return GRADE_TEXT.find(([rx]) => rx.test(k)) || null; };
+
+/** On the product page: what the grade means, the seller, returns and how paying works (only real terms; no guarantee unless one is set). */
+function ProductTrust({ i, shop, slug, market }) {
+  const g = gradeText(i.grade);
+  return (
+    <div className="pv-assure">
+      {g && (
+        <details className="pv-t-item" open>
+          <summary><BadgeCheck size={17} aria-hidden="true" /><span>Grade: <b>{g[1]}</b></span></summary>
+          <p>{g[2]} <span className="t-muted">The seller gives the grade – please check the photos.</span></p>
+        </details>
+      )}
+      {i.grade && !g && <div className="pv-t-item pv-t-flat"><BadgeCheck size={17} aria-hidden="true" /><span>Grade: <b>{i.grade}</b> <span className="t-muted">(given by the seller)</span></span></div>}
+      <details className="pv-t-item">
+        <summary><Store size={17} aria-hidden="true" /><span>Seller: <b>{shop.name}</b></span></summary>
+        <p>{shop.name} confirms your order and sends its own invoice; you pay after that{shop.upi ? ' (UPI accepted)' : ''}. {market && slug ? <Link to={`/shop/${slug}`} replace>See all items from this seller</Link> : null}</p>
+      </details>
+      <details className="pv-t-item">
+        <summary><ShieldCheck size={17} aria-hidden="true" /><span>Returns</span></summary>
+        <p>A return is accepted only if the item is different from your order or was damaged in transit. Record an unboxing video and tell the seller within 48 hours of delivery.</p>
+      </details>
+    </div>
+  );
+}
+
+/** The filter panel: a bottom sheet on phones, a panel under the tools on bigger screens. Esc and the backdrop close it. */
+function FilterSheet({ onClose, count, onClear, items, nf, setNf, children }) {
+  const box = useRef(null);
+  const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+  useScrollLock(phone);
+  useEffect(() => {
+    const el = box.current;
+    const prev = document.activeElement;
+    if (phone) el?.querySelector('button, input, select')?.focus();
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      if (e.key === 'Tab' && phone && el) { // keep the keyboard inside the sheet
+        const f = [...el.querySelectorAll('button, input, select, a[href]')].filter((x) => !x.disabled && x.offsetParent !== null);
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('keydown', key); if (phone && prev && prev.focus) prev.focus(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const span = yearSpan(items, nf);
+  const toggle = (key, v) => setNf((f) => { const has = f[key].some((x) => x.toLowerCase() === v.toLowerCase()); return { ...f, [key]: has ? f[key].filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...f[key], v] }; });
+  const body = (
+    <>
+      {phone && <div className="sf-backdrop" onClick={onClose} aria-hidden="true" />}
+      <div ref={box} className={'store-filters sf-sheet' + (phone ? ' sf-phone' : '')} role={phone ? 'dialog' : 'region'} aria-modal={phone ? 'true' : undefined} aria-label="Filters">
+        <div className="sf-head"><b>Filters</b><button type="button" className="icon-btn" onClick={onClose} aria-label="Close filters"><X size={20} /></button></div>
+        <div className="sf-scroll">
+          {children}
+          {FACETS.map((fc) => <FacetGroup key={fc.key} fc={fc} options={facetOptions(items, nf, fc.key)} chosen={nf[fc.key]} onToggle={(v) => toggle(fc.key, v)} />)}
+          {span && (
+            <div className="sf-field"><span>Year</span>
+              <div className="price-range">
+                <input type="number" inputMode="numeric" min="1500" max="2100" placeholder={`From ${span.min}`} value={nf.yMin} onChange={(e) => setNf({ ...nf, yMin: e.target.value.slice(0, 4) })} aria-label="From year" />
+                <span>–</span>
+                <input type="number" inputMode="numeric" min="1500" max="2100" placeholder={`To ${span.max}`} value={nf.yMax} onChange={(e) => setNf({ ...nf, yMax: e.target.value.slice(0, 4) })} aria-label="To year" />
+              </div>
+              {nf.yMin !== '' && nf.yMax !== '' && Number(nf.yMin) > Number(nf.yMax) && <div className="field-err" role="alert">“From” is after “To”.</div>}
+            </div>
+          )}
+        </div>
+        <div className="sf-actions"><button type="button" className="btn ghost small" onClick={onClear}>Clear all</button><button type="button" className="btn small" onClick={onClose}>Show {count} product{count === 1 ? '' : 's'}</button></div>
+      </div>
+    </>
+  );
+  // on phones the sheet sits on the page itself, so no glass header around it can move it off the bottom edge
+  return phone ? createPortal(body, document.body) : body;
+}
+
+/** One facet: chips with counts; long lists show the 8 most common first. Empty options are not shown. */
+function FacetGroup({ fc, options, chosen, onToggle }) {
+  const [all, setAll] = useState(false);
+  if (!options.length) return null;
+  const isOn = (v) => chosen.some((x) => x.toLowerCase() === v.toLowerCase());
+  const shown = all ? options : options.filter((o, k) => k < 8 || isOn(o.value));
+  return (
+    <div className="sf-field" role="group" aria-label={fc.label}><span>{fc.label}</span>
+      <div className="price-chips">
+        {shown.map((o) => <button type="button" key={o.value} aria-pressed={isOn(o.value)} className={'cat-chip sm' + (isOn(o.value) ? ' on' : '')} onClick={() => onToggle(o.value)}>{o.label} <em className="sf-n">{o.count}</em></button>)}
+        {options.length > shown.length && <button type="button" className="cat-chip sm ghost" onClick={() => setAll(true)}>Show all {options.length}</button>}
+      </div>
+    </div>
+  );
+}
+
+/** The filters that are on, as chips with ✕ to remove each one. */
+function ActiveChips({ nf, setNf, cat, sub, setCat, setSub, inStock, setInStock, price, setPrice, shop, clearShop, onClear }) {
+  const chips = [];
+  if (shop) chips.push([`shop`, shop, clearShop]);
+  if (cat) chips.push(['cat', cat, () => { setCat(''); setSub(''); }]);
+  if (sub) chips.push(['sub', sub, () => setSub('')]);
+  for (const fc of FACETS) for (const v of nf[fc.key]) chips.push([`${fc.key}:${v}`, `${fc.label === 'Fancy number' ? 'Fancy: ' : ''}${fc.name ? fc.name(v) : v}`, () => setNf((f) => ({ ...f, [fc.key]: f[fc.key].filter((x) => x !== v) }))]);
+  if (nf.yMin !== '' || nf.yMax !== '') chips.push(['year', `Year ${nf.yMin || '…'}–${nf.yMax || '…'}`, () => setNf((f) => ({ ...f, yMin: '', yMax: '' }))]);
+  if (price[0] !== '' || price[1] !== '') chips.push(['price', price[1] === '' ? `Above ₹${Number(price[0]).toLocaleString('en-IN')}` : `₹${Number(price[0] || 0).toLocaleString('en-IN')}–${Number(price[1]).toLocaleString('en-IN')}`, () => setPrice(['', ''])]);
+  if (inStock) chips.push(['stock', 'In stock', () => setInStock(false)]);
+  if (!chips.length) return null;
+  return (
+    <div className="active-chips" aria-label="Filters on">
+      {chips.map(([k, t, rm]) => <button type="button" key={k} className="act-chip" onClick={rm} aria-label={`Remove filter ${t}`}>{t}<X size={14} aria-hidden="true" /></button>)}
+      {chips.length > 1 && <button type="button" className="act-clear" onClick={onClear}>Clear all</button>}
     </div>
   );
 }
@@ -894,6 +1041,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
             {labelsFor(i).length > 0 && <div className="p-labels pv-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</div>}
             {specs.length > 0 && <dl className="pv-specs">{specs.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
             {i.description && <p className="pv-desc">{i.description}</p>}
+            <ProductTrust i={i} shop={shop} slug={slug} market={market} />
             {i.inStock && (
               <div className="pv-buy">
                 {i.stock > 1 && (
