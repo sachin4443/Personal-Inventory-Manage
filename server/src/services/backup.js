@@ -9,7 +9,7 @@ const settings = require('./settings');
 
 // Insert order (parents first). txn_lines are selected through txns.
 // Since Phase 1 also: item ID history, product history, reference library, grading guide, AI reads and suggestions.
-const TABLES = ['categories', 'parties', 'items', 'retired_codes', 'reid_runs', 'item_versions', 'txns', 'txn_lines', 'payments', 'expenses', 'stock_adjustments',
+const TABLES = ['categories', 'parties', 'places', 'items', 'place_runs', 'retired_codes', 'reid_runs', 'item_versions', 'txns', 'txn_lines', 'payments', 'expenses', 'stock_adjustments',
   'files', 'reminders', 'public_links', 'orders', 'ref_entries', 'grade_guide', 'ai_runs', 'ai_proposals', 'counters'];
 // tables that triggers on items also write to: emptied again just before their rows go back
 const TRIGGER_FED = new Set(['retired_codes', 'item_versions']);
@@ -19,6 +19,8 @@ async function snapshot(c, bizId) {
   const data = {};
   for (const t of TABLES) {
     if (t === 'txn_lines') data[t] = await c.many('SELECT l.* FROM txn_lines l JOIN txns t ON t.id = l.txn_id WHERE t.business_id = $1 ORDER BY l.id', [bizId]);
+    // a place goes back after the place it is inside
+    else if (t === 'places') data[t] = await c.many(`SELECT * FROM places WHERE business_id = $1 ORDER BY length(place_path(id)) - length(replace(place_path(id), ' › ', '')), id`, [bizId]);
     else data[t] = await c.many(`SELECT * FROM ${t} WHERE business_id = $1`, [bizId]);
   }
   data.business = await c.one('SELECT * FROM businesses WHERE id = $1', [bizId]);

@@ -69,7 +69,7 @@ function requireBiz(minRole = 'viewer') {
       if (!roles.allowed(row.role, minRole, roles.areaOf(String(req.originalUrl || '').split('?')[0]))) throw forbidden(ROLE_REFUSED);
       // a role that cannot see cost prices cannot change them either (an empty field must not wipe the real cost)
       if (!roles.seesCost(row.role) && req.body && typeof req.body === 'object') {
-        delete req.body.costPrice; delete req.body.cost_price;
+        for (const k of ['costPrice', 'cost_price', 'acquiredFrom', 'consignorPartyId', 'consignTerms']) delete req.body[k];
         if (req.body.set && typeof req.body.set === 'object') delete req.body.set.costPrice;
       }
       next();

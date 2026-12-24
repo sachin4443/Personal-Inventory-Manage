@@ -2094,3 +2094,6 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 .offline-scan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .offline-scan .btn { min-height: 44px; }
 .offline-scan .chip { min-height: 36px; }
+.place-row { display: flex; align-items: center; gap: 8px; }
+.place-row .link-row { flex: 1; min-width: 0; background: none; border: 0; padding: 4px 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.place-row.muted .title { opacity: .6; }

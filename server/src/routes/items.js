@@ -20,6 +20,7 @@ const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS
   i.item_type, i.status, COALESCE(i.status, CASE WHEN i.stock <= 0 THEN 'sold' WHEN i.in_shop AND i.active THEN 'listed' ELSE 'incoming' END) AS status_now,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm,
   i.highlights, i.summary, i.expert_flag, i.expert_note,
+  i.place_id, place_path(i.place_id) AS place, i.acquired_from, i.acquired_on, i.consignor_party_id, (SELECT pa.name FROM parties pa WHERE pa.id = i.consignor_party_id) AS consignor, i.consign_terms, i.quantity_item,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
   (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS thumb_id`;
 
@@ -66,6 +67,9 @@ function listFilter(bizId, q) {
     if (q[k] === 'none') where.push(`i.${col} = ''`);
     else if (q[k]) add(`lower(i.${col}) = lower(?)`, String(q[k]).slice(0, 80));
   }
+  // place: one place and everything inside it ('none' = no place yet)
+  if (q.place === 'none') where.push('i.place_id IS NULL');
+  else if (q.place) add(`i.place_id IN (WITH RECURSIVE dn(id) AS (SELECT id FROM places WHERE business_id = $1 AND id = ? UNION ALL SELECT p.id FROM places p JOIN dn ON p.parent_id = dn.id) SELECT id FROM dn)`, v.id(q.place, 'place'));
   if (q.stock === 'low') where.push('i.stock <= i.min_stock AND i.min_stock > 0');
   if (q.stock === 'out') where.push('i.stock <= 0');
   if (q.stock === 'in') where.push('i.stock > 0');
@@ -125,10 +129,23 @@ function catalogInput(b, partial, o) {
     const arr = Array.isArray(b.highlights) ? b.highlights : String(b.highlights || '').split(',');
     o.highlights = [...new Set(arr.map((x) => oneOf(x, HIGHLIGHTS, 'Highlight')).filter(Boolean))];
   }
+  // Phase 2 step 1: inventory
+  if (b.placeId !== undefined) o.place_id = v.optId(b.placeId, 'place');
+  if (b.acquiredFrom !== undefined) o.acquired_from = v.str(b.acquiredFrom, { field: 'Acquired from', max: 150 });
+  if (b.acquiredOn !== undefined) o.acquired_on = b.acquiredOn ? v.date(b.acquiredOn, { field: 'Acquired on' }) : null;
+  if (b.consignorPartyId !== undefined) o.consignor_party_id = v.optId(b.consignorPartyId, 'consignor');
+  if (b.consignTerms !== undefined) o.consign_terms = v.str(b.consignTerms, { field: 'Consignment terms', max: 500 });
+  if (b.quantityItem !== undefined) o.quantity_item = v.bool(b.quantityItem, false);
   return o;
 }
+/** The place and the consignor must belong to this business. */
+async function checkRefs(c, bizId, o) {
+  if (o.place_id && !await c.one('SELECT 1 FROM places WHERE business_id = $1 AND id = $2', [bizId, o.place_id])) throw bad('Unknown place.');
+  if (o.consignor_party_id && !await c.one('SELECT 1 FROM parties WHERE business_id = $1 AND id = $2', [bizId, o.consignor_party_id])) throw bad('Unknown consignor.');
+}
 const CATALOG_COLS = ['item_type', 'status', 'issuer', 'printer', 'prefix', 'inset_letter', 'signatory_title', 'ruler', 'mint_mark', 'metal', 'variety',
-  'weight_g', 'diameter_mm', 'highlights', 'summary', 'expert_flag', 'expert_note'];
+  'weight_g', 'diameter_mm', 'highlights', 'summary', 'expert_flag', 'expert_note',
+  'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item'];
 /** banknote / coin / set / other from the category name, when it is one of those. */
 const typeFromCategory = (name) => { const t = String(name || '').trim().toLowerCase(); return ITEM_TYPES.includes(t) ? t : ''; };
 
@@ -169,6 +186,7 @@ async function createItem(c, bizId, userId, b, opts = {}) {
   await require('../services/plans').checkLimit(c, bizId, 1);
   const o = itemInput(b, false);
   await checkCategories(c, bizId, o, null);
+  await checkRefs(c, bizId, o);
   const catName = o.category_id ? ((await c.one('SELECT name FROM categories WHERE id = $1', [o.category_id])) || {}).name : '';
   if (!o.name) o.name = numis.autoName({ ...o, category: catName });
   if (!o.name) throw bad('Item name is required.');
@@ -390,6 +408,7 @@ module.exports = function itemRoutes() {
     const cur = await getItem(req.biz.id, id);
     const o = itemInput(req.body, true);
     await checkCategories(db, req.biz.id, o, cur);
+    await checkRefs(db, req.biz.id, o);
     if (o.category_id !== undefined && o.category_id !== cur.category_id && req.body.itemType === undefined) {
       const cn = o.category_id ? ((await db.one('SELECT name FROM categories WHERE id = $1', [o.category_id])) || {}).name : '';
       const t = typeFromCategory(cn); if (t) o.item_type = t;
@@ -471,9 +490,10 @@ module.exports = function itemRoutes() {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
     if (!ids.length) throw bad('Select at least one item.');
     const set = req.body.set || {};
-    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop', 'discountPct', 'itemType', 'status', 'metal', 'expertFlag'];
+    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop', 'discountPct', 'itemType', 'status', 'metal', 'expertFlag', 'placeId', 'quantityItem'];
     const given = Object.fromEntries(Object.entries(set).filter(([k]) => allowed.includes(k)));
     const o = itemInput(given, true);
+    await checkRefs(db, req.biz.id, o);
     // price change by percent (e.g. +10 or -5), rounded to the rupee
     const pct = set.pricePercent !== undefined && set.pricePercent !== '' ? v.num(set.pricePercent, { field: 'Price change %', min: -90, max: 1000 }) : null;
     if (!Object.keys(o).length && pct === null) throw bad('Nothing to change.');

@@ -149,14 +149,14 @@ module.exports = function dataRoutes() {
 
   /* ---------------- import / export ---------------- */
   const ITEM_EXPORT = ['item_id', 'name', 'category', 'region', 'country', 'denomination', 'year_or_series', 'governor', 'serial_no', 'fancy_type', 'grade',
-    'qty', 'cost_price', 'selling_price', 'location', 'image', 'notes', 'unit', 'min_stock', 'description', 'active', 'sub_category'];
+    'qty', 'cost_price', 'selling_price', 'location', 'image', 'notes', 'unit', 'min_stock', 'description', 'active', 'sub_category', 'place_path'];
   async function itemRows(bizId) {
     const rows = await db.many(`SELECT i.code, i.name, COALESCE(c.name,'') AS category, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no,
         i.fancy_type, i.grade, i.stock, i.cost_price, i.sale_price, i.location, i.image_ref, i.notes, i.unit, i.min_stock, i.description, i.active,
-        COALESCE((SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id), '') AS subcategory
+        COALESCE((SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id), '') AS subcategory, COALESCE(place_path(i.place_id), '') AS place
       FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 ORDER BY i.code`, [bizId]);
     return rows.map((x) => [x.code, x.name, x.category, x.region, x.country, x.denomination, x.year_series, x.governor, x.serial_no, x.fancy_type, x.grade,
-      Number(x.stock), Number(x.cost_price), Number(x.sale_price), x.location, x.image_ref, x.notes, x.unit, Number(x.min_stock), x.description, x.active ? 'yes' : 'no', x.subcategory]);
+      Number(x.stock), Number(x.cost_price), Number(x.sale_price), x.location, x.image_ref, x.notes, x.unit, Number(x.min_stock), x.description, x.active ? 'yes' : 'no', x.subcategory, x.place]);
   }
   const csvEsc = (s) => { const t = String(s == null ? '' : s); return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? '"' + t.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"' : t; };
   const sendCsv = (res, name, head, rows) => {

@@ -2,7 +2,9 @@
 const roles = require('./roles');
 
 /* Cost prices and margins are left out of every answer for roles that may not see them (for example Scanner). */
-const COST_KEYS = new Set(['cost_price', 'costPrice', 'cost_value', 'stock_cost', 'profit', 'margin', 'cost']);
+// who a piece was bought from or consigned by is kept from these roles too
+const COST_KEYS = new Set(['cost_price', 'costPrice', 'cost_value', 'stock_cost', 'profit', 'margin', 'cost',
+  'acquired_from', 'acquiredFrom', 'consignor', 'consignor_party_id', 'consignorPartyId', 'consign_terms', 'consignTerms']);
 function stripCost(x, depth = 0) {
   if (!x || typeof x !== 'object' || depth > 6) return x;
   if (Array.isArray(x)) return x.map((y) => stripCost(y, depth + 1));

@@ -1,6 +1,7 @@
 import { CatalogDetails, ItemHistory } from './ItemCatalog';
 import { catalogRows, HIGHLIGHT_LABEL, STATUS_LABEL, EXPERT_LABEL } from '../lib/catalogFields';
 import { ReIdSheet } from './ReId';
+import { usePlaces, PlaceSelect } from './Places';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -68,7 +69,8 @@ export function ItemsPage() {
   useEffect(() => onDeletesChange(() => setTick((n) => n + 1)), []);
   const list = useMemo(() => (items.data || []).filter((i) => !pendingDeletes.has(i.id)).filter((i) => !q || [i.name, i.code, i.legacy_code, i.category, i.subcategory, i.serial_no, i.country, i.denomination, i.year_series, i.grade, i.region].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = list.slice(0, shown);
-  const chips = activeFilters(sp, cats);
+  const placeList = useLoad(() => (sp.get('place') && sp.get('place') !== 'none' ? get('/items/places') : Promise.resolve([])), [sp.get('place')]);
+  const chips = activeFilters(sp, cats, placeList.data);
   function setParams(patch) {
     const n = new URLSearchParams(sp);
     for (const [k, x] of Object.entries(patch)) { if (x === '' || x === null || x === undefined) n.delete(k); else n.set(k, x); }
@@ -190,6 +192,7 @@ export function ItemsPage() {
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
+            <button className="row" onClick={() => { setMenu(false); nav('/items/places'); }}><div className="icon-circle c-blue"><MapPin size={18} /></div><div className="grow"><div className="title">Places</div><div className="sub">Vaults, shelves, albums and boxes where pieces are kept</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/items/library'); }}><div className="icon-circle c-teal"><BookOpen size={18} /></div><div className="grow"><div className="title">Reference library & grading guide</div><div className="sub">Approved facts the AI may match, and what each grade looks like</div></div></button>
             {can('manager') && <button className="row" onClick={() => { setMenu(false); nav('/items/review'); }}><div className="icon-circle c-orange"><Sparkles size={18} /></div><div className="grow"><div className="title">Review AI suggestions</div><div className="sub">Accept, edit or reject what the AI read from the photos</div></div></button>}
             {can('owner') && <button className="row" onClick={() => { setMenu(false); setReid(true); }}><div className="icon-circle c-blue"><Hash size={18} /></div><div className="grow"><div className="title">Item IDs in the new format</div><div className="sub">Preview, change, undo · old IDs are kept</div></div></button>}
@@ -296,7 +299,8 @@ const UNITS = ['pcs', 'note', 'coin', 'set', 'kg', 'g', 'litre', 'ml', 'box', 'p
 const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pcs', costPrice: '', salePrice: '', discountPct: '', openingStock: '', minStock: '', location: '', description: '', notes: '',
   region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true,
   itemType: '', status: '', issuer: '', printer: '', prefix: '', insetLetter: '', signatoryTitle: '', ruler: '', mintMark: '', metal: '', variety: '',
-  weightG: '', diameterMm: '', highlights: [], summary: '', expertFlag: '', expertNote: '' };
+  weightG: '', diameterMm: '', highlights: [], summary: '', expertFlag: '', expertNote: '',
+  placeId: '', acquiredFrom: '', acquiredOn: '', consignorPartyId: '', consignTerms: '', quantityItem: false };
 
 export function ItemForm() {
   const { id } = useParams();
@@ -322,7 +326,8 @@ export function ItemForm() {
         region: i.region || '', country: i.country || '', denomination: i.denomination || '', yearSeries: i.year_series || '', governor: i.governor || '', serialNo: i.serial_no || '', fancyType: i.fancy_type || '', grade: i.grade || '', imageRef: i.image_ref || '', active: i.active, inShop: i.in_shop,
         itemType: i.item_type || '', status: i.status || '', issuer: i.issuer || '', printer: i.printer || '', prefix: i.prefix || '', insetLetter: i.inset_letter || '',
         signatoryTitle: i.signatory_title || '', ruler: i.ruler || '', mintMark: i.mint_mark || '', metal: i.metal || '', variety: i.variety || '',
-        weightG: i.weight_g ?? '', diameterMm: i.diameter_mm ?? '', highlights: i.highlights || [], summary: i.summary || '', expertFlag: i.expert_flag || '', expertNote: i.expert_note || '' });
+        weightG: i.weight_g ?? '', diameterMm: i.diameter_mm ?? '', highlights: i.highlights || [], summary: i.summary || '', expertFlag: i.expert_flag || '', expertNote: i.expert_note || '',
+        placeId: i.place_id ? String(i.place_id) : '', acquiredFrom: i.acquired_from || '', acquiredOn: i.acquired_on ? String(i.acquired_on).slice(0, 10) : '', consignorPartyId: i.consignor_party_id ? String(i.consignor_party_id) : '', consignTerms: i.consign_terms || '', quantityItem: !!i.quantity_item });
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
   }, [existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -335,7 +340,8 @@ export function ItemForm() {
   const autoName = [f.denomination, f.country, f.yearSeries].filter(Boolean).join(' · ');
   async function save(e) {
     e.preventDefault();
-    const body = { ...f, categoryId: f.categoryId || null, subcategoryId: f.subcategoryId || null };
+    const body = { ...f, categoryId: f.categoryId || null, subcategoryId: f.subcategoryId || null, placeId: f.placeId || null, consignorPartyId: f.consignorPartyId || null, acquiredOn: f.acquiredOn || null };
+    if (!seesCost(me?.role)) { delete body.acquiredFrom; delete body.consignorPartyId; delete body.consignTerms; }
     if (!isNew) delete body.openingStock;
     const r = await run(async () => {
       const item = isNew ? await post('/items', body) : await put('/items/' + id, body);
@@ -385,7 +391,7 @@ export function ItemForm() {
             {isNew ? <Input label="Opening stock (qty)" type="number" inputMode="decimal" step="any" min="0" value={f.openingStock} onChange={set('openingStock')} hint="Stock you already have" /> : <div className="field"><label>Stock</label><div className="muted-box">{qty(existing.data.stock)} {existing.data.unit} — change it with “Adjust stock”, a purchase or a sale.</div></div>}
             <Input label="Low-stock alert at" type="number" inputMode="decimal" step="any" min="0" value={f.minStock} onChange={set('minStock')} />
           </div>
-          <Input label="Location / album / box" value={f.location} onChange={set('location')} maxLength={120} placeholder="e.g. Album 3, Page 2" />
+          <InventoryFields f={f} setF={setF} cost={seesCost(me?.role)} />
         </div>
 
         <div className="card pad mt">
@@ -568,7 +574,7 @@ export function ItemDetail() {
             <div className="card pad">
               <FileGallery files={photoFiles} ownerType="item" ownerId={i.id} kind="photo" onChange={it.reload} canEdit={can('staff')} />
               <h2 className="mt" style={{ fontSize: 20 }}>{i.name} {!i.active && <span className="badge">Inactive</span>}</h2>
-              <div className="small t-muted">{i.code}{i.legacy_code ? ` (old ID ${i.legacy_code})` : ''}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.location ? ' · ' + i.location : ''}</div>
+              <div className="small t-muted">{i.code}{i.legacy_code ? ` (old ID ${i.legacy_code})` : ''}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.place ? ' · ' + i.place : i.location ? ' · ' + i.location : ''}</div>
               {i.description && <p className="small" style={{ whiteSpace: 'pre-line' }}>{i.description}</p>}
               {details.length > 0 && <dl className="details mt">{details.map(([k, x]) => <React.Fragment key={k}><dt>{k}</dt><dd>{x}</dd></React.Fragment>)}</dl>}
               <div className="grid three mt">
@@ -576,6 +582,9 @@ export function ItemDetail() {
                 <div className="stat green" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Sale price</div><div className="val">{money(i.sale_price)}</div></div>
                 {seesCost(me?.role) && <div className="stat purple" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Cost price</div><div className="val">{money(i.cost_price)}</div></div>}
               </div>
+              {(i.acquired_from || i.acquired_on || i.consignor || i.quantity_item) && (
+                <div className="small t-muted mt">{[i.quantity_item && 'Quantity item', i.acquired_from && `From ${i.acquired_from}`, i.acquired_on && `acquired ${date(i.acquired_on)}`, i.consignor && `Consigned by ${i.consignor}${i.consign_terms ? ` (${i.consign_terms})` : ''}`].filter(Boolean).join(' · ')}</div>
+              )}
               <div className="small t-muted mt">{seesCost(me?.role) ? `Stock value ${money(i.stock * i.cost_price)}` : ''}{i.min_stock > 0 ? ` · Alert at ${qty(i.min_stock)}` : ''}</div>
               {can('staff') && (
                 <div className="mt">
@@ -703,5 +712,32 @@ function OfflineScan({ onSynced }) {
         </button>
       )}
     </div>
+  );
+}
+
+/* Phase 2 step 1: where the piece is kept, where it came from, consignment, quantity item. */
+function InventoryFields({ f, setF, cost }) {
+  const places = usePlaces();
+  const parties = useLoad(() => (cost ? get('/parties?active=1') : Promise.resolve([])), [cost]);
+  const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  return (
+    <>
+      <PlaceSelect value={f.placeId} onChange={(x) => setF((p) => ({ ...p, placeId: x }))} places={places.data} />
+      {!places.loading && !(places.data || []).length && <div className="small t-muted mb">No places yet – add them in Items → ⋯ → Places.</div>}
+      <Input label="Location note (optional)" value={f.location} onChange={set('location')} maxLength={120} placeholder="e.g. Album 3, Page 2" hint={f.placeId ? 'Extra detail, e.g. the slot on the page' : ''} />
+      {cost && (
+        <div className="row2">
+          <Input label="Acquired from (private)" value={f.acquiredFrom} onChange={set('acquiredFrom')} maxLength={150} placeholder="Dealer, auction lot, collection…" />
+          <Input label="Acquired on" type="date" value={f.acquiredOn} onChange={set('acquiredOn')} />
+        </div>
+      )}
+      {cost && (
+        <div className="row2">
+          <Select label="Consigned by (optional)" value={f.consignorPartyId} onChange={set('consignorPartyId')} options={[{ value: '', label: 'Our own stock' }, ...(parties.data || []).map((x) => ({ value: String(x.id), label: x.name }))]} />
+          {f.consignorPartyId && <Input label="Consignment terms" value={f.consignTerms} onChange={set('consignTerms')} maxLength={500} placeholder="e.g. 15% commission, return after 90 days" />}
+        </div>
+      )}
+      <Switch label="Quantity item" hint={f.quantityItem ? 'Several identical pieces counted together.' : 'One unique piece (stock is 0 or 1).'} checked={f.quantityItem} onChange={(x) => setF((p) => ({ ...p, quantityItem: x }))} />
+    </>
   );
 }

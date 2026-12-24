@@ -107,12 +107,19 @@ Read this first in a new session. Keep it short and current.
   `server/test/aieval.test.js` (matching rules, scoring, CSV, command against a fake AI). **Not yet run on real photos
   or a real AI model** – waiting for the labelled set; so exit check 1 is still open.
 
+- Phase 2 step 1 – places: `places` table (nested, kinds vault/shelf/box/album/page/drawer/consignment/other; NO ACTION
+  parent link so a business can be cleared), `place_path()`; product fields place, acquired from/on, consignor + terms,
+  quantity item (migration 034). Items → ⋯ → Places (add, rename, move, hide, delete when empty); "Make places from typed
+  locations" = preview → owner runs → undo (`place_runs`), free text kept. Place filter (includes places inside), place
+  in Excel export, places in backups (parents first). Supplier/consignor hidden from Scanner like cost. Tests:
+  `test/places.test.js`, `test/e2e/places.js`. The "quantity item" switch is stored but not enforced until step 2.
+
 ## Next
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 plan written (`docs/phase2/plan.md`): places, sold-once rule, order holds, QR labels, stock-take (web +
-   native scan, APK 3.4.0), alerts, provenance PDF, exports. **Waiting for owner approval** and the 8 questions in it.
+2. Phase 2 steps 2–9 (`docs/phase2/plan.md`); next: step 2, sold once never twice. The 8 questions in the plan are still
+   open (defaults used meanwhile).
 
 ## Decisions
 | Date | Decision |

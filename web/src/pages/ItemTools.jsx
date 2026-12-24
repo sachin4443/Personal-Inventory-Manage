@@ -9,7 +9,7 @@ import { money, qty } from '../format';
 import { useCategories, CategoryPicker, SubcategorySelect } from '../catalog';
 
 /* ---------------- filters ---------------- */
-export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'subcategory', 'region', 'country', 'grade', 'year', 'stock', 'from', 'to', 'sort'];
+export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'subcategory', 'region', 'country', 'grade', 'year', 'stock', 'place', 'from', 'to', 'sort'];
 const DEFAULTS = { show: 'active', sort: 'name' };
 export const fval = (sp, k) => sp.get(k) || DEFAULTS[k] || '';
 
@@ -38,7 +38,7 @@ const daysAgo = (n) => ymd(new Date(Date.now() - n * 86400e3));
 const PRICE_PRESETS = [[0, 100, 'Under ₹100'], [100, 500, '₹100–500'], [500, 2000, '₹500–2,000'], [2000, 10000, '₹2,000–10,000'], [10000, '', 'Above ₹10,000']];
 
 /** Removable chips for the filters in use. */
-export function activeFilters(sp, cats) {
+export function activeFilters(sp, cats, places) {
   const out = [];
   const show = fval(sp, 'show');
   if (show !== 'active') out.push({ keys: ['show'], label: show === 'inactive' ? 'Inactive' : 'Active + inactive' });
@@ -52,6 +52,7 @@ export function activeFilters(sp, cats) {
   if (sp.get('category')) out.push({ keys: ['category', 'subcategory'], label: sp.get('category') === 'none' ? 'No category' : cats.name(sp.get('category')) || 'Category' });
   if (sp.get('subcategory')) out.push({ keys: ['subcategory'], label: sp.get('subcategory') === 'none' ? 'No sub category' : cats.name(sp.get('subcategory')) || 'Sub category' });
   for (const [k, t] of [['region', 'Region'], ['country', 'Country'], ['grade', 'Grade'], ['year', 'Year']]) if (sp.get(k)) out.push({ keys: [k], label: sp.get(k) === 'none' ? `No ${t.toLowerCase()}` : `${t}: ${sp.get(k)}` });
+  if (sp.get('place')) out.push({ keys: ['place'], label: sp.get('place') === 'none' ? 'No place' : `Place: ${((places || []).find((x) => String(x.id) === sp.get('place')) || {}).path || '…'}` });
   if (sp.get('stock')) out.push({ keys: ['stock'], label: STOCK[sp.get('stock')] || 'Stock' });
   if (sp.get('from') || sp.get('to')) out.push({ keys: ['from', 'to'], label: `Added ${sp.get('from') || '…'} → ${sp.get('to') || 'today'}` });
   return out;
@@ -113,6 +114,7 @@ export function FilterSheet({ sp, setParams, count, onClose }) {
             <Select label="Year / series" value={v('year')} onChange={(e) => set({ year: e.target.value })} options={facetOpts(fc?.years, 'year')} />
           </div>
         </Section>
+        <PlaceFilter value={v('place')} onChange={(x) => set({ place: x })} />
         <Section title="Stock">
           <Chips value={v('stock')} onChange={(x) => set({ stock: x })} options={[{ value: '', label: 'Any' }, { value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }]} />
         </Section>
@@ -348,3 +350,14 @@ export function BulkEditSheet({ ids, grades, onClose, onDone }) {
   );
 }
 
+
+function PlaceFilter({ value, onChange }) {
+  const places = useLoad(() => get('/items/places'), []);
+  if (!places.data || (!places.data.length && !value)) return null;
+  return (
+    <Section title="Place">
+      <Select label="Place (and what is inside it)" value={value} onChange={(e) => onChange(e.target.value)}
+        options={[{ value: '', label: 'Any place' }, ...places.data.map((p) => ({ value: String(p.id), label: `${p.path} (${p.in_stock})` })), { value: 'none', label: '— No place yet —' }]} />
+    </Section>
+  );
+}
