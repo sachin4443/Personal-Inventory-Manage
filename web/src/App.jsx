@@ -35,6 +35,7 @@ const AiReviewItem = L(() => import('./pages/AiReview'), 'AiReviewItem');
 const Library = L(() => import('./pages/Library'));
 const Places = L(() => import('./pages/Places'));
 const Alerts = L(() => import('./pages/Alerts'));
+const SmartOffers = L(() => import('./pages/SmartOffers'));
 const stock = () => import('./pages/Stocktake'); const Stocktakes = L(stock); const StocktakePage = L(stock, 'StocktakePage');
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
 const docs = () => import('./pages/Documents'); const DocumentsPage = L(docs, 'DocumentsPage'); const DocumentForm = L(docs, 'DocumentForm'); const DocumentDetail = L(docs, 'DocumentDetail');
@@ -241,6 +242,7 @@ export default function App() {
       <Route path="/partner" element={<BecomePartnerPage />} />
       <Route path="/settings/plan" element={<MyPlanPage />} />
       <Route path="/settings/offers" element={<OffersPage />} />
+      <Route path="/settings/offers/smart" element={<SmartOffers />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/categories" element={<CategoriesPage />} />
       <Route path="/links" element={<LinksPage />} />

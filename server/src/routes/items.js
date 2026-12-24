@@ -6,7 +6,8 @@ const alerts = require('../services/alerts');
 const db = require('../db');
 const v = require('../lib/validate');
 const { h } = require('../lib/http');
-const { bad, notFound, conflict, forbidden } = require('../lib/errors');
+const { AppError, bad, notFound, conflict, forbidden } = require('../lib/errors');
+const offers = require('../services/offers');
 const settings = require('../services/settings');
 const { requireBiz } = require('../middleware');
 const activity = require('../services/activity');
@@ -492,6 +493,10 @@ module.exports = function itemRoutes(cfg = {}) {
       const again = await db.one('SELECT id FROM items WHERE business_id = $1 AND client_key = $2', [req.biz.id, key]);
       if (again) return { ...(await getItem(req.biz.id, again.id)), again: true };
     }
+    if (Number(req.body && req.body.discountPct) > 0) {
+      const why = offers.limitProblem(req.biz, { salePrice: req.body.salePrice, cost: req.body.costPrice, pct: Number(req.body.discountPct) });
+      if (why) throw new AppError(400, 'OFFER_LIMIT', why);
+    }
     let id;
     try {
       id = await db.tx((c) => createItem(c, req.biz.id, req.user.id, req.body, { clientKey: key || null }));
@@ -523,9 +528,20 @@ module.exports = function itemRoutes(cfg = {}) {
       await itemids.assertUsable(db, req.biz.id, code, id);
       o.code = code;
     }
+    // offer limits hold whenever the discount, the price or the cost changes
+    if (o.discount_pct !== undefined || o.sale_price !== undefined || o.cost_price !== undefined) {
+      const pct = o.discount_pct !== undefined ? o.discount_pct : Number(cur.discount_pct);
+      const why = offers.limitProblem(req.biz, { salePrice: o.sale_price !== undefined ? o.sale_price : cur.sale_price, cost: o.cost_price !== undefined ? o.cost_price : cur.cost_price, pct });
+      if (why && (o.discount_pct !== undefined && Number(o.discount_pct) !== Number(cur.discount_pct) ? true : Number(pct) > 0)) throw new AppError(400, 'OFFER_LIMIT', why);
+    }
     const keys = Object.keys(o);
     if (keys.length) {
       await db.q(`UPDATE items SET ${keys.map((k, i) => `${k} = $${i + 3}`).join(', ')}, updated_at = now() WHERE business_id = $1 AND id = $2`, [req.biz.id, id, ...keys.map((k) => o[k])]);
+    }
+    // a discount changed by hand ends the approved offer that set it
+    if (o.discount_pct !== undefined && Number(o.discount_pct) !== Number(cur.discount_pct)) {
+      await db.q(`UPDATE offer_proposals SET status = 'ended', ended_at = now(), decide_note = CASE WHEN decide_note = '' THEN 'Discount changed by hand' ELSE decide_note END
+        WHERE business_id = $1 AND item_id = $2 AND status IN ('approved', 'review')`, [req.biz.id, id]);
     }
     // search visibility: keep a record of name (= product address) and description changes, so one that hurt can be undone
     for (const f of ['name', 'description']) {
@@ -605,9 +621,14 @@ module.exports = function itemRoutes(cfg = {}) {
       let count = 0;
       const cats = o.category_id !== undefined || o.subcategory_id !== undefined;
       for (const id of ids) {
-        const cur = await c.one('SELECT id, category_id, subcategory_id FROM items WHERE business_id = $1 AND id = $2', [req.biz.id, id]);
+        const cur = await c.one('SELECT id, name, category_id, subcategory_id, sale_price, cost_price, discount_pct FROM items WHERE business_id = $1 AND id = $2', [req.biz.id, id]);
         if (!cur) continue;
         const row = { ...o };
+        if (row.discount_pct !== undefined || row.sale_price !== undefined || row.cost_price !== undefined || pct !== null) {
+          const sp = row.sale_price !== undefined ? row.sale_price : Math.round(Number(cur.sale_price) * (pct !== null ? 1 + pct / 100 : 1));
+          const why = offers.limitProblem(req.biz, { salePrice: sp, cost: row.cost_price !== undefined ? row.cost_price : cur.cost_price, pct: row.discount_pct !== undefined ? row.discount_pct : Number(cur.discount_pct) });
+          if (why) throw new AppError(400, 'OFFER_LIMIT', `"${cur.name}": ${why} Nothing was changed.`);
+        }
         if (cats) await checkCategories(c, req.biz.id, row, cur);
         const keys = Object.keys(row);
         const sets = keys.map((k, i) => `${k} = $${i + 3}`);

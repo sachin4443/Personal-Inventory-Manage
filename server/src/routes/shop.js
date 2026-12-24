@@ -27,7 +27,7 @@ const offers = require('../services/offers');
 const holds = require('../services/holds');
 const { getTxn, applyStock, totals } = require('./txns');
 
-const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.stock, i.unit, c.name AS category,
+const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.discount_pct, ${offers.FLOOR_SQL}, i.stock, i.unit, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm, i.highlights, i.summary,
@@ -57,7 +57,7 @@ const shopInfo = (b, cfg, m) => ({ slug: b.shop_slug, name: b.name, logo: b.logo
   note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault), gst: terms.gstOf(b) });
 // price = what the customer pays (after an offer), mrp = the price before it
 // a piece held for another customer's order shows as "Reserved" (no order number or customer – nothing private)
-const shopItem = (i, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held,
+const shopItem = ({ _floor, ...i }, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b, _floor), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held,
   stock: Number(i.stock), held: undefined, sale_price: undefined, discount_pct: undefined });
 
 const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.items_total, o.created_at, o.updated_at, o.txn_id, o.party_id,
@@ -259,11 +259,11 @@ module.exports = function shopRoutes(cfg) {
       }
       const lines = [];
       for (const [id, qty] of per) {
-        const it = await c.one('SELECT id, code, name, sale_price, discount_pct, stock FROM items WHERE business_id = $1 AND id = $2 AND active AND in_shop FOR UPDATE', [b.id, id]);
+        const it = await c.one(`SELECT i.id, i.code, i.name, i.sale_price, i.discount_pct, i.stock, ${offers.FLOOR_SQL} FROM items i WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop FOR UPDATE OF i`, [b.id, id]);
         if (!it) throw bad('A product in your cart is no longer available. Please remove it.', { code: 'UNAVAILABLE', itemId: id });
         await holds.assertFree(c, id, null, { forShop: true });
         if (Number(it.stock) < qty) throw bad(Number(it.stock) > 0 ? `Only ${Number(it.stock)} of "${it.name}" left.` : `"${it.name}" is sold out.`, { code: 'STOCK', itemId: id, stock: Number(it.stock) });
-        const rate = offers.priced(it.sale_price, it.discount_pct, b).price;
+        const rate = offers.priced(it.sale_price, it.discount_pct, b, it._floor).price;
         lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty, rate, amount: v.round2(qty * rate) });
       }
       const total = v.round2(lines.reduce((s, l) => s + l.amount, 0));

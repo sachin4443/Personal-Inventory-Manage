@@ -91,6 +91,7 @@ async function tick() {
     await runDailyBackups();
     await runRestoreTests();
     await alerts.dailySummary();
+    await require('./offerplans').dailyRecheck();
     await runCleanup();
   } catch (e) {
     console.error('[scheduler]', e.message);

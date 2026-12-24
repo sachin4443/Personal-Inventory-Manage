@@ -113,6 +113,7 @@ module.exports = function businessRoutes(cfg) {
   r.put('/business/offer', requireBiz('manager'), h(async (req) => {
     const b = req.body || {};
     const pct = b.on === false ? 0 : v.round2(v.num(b.pct, { field: 'Offer %', min: 0, max: 90 }));
+    if (pct > 0 && req.biz.offer_max_discount != null && pct > Number(req.biz.offer_max_discount)) throw bad(`The highest discount allowed is ${Number(req.biz.offer_max_discount)}%.`);
     const until = b.until ? v.date(b.until) : null;
     const row = await db.one('UPDATE businesses SET offer_pct = $2, offer_label = $3, offer_until = $4 WHERE id = $1 RETURNING offer_pct, offer_label, offer_until',
       [req.biz.id, pct, v.str(b.label, { field: 'Offer name', max: 60 }), until]);

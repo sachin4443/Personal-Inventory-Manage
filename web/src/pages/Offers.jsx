@@ -106,6 +106,7 @@ export function OffersPage() {
     <Layout>
       <TopBar title="Offers" back="/more" />
       <div className="page narrow">
+        <Link to="/settings/offers/smart" className="card pad mb flex gap" style={{ alignItems: 'center', textDecoration: 'none', color: 'inherit' }}><span className="icon-circle c-blue sm"><Sparkles size={20} /></span><div className="grow"><b>Smart offers</b><div className="tiny t-muted">Suggested discounts with their reason and price source, your approval, limits and monthly rechecks</div></div></Link>
         <div className="card pad mb offer-card">
           <div className="flex gap" style={{ alignItems: 'center' }}><span className="icon-circle c-orange sm"><Percent size={20} /></span><div className="grow"><b>Sale on all products</b><div className="tiny t-muted">Every product of your shop shows the old price struck through and “{p || 'X'}% OFF”. A product’s own offer wins.</div></div></div>
           <div className="mt"><Switch checked={f.on} onChange={(on) => setF({ ...f, on })} label="Sale is on" /></div>
