@@ -77,7 +77,9 @@ function mount(r, cfg) {
       order: v.oneOf(b.order, ORDERS, { field: 'Order', def: cur.order || 'partner' }),
       defaultLimit: b.defaultLimit === undefined ? cur.defaultLimit : v.num(b.defaultLimit, { field: 'Products without a plan', min: 0, max: 1e6, int: true }),
       hideExpired: b.hideExpired === undefined ? !!cur.hideExpired : v.bool(b.hideExpired),
-      showPlans: b.showPlans === undefined ? cur.showPlans !== false : v.bool(b.showPlans, true)
+      showPlans: b.showPlans === undefined ? cur.showPlans !== false : v.bool(b.showPlans, true),
+      // delivery & handling for sellers who have not set their own ('' = none: "confirmed on the invoice")
+      deliveryDefault: b.deliveryDefault === undefined ? cur.deliveryDefault : b.deliveryDefault === '' || b.deliveryDefault === null ? null : v.num(b.deliveryDefault, { field: 'Default delivery & handling', min: 0, max: 1e6 })
     });
     if (Array.isArray(b.ranks)) {
       const ids = b.ranks.map((x) => v.id(x, 'business'));

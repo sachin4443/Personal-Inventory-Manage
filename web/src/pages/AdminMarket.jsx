@@ -55,7 +55,7 @@ function HomeTab() {
   const hidden = rows ? rows.filter((b) => !b.market_visible).map((b) => b.id) : [];
   const dirty = !!(d.data && rows && cfg) && (JSON.stringify(ranks) !== JSON.stringify(d.data.partners.map((b) => b.id))
     || JSON.stringify(hidden) !== JSON.stringify(d.data.partners.filter((b) => !b.market_visible).map((b) => b.id))
-    || ['order', 'defaultLimit', 'hideExpired', 'showPlans', 'enabled'].some((k) => String(cfg[k]) !== String(d.data.settings[k])));
+    || ['order', 'defaultLimit', 'hideExpired', 'showPlans', 'enabled', 'deliveryDefault'].some((k) => String(cfg[k] ?? '') !== String(d.data.settings[k] ?? '')));
   const key = JSON.stringify([cfg?.order, cfg?.hideExpired, ranks, hidden]);
   const [pv, setPv] = useState(null);
   useEffect(() => {
@@ -83,6 +83,7 @@ function HomeTab() {
           <p className="small t-muted">{ORDER_HINT[cfg.order]}</p>
           <Switch checked={cfg.hideExpired} onChange={(x) => setCfg({ ...cfg, hideExpired: x })} label="Hide products when a partner’s plan ends" hint="Off: their products stay on the home page; you can still see who has ended in the list below." />
           <Switch checked={cfg.showPlans !== false} onChange={(x) => setCfg({ ...cfg, showPlans: x })} label="Show plans under “Become a partner”" />
+          <Input label="Default delivery & handling (₹)" type="number" inputMode="decimal" min="0" value={cfg.deliveryDefault ?? ''} onChange={(e) => setCfg({ ...cfg, deliveryDefault: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)) })} hint="Shown to buyers on products and in the cart for every seller who has not set their own charge (Business details). Empty = “confirmed on the invoice”." />
           <Input label="Products a partner without a plan can add" type="number" inputMode="numeric" min="0" value={cfg.defaultLimit} onChange={(e) => setCfg({ ...cfg, defaultLimit: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)) })} hint="0 = no limit. A plan’s own limit applies while the plan is running. Your own business never has a limit." />
         </section>
 

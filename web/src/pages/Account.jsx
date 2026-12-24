@@ -4,7 +4,8 @@ import { ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Cloc
 import { get, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm } from '../ui';
-import { MyOrders, MyInvoices, money } from './Shop';
+import { MyOrders, MyInvoices, money, AddressFields } from './Shop';
+import { joinAddress, splitAddress, addressErrors } from '../lib/catalog';
 import { PinSheet, UsernameInput, QuickUnlockRow } from './Settings';
 import { ConsentLetter } from './InfoPages';
 import { UserAvatar, AvatarPicker, ThemeToggle } from '../components';
@@ -82,9 +83,20 @@ function OrdersTab({ focus }) {
 function ProfileTab() {
   const { me, acceptMe } = useApp();
   const u = me.user;
-  const [f, setF] = useState({ name: u.name || '', phone: u.phone || '', address: u.address || '', username: u.username || '' });
+  const [f, setF] = useState({ name: u.name || '', phone: u.phone || '', username: u.username || '' });
+  // the same boxes as the checkout; saved as one line ("House, street, Near landmark, City, State - 123456")
+  const [a, setA] = useState(() => splitAddress(u.address));
+  const [show, setShow] = useState({});
   const [busy, run] = useAction();
-  const changed = f.name !== (u.name || '') || f.phone !== (u.phone || '') || f.address !== (u.address || '') || f.username !== (u.username || '');
+  const empty = !a.pin && !a.line.trim() && !a.city.trim() && !a.state;
+  const errs = empty ? {} : addressErrors(a);
+  const address = empty ? '' : joinAddress(a);
+  const changed = f.name !== (u.name || '') || f.phone !== (u.phone || '') || address !== (u.address || '') || f.username !== (u.username || '');
+  const save = async () => {
+    if (Object.keys(errs).length) { setShow({ pin: true, city: true, state: true, line: true }); return; }
+    const m = await run(() => post('/auth/me', { ...f, address }), 'Saved');
+    if (m) acceptMe(m);
+  };
   return (
     <div className="card pad">
       <h3 style={{ marginTop: 0 }}>My details</h3>
@@ -94,8 +106,11 @@ function ProfileTab() {
       <Input label="Mobile number" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" />
       <UsernameInput value={f.username} onChange={(x) => setF({ ...f, username: x })} />
       <Input label="Email" value={u.email} readOnly disabled hint="Your account email cannot be changed." />
-      <Input label="Delivery address with PIN code" as="textarea" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} maxLength={500} autoComplete="street-address" />
-      <Btn className="block" busy={busy} disabled={!changed || !f.name.trim()} onClick={async () => { const m = await run(() => post('/auth/me', f), 'Saved'); if (m) acceptMe(m); }}>Save</Btn>
+      <div onBlur={(e) => { const k = { 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k && !empty) setShow((s) => ({ ...s, [k]: true })); }}>
+        <AddressFields a={a} setA={setA} errs={errs} show={show} />
+      </div>
+      {u.address && !splitAddress(u.address).state && <p className="tiny t-muted">Your saved address: “{u.address}”. Please check the boxes above and save.</p>}
+      <Btn className="block" busy={busy} disabled={!changed || !f.name.trim()} onClick={save}>Save</Btn>
     </div>
   );
 }

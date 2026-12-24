@@ -61,7 +61,7 @@ module.exports = function businessRoutes(cfg) {
   }));
 
   /* ---------------- business settings ---------------- */
-  r.get('/business', requireBiz('viewer'), h((req) => ({ ...req.biz, shop_url: `${cfg.publicUrl}/shop/${req.biz.shop_slug}` })));
+  r.get('/business', requireBiz('viewer'), h(async (req) => ({ ...req.biz, shop_url: `${cfg.publicUrl}/shop/${req.biz.shop_slug}`, delivery_default: (await settings.get('market')).deliveryDefault })));
 
   r.put('/business', requireBiz('owner'), h(async (req) => {
     const b = req.body || {};
@@ -88,6 +88,8 @@ module.exports = function businessRoutes(cfg) {
     const optMoney = (x, field) => (x === '' || x === null ? null : v.num(x, { field, min: 0, max: 1e7 }));
     if (b.deliveryCharge !== undefined) o.delivery_charge = optMoney(b.deliveryCharge, 'Delivery charge');
     if (b.freeDeliveryAbove !== undefined) o.free_delivery_above = optMoney(b.freeDeliveryAbove, 'Free delivery above');
+    if (b.gstPercent !== undefined) o.gst_percent = b.gstPercent === '' || b.gstPercent === null || Number(b.gstPercent) === 0 ? null : v.num(b.gstPercent, { field: 'GST %', min: 0, max: 50 });
+    if (b.gstIncluded !== undefined) o.gst_included = v.bool(b.gstIncluded, false);
     if (b.deliveryTime !== undefined) o.delivery_time = v.str(b.deliveryTime, { field: 'Delivery time', max: 120 }) || null;
     if (b.shopSlug !== undefined) {
       const slug = v.str(b.shopSlug, { field: 'Shop link', max: 40 }).toLowerCase();

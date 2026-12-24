@@ -8,7 +8,7 @@ import { get, post, put, del as apiDel } from '../api';
 import { useApp } from '../store';
 import { Btn, Spinner, useLoad, useToast, useConfirm, ErrorBox, useAction } from '../ui';
 import { Layout, TopBar } from '../components';
-import { useAllCarts, money, photoUrl } from './Shop';
+import { useAllCarts, money, photoUrl, SumRows } from './Shop';
 import { PartnerSheet } from './Account';
 import { ShopLogo } from './Store';
 import { cartTotals } from '../lib/catalog';
@@ -42,7 +42,7 @@ export function AllCartsPage() {
             {cart.carts.length > 1 && <div className="muted-box small mb">Your cart has products from <b>{cart.carts.length} shops</b>. Each shop confirms and sends its own invoice, so place one order per shop.</div>}
             {cart.carts.map((c) => {
               const s = shopBy.get(c.slug) || { slug: c.slug, name: 'Shop', currency: '₹' };
-              const sums = cartTotals(c.lines, s.delivery);
+              const sums = cartTotals(c.lines, s.delivery, s.gst);
               return (
                 <section key={c.slug} className="card mb cart-shop">
                   <div className="cart-shop-head"><ShopLogo shop={s} size={36} /><b className="grow">{s.name}</b><span className="small t-muted">{c.lines.length} item{c.lines.length === 1 ? '' : 's'}</span></div>
@@ -58,18 +58,16 @@ export function AllCartsPage() {
                     </div>
                   ))}
                   <div className="cart-shop-sum">
-                    <div className="cs-row"><span>Items</span><span>{money(sums.subtotal, s.currency)}</span></div>
-                    <div className="cs-row"><span>Delivery</span>{sums.delivery == null ? <span className="t-muted small">confirmed on the invoice</span> : <span>{sums.free ? <b className="t-green">Free</b> : money(sums.delivery, s.currency)}</span>}</div>
-                    {s.delivery?.time && <div className="tiny t-muted">{s.delivery.time}</div>}
+                    <SumRows sums={sums} cur={s.currency} d={s.delivery} />
                   </div>
-                  <div className="cart-shop-foot"><span>{sums.total == null ? 'Total (without delivery)' : 'Total'} <b>{money(sums.total == null ? sums.subtotal : sums.total, s.currency)}</b></span><Link className="btn" to={`/shop/${c.slug}/cart`}>Checkout<ChevronRight size={17} /></Link></div>
+                  <div className="cart-shop-foot"><span>{sums.total == null ? 'Total (without delivery)' : 'Total'} <b>{money(sums.total == null ? sums.subtotal + sums.gst.amount : sums.total, s.currency)}</b></span><Link className="btn" to={`/shop/${c.slug}/cart`}>Checkout<ChevronRight size={17} /></Link></div>
                 </section>
               );
             })}
             {cart.carts.length > 1 && (() => {
-              const all = cart.carts.map((c) => { const s = shopBy.get(c.slug) || {}; return cartTotals(c.lines, s.delivery); });
+              const all = cart.carts.map((c) => { const s = shopBy.get(c.slug) || {}; return cartTotals(c.lines, s.delivery, s.gst); });
               const unknown = all.some((x) => x.total == null);
-              const sum = all.reduce((a, x) => a + (x.total == null ? x.subtotal : x.total), 0);
+              const sum = all.reduce((a, x) => a + (x.total == null ? x.subtotal + x.gst.amount : x.total), 0);
               const cur = (shopBy.get(cart.carts[0].slug) || {}).currency || '₹';
               return <div className="card pad mb cs-row cs-total" role="status"><b>{unknown ? 'All shops (without some delivery)' : 'All shops together'}</b><b>{money(sum, cur)}</b></div>;
             })()}

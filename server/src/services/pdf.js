@@ -158,7 +158,7 @@ async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8', draf
   const rows = [['Subtotal', money(txn.subtotal, cur)]];
   if (txn.discount > 0) rows.push([`Discount${txn.discount_type === 'percent' ? ` (${txn.discount_value}%)` : ''}`, '- ' + money(txn.discount, cur)]);
   for (const r of taxRows(txn)) rows.push([r[0], money(r[1], cur)]);
-  if (Number(txn.delivery) > 0) rows.push(['Delivery charges', money(txn.delivery, cur)]);
+  if (Number(txn.delivery) > 0) rows.push(['Delivery & handling', money(txn.delivery, cur)]);
   rows.push(['TOTAL', money(txn.total, cur)]);
   if (!draft) {
     rows.push(['Paid', money(txn.paid, cur)]);

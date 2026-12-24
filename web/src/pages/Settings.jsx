@@ -230,7 +230,8 @@ export function BusinessPage() {
     if (b.data) {
       const x = b.data;
       setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0, shopEnabled: x.shop_enabled !== false, shopSlug: x.shop_slug || '', shopNote: x.shop_note || '', upiId: x.upi_id || '',
-        deliveryCharge: x.delivery_charge == null ? '' : String(Number(x.delivery_charge)), freeDeliveryAbove: x.free_delivery_above == null ? '' : String(Number(x.free_delivery_above)), deliveryTime: x.delivery_time || '' });
+        deliveryCharge: x.delivery_charge == null ? '' : String(Number(x.delivery_charge)), freeDeliveryAbove: x.free_delivery_above == null ? '' : String(Number(x.free_delivery_above)), deliveryTime: x.delivery_time || '',
+        gstOn: Number(x.gst_percent) > 0, gstPercent: Number(x.gst_percent) > 0 ? String(Number(x.gst_percent)) : '18', gstIncluded: !!x.gst_included });
     }
   }, [b.data]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -264,13 +265,21 @@ export function BusinessPage() {
               <Input label="Shop link" value={f.shopSlug} onChange={(e) => setF({ ...f, shopSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} maxLength={40} hint={`${location.origin}/shop/${f.shopSlug}`} />
               <Input label="Message on the shop page" as="textarea" value={f.shopNote} onChange={set('shopNote')} maxLength={500} placeholder="e.g. Free delivery above ₹999. Payment by UPI." />
               <Input label="UPI ID for payments" value={f.upiId} onChange={set('upiId')} maxLength={60} placeholder="name@okbank" hint="Shown to the customer after an order, with a Pay button." />
-              <div className="section-title"><h2>Delivery (shown before ordering)</h2></div>
-              <p className="small t-muted">Buyers see this on every product and in the cart. Leave empty if you prefer to tell the charge on the invoice.</p>
+              <div className="section-title"><h2>Delivery &amp; handling (shown before ordering)</h2></div>
+              <p className="small t-muted">Buyers see this on every product and in the cart. Leave the charge empty to use the site's default{b.data?.delivery_default != null ? ` (₹${Number(b.data.delivery_default)})` : ''}.</p>
               <div className="grid two">
-                <Input label="Delivery charge (₹)" type="number" inputMode="decimal" min="0" value={f.deliveryCharge} onChange={set('deliveryCharge')} placeholder="e.g. 80" hint="0 = always free" />
+                <Input label="Delivery & handling (₹)" type="number" inputMode="decimal" min="0" value={f.deliveryCharge} onChange={set('deliveryCharge')} placeholder={b.data?.delivery_default != null ? `Default ${Number(b.data.delivery_default)}` : 'e.g. 100'} hint="0 = always free" />
                 <Input label="Free delivery above (₹)" type="number" inputMode="decimal" min="0" value={f.freeDeliveryAbove} onChange={set('freeDeliveryAbove')} placeholder="e.g. 999" hint="Optional" />
               </div>
               <Input label="Delivery time" value={f.deliveryTime} onChange={set('deliveryTime')} maxLength={120} placeholder="e.g. Dispatched in 2 days, delivered in 4–7 days" />
+              <div className="section-title"><h2>GST (shown before ordering)</h2></div>
+              <Switch label="I charge GST" hint="Off: the cart says no GST is charged. On: buyers see the GST before they order; you can still change it on each invoice." checked={f.gstOn} onChange={(x) => setF({ ...f, gstOn: x })} />
+              {f.gstOn && (
+                <div className="grid two">
+                  <Input label="GST %" type="number" inputMode="decimal" min="0" max="50" value={f.gstPercent} onChange={set('gstPercent')} hint="e.g. 3, 5, 12 or 18" />
+                  <Switch label="My prices already include GST" hint={f.gstIncluded ? 'The cart shows “incl. GST”; nothing is added.' : 'GST is added on the items in the cart.'} checked={f.gstIncluded} onChange={(x) => setF({ ...f, gstIncluded: x })} />
+                </div>
+              )}
               {b.data?.shop_url && (
                 <div className="grid two">
                   <button type="button" className="btn secondary" onClick={async () => { await copyText(b.data.shop_url); }}>Copy shop link</button>
@@ -278,7 +287,7 @@ export function BusinessPage() {
                 </div>
               )}
             </div>
-            {can('owner') && <Btn className="block mt2" busy={busy} disabled={!f.name.trim()} onClick={async () => { if (await run(() => put('/business', f), 'Saved')) { reloadBiz(); refreshMe(); b.reload(); } }}>Save</Btn>}
+            {can('owner') && <Btn className="block mt2" busy={busy} disabled={!f.name.trim()} onClick={async () => { if (await run(() => put('/business', { ...f, gstPercent: f.gstOn ? f.gstPercent : '', gstIncluded: f.gstOn && f.gstIncluded }), 'Saved')) { reloadBiz(); refreshMe(); b.reload(); } }}>Save</Btn>}
           </fieldset>
         )}
       </div>

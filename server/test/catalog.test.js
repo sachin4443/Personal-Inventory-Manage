@@ -69,10 +69,17 @@ test('data check names missing or doubtful details, and never guesses', () => {
 
 test('delivery and totals per seller', () => {
   const lines = [{ price: 400, qty: 1 }, { price: 250, qty: 2 }];
-  assert.deepEqual(cat.cartTotals(lines, null), { subtotal: 900, delivery: null, free: false, total: null }, 'not set: confirmed on the invoice');
-  assert.deepEqual(cat.cartTotals(lines, { charge: 80, freeAbove: 999 }), { subtotal: 900, delivery: 80, free: false, total: 980 });
-  assert.deepEqual(cat.cartTotals([...lines, { price: 99, qty: 1 }], { charge: 80, freeAbove: 999 }), { subtotal: 999, delivery: 0, free: true, total: 999 }, 'free from the threshold');
-  assert.deepEqual(cat.cartTotals(lines, { charge: 0 }), { subtotal: 900, delivery: 0, free: true, total: 900 });
+  const noGst = { amount: 0, percent: 0, included: false };
+  assert.deepEqual(cat.cartTotals(lines, null), { subtotal: 900, gst: noGst, delivery: null, free: false, total: null }, 'not set: confirmed on the invoice');
+  assert.deepEqual(cat.cartTotals(lines, { charge: 80, freeAbove: 999 }), { subtotal: 900, gst: noGst, delivery: 80, free: false, total: 980 });
+  assert.deepEqual(cat.cartTotals([...lines, { price: 99, qty: 1 }], { charge: 80, freeAbove: 999 }), { subtotal: 999, gst: noGst, delivery: 0, free: true, total: 999 }, 'free from the threshold');
+  assert.deepEqual(cat.cartTotals(lines, { charge: 0 }), { subtotal: 900, gst: noGst, delivery: 0, free: true, total: 900 });
+  // GST: added on the items (not on delivery, as on the invoice), or already inside the prices
+  const g = cat.cartTotals(lines, { charge: 100 }, { percent: 18, included: false });
+  assert.deepEqual([g.gst.amount, g.total], [162, 1162]);
+  const inc = cat.cartTotals(lines, { charge: 100 }, { percent: 18, included: true });
+  assert.deepEqual([inc.gst.amount, inc.gst.inside, inc.total], [0, 137.29, 1000], 'prices include GST: nothing added');
+  assert.equal(cat.cartTotals(lines, { charge: 100 }, null).total, 1000, 'no GST');
   assert.equal(cat.cartTotals([{ price: 0.1, qty: 3 }], { charge: 0.2 }).total, 0.5, 'no floating-point pennies');
 });
 

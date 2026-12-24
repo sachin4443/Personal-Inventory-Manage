@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { deliveryFor } from '../lib/catalog';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ShoppingBag, RotateCcw, Ban, Phone, MessageCircle, FileText, Copy, Share2, Store, Users, Eye, IndianRupee, Package, Truck, CheckCircle2, XCircle, MapPin, Clock, Receipt, Trash2, Plus, Send, Pencil, FileCheck2 } from 'lucide-react';
 import { get, put, post, del, fileUrl, getBlob } from '../api';
@@ -98,10 +99,15 @@ function calc(f) {
 function formFrom(x) {
   const inv = x.invoice;
   const src = inv ? inv.lines : x.ordered;
+  // a new invoice starts from what the buyer saw before ordering: the delivery & handling and the GST of the shop
+  const t = x.terms || {};
+  const itemsTotal = (x.ordered || []).reduce((s, l) => s + Number(l.qty) * Number(l.rate), 0);
+  const del = !inv && t.delivery ? deliveryFor(itemsTotal, t.delivery).amount : null;
+  const gstAdd = !inv && t.gst && !t.gst.included ? Number(t.gst.percent) : 0;
   return {
     lines: src.map((l) => ({ itemId: l.item_id, name: l.item_name, code: l.code, qty: Number(l.qty), rate: Number(l.rate), photo: (x.lines.find((y) => y.item_id === l.item_id) || {}).photo, stock: (x.ordered.find((y) => y.item_id === l.item_id) || {}).stock })),
-    taxOn: inv ? Number(inv.tax_percent) > 0 : false, taxType: inv && inv.tax_type ? inv.tax_type : 'gst', taxPercent: inv && Number(inv.tax_percent) > 0 ? Number(inv.tax_percent) : 18,
-    deliveryOn: inv ? Number(inv.delivery) > 0 : false, delivery: inv && Number(inv.delivery) > 0 ? Number(inv.delivery) : '',
+    taxOn: inv ? Number(inv.tax_percent) > 0 : gstAdd > 0, taxType: inv && inv.tax_type ? inv.tax_type : 'gst', taxPercent: inv && Number(inv.tax_percent) > 0 ? Number(inv.tax_percent) : gstAdd || 18,
+    deliveryOn: inv ? Number(inv.delivery) > 0 : del > 0, delivery: inv && Number(inv.delivery) > 0 ? Number(inv.delivery) : del > 0 ? del : '',
     discountOn: inv ? Number(inv.discount) > 0 : false, discountType: inv ? inv.discount_type : 'amount', discountValue: inv && Number(inv.discount_value) > 0 ? Number(inv.discount_value) : '',
     notes: inv ? inv.notes : ''
   };
@@ -160,7 +166,7 @@ function InvoiceEditor({ x, cur, onSaved, onCancel }) {
             <div className="tiny t-muted mt-s">{f.taxType === 'gst' ? 'Same state: shown as CGST and SGST, half each.' : f.taxType === 'igst' ? 'Other state: shown as IGST.' : 'Shown as "Tax".'}</div>
           </div>
         )}
-        <Switch checked={f.deliveryOn} onChange={(v) => set('deliveryOn', v)} label="Delivery charge" hint="Courier / shipping, added to the total" />
+        <Switch checked={f.deliveryOn} onChange={(v) => set('deliveryOn', v)} label="Delivery & handling" hint="Courier / shipping, added to the total" />
         {f.deliveryOn && (
           <div className="opt-body flex gap" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
             {[50, 80, 100, 150].map((p) => <button key={p} type="button" className={'chip ' + (Number(f.delivery) === p ? 'on' : '')} onClick={() => set('delivery', p)}>{cur}{p}</button>)}
@@ -181,7 +187,7 @@ function InvoiceEditor({ x, cur, onSaved, onCancel }) {
         <div><span>Items</span><span>{money(c.subtotal)}</span></div>
         {c.discount > 0 && <div><span>Discount</span><span>− {money(c.discount)}</span></div>}
         {c.taxes.map(([t, a]) => <div key={t}><span>{t}</span><span>{money(a)}</span></div>)}
-        {c.delivery > 0 && <div><span>Delivery charges</span><span>{money(c.delivery)}</span></div>}
+        {c.delivery > 0 && <div><span>Delivery &amp; handling</span><span>{money(c.delivery)}</span></div>}
         <div className="total"><span>Total</span><span>{money(c.total)}</span></div>
       </div>
       {c.discount > c.subtotal && <div className="danger-box small mt">The discount is more than the items total.</div>}
@@ -341,7 +347,7 @@ export function OrderDetail() {
                   <div><span>Items</span><span>{money(inv.subtotal)}</span></div>
                   {Number(inv.discount) > 0 && <div><span>Discount</span><span>− {money(inv.discount)}</span></div>}
                   {inv.taxes.map(([t, a]) => <div key={t}><span>{t}</span><span>{money(a)}</span></div>)}
-                  {Number(inv.delivery) > 0 && <div><span>Delivery charges</span><span>{money(inv.delivery)}</span></div>}
+                  {Number(inv.delivery) > 0 && <div><span>Delivery &amp; handling</span><span>{money(inv.delivery)}</span></div>}
                   <div className="total"><span>Total</span><span>{money(inv.total)}</span></div>
                   <div><span>Paid</span><span>{money(inv.paid)}</span></div>
                   {inv.due > 0.004 && <div className="t-orange"><span>To receive</span><span>{money(inv.due)}</span></div>}

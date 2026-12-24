@@ -149,7 +149,7 @@ const CONTRAST = () => {
         await pg.locator('.store-grid .p-card', { hasText: 'One Anna' }).first().locator('.p-name').click();
         await pg.waitForSelector('.pv-delivery');
         const del = await pg.locator('.pv-delivery').innerText();
-        ok(/Delivery ₹80/.test(del) && /free above ₹2,000/.test(del) && /Dispatched in 2 days/.test(del), `${tag}: product page delivery line (${del})`);
+        ok(/Delivery & handling ₹80/.test(del) && /free above ₹2,000/.test(del) && /Dispatched in 2 days/.test(del), `${tag}: product page delivery line (${del})`);
         await pg.waitForTimeout(600); // the product view slides in
         const trust = await pg.locator('.pv-assure').innerText();
         ok(/Grade: XF/.test(trust) && /Extremely Fine/.test(trust) && /Seller: Sita Coins/.test(trust) && /Returns/.test(trust), `${tag}: product page grade, seller and returns (${trust.replace(/\s+/g, ' ').slice(0, 120)})`);
@@ -164,7 +164,7 @@ const CONTRAST = () => {
         await pg.locator('.store-grid .p-card', { hasText: 'One Anna' }).first().locator('.p-add').click();
         await pg.goto(srv.base + `/shop/${slugA}/cart`, { waitUntil: 'networkidle' });
         const one = await pg.evaluate(() => { const s = document.querySelector('.cart-sum'); const firstInput = document.querySelector('.shop-body input:not([type=search])'); return { text: s && s.innerText, before: !!(s && (!firstInput || (s.compareDocumentPosition(firstInput) & Node.DOCUMENT_POSITION_FOLLOWING))) }; });
-        ok(one.text && /Items\s*₹300/.test(one.text) && /Delivery\s*₹80/.test(one.text) && /Total to pay\s*₹380/.test(one.text), `${tag}: one-seller cart totals (${one.text && one.text.replace(/\s+/g, ' ')})`);
+        ok(one.text && /Items\s*₹300/.test(one.text) && /Delivery & handling\s*₹80/.test(one.text) && /Total to pay\s*₹380/.test(one.text), `${tag}: one-seller cart totals (${one.text && one.text.replace(/\s+/g, ' ')})`);
         ok(one.before, `${tag}: the total is shown before any personal details`);
         const cr = await pg.evaluate(() => { const h = document.querySelector('.shop-top'); const t = h.querySelector('.shop-name'); const i = h.querySelector('.icon-btn'); return { text: window.__contrast(t), icon: window.__contrast(i) }; });
         ok(cr.text >= 4.5, `${tag}: cart header text contrast ${cr.text}:1`);
@@ -199,12 +199,12 @@ const CONTRAST = () => {
         await pg.goto(srv.base + '/cart', { waitUntil: 'networkidle' });
         const two = await pg.evaluate(() => ({ shops: document.querySelectorAll('.cart-shop').length, text: document.querySelector('.shop-body').innerText }));
         ok(two.shops === 2, `${tag}: two-seller cart shows 2 shops (${two.shops})`);
-        ok(/Total\s*₹380/.test(two.text) && /confirmed on the invoice/.test(two.text) && /Total \(without delivery\)\s*₹900/.test(two.text), `${tag}: each seller's total (with and without set delivery)`);
-        ok(/All shops \(without some delivery\)\s*₹1,280/.test(two.text), `${tag}: all shops together`);
+        ok(/Total\s*₹380/.test(two.text) && /Total\s*₹1,000/.test(two.text), `${tag}: each seller's total (own delivery ₹80; site default ₹100)`);
+        ok(/All shops together\s*₹1,380/.test(two.text), `${tag}: all shops together`);
         await shot('5-cart-two');
         await pg.goto(srv.base + `/shop/${slugB}/cart`, { waitUntil: 'networkidle' });
         const bt = await pg.locator('.cart-sum').innerText();
-        ok(/confirmed on the invoice/.test(bt) && /Total \(without delivery\)\s*₹900/.test(bt), `${tag}: seller without delivery terms says so`);
+        ok(/Delivery & handling\s*₹100/.test(bt) && /Total to pay\s*₹1,000/.test(bt) && /No GST is charged/.test(bt), `${tag}: seller without own terms gets the ₹100 default, no GST`);
         ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${tag}: no sideways scrolling in the cart`);
 
         // 6. page not found

@@ -39,18 +39,26 @@ test('unknown addresses get a real 404 (with the app page and its "not found" fl
   assert.equal((await fetch(srv.base + '/api/nothing')).status, 404, 'the API keeps its own 404');
 });
 
-test('seller delivery terms: saved in settings, shown in the shop and market data; empty = not set', async () => {
+test('seller delivery terms: own charge, else the site default (₹100); GST option', async () => {
   let shop = (await anon.get(`/api/shop/${slug}`)).data.shop;
-  assert.deepEqual(shop.delivery, { charge: null, freeAbove: null, time: null });
-  await owner.put('/api/business', { name: 'Sita Coins', deliveryCharge: '80', freeDeliveryAbove: '999', deliveryTime: 'Dispatched in 2 days' });
+  assert.deepEqual(shop.delivery, { charge: 100, freeAbove: null, time: null, isDefault: true }, 'site default delivery & handling');
+  assert.equal(shop.gst, null, 'no GST unless the seller sets it');
+  await owner.put('/api/business', { name: 'Sita Coins', deliveryCharge: '80', freeDeliveryAbove: '999', deliveryTime: 'Dispatched in 2 days', gstPercent: '3', gstIncluded: false });
   shop = (await anon.get(`/api/shop/${slug}`)).data.shop;
-  assert.deepEqual(shop.delivery, { charge: 80, freeAbove: 999, time: 'Dispatched in 2 days' });
+  assert.deepEqual(shop.delivery, { charge: 80, freeAbove: 999, time: 'Dispatched in 2 days', isDefault: false });
+  assert.deepEqual(shop.gst, { percent: 3, included: false });
+  assert.equal((await owner.put('/api/business', { name: 'Sita Coins', gstPercent: '60' })).status, 400, 'GST % up to 50');
   const card = (await anon.get('/api/market')).data.shops.find((s) => s.slug === slug);
-  assert.deepEqual(card.delivery, shop.delivery);
+  assert.deepEqual([card.delivery, card.gst], [shop.delivery, shop.gst]);
   const bad = await owner.put('/api/business', { name: 'Sita Coins', deliveryCharge: '-5' });
   assert.equal(bad.status, 400, 'no negative delivery charge');
-  await owner.put('/api/business', { name: 'Sita Coins', deliveryCharge: '', freeDeliveryAbove: '', deliveryTime: '' });
-  assert.deepEqual((await anon.get(`/api/shop/${slug}`)).data.shop.delivery, { charge: null, freeAbove: null, time: null }, 'cleared again');
+  await owner.put('/api/business', { name: 'Sita Coins', deliveryCharge: '', freeDeliveryAbove: '', deliveryTime: '', gstPercent: '' });
+  shop = (await anon.get(`/api/shop/${slug}`)).data.shop;
+  assert.deepEqual([shop.delivery, shop.gst], [{ charge: 100, freeAbove: null, time: null, isDefault: true }, null], 'cleared: back to the site default, no GST');
+  // the admin changes or removes the default
+  await owner.put('/api/admin/market', { deliveryDefault: '' });
+  assert.deepEqual((await anon.get(`/api/shop/${slug}`)).data.shop.delivery, { charge: null, freeAbove: null, time: null, isDefault: false }, 'no default: confirmed on the invoice');
+  await owner.put('/api/admin/market', { deliveryDefault: 100 });
 });
 
 test('collection pages follow country, year and type', async () => {

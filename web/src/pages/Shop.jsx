@@ -212,7 +212,7 @@ export function ShopCart() {
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data || !ready) return <Spinner />;
   const { shop } = d.data;
-  const sums = cartTotals(cart.cart, shop.delivery);
+  const sums = cartTotals(cart.cart, shop.delivery, shop.gst);
   const total = sums.total == null ? sums.subtotal : sums.total; // what the buyer pays before GST (if the seller adds it)
   const soldOut = cart.cart.filter((l) => !(l.stock > 0));
   const errs = { ...contactErrors(f), ...addressErrors(a) };
@@ -278,29 +278,40 @@ export function ShopCart() {
   );
 }
 
-/** Delivery terms of a seller in one line, from the seller's own settings; null when none are set. */
+/** Delivery terms of a seller in one line (the seller's own, or the site default); null when none are set. */
 export function deliveryLine(d, cur) {
   if (!d || (d.charge == null && d.freeAbove == null && !d.time)) return null;
   const parts = [];
-  if (d.charge != null) parts.push(Number(d.charge) === 0 ? 'Free delivery' : `Delivery ${money(d.charge, cur)}`);
+  if (d.charge != null) parts.push(Number(d.charge) === 0 ? 'Free delivery' : `Delivery & handling ${money(d.charge, cur)}`);
   if (d.freeAbove != null && Number(d.charge) !== 0) parts.push(`free above ${money(d.freeAbove, cur)}`);
   if (d.time) parts.push(d.time);
   return parts.join(' · ');
 }
 
-/** One seller's money before any details are asked: items, delivery and the amount to pay. */
+/** Items, GST (only when the seller charges it) and delivery & handling rows of a cart. */
+export function SumRows({ sums, cur, d = {} }) {
+  const g = sums.gst || {};
+  return (
+    <>
+      <div className="cs-row"><span>Items{g.included ? <span className="t-muted small"> (incl. {g.percent}% GST)</span> : ''}</span><span>{money(sums.subtotal, cur)}</span></div>
+      {g.amount > 0 && <div className="cs-row"><span>GST {g.percent}%</span><span>{money(g.amount, cur)}</span></div>}
+      <div className="cs-row"><span>Delivery &amp; handling</span>{sums.delivery == null ? <span className="t-muted small">confirmed on the invoice</span> : <span>{sums.free ? <b className="t-green">Free</b> : money(sums.delivery, cur)}</span>}</div>
+      {sums.delivery != null && !sums.free && d && d.freeAbove != null && sums.subtotal < d.freeAbove && <div className="tiny t-muted">Add {money(d.freeAbove - sums.subtotal, cur)} more for free delivery.</div>}
+      {d && d.time && <div className="tiny t-muted">{d.time}</div>}
+    </>
+  );
+}
+
+/** One seller's money before any details are asked: items, GST, delivery and the amount to pay. */
 export function CartSummary({ sums, shop, title }) {
   const cur = shop.currency;
   const d = shop.delivery || {};
   return (
     <div className="card pad mt cart-sum" aria-label={`Order summary${title ? ' for ' + title : ''}`}>
       {title && <div className="cart-sum-h">{title}</div>}
-      <div className="cs-row"><span>Items</span><span>{money(sums.subtotal, cur)}</span></div>
-      <div className="cs-row"><span>Delivery</span>{sums.delivery == null ? <span className="t-muted small">confirmed on the invoice</span> : <span>{sums.free ? <b className="t-green">Free</b> : money(sums.delivery, cur)}</span>}</div>
-      {sums.delivery != null && !sums.free && d.freeAbove != null && sums.subtotal < d.freeAbove && <div className="tiny t-muted">Add {money(d.freeAbove - sums.subtotal, cur)} more for free delivery.</div>}
-      {d.time && <div className="tiny t-muted">{d.time}</div>}
-      <div className="cs-row cs-total"><b>{sums.total == null ? 'Total (without delivery)' : 'Total to pay'}</b><b>{money(sums.total == null ? sums.subtotal : sums.total, cur)}</b></div>
-      <div className="tiny t-muted">You pay after {shop.name} confirms and sends the invoice{shop.upi ? ' (UPI accepted)' : ''}. GST, if the seller charges it, is shown on the invoice.</div>
+      <SumRows sums={sums} cur={cur} d={d} />
+      <div className="cs-row cs-total"><b>{sums.total == null ? 'Total (without delivery)' : 'Total to pay'}</b><b>{money(sums.total == null ? sums.subtotal + sums.gst.amount : sums.total, cur)}</b></div>
+      <div className="tiny t-muted">You pay after {shop.name} confirms and sends the invoice{shop.upi ? ' (UPI accepted)' : ''}.{!shop.gst ? ' No GST is charged.' : ''}</div>
     </div>
   );
 }
@@ -346,6 +357,8 @@ export function AddressFields({ a, setA, errs, show }) {
       });
     } catch (e) { setLook('fail'); }
   };
+  // an older saved address brings its PIN code but no city / state: look it up once
+  useEffect(() => { if (okPin(a.pin) && (!a.city || !a.state)) setPin(a.pin); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pinHint = look === 'busy' ? 'Looking up…' : look === 'found' ? `✓ ${a.city || ''}${a.state ? ', ' + a.state : ''}` : look === 'none' ? 'PIN code not found in the India Post list – please type the city and choose the state.'
     : look === 'fail' ? 'Could not look up the PIN code – please type the city and choose the state.' : 'City and state fill in from the PIN code.';
   const set = (k) => (e) => setA((x) => ({ ...x, [k]: e.target.value }));
@@ -529,7 +542,7 @@ function OrderCard({ o, embedded }) {
           <div><span>Items</span><span>{money(inv.subtotal, o.currency)}</span></div>
           {inv.discount > 0 && <div><span>Discount</span><span>− {money(inv.discount, o.currency)}</span></div>}
           {inv.taxes.map(([t, a]) => <div key={t}><span>{t}</span><span>{money(a, o.currency)}</span></div>)}
-          {inv.delivery > 0 && <div><span>Delivery charges</span><span>{money(inv.delivery, o.currency)}</span></div>}
+          {inv.delivery > 0 && <div><span>Delivery &amp; handling</span><span>{money(inv.delivery, o.currency)}</span></div>}
           <div className="total"><span>Total</span><span>{money(inv.total, o.currency)}</span></div>
           {inv.paid > 0.004 && <div><span>Paid</span><span>{money(inv.paid, o.currency)}</span></div>}
           {o.status !== 'cancelled' && inv.due > 0.004 && <div className="t-orange"><span>To pay</span><span>{money(inv.due, o.currency)}</span></div>}

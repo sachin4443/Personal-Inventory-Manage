@@ -199,11 +199,20 @@ function deliveryFor(subtotal, d) {
   if (charge == null) return { amount: null, free: false };
   return { amount: charge, free: charge === 0 };
 }
-/** Subtotal, delivery and total of one seller's cart lines ({ price, qty }). total is null while the delivery is not known. */
-function cartTotals(lines, d) {
-  const subtotal = Math.round(lines.reduce((s, l) => s + Number(l.price || 0) * Number(l.qty || 0), 0) * 100) / 100;
+/** GST on the items: { percent, included } from the seller, or null (no GST). Added only when prices do not include it (as on the invoice). */
+function gstFor(subtotal, g) {
+  const p = g && Number(g.percent) > 0 ? Number(g.percent) : 0;
+  if (!p) return { amount: 0, percent: 0, included: false };
+  if (g.included) return { amount: 0, percent: p, included: true, inside: Math.round((subtotal - subtotal / (1 + p / 100)) * 100) / 100 };
+  return { amount: Math.round(subtotal * p) / 100, percent: p, included: false };
+}
+/** Subtotal, GST, delivery & handling and total of one seller's cart lines ({ price, qty }). total is null while the delivery is not known. */
+function cartTotals(lines, d, g) {
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const subtotal = r2(lines.reduce((s, l) => s + Number(l.price || 0) * Number(l.qty || 0), 0));
   const del = deliveryFor(subtotal, d);
-  return { subtotal, delivery: del.amount, free: del.free, total: del.amount == null ? null : Math.round((subtotal + del.amount) * 100) / 100 };
+  const gst = gstFor(subtotal, g);
+  return { subtotal, gst, delivery: del.amount, free: del.free, total: del.amount == null ? null : r2(subtotal + gst.amount + del.amount) };
 }
 
 /* ---------------- filters (shop sheet; kept in the address so Back and sharing work) ---------------- */
@@ -352,4 +361,4 @@ function orderStepsOf({ status = 'new', invoice = null, placed = true } = {}) {
   ];
 }
 
-module.exports = { norm, words, distance, searchFields, scoreItem, search, closeMatches, HISTORICAL_UNTIL, yearOf, isIndia, isBritishIndia, kindOf, COLLECTIONS, GRADES, dataProblems, deliveryFor, cartTotals, FANCY_GROUPS, fancyGroup, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, STATES, emptyAddress, okPin, okMobile, joinAddress, splitAddress, addressErrors, orderStepsOf };
+module.exports = { norm, words, distance, searchFields, scoreItem, search, closeMatches, HISTORICAL_UNTIL, yearOf, isIndia, isBritishIndia, kindOf, COLLECTIONS, GRADES, dataProblems, deliveryFor, gstFor, cartTotals, FANCY_GROUPS, fancyGroup, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, STATES, emptyAddress, okPin, okMobile, joinAddress, splitAddress, addressErrors, orderStepsOf };

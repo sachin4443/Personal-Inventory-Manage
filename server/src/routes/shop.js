@@ -48,10 +48,9 @@ async function shopBySlug(slug) {
   return b;
 }
 const shopLogoFile = (cfg, id) => path.join(cfg.dataDir, 'shoplogos', `${Number(id)}.img`);
-const shopInfo = (b, cfg) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
-  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: deliveryOf(b) });
-/** The seller's delivery terms for buyers; null fields are not set. */
-const deliveryOf = (b) => ({ charge: b.delivery_charge == null ? null : Number(b.delivery_charge), freeAbove: b.free_delivery_above == null ? null : Number(b.free_delivery_above), time: b.delivery_time || null });
+const terms = require('../lib/terms');
+const shopInfo = (b, cfg, m) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
+  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault), gst: terms.gstOf(b) });
 // price = what the customer pays (after an offer), mrp = the price before it
 const shopItem = (i, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b), inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined, discount_pct: undefined });
 
@@ -180,7 +179,7 @@ module.exports = function shopRoutes(cfg) {
       WHERE i.business_id = $1 AND i.active AND i.in_shop ORDER BY 1, 2`, [b.id]);
     const subcategories = {};
     for (const x of subRows) (subcategories[x.cat] = subcategories[x.cat] || []).push(x.sub);
-    return { shop: shopInfo(b, cfg), categories, subcategories, items: items.map((i) => shopItem(i, b)) };
+    return { shop: shopInfo(b, cfg, await settings.get('market')), categories, subcategories, items: items.map((i) => shopItem(i, b)) };
   }));
 
   r.get('/:slug/items/:id', h(async (req) => {
@@ -188,7 +187,7 @@ module.exports = function shopRoutes(cfg) {
     const b = await shopBySlug(req.params.slug);
     const it = await db.one(`SELECT ${SHOP_ITEM} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, v.id(req.params.id)]);
     if (!it) throw notFound('This product is no longer available.');
-    return { shop: shopInfo(b, cfg), item: shopItem(it, b) };
+    return { shop: shopInfo(b, cfg, await settings.get('market')), item: shopItem(it, b) };
   }));
 
   // the partner's shop logo (Business details → Shop logo)
@@ -359,6 +358,8 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
     o.invoice = o.txn_id ? await getTxn(req.biz.id, o.txn_id) : null;
     o.lines = o.invoice ? await withPhotos(o.invoice.lines.map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.qty, rate: l.rate, amount: l.amount }))) : o.ordered;
     if (o.invoice) o.invoice.taxes = pdf.taxRows(o.invoice);
+    const biz = await db.one('SELECT delivery_charge, free_delivery_above, delivery_time, gst_percent, gst_included FROM businesses WHERE id = $1', [req.biz.id]);
+    o.terms = { delivery: terms.deliveryOf(biz, (await settings.get('market')).deliveryDefault), gst: terms.gstOf(biz) };
     return o;
   }));
 

@@ -154,7 +154,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await page.goto(srv.base + '/orders/1');
   await page.waitForSelector('text=Waiting for your confirmation');
   await page.getByText('Add GST', { exact: true }).click();
-  await page.getByText('Delivery charge', { exact: true }).click();
+  // a new invoice starts with the delivery & handling the buyer saw (site default ₹100)
+  if (await page.getByLabel('Delivery charge').inputValue() !== '100') errors.push('invoice did not start with the ₹100 delivery & handling');
   await page.getByRole('button', { name: '₹80' }).click();
   await shot(page, '12a-invoice-editor');
   await page.getByRole('button', { name: 'Preview' }).click();
@@ -180,7 +181,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.waitForSelector('text=INV-');
   await shot(cp, '13a-portal-invoices');
   await cp.getByRole('tab', { name: 'Profile' }).click();
-  if (await cp.getByLabel('Delivery address with PIN code').inputValue() !== 'MI Road, Jaipur, Rajasthan - 302001') errors.push('address not saved on the account');
+  const prof = await cp.evaluate(() => ['addr-pin', 'addr-city', 'addr-state', 'addr-line'].map((id) => document.getElementById(id).value).join('|'));
+  if (prof !== '302001|Jaipur|Rajasthan|MI Road') errors.push('address not saved on the account: ' + prof);
   await shot(cp, '13b-portal-profile');
   // next order: the checkout is filled from the account
   await cp.goto(`${srv.base}/shop/${slug}/p/${coin.id}`);

@@ -41,7 +41,7 @@ const DEFAULTS = {
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
-  market: { enabled: true, order: 'partner', defaultLimit: 0, hideExpired: false, showPlans: true, currency: '₹' },
+  market: { enabled: true, order: 'partner', defaultLimit: 0, hideExpired: false, showPlans: true, currency: '₹', deliveryDefault: 100 },
   // AI Agent: Claude writes post captions; Meta app for "Connect with Facebook"
   // post captions: Claude, Google Gemini and OpenAI (ChatGPT), tried in "order"; a ready-made caption when none works
   ai: { keyEnc: '', model: 'claude-opus-5-5', effort: 'low', geminiKeyEnc: '', geminiMoreEnc: [], geminiModel: 'gemini-4-hydrogen', openaiKeyEnc: '', openaiModel: 'gpt-4o-mini', order: ['claude', 'gemini', 'openai'] },

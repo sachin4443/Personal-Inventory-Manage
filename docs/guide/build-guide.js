@@ -223,7 +223,7 @@ const W = 390; const H = 844;
   await snap('order-detail', '/orders/1', async (pg) => { await pg.getByText('Invoice INV-').first().scrollIntoViewIfNeeded(); });
   await snap('order-new', '/orders/2', async (pg) => {
     await pg.getByText('Add GST', { exact: true }).click();
-    await pg.getByText('Delivery charge', { exact: true }).click();
+    // delivery & handling is already on (the shop's ₹100 default); pick ₹80
     await pg.getByRole('button', { name: '₹80' }).click();
     await pg.getByText('Add GST', { exact: true }).scrollIntoViewIfNeeded();
   });
