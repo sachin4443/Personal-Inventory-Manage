@@ -16,15 +16,8 @@ import { cartTotals } from '../lib/catalog';
 const fmtDate = (d) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
-export function PlainTop({ title, back = '/' }) {
-  const nav = useNavigate();
-  return (
-    <header className="shop-top">
-      <button className="icon-btn light" aria-label="Back" onClick={() => (window.history.length > 1 ? nav(-1) : nav(back))}><ArrowLeft size={20} /></button>
-      <span className="shop-name">{title}</span>
-    </header>
-  );
-}
+import { PlainTop } from '../components';
+export { PlainTop };
 
 /* ---------------- /cart: carts of several partner shops (each shop gets its own order) ---------------- */
 export function AllCartsPage() {

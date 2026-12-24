@@ -33,6 +33,14 @@ test('photos: screen-size copies, the original stays byte for byte, copies go wh
   const jpg = await guest.get(`/api/shop/${slug}/photo/${f.id}?w=480`, { raw: true, headers: { Accept: 'image/jpeg' } });
   assert.equal(jpg.type, 'image/jpeg');
   assert.equal((await sharp(jpg.buf).metadata()).width, 480);
+  // true sizes: 160 and 320 are different files; AVIF when the browser takes it; no size = a small copy, never the camera photo
+  const s160 = await guest.get(`/api/shop/${slug}/photo/${f.id}?w=160`, { raw: true, headers: { Accept: 'image/avif,image/webp,image/*' } });
+  const s320 = await guest.get(`/api/shop/${slug}/photo/${f.id}?w=320`, { raw: true, headers: { Accept: 'image/avif,image/webp,image/*' } });
+  assert.equal(s160.type, 'image/avif');
+  assert.deepEqual([(await sharp(s160.buf).metadata()).width, (await sharp(s320.buf).metadata()).width], [160, 320]);
+  assert.ok(s160.buf.length < s320.buf.length, 'the 160 px copy is smaller');
+  const none = await guest.get(`/api/shop/${slug}/photo/${f.id}`, { raw: true, headers: { Accept: 'image/webp' } });
+  assert.equal((await sharp(none.buf).metadata()).width, 320, 'no size: the 320 px copy');
   // the photo as uploaded, for zoom: unchanged
   const full = await guest.get(`/api/shop/${slug}/photo/${f.id}?full=1`, { raw: true });
   assert.ok(full.buf.equals(big), 'original unchanged');

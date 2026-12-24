@@ -4,7 +4,7 @@ import { HelpCircle, FileText, MessageCircle, Mail, RotateCcw, Phone, MapPin, Se
 import { get, put, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Spinner, useLoad, useAction, Seg } from '../ui';
-import { PlainTop } from './Market';
+import { PlainTop } from '../components';
 
 /* Help and Terms & Conditions pages of the website. The admin can rewrite them (Admin → Help & T&C);
    until then the text below is shown. Simple format: "# " heading, "- " point, empty line = new paragraph. */

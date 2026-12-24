@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { useApp, applyTheme, isDarkOnly, hasLooks, currentLook, LOOKS } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
-import { plainShot, releaseShot } from './smartphoto';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
 import { initials, money, qty } from './format';
 import { isApp, saveFile, share, viewPdf } from './native';
@@ -265,6 +264,7 @@ export async function uploadSmart({ ownerType = 'item', ownerId, shot, onProgres
 
 /** A product photo from the camera or the gallery: checked for size and saved exactly as the phone took it (full quality). */
 export async function uploadItemPhoto({ file, ownerId }) {
+  const { plainShot, releaseShot } = await import('./smartphoto'); // the camera code loads only when a photo is added
   const shot = await plainShot(file);
   try { return await uploadSmart({ ownerType: 'item', ownerId, shot }); } finally { releaseShot(shot); }
 }
@@ -487,3 +487,14 @@ export function SignOutRow() {
 }
 
 export { Btn };
+
+/** A plain page top with a back button (info pages, Get the app, Learn, carts). */
+export function PlainTop({ title, back = '/' }) {
+  const nav = useNavigate();
+  return (
+    <header className="shop-top">
+      <button className="icon-btn light" aria-label="Back" onClick={() => (window.history.length > 1 ? nav(-1) : nav(back))}><ArrowLeft size={20} /></button>
+      <span className="shop-name">{title}</span>
+    </header>
+  );
+}

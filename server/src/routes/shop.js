@@ -207,18 +207,22 @@ module.exports = function shopRoutes(cfg) {
     const f = await db.one(`SELECT f.* FROM files f JOIN items i ON i.id = f.owner_id AND f.owner_type = 'item'
       WHERE f.id = $1 AND f.business_id = $2 AND f.kind = 'photo' AND i.active AND i.in_shop`, [v.id(req.params.fileId), b.id]);
     if (!f) throw notFound();
-    // ?w=… a screen-size copy (the uploaded photo is untouched); ?full=1 the photo as uploaded (zoom); else the small thumbnail
+    // ?w=… a screen-size copy as AVIF / WebP / JPEG (the uploaded photo is untouched); ?full=1 the photo as uploaded (zoom);
+    // no size: a small (320 px) copy, never the whole camera photo
     let p = null; let mime = null;
-    if (req.query.w && !req.query.full && /^image\/(jpeg|png|webp)$/.test(f.mime)) {
-      const webp = /image\/webp/.test(req.headers.accept || '');
-      p = await imgsize.sized(f.path, req.query.w, webp);
-      if (p) mime = webp ? 'image/webp' : 'image/jpeg';
+    const full = req.query.full === '1';
+    const w = full ? 0 : Number(req.query.w) || 320;
+    if (!full && /^image\/(jpeg|png|webp)$/.test(f.mime)) {
+      const fmt = imgsize.formatFor(req.headers.accept);
+      p = await imgsize.sized(f.path, w, fmt);
+      if (p) mime = imgsize.MIME[fmt];
       res.setHeader('Vary', 'Accept');
     }
     if (!p) {
-      const full = req.query.full === '1' || req.query.w || !f.thumb_path;
-      p = files.abs(full ? f.path : f.thumb_path);
-      mime = full ? f.mime : ({ '.png': 'image/png', '.webp': 'image/webp' }[path.extname(p)] || 'image/jpeg');
+      // no copy could be made: the small thumbnail for small sizes, else the photo as uploaded
+      const useFull = full || w > 480 || !f.thumb_path;
+      p = files.abs(useFull ? f.path : f.thumb_path);
+      mime = useFull ? f.mime : ({ '.png': 'image/png', '.webp': 'image/webp' }[path.extname(p)] || 'image/jpeg');
     }
     if (!fs.existsSync(p)) throw notFound();
     res.setHeader('Content-Type', mime);

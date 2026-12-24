@@ -180,7 +180,7 @@
 @media (max-width: 400px) { :root:not(.zz):not(.zy) .store.sk-glass .brand-word b { font-size: 26px; } :root:not(.zz):not(.zy) .store.sk-glass .brand-word i { font-size: 13px; letter-spacing: 3px; } }
 
 /* welcome band: the coins & notes photo under a veil in the look's colour */
-:root:not(.zz):not(.zy) .store.sk-glass .rb-hero { background: var(--g-hero-shade), url(/img/numis-header.webp) center 55% / cover no-repeat var(--g-bg); border-bottom: 1px solid var(--g-edge); }
+:root:not(.zz):not(.zy) .store.sk-glass .rb-hero { background: var(--g-hero-shade), var(--hero-img) center 55% / cover no-repeat var(--g-bg); border-bottom: 1px solid var(--g-edge); }
 :root:not(.zz):not(.zy) .store.sk-glass .rb-hero h1 { color: var(--g-hero-h); text-shadow: var(--g-hero-shadow); }
 :root:not(.zz):not(.zy) .store.sk-glass .rb-hero p { color: var(--g-hero-p); text-shadow: var(--g-hero-shadow); }
 :root:not(.zz):not(.zy) .store.sk-glass .rb-kicker { color: var(--g-gold-ink); background: var(--g-glass); border-color: var(--g-edge); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }

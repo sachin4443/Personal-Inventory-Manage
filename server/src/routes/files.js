@@ -170,9 +170,9 @@ module.exports = function fileRoutes() {
     let p = files.abs(useThumb ? row.thumb_path : row.path);
     let mime = useThumb ? ({ '.png': 'image/png', '.webp': 'image/webp' }[path.extname(p)] || 'image/jpeg') : row.mime;
     if (!thumb && req.query.w && req.query.download !== '1' && /^image\/(jpeg|png|webp)$/.test(row.mime)) {
-      const webp = /image\/webp/.test(req.headers.accept || '');
-      const c = await imgsize.sized(row.path, req.query.w, webp);
-      if (c) { p = c; mime = webp ? 'image/webp' : 'image/jpeg'; }
+      const fmt = imgsize.formatFor(req.headers.accept);
+      const c = await imgsize.sized(row.path, req.query.w, fmt);
+      if (c) { p = c; mime = imgsize.MIME[fmt]; }
       res.setHeader('Vary', 'Accept');
     }
     if (!fs.existsSync(p)) throw notFound('The file is missing on the server.');

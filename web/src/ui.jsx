@@ -38,7 +38,60 @@ export function closeTopSheet() {
   return false;
 }
 
+/* Keyboard use of a pop-up: focus moves into it, Tab stays inside it, Esc closes it (when asked),
+   and focus goes back to what was focused before it opened. Only the top pop-up reacts. */
+const dialogStack = [];
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export function useDialogKeys(ref, { onClose, escape = false, active = true, returnTo } = {}) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!active) return undefined;
+    const me = {};
+    dialogStack.push(me);
+    const before = document.activeElement;
+    const items = () => [...(ref.current?.querySelectorAll(FOCUSABLE) || [])].filter((e) => e.offsetParent !== null || e === document.activeElement);
+    const t = setTimeout(() => {
+      const el = ref.current;
+      if (!el || el.contains(document.activeElement)) return;
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      el.focus({ preventScroll: true }); // the pop-up itself: a screen reader reads its name, the next Tab goes to its first control
+    }, 30);
+    const onKey = (e) => {
+      if (dialogStack[dialogStack.length - 1] !== me) return;
+      if (e.key === 'Escape' && escape && closeRef.current) { e.preventDefault(); closeRef.current(); return; }
+      if (e.key !== 'Tab') return;
+      const f = items();
+      if (!f.length) { e.preventDefault(); return; }
+      const at = f.indexOf(document.activeElement);
+      if (e.shiftKey && at <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (at === -1 || at === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('keydown', onKey);
+      const k = dialogStack.indexOf(me); if (k >= 0) dialogStack.splice(k, 1);
+      // back to what had focus; if the page behind was redrawn, to the same thing on the new page (e.g. the product's card)
+      const back = () => (before && before !== document.body && document.contains(before) ? before : returnTo && returnTo());
+      const el = back();
+      if (el && el.focus) el.focus({ preventScroll: true });
+      else if (returnTo) { // the page behind may still be loading: look again for a moment, unless the user has moved on
+        let n = 0;
+        const look = () => {
+          if (document.activeElement && document.activeElement !== document.body) return;
+          const x = back();
+          if (x && x.focus) x.focus({ preventScroll: true }); else if (++n < 40) setTimeout(look, 50);
+        };
+        setTimeout(look, 0);
+      }
+    };
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export function Sheet({ title, onClose, children, footer, wide, center }) {
+  const box = useRef(null);
+  useDialogKeys(box);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -56,7 +109,7 @@ export function Sheet({ title, onClose, children, footer, wide, center }) {
   }, []);
   return createPortal(
     <div className={'overlay' + (center ? ' center' : '')} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose && onClose(); }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} style={wide ? { maxWidth: 760 } : undefined}>
+      <div ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={title} style={wide ? { maxWidth: 760 } : undefined}>
         <div className="sheet-head">
           <h3>{title}</h3>
           {onClose && <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>}

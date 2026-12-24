@@ -5,7 +5,7 @@ import { get, post, getBlob } from '../api';
 import { useApp } from '../store';
 import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedIn } from '../ui';
 import { share, saveFile, viewPdf, isApp } from '../native';
-import { PinSheet } from './Settings';
+const PinSheet = React.lazy(() => import('./Settings').then((m) => ({ default: m.PinSheet })));
 import { gaEvent } from '../ga';
 import { cartTotals, orderStepsOf, STATES, emptyAddress, okPin, okMobile, joinAddress, splitAddress, addressErrors } from '../lib/catalog';
 
@@ -68,9 +68,10 @@ export function useAllCarts() {
 
 export const money = (n, cur = '₹') => cur + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 /** A shop photo: the small thumbnail; size = a number for a screen-size copy (w px); true for the photo as uploaded (zoom). */
-export const photoUrl = (slug, id, size) => `/api/shop/${slug}/photo/${id}${size === true ? '?full=1' : size ? `?w=${size}` : ''}`;
+// size: px of the copy (the server keeps 160 / 240 / 320 / 480 / 720 / 1080 / 1600, as AVIF / WebP / JPEG); true = the photo as uploaded (zoom)
+export const photoUrl = (slug, id, size = 320) => `/api/shop/${slug}/photo/${id}${size === true ? '?full=1' : `?w=${size}`}`;
 /** srcset for product cards: the browser picks the size the screen needs. */
-export const cardSrcSet = (slug, id) => `${photoUrl(slug, id)} 360w, ${photoUrl(slug, id, 480)} 480w, ${photoUrl(slug, id, 720)} 720w`;
+export const cardSrcSet = (slug, id) => [160, 240, 320, 480, 720].map((w) => `${photoUrl(slug, id, w)} ${w}w`).join(', ');
 export const CARD_SIZES = '(max-width: 640px) 48vw, (max-width: 1100px) 31vw, 240px';
 
 function ShopHeader({ shop, slug, count, back }) {
@@ -238,7 +239,7 @@ export function ShopCart() {
             <div className="list">
               {cart.cart.map((l) => (
                 <div key={l.id} className="row">
-                  <Link to={`/shop/${slug}/p/${l.id}`} className="thumb">{l.photo ? <img src={photoUrl(slug, l.photo)} alt="" /> : <Package size={22} />}</Link>
+                  <Link to={`/shop/${slug}/p/${l.id}`} className="thumb" aria-label={`Open ${l.name}`}>{l.photo ? <img src={photoUrl(slug, l.photo, 160)} alt="" width="64" height="64" /> : <Package size={22} />}</Link>
                   <div className="grow">
                     <div className="title">{l.name}</div>
                     <div className="sub">{money(l.price, shop.currency)} {l.stock > 0 ? '' : <b className="t-red">· sold out</b>}</div>
@@ -484,7 +485,7 @@ export function SetPinCard() {
       <div className="icon-circle c-purple"><KeyRound size={20} /></div>
       <div style={{ flex: 1 }}><b>Set a PIN</b><div className="tiny t-muted">To see your orders on another phone or after signing out.</div></div>
       <button className="btn small" onClick={() => setOpen(true)}>Set PIN</button>
-      {open && <PinSheet hasPin={false} onClose={() => setOpen(false)} onDone={async () => { setOpen(false); acceptMe(await get('/auth/me')); }} />}
+      {open && <React.Suspense fallback={null}><PinSheet hasPin={false} onClose={() => setOpen(false)} onDone={async () => { setOpen(false); acceptMe(await get('/auth/me')); }} /></React.Suspense>}
     </div>
   );
 }

@@ -235,6 +235,16 @@ function createApp(cfg) {
         + `<link rel="canonical" href="${esc(og.canonical)}">${verify}${tags}${ld}`);
       if (og.status) res.status(og.status);
     }
+    // a product page's largest picture is its first photo: the same sizes as the page's own <img srcset>, started with the page
+    if (meta.firstPhoto) {
+      const u = (w) => `/api/shop/${encodeURIComponent(meta.firstPhoto.shop)}/photo/${Number(meta.firstPhoto.id)}?w=${w}`;
+      html = html.replace('</head>', `<link rel="preload" as="image" href="${u(720)}" imagesrcset="${[480, 720, 1080, 1600].map((w) => `${u(w)} ${w}w`).join(', ')}" imagesizes="(max-width: 900px) 92vw, 55vw" fetchpriority="high"></head>`);
+    }
+    // the home page's largest picture is the coins banner: start it with the page instead of after the app has run
+    if (req.path === '/' && ['glass', 'royalblack'].includes((s.site && s.site.homeSkin) || 'glass')) {
+      html = html.replace('</head>', '<link rel="preload" as="image" href="/img/numis-header-760.webp" media="(max-width: 760px)" fetchpriority="high">'
+        + '<link rel="preload" as="image" href="/img/numis-header.webp" media="(min-width: 761px)" fetchpriority="high"></head>');
+    }
     {
       const pr = settings.THEME_PRESETS[s.theme.preset];
       html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''}${pr && pr.darkOnly ? ' data-theme="dark" data-dark-only="1"' : ''} data-glass="${s.theme.glass && !(pr && pr.looks) ? 1 : 0}">`);

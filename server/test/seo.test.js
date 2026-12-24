@@ -120,3 +120,20 @@ test('admin: settings (verification codes, GA4), health score, change record, ou
   assert.equal(lds(art.html)[0]['@type'], 'Article');
   assert.match(await (await fetch(srv.base + '/sitemap.xml')).text(), /\/learn\/understanding-banknote-grades/);
 });
+
+test('speed: the largest picture starts with the page (home banner, product photo)', async () => {
+  const home = await page('/');
+  assert.match(home.html, /<link rel="preload" as="image" href="\/img\/numis-header-760\.webp" media="\(max-width: 760px\)" fetchpriority="high">/);
+  assert.match(home.html, /<link rel="preload" as="image" href="\/img\/numis-header\.webp" media="\(min-width: 761px\)" fetchpriority="high">/);
+  for (const f of ['/img/numis-header-760.webp', '/img/numis-header.webp']) assert.equal((await fetch(srv.base + f)).status, 200, f + ' exists');
+  const p = await page(`/shop/${slug}/p/${note.id}-10-rupees-786786-fancy-note`);
+  const m = p.html.match(/<link rel="preload" as="image" href="([^"]+)" imagesrcset="([^"]+)" imagesizes="[^"]+" fetchpriority="high">/);
+  assert.ok(m, 'the first product photo is preloaded');
+  assert.equal(m[2].split(', ').length, 4, 'the same four sizes as the page');
+  const first = m[1].replace(/&amp;/g, '&');
+  const r = await fetch(srv.base + first, { headers: { Accept: 'image/avif,image/webp,*/*' } });
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/avif');
+  const coll = await page('/collection/rare-coins');
+  assert.doesNotMatch(coll.html, /rel="preload" as="image"/, 'no banner on collection pages, so nothing to preload');
+  assert.doesNotMatch((await page('/help')).html, /rel="preload" as="image"/);
+});

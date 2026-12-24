@@ -4,7 +4,7 @@ import { BookOpen, ChevronRight } from 'lucide-react';
 import { get } from '../api';
 import { useApp } from '../store';
 import { Spinner, useLoad } from '../ui';
-import { PlainTop } from './Market';
+import { PlainTop } from '../components';
 import { RichText } from './InfoPages';
 
 const when = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');

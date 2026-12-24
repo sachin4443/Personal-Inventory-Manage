@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Gift, X, Percent, Tag, Search, Trash2, Upload, Copy, CalendarClock, Sparkles, Package } from 'lucide-react';
 import { get, put, del as apiDel, fileUrl } from '../api';
 import { useApp } from '../store';
-import { Btn, Input, Switch, Spinner, useLoad, useToast, useConfirm, ErrorBox, useAction } from '../ui';
+import { Btn, Input, Switch, Spinner, useLoad, useToast, useConfirm, ErrorBox, useAction, useDialogKeys } from '../ui';
 import { Layout, TopBar } from '../components';
 import { copyText } from '../native';
 
@@ -29,6 +29,8 @@ export function FestivalOffer() {
   const f = settings?.festival;
   const seenKey = 'sh_fest_seen';
   const [big, setBig] = useState(false);
+  const dlg = useRef(null);
+  useDialogKeys(dlg, { escape: true, active: big, onClose: () => { setBig(false); try { localStorage.setItem(seenKey, f.id); } catch (e) { /* ignore */ } } });
   const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem('sh_fest_hide') === (f && f.id); } catch (e) { return false; } });
   const [, tick] = useState(0);
   useEffect(() => {
@@ -48,7 +50,7 @@ export function FestivalOffer() {
   return (
     <>
       {big && (
-        <div className="fest-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} role="dialog" aria-modal="true" aria-label={f.title || 'Special offer'}>
+        <div className="fest-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} role="dialog" aria-modal="true" aria-label={f.title || 'Special offer'} ref={dlg}>
           <div className="fest-card">
             <button className="fest-x" onClick={close} aria-label="Close offer"><X size={20} /></button>
             {f.image && <img className="fest-img" src={f.image} alt={f.title || 'Special offer'} />}

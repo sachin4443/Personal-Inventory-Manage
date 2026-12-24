@@ -173,6 +173,7 @@ async function pageMeta(p, cfg) {
     if (canonical !== p.replace(/\/$/, '')) return { redirect: canonical };
     return { ...out, type: 'product', title: productTitle(i, site), ogTitle: `${i.name} – ${i.seller}`, description: productDescription(i, host), canonical: base + canonical,
       image: i.photos[0] ? `${base}/api/shop/${i.shop}/photo/${i.photos[0]}?full=1` : logo,
+      firstPhoto: i.photos[0] ? { shop: i.shop, id: i.photos[0] } : null,
       ld: [productLd(i, base, host), crumbs(base, [['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, canonical]])] };
   }
   m = /^\/learn\/([a-z0-9-]{2,90})\/?$/.exec(p);

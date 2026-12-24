@@ -1,12 +1,11 @@
 import React from 'react';
-import { appBarDue } from '../lib/catalog';
 import { Link } from 'react-router-dom';
 import { Download, Smartphone, ShieldCheck, Fingerprint, Bell, Camera, ShoppingBag, Package, CheckCircle2, Settings2, FolderDown } from 'lucide-react';
 import { get } from '../api';
 import { useApp } from '../store';
 import { Spinner, useLoad } from '../ui';
 import { isApp } from '../native';
-import { PlainTop } from './Market';
+import { PlainTop } from '../components';
 
 /* /app – "Get the Android app": the APK on this server, its version and size, and how to install it.
    The app opens this same website, so every feature of the website is in the app too. */
@@ -61,32 +60,3 @@ export function GetAppPage() {
   );
 }
 
-/* A slim "Get the app" bar for phone browsers on Android (not inside the app; can be closed). */
-// a visit = a new browser session; counted once per session
-function visitCount() {
-  try {
-    let n = Number(localStorage.getItem('sh_visits')) || 0;
-    if (!sessionStorage.getItem('sh_visit_counted')) { n += 1; localStorage.setItem('sh_visits', String(n)); sessionStorage.setItem('sh_visit_counted', '1'); }
-    return n;
-  } catch { return 0; }
-}
-function closedAt() {
-  try {
-    if (localStorage.getItem('sh_appbar_off') === '1') { localStorage.removeItem('sh_appbar_off'); localStorage.setItem('sh_appbar_closed', String(Date.now())); } // older "closed for good"
-    return Number(localStorage.getItem('sh_appbar_closed')) || 0;
-  } catch { return 0; }
-}
-/* Shown from the second visit on; closing it hides it for 30 days. */
-export function AppBar() {
-  const [hide, setHide] = React.useState(() => !appBarDue({ visits: visitCount(), closedAt: closedAt(), now: Date.now() }));
-  if (hide || isApp() || !/Android/i.test(navigator.userAgent || '')) return null;
-  const close = () => { try { localStorage.setItem('sh_appbar_closed', String(Date.now())); } catch { /* private mode */ } setHide(true); };
-  return (
-    <div className="appbar-get">
-      <img src="/brand/icon-192.png" alt="" width="30" height="30" />
-      <span><b>Get the app</b> – faster, with fingerprint sign-in</span>
-      <Link className="btn sm" to="/app">Get</Link>
-      <button className="appbar-x" aria-label="Close the app banner for 30 days" onClick={close}>×</button>
-    </div>
-  );
-}

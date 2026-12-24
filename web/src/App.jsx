@@ -4,15 +4,8 @@ import { ArrowLeft } from 'lucide-react';
 import { useApp } from './store';
 import { post, get } from './api';
 import { closeTopSheet, Spinner } from './ui';
-import Login from './pages/Login';
-import { PinSheet } from './pages/Settings';
 import { ShopCart, MyOrders } from './pages/Shop';
-import Account from './pages/Account';
 import { StoreHome, ShopOrMarket } from './pages/Store';
-import { AllCartsPage, BecomePartnerPage, MyPlanPage } from './pages/Market';
-import { InfoPage } from './pages/InfoPages';
-import { GetAppPage } from './pages/GetApp';
-import { LearnList, LearnArticle } from './pages/Learn';
 import { gaPage } from './ga';
 import { startUpdateCheck, reloadIfStale } from './update';
 import { NotFound, serverNotFound } from './pages/NotFound';
@@ -28,6 +21,12 @@ function L(load, name = 'default') {
 const items = () => import('./pages/Items'); const bills = () => import('./pages/Bills'); const khata = () => import('./pages/Khata');
 const reports = () => import('./pages/Reports'); const more = () => import('./pages/More'); const sett = () => import('./pages/Settings');
 const admin = () => import('./pages/Admin'); const orders = () => import('./pages/Orders'); const agent = () => import('./pages/Agent');
+// public pages other than the shop: loaded when opened, so the shop's first visit downloads less
+const Login = L(() => import('./pages/Login')); const Account = L(() => import('./pages/Account'));
+const market = () => import('./pages/Market'); const AllCartsPage = L(market, 'AllCartsPage'); const BecomePartnerPage = L(market, 'BecomePartnerPage'); const MyPlanPage = L(market, 'MyPlanPage');
+const InfoPage = L(() => import('./pages/InfoPages'), 'InfoPage'); const GetAppPage = L(() => import('./pages/GetApp'), 'GetAppPage');
+const learn = () => import('./pages/Learn'); const LearnList = L(learn, 'LearnList'); const LearnArticle = L(learn, 'LearnArticle');
+const PinSheet = L(sett, 'PinSheet');
 const Dashboard = L(() => import('./pages/Dashboard'));
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
 const BillsPage = L(bills, 'BillsPage'); const BillForm = L(bills, 'BillForm'); const BillDetail = L(bills, 'BillDetail');

@@ -79,3 +79,33 @@
   /* the filter bar sticks under the taller header */
   .store .store-tools { top: var(--store-head, 112px); }
 }
+
+/* phones: the product page covers the whole screen, so the blur and fade of the shop behind it are never seen (they only cost time) */
+@media (max-width: 859px) {
+  .pv-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+}
+
+/* Keyboard: every control shows a clear focus ring in all three looks (only for keyboard use, not taps) */
+:root { --focus-ring: var(--primary, #1F5C45); }
+html[data-look="pearl"] { --focus-ring: #14523C; }
+html[data-look="green"], html[data-look="black"], [data-theme="dark"] { --focus-ring: #E2C47E; }
+:where(a[href], button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible { outline: 3px solid var(--focus-ring) !important; outline-offset: 2px !important; }
+.sheet:focus-visible, .pv:focus-visible, .lightbox:focus-visible, .fest-overlay:focus-visible, .store-filters:focus-visible { outline: none !important; } /* the pop-up itself takes focus first; its controls show the ring */
+
+/* Phones: tap targets of at least 44 × 44 px on the shopping pages */
+@media (max-width: 859px) {
+  .store .store-login, .store .store-wa, .store .store-cart, .store-search input, .store .rb-hero .btn, .store select,
+  .p-add, .pv-icon, .pv-buy .btn, .appbar-x, .fest-x, .lb-close { min-height: 44px !important; }
+  .store .store-wa, .store .store-cart, .pv-icon, .appbar-x, .fest-x, .lb-close { min-width: 44px !important; }
+  .p-wish { width: 44px !important; height: 44px !important; top: 4px !important; right: 4px !important; }
+  .p-name { min-height: 44px; }
+  .crumbs a { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .look-dot, .look-dot:is(.lk-pearl, .lk-green, .lk-black) { width: 44px !important; height: 44px !important; }
+  .store-foot a, .rb-foot a, footer a { display: inline-flex; align-items: center; min-height: 44px; }
+  .p-name { min-height: 44px !important; }
+  :is(.store, .shop, .info-page, .pv) :is(.btn, .icon-btn, .cat-chip, .qty-box button, .pb-nav, .pb-side-seg button, .info-tabs a, [role="tablist"] button, .shop-name) { min-height: 44px !important; }
+  :is(.store, .shop, .info-page, .pv) :is(.icon-btn, .qty-box button, .pb-nav) { min-width: 44px !important; }
+  :is(.store, .shop) .shop-name, .pb-side-seg button { display: inline-flex !important; align-items: center; }
+  .pv-step button { min-height: 44px; }
+  .nf-page input, .store-search input { min-height: 44px !important; }
+}

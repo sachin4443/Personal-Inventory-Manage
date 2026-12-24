@@ -9,9 +9,9 @@ import { FestivalOffer } from './Offers';
 import { get } from '../api';
 import { useApp, hasLooks } from '../store';
 import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, cardTitle } from '../lib/catalog';
-import { Spinner, useLoad, useToast } from '../ui';
+import { Spinner, useLoad, useToast, useDialogKeys } from '../ui';
 import { share, isApp, copyText } from '../native';
-import { AppBar } from './GetApp';
+import { AppBar } from './AppBar';
 import { LookPicker } from '../components';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './Shop';
 
@@ -181,6 +181,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const [price, setPrice] = useState(() => { const m = /^(\d*)-(\d*)$/.exec(sp0.get('p') || ''); return m ? [m[1], m[2]] : ['', '']; });
   const [nf, setNf] = useState(() => filtersFromParams(sp0)); // grade, country, denomination, signatory, fancy, years
   const [showFilters, setShowFilters] = useState(false);
+  const latest = useRef(null); // set below, before the grid is drawn
+  const cardActs = useMemo(() => ({ cart: { add: (i, n) => latest.current.cart.add(i, n) }, open: (i) => latest.current.open(i), shop: (x) => latest.current.pickShop(x) }), []);
   const [shown, setShown] = useState(PAGE);
   const wish = useWish();
   const wishPage = loc.pathname === '/wishlist';
@@ -292,6 +294,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const pShop = productShop || slug;
   const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, JSON.stringify({ y: window.scrollY, shown, q, cat, sub, sort, coll, inStock, price, shopSel, nf })); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
+  // the grid's cards get the same actions on every draw (they call the latest ones), so opening Filters or typing does not redraw every card
+  latest.current = { cart, open, pickShop };
   const heroShop = market ? focus : raw.shop;
   const cur = (heroShop || shops[0] || {}).currency || '₹';
   const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
@@ -498,7 +502,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       <main className="store-main">
         {list.length ? (
           <div className="store-grid">
-            {list.slice(0, shown).map((i) => <ProductCard key={`${i.shop}:${i.id}`} i={i} shop={shopBy.get(i.shop) || {}} showShop={many && !shopSel} cart={cart} onOpen={open} onShop={pickShop} />)}
+            {list.slice(0, shown).map((i, k) => <GridCard key={`${i.shop}:${i.id}`} first={k < 2} i={i} shop={shopBy.get(i.shop) || NO_SHOP} showShop={many && !shopSel} cart={cardActs.cart} onOpen={cardActs.open} onShop={cardActs.shop} />)}
           </div>
         ) : q.trim() && !wishPage ? (
           <NoResults q={q} suggestions={suggestions} cats={cats} wa={siteShop?.whatsapp} shopBy={shopBy} cart={cart} many={many} onOpen={open}
@@ -906,7 +910,7 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
   );
 }
 
-function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
+function ProductCard({ i, shop, showShop, cart, onOpen, onShop, first }) {
   const toast = useToast();
   // short title "Country Denomination · Year · Key feature" + serial line (the full name stays on the product page)
   const t = cardTitle(i);
@@ -918,8 +922,8 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
       <button type="button" className="p-img" onClick={() => onOpen(i)} aria-label={`Open ${i.name}`}>
         {i.photos.length ? (
           <>
-            <img src={photoUrl(i.shop, i.photos[0])} srcSet={cardSrcSet(i.shop, i.photos[0])} sizes={CARD_SIZES} alt={`${i.name} – front`} loading="lazy" decoding="async" />
-            {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1])} srcSet={cardSrcSet(i.shop, i.photos[1])} sizes={CARD_SIZES} alt="" loading="lazy" decoding="async" />}
+            <img src={photoUrl(i.shop, i.photos[0])} srcSet={cardSrcSet(i.shop, i.photos[0])} sizes={CARD_SIZES} alt={`${i.name} – front`} loading={first ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : undefined} decoding="async" width="360" height="360" />
+            {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1])} srcSet={cardSrcSet(i.shop, i.photos[1])} sizes={CARD_SIZES} alt="" loading="lazy" decoding="async" width="360" height="360" />}
           </>
         ) : <Package size={42} />}
         {badge && <span className={'p-tag one-badge ' + badge[0]}>{badge[1]}</span>}
@@ -929,7 +933,7 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
       <div className="p-body">
         {showShop && <button type="button" className="p-shop" onClick={() => onShop(i.shop)} title={`More from ${shop.name}`}><ShopLogo shop={shop} size={20} /><span>{shop.name}</span></button>}
         {i.category && <span className="p-cat">{i.subcategory ? `${i.category} › ${i.subcategory}` : i.category}</span>}
-        <a className="p-name" href={productHref(i.shop, i.id, i.name)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(i); }} title={t.title !== i.name ? i.name : undefined}>{t.title}</a>
+        <a className="p-name" data-pkey={`${i.shop}:${i.id}`} href={productHref(i.shop, i.id, i.name)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(i); }} title={t.title !== i.name ? i.name : undefined}>{t.title}</a>
         {t.second && <span className="p-meta p-serial">{t.second}</span>}
         {meta && <span className="p-meta p-meta-full">{meta}</span>}
         {short && <span className="p-meta p-meta-short">{short}</span>}
@@ -941,6 +945,9 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop }) {
     </article>
   );
 }
+
+const NO_SHOP = {};
+const GridCard = React.memo(ProductCard); // props are the item, its shop and stable actions: redrawn only when those change
 
 function CartFloat({ cart, cur, link }) {
   return (
@@ -966,6 +973,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
   const touch = useRef(null);
   const box = useRef(null);
   useScrollLock(true);
+  useDialogKeys(box, { returnTo: () => document.querySelector(`.p-name[data-pkey="${CSS.escape(`${slug}:${id}`)}"]`) });
   useEffect(() => { if (box.current) box.current.scrollTop = 0; }, [id]);
   useEffect(() => { if (i) document.title = `${i.name} – ${shop.name}`; }, [i, shop.name]);
   const pos = items.findIndex(same);
@@ -986,7 +994,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
   if (!i) {
     return (
       <div className="pv-backdrop" onClick={onClose}>
-        <div className="pv pv-small" onClick={(e) => e.stopPropagation()}>
+        <div className="pv pv-small" role="dialog" aria-modal="true" aria-label="Product" ref={box} onClick={(e) => e.stopPropagation()}>
           {d.error ? (
             <div className="pad center pv-gone" role="status">
               <Package size={40} className="t-muted" aria-hidden="true" />
@@ -1108,7 +1116,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
         {i.inStock && (
           <div className="pv-buybar mobile-only">
             <div><div className="tiny t-muted">Price</div><b>{money(i.price * qty, shop.currency)}</b></div>
-            <button className="btn secondary" onClick={add}><ShoppingCart size={18} /></button>
+            <button className="btn secondary" onClick={add} aria-label={inCart ? 'Update cart' : 'Add to cart'} title={inCart ? 'Update cart' : 'Add to cart'}><ShoppingCart size={18} aria-hidden="true" /></button>
             <button className="btn" onClick={buy}>Buy now</button>
           </div>
         )}
@@ -1138,7 +1146,7 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
       <div className="pb-slider" ref={track} onScroll={onScroll} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
         {photos.map((p, k) => (
           <button key={p} className="pb-slide" onClick={() => onZoom(k)} aria-label={`Zoom ${label(k)}`}>
-            <img src={photoUrl(slug, p, 1080)} srcSet={`${photoUrl(slug, p, 1080)} 1080w, ${photoUrl(slug, p, 1600)} 1600w`} sizes="(max-width: 900px) 92vw, 55vw"
+            <img src={photoUrl(slug, p, 720)} srcSet={[480, 720, 1080, 1600].map((w) => `${photoUrl(slug, p, w)} ${w}w`).join(', ')} sizes="(max-width: 900px) 92vw, 55vw"
               alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} fetchpriority={k ? 'low' : 'high'} decoding="async" draggable={false} />
           </button>
         ))}
@@ -1158,7 +1166,7 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
           <div className="pb-thumbs">
             {photos.map((p, k) => (
               <button key={p} className={k === at ? 'on' : ''} onClick={() => go(k)} aria-label={`Show ${label(k)}`}>
-                <img src={photoUrl(slug, p)} alt="" />
+                <img src={photoUrl(slug, p, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />
               </button>
             ))}
           </div>
@@ -1173,6 +1181,8 @@ function Lightbox({ slug, photos, at, name, onClose }) {
   const [big, setBig] = useState(null); // zoomed in: where it was tapped (0–1)
   const pane = useRef(null);
   const touch = useRef(null);
+  const lb = useRef(null);
+  useDialogKeys(lb);
   const n = photos.length;
   const [hi, setHi] = useState(false); // the photo as uploaded has arrived (full detail for zoom)
   useEffect(() => { setBig(null); setHi(false); }, [k]);
@@ -1198,15 +1208,17 @@ function Lightbox({ slug, photos, at, name, onClose }) {
     return () => window.removeEventListener('keydown', on, true);
   }, [n, onClose]);
   return (
-    <div className="lightbox" onClick={(e) => { e.stopPropagation(); onClose(); }}
+    <div className="lightbox" ref={lb} role="dialog" aria-modal="true" aria-label={`${name} – photos`} onClick={(e) => { e.stopPropagation(); onClose(); }}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd={(e) => { if (big) return; const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60 && n > 1) setK((x) => (x + (dx < 0 ? 1 : -1) + n) % n); }}>
       {big ? (
-        <div className="lb-pane" ref={pane} onClick={(e) => { e.stopPropagation(); setBig(null); }}>
+        <div className="lb-pane" ref={pane} role="button" tabIndex={0} aria-label="Zoom out" onClick={(e) => { e.stopPropagation(); setBig(null); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setBig(null); } }}>
           <img className="lb-big" src={photoUrl(slug, photos[k], hi ? true : 1600)} decoding="async" alt={`${name} – photo ${k + 1}, zoomed in`} draggable={false} />
         </div>
       ) : (
-        <img src={photoUrl(slug, photos[k], 1600)} alt={`${name} – photo ${k + 1}`} title="Tap to zoom in"
+        <img src={photoUrl(slug, photos[k], 1600)} alt={`${name} – photo ${k + 1}`} title="Tap to zoom in" role="button" tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setBig({ x: 0.5, y: 0.5 }); } }}
           onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setBig({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); }} />
       )}
       <span className="lb-hint">{big ? (hi ? 'Full detail · tap to zoom out' : 'Loading full detail…') : 'Tap the photo to zoom in'}</span>

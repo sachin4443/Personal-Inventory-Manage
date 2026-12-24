@@ -1,3 +1,6 @@
+/* the coins banner: a 760 px copy on phones (the server preloads the same file on the home page) */
+:root { --hero-img: url(/img/numis-header.webp); }
+@media (max-width: 760px) { :root { --hero-img: url(/img/numis-header-760.webp); } }
 /* =====================================================================================
    369numis design system – brand themes
    One place for the colours of the three brand themes (Admin → Theme):
@@ -474,7 +477,7 @@
   --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
 }
 /* broader header with a coins & notes photo behind the brand */
-.store.sk-royalblack .store-top { background: linear-gradient(90deg, rgba(8, 8, 8, .96) 0%, rgba(8, 8, 8, .78) 45%, rgba(8, 8, 8, .9) 100%), url(/img/numis-header.webp) center 40% / cover no-repeat #080808; }
+.store.sk-royalblack .store-top { background: linear-gradient(90deg, rgba(8, 8, 8, .96) 0%, rgba(8, 8, 8, .78) 45%, rgba(8, 8, 8, .9) 100%), var(--hero-img) center 40% / cover no-repeat #080808; }
 .store.sk-royalblack .store-top-in { min-height: 72px; padding-top: 6px; padding-bottom: 6px; }
 @media (min-width: 900px) { .store.sk-royalblack .store-top-in { min-height: 84px; } }
 .store.sk-royalblack .store-brand img { width: 48px; height: 48px; box-shadow: 0 0 0 2px rgba(212, 175, 98, .45), 0 4px 14px rgba(0, 0, 0, .6) !important; }
@@ -493,7 +496,7 @@
 .store.sk-royalblack :is(.chip, .cat-chip):not(.on) { background: #111111; border-color: #2E2616; color: #E0D5B8; }
 .store.sk-royalblack .store-tools select, .store.sk-royalblack .store-tools .btn.secondary { background: #111111; color: #F5F0E5; border-color: #2E2616; }
 /* compact cinematic welcome band above the products (home page only) */
-.rb-hero { position: relative; overflow: hidden; border-bottom: 1px solid #594728; background: linear-gradient(90deg, rgba(8, 8, 8, .94) 0%, rgba(8, 8, 8, .55) 60%, rgba(8, 8, 8, .85) 100%), url(/img/numis-header.webp) center 55% / cover no-repeat #080808; }
+.rb-hero { position: relative; overflow: hidden; border-bottom: 1px solid #594728; background: linear-gradient(90deg, rgba(8, 8, 8, .94) 0%, rgba(8, 8, 8, .55) 60%, rgba(8, 8, 8, .85) 100%), var(--hero-img) center 55% / cover no-repeat #080808; }
 .rb-hero-in { max-width: 1240px; margin: 0 auto; padding: 22px 16px 20px; }
 .rb-hero h1 { margin: 6px 0 4px; font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; font-size: clamp(24px, 4.4vw, 40px); line-height: 1.1; color: #E5C477; text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
 .rb-hero p { margin: 0 0 14px; max-width: 560px; color: #D8CDB2; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
