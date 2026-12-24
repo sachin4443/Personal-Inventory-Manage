@@ -94,6 +94,7 @@ function createApp(cfg) {
   api.use('/items/offers', require('./routes/smartOffers')());
   api.use('/items', require('./routes/items')(cfg));
   api.use('/categories', require('./routes/categories')());
+  api.use('/parties/crm', require('./routes/crm')());
   api.use('/parties', require('./routes/parties')());
   api.use('/txns', require('./routes/txns')());
   api.use('/documents', require('./routes/documents')());

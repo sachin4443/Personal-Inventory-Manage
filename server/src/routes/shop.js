@@ -147,6 +147,17 @@ module.exports = function shopRoutes(cfg) {
     return out;
   }
   const MY_ORDER = `SELECT o.*, b.name AS shop, b.shop_slug, b.currency, b.upi_id, b.phone AS shop_phone, b.whatsapp AS shop_whatsapp FROM orders o JOIN businesses b ON b.id = o.business_id`;
+  /* ---- customer: wishlist on the server (so alerts can reach them) and their message consent ---- */
+  r.put('/my/wishlist', requireAuth, h((req) => require('../services/crm').setWishlist(req.user.id, (req.body || {}).keys)));
+  r.get('/my/prefs', requireAuth, h(async (req) => {
+    const u = await db.one('SELECT marketing_consent, marketing_consent_at FROM users WHERE id = $1', [req.user.id]);
+    return { marketingConsent: !!u.marketing_consent, since: u.marketing_consent_at };
+  }));
+  r.put('/my/prefs', requireAuth, h(async (req) => {
+    const on = v.bool((req.body || {}).marketingConsent, false);
+    const u = await db.one(`UPDATE users SET marketing_consent = $2, marketing_consent_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1 RETURNING marketing_consent, marketing_consent_at`, [req.user.id, on]);
+    return { marketingConsent: !!u.marketing_consent, since: u.marketing_consent_at };
+  }));
   r.get('/my/orders', requireAuth, h(async (req) => {
     const rows = await db.many(`${MY_ORDER} WHERE o.user_id = $1 ORDER BY o.id DESC LIMIT 200`, [req.user.id]);
     const out = [];

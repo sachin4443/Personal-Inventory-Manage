@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Package, ShoppingCart, Plus, Minus, Trash2, MessageCircle, Phone, MapPin, Share2, ArrowLeft, Search, CheckCircle2, FileText, IndianRupee, Store, LogOut, User, Check, X, ChevronLeft, ChevronRight, Clock, KeyRound, Download, Truck, Mail } from 'lucide-react';
-import { get, post, getBlob } from '../api';
+import { get, post, put, getBlob } from '../api';
 import { useApp } from '../store';
 import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedIn } from '../ui';
 import { share, saveFile, viewPdf, isApp } from '../native';
@@ -146,6 +146,7 @@ function CustomerFields({ f, setF, withAddress, addressRequired }) {
       <Input label="Email *" type="email" inputMode="email" value={f.email} onChange={set('email')} required autoComplete="email" placeholder="you@gmail.com" hint="Your account is made with this email. Order updates and invoices come here." />
       {withAddress && <Input label={`Full address with PIN code${addressRequired ? ' *' : ''}`} as="textarea" value={f.address} onChange={set('address')} maxLength={500} required={addressRequired} autoComplete="street-address" />}
       <Input label="Create a PIN (optional)" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} hint="6 digits, to sign in again on any phone. You can also set it later." />
+      <label className="flex gap small mt" style={{ cursor: "pointer", alignItems: "flex-start" }}><input type="checkbox" checked={!!f.marketingConsent} onChange={(e) => setF({ ...f, marketingConsent: e.target.checked })} /><span>Tell me about new stock, price drops on my wishlist and offers (email or WhatsApp). You can turn this off any time in My account.</span></label>
     </>
   );
 }
@@ -415,7 +416,7 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery })
     const address = joinAddress(a);
     try {
       try { localStorage.setItem('sh_ship', JSON.stringify({ name: f.name, phone: f.phone, address, addr: a })); } catch (e) { /* ignore */ }
-      const m = await post('/auth/customer/register', { name: f.name, phone: f.phone, email: f.email, address, pin: f.pin });
+      const m = await post('/auth/customer/register', { name: f.name, phone: f.phone, email: f.email, address, pin: f.pin, marketingConsent: !!f.marketingConsent });
       rememberEmail(f.email);
       acceptMe(m);
       await onOrder({ name: f.name, phone: f.phone, address, note: f.note });
@@ -442,6 +443,7 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery })
           </div>
           <Input label="Note for the seller (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
           <Input label="Create a PIN to sign in later (optional)" id="co-pin" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} onBlur={blur('pinCode')} error={show.pinCode && errs.pinCode} hint="6 digits. You can also set it later." />
+          <label className="flex gap small mt" style={{ cursor: "pointer", alignItems: "flex-start" }}><input type="checkbox" checked={!!f.marketingConsent} onChange={(e) => setF({ ...f, marketingConsent: e.target.checked })} /><span>Tell me about new stock, price drops on my wishlist and offers (email or WhatsApp). You can turn this off any time in My account.</span></label>
           <KeepSignedIn />
           {Object.keys(errs).length > 0 && Object.keys(show).length > 3 && <div className="danger-box small mb" role="alert">Please check the boxes marked in red.</div>}
           <Btn className="block" type="submit" busy={working || busy} disabled={blocked}>{placeLabel(total, shop.currency, unknownDelivery)}</Btn>
@@ -572,9 +574,23 @@ export function MyOrders({ embedded, focus, filter }) {
   const rows = (list.data || []).filter((o) => (filter === 'open' ? !['delivered', 'cancelled'].includes(o.status) : filter === 'past' ? ['delivered', 'cancelled'].includes(o.status) : true));
   return (
     <div>
+      {!embedded && <MessagePrefs />}
       <ErrorBox error={list.error} onRetry={list.reload} />
       {!list.data ? <Spinner /> : !rows.length ? <EmptyOrders /> : rows.map((o) => <OrderCard key={o.id} o={o} embedded={embedded} />)}
     </div>
+  );
+}
+
+/** The customer's own choice about offers and wishlist emails. */
+export function MessagePrefs() {
+  const toast = useToast();
+  const p = useLoad(() => get('/shop/my/prefs'), []);
+  if (!p.data) return null;
+  return (
+    <label className="card pad mb flex gap small" style={{ cursor: 'pointer', alignItems: 'flex-start' }}>
+      <input type="checkbox" checked={p.data.marketingConsent} onChange={async (e) => { try { p.setData(await put('/shop/my/prefs', { marketingConsent: e.target.checked })); toast('Saved', 'ok'); } catch (err) { toast(err, 'err'); } }} />
+      <span><b>Messages from shops</b><br />Tell me about new stock, price drops on my wishlist and offers by email or WhatsApp. Order updates always come, whatever you choose here.</span>
+    </label>
   );
 }
 

@@ -1,6 +1,7 @@
+import { ConsentCard } from './Leads';
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookUser, Pencil, Phone, MessageCircle, ArrowDownLeft, ArrowUpRight, Tag, ShoppingCart, AlarmClock, Trash2, FileSpreadsheet, CheckSquare, X, Eye, EyeOff, Globe } from 'lucide-react';
+import { BookUser, Pencil, Phone, MessageCircle, ArrowDownLeft, ArrowUpRight, Tag, ShoppingCart, AlarmClock, Trash2, FileSpreadsheet, CheckSquare, X, Eye, EyeOff, Globe , Target } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, Avatar } from '../components';
@@ -65,6 +66,7 @@ export function KhataPage() {
   return (
     <Layout>
       <TopBar title="Khata" right={<>
+        {can('staff') && <TbBtn icon={Target} label="Leads" onClick={() => nav('/khata/leads')} />}
         {can('manager') && <TbBtn icon={FileSpreadsheet} label="Import from Excel" onClick={() => setImp(true)} />}
         {can('manager') && <TbBtn icon={sel ? X : CheckSquare} label={sel ? 'Cancel selection' : 'Select'} onClick={() => setSel(sel ? null : new Set())} />}
       </>} />
@@ -179,6 +181,7 @@ export function PartyDetail() {
               </div>
             ) : <div className="card pad small t-muted">No entries yet.</div>}
             {(x.address || x.gstin || x.notes) && <div className="card pad mt small">{x.address && <div><b>Address:</b> {x.address}</div>}{x.gstin && <div><b>GSTIN:</b> {x.gstin}</div>}{x.notes && <div style={{ whiteSpace: 'pre-line' }}><b>Notes:</b> {x.notes}</div>}</div>}
+            {x.type !== 'vendor' && <ConsentCard party={x} onChange={p.reload} />}
             {can('manager') && <button className="btn danger secondary block mt2" onClick={remove}><Trash2 size={18} />Delete party</button>}
           </>
         )}

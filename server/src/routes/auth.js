@@ -190,8 +190,9 @@ module.exports = function authRoutes(cfg) {
     const user = await db.tx(async (c) => {
       if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email already has an account. Sign in with your PIN or an email code.');
       if (Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw forbidden('The site is not set up yet.');
-      return c.one(`INSERT INTO users(email, name, phone, address, pin_hash, pin_len, is_admin, account_type) VALUES ($1,$2,$3,$4,$5,CASE WHEN $5::text IS NULL THEN NULL ELSE 6 END,false,'customer') RETURNING *`,
-        [email, name, phone, address, pin ? hashPin(pin) : null]);
+      return c.one(`INSERT INTO users(email, name, phone, address, pin_hash, pin_len, is_admin, account_type, marketing_consent, marketing_consent_at)
+        VALUES ($1,$2,$3,$4,$5,CASE WHEN $5::text IS NULL THEN NULL ELSE 6 END,false,'customer',$6,CASE WHEN $6 THEN now() END) RETURNING *`,
+        [email, name, phone, address, pin ? hashPin(pin) : null, v.bool(req.body.marketingConsent, false)]);
     });
     await activity.log({ ...req, user }, 'auth.register', email, 'shop customer, no email code', null);
     return startSession(req, res, user, 'signup');

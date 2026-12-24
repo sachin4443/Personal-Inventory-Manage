@@ -7,7 +7,7 @@ import {
   ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
 , Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, LayoutGrid, Coins, Banknote, Gem, Medal, Stamp, Globe2, Landmark, Crown, Hash, Layers, ChevronUp } from 'lucide-react';
 import { FestivalOffer } from './Offers';
-import { get } from '../api';
+import { get, put } from '../api';
 import { useApp, hasLooks } from '../store';
 import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, cardTitle } from '../lib/catalog';
 import { Spinner, useLoad, useToast, useDialogKeys } from '../ui';
@@ -52,8 +52,19 @@ export const COLL_SLUG = { british: 'british-india', fancy: 'fancy-number-notes'
 const WISH_KEY = 'sh_wish';
 const wishKey = (i) => `${i.shop}:${i.id}`;
 function readWish() { try { const a = JSON.parse(localStorage.getItem(WISH_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+let wishSynced = '';
+/** A signed-in customer's wishlist is also kept on the server, so back-in-stock and price-drop alerts can reach them. */
+function syncWish(me, list) {
+  if (!me || me.account_type !== 'customer') return;
+  const key = me.id + '|' + list.join(',');
+  if (key === wishSynced) return;
+  wishSynced = key;
+  put('/shop/my/wishlist', { keys: list }).catch(() => { wishSynced = ''; });
+}
 export function useWish() {
+  const { me } = useApp();
   const [list, setList] = useState(readWish);
+  useEffect(() => { syncWish(me, list); }, [me, list]);
   useEffect(() => {
     const on = () => setList(readWish());
     window.addEventListener('sh-wish', on); window.addEventListener('storage', on);

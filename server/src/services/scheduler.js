@@ -82,6 +82,7 @@ async function runCleanup() {
   await db.q(`DELETE FROM activity_log WHERE created_at < now() - interval '2 years'`);
 }
 
+let lastWish = 0;
 async function tick() {
   if (running) return;
   running = true;
@@ -92,6 +93,7 @@ async function tick() {
     await runRestoreTests();
     await alerts.dailySummary();
     await require('./offerplans').dailyRecheck();
+    if (Date.now() - lastWish > 60 * 60e3) { lastWish = Date.now(); await require('./crm').wishlistAlerts(); }
     await runCleanup();
   } catch (e) {
     console.error('[scheduler]', e.message);

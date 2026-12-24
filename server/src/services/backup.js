@@ -11,9 +11,9 @@ const settings = require('./settings');
 // Since Phase 1 also: item ID history, product history, reference library, grading guide, AI reads and suggestions.
 const TABLES = ['categories', 'parties', 'places', 'items', 'place_runs', 'retired_codes', 'reid_runs', 'item_versions', 'txns', 'txn_lines', 'payments', 'expenses', 'stock_adjustments',
   'files', 'reminders', 'public_links', 'orders', 'order_holds', 'ref_entries', 'grade_guide', 'ai_runs', 'ai_proposals',
-  'stocktakes', 'stocktake_expected', 'stocktake_scans', 'stocktake_lines', 'documents', 'offer_proposals', 'counters'];
+  'stocktakes', 'stocktake_expected', 'stocktake_scans', 'stocktake_lines', 'documents', 'offer_proposals', 'leads', 'lead_events', 'counters'];
 // tables without business_id: selected and emptied through their parent
-const CHILD = { txn_lines: ['txn_id', 'txns'], stocktake_expected: ['stocktake_id', 'stocktakes'], stocktake_scans: ['stocktake_id', 'stocktakes'], stocktake_lines: ['stocktake_id', 'stocktakes'] };
+const CHILD = { txn_lines: ['txn_id', 'txns'], stocktake_expected: ['stocktake_id', 'stocktakes'], stocktake_scans: ['stocktake_id', 'stocktakes'], stocktake_lines: ['stocktake_id', 'stocktakes'], lead_events: ['lead_id', 'leads'] };
 const NO_ID = new Set(['counters', 'retired_codes', 'stocktake_expected']);
 // tables that triggers on items also write to: emptied again just before their rows go back
 const TRIGGER_FED = new Set(['retired_codes', 'item_versions']);
