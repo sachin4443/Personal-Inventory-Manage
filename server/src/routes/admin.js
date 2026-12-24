@@ -292,7 +292,31 @@ module.exports = function adminRoutes(cfg) {
   r.post('/agent/test', h(async (req) => {
     const agent = require('../services/agent');
     const only = req.body && AI_IDS.includes(req.body.provider) ? req.body.provider : undefined;
-    return agent.writeCaption({ name: 'Test Shop', currency: '₹', shop_slug: '' }, [{ id: 0, name: '10 Rupees 1986 UNC', denomination: '10 Rupees', country: 'India', year_series: '1986', grade: 'UNC', sale_price: 350, stock: 1 }], { tone: 'short', language: 'en', only });
+    return agent.withDeadline(80_000, () => agent.writeCaption({ name: 'Test Shop', currency: '₹', shop_slug: '' }, [{ id: 0, name: '10 Rupees 1986 UNC', denomination: '10 Rupees', country: 'India', year_series: '1986', grade: 'UNC', sale_price: 350, stock: 1 }], { tone: 'short', language: 'en', only, feature: 'test' }), { userId: req.user.id });
+  }));
+
+  /** Admin → AI usage: this month's calls, tokens and cost, the budget and the prices per service. */
+  r.get('/ai-usage', h(() => require('../services/aiusage').report()));
+  r.put('/ai-budget', h(async (req) => {
+    const b = req.body || {};
+    const num = (x, max, label) => {
+      if (x === '' || x === null || x === undefined) return null;
+      const n = Number(x);
+      if (!Number.isFinite(n) || n < 0 || n > max) throw bad(`${label} must be a number from 0 to ${max.toLocaleString('en-IN')}.`);
+      return Math.round(n * 10000) / 10000;
+    };
+    const capInr = num(b.capInr, 10_000_000, 'Monthly budget') || 0;
+    const warnPct = num(b.warnPct, 100, 'Warning level') || 80;
+    if (warnPct < 1) throw bad('Warning level must be from 1 to 100.');
+    const rates = {};
+    for (const id of AI_IDS) {
+      const r = (b.rates || {})[id] || {};
+      const pin = num(r.in, 1_000_000, 'Price'); const pout = num(r.out, 1_000_000, 'Price');
+      if (pin !== null || pout !== null) rates[id] = { in: pin || 0, out: pout || 0 };
+    }
+    const out = await settings.set('aiBudget', { capInr, warnPct, rates, warnedMonth: '' });
+    await activity.log(req, 'admin.ai_budget', '', `budget ₹${capInr}`, null);
+    return { capInr: out.capInr, warnPct: out.warnPct, rates: out.rates };
   }));
 
   r.put('/features', h(async (req) => {

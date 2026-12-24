@@ -1,4 +1,5 @@
 'use strict';
+const { who } = require('../services/aiusage');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -114,7 +115,7 @@ module.exports = function fileRoutes() {
     if (buf.length > 7_000_000) throw bad('This photo is too big for AI HD.');
     const agent = require('../services/agent');
     let out;
-    try { out = await agent.withDeadline(100_000, () => agent.enhancePhotoAI({ mime: row.mime, base64: buf.toString('base64') })); } catch (e) {
+    try { out = await agent.withDeadline(100_000, () => agent.enhancePhotoAI({ mime: row.mime, base64: buf.toString('base64') }), who(req)); } catch (e) {
       throw bad(e.message, { transient: !!e.transient, billing: !!e.billing });
     }
     const mime = sniff(out.buf);

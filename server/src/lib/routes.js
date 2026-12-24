@@ -15,7 +15,7 @@ const PATTERNS = [
   '/khata', `/khata/${SEG}`, '/reports', `/reports/${SEG}`, '/expenses', '/reminders', '/orders', `/orders/${SEG}`, '/more', '/links', '/activity', '/prices',
   '/agent', '/agent/new', '/agent/connections', '/agent/descriptions', `/agent/${SEG}`, `/agent/${SEG}/edit`,
   '/settings/business', '/settings/data', '/settings/offers', '/settings/plan', '/settings/profile', '/settings/security', '/settings/team',
-  '/admin', '/admin/activity', '/admin/analytics', '/admin/businesses', '/admin/data-check', '/admin/market', `/admin/market/${SEG}`, '/admin/partners', '/admin/seo', '/admin/users'
+  '/admin', '/admin/activity', '/admin/ai-usage', '/admin/analytics', '/admin/businesses', '/admin/data-check', '/admin/market', `/admin/market/${SEG}`, '/admin/partners', '/admin/seo', '/admin/users'
 ];
 const RX = new RegExp(`^(?:${PATTERNS.map((p) => p.replace(/[.]/g, '\\.')).join('|')})/?$`);
 /** true when the path is a page of the web app (not a check of the data behind it: an unknown shop or product is found later). */

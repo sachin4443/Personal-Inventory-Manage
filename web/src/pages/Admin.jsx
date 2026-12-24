@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Sparkles, Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone, FileText, Search, ClipboardCheck } from 'lucide-react';
+import { Sparkles, Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone, FileText, Search, ClipboardCheck, Gauge } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -114,6 +114,7 @@ export default function AdminPage() {
     { g: 'Website', id: 'seo', icon: Search, c: 'c-green', t: 'SEO & Google', sub: 'Search Console, health, backlinks', go: '/admin/seo' },
     { g: 'Website', id: 'datacheck', icon: ClipboardCheck, c: 'c-orange', t: 'Data check', sub: 'Products with missing country, year or grade', go: '/admin/data-check' },
     { g: 'Website', id: 'ai', icon: Bot, c: 'c-purple', t: 'AI Agent', sub: 'AI keys, Facebook' },
+    { g: 'Website', id: 'aiusage', icon: Gauge, c: 'c-orange', t: 'AI usage', sub: 'Cost, monthly budget', go: '/admin/ai-usage' },
     { g: 'System', id: 'email', icon: Mail, c: 'c-blue', t: 'Email (SMTP)', sub: s.data?.mailConfigured ? 'Working' : 'Not set up', warn: !s.data?.mailConfigured },
     { g: 'System', id: 'rules', icon: ShieldCheck, c: 'c-green', t: 'Sign-in rules', sub: 'PIN, logout time' },
     { g: 'System', id: 'features', icon: Sliders, c: 'c-teal', t: 'Features', sub: 'Backups, reminders' },

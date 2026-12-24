@@ -1,5 +1,6 @@
 'use strict';
 /** /api/agent – AI Agent: social media posts (write with AI, design, schedule, approve, publish) and the Facebook / Instagram connection. */
+const { who } = require('../services/aiusage');
 const express = require('express');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -67,7 +68,7 @@ module.exports = function agentRoutes() {
     if (!list.length) throw notFound('Product not found.');
     const opts = { tone: req.body.tone, language: req.body.language, occasion: v.str(req.body.occasion, { max: 120 }), extra: v.str(req.body.extra, { max: 500 }) };
     // never fails for want of AI: the next service, or a ready-made caption, is used (with a warning)
-    return agent.withDeadline(80_000, () => agent.writeCaption(req.biz, list, opts));
+    return agent.withDeadline(80_000, () => agent.writeCaption(req.biz, list, opts), who(req));
   }));
 
   /** "Make one for me": a published product with a photo that was not posted lately, and the next free evening slot. */
@@ -350,7 +351,7 @@ module.exports = function agentRoutes() {
     if (!it) throw notFound();
     const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [req.biz.id]);
     let out;
-    try { out = await agent.withDeadline(80_000, () => agent.marketPrice(biz, it)); } catch (e) {
+    try { out = await agent.withDeadline(80_000, () => agent.marketPrice(biz, it), who(req)); } catch (e) {
       throw bad(e.message, { transient: !!e.transient, noKey: !!e.noKey, rateLimit: !!e.rateLimit, daily: !!e.daily, retryAfter: e.retryAfter || 0 });
     }
     return db.one(`INSERT INTO price_checks(business_id, item_id, found, low, high, typical, confidence, matches, note, by, our_price, checked_at)
@@ -390,7 +391,7 @@ module.exports = function agentRoutes() {
     const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [req.biz.id]);
     let out;
     // stays well inside the website's 2-minute limit; a slow AI is retried by the page with fewer items
-    try { out = await agent.withDeadline(80_000, () => agent.checkDescriptions(biz, rows, { writeEmpty })); } catch (e) {
+    try { out = await agent.withDeadline(80_000, () => agent.checkDescriptions(biz, rows, { writeEmpty }), who(req)); } catch (e) {
       throw bad(e.message, { transient: !!e.transient, noKey: !!e.noKey, rateLimit: !!e.rateLimit, retryAfter: e.retryAfter || null });
     }
     for (const x of out.results) {

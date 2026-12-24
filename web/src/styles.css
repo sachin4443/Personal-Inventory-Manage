@@ -2012,3 +2012,9 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 .coll-head h1 { margin: 0 0 4px; font-size: clamp(22px, 5.4vw, 32px); line-height: 1.2; }
 .coll-line { margin: 0; opacity: .85; }
 .coll-count { margin: 4px 0 0; font-size: 13px; font-weight: 700; opacity: .8; }
+
+/* Admin → AI usage */
+.aiu-bar { height: 10px; border-radius: 6px; background: var(--line, rgba(127,127,127,.25)); overflow: hidden; margin: 10px 0 6px; }
+.aiu-bar > span { display: block; height: 100%; background: var(--green); }
+.aiu-bar > span.warn { background: var(--orange); }
+.aiu-bar > span.full { background: var(--red); }

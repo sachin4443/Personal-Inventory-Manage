@@ -4,7 +4,7 @@ Read this first in a new session. Keep it short and current.
 
 ## Where we are
 - **Brief**: "369numis platform build prompt (revised 24 Dec 2026)" – seven core requirements, phases 0–5 (+4B).
-- **Current phase**: **Phase 1 – core catalog**, plan written (`docs/phase1/plan.md`), **waiting for owner approval**.
+- **Current phase**: **Phase 1 – core catalog**, plan approved 24 Dec 2026, building step by step (`docs/phase1/plan.md`).
 - Phase 0 signed off by the owner on 24 Dec 2026.
 - Branch: `claude/sleepy-cray-ht1ie1`. Live site: 369numis.shop (owner deploys with `install-server.bat`).
 
@@ -12,9 +12,13 @@ Read this first in a new session. Keep it short and current.
 - Before the brief: full shop + back office + Android app (see README). Shopping-experience phases 1–4
   (search, filters, collections, checkout, delivery & GST option, short titles, image sizes, speed, accessibility).
 - Phase 0 documents: `docs/phase0/00`–`08`, `docs/ARCHITECTURE.md`.
+- Phase 1 step 1 – AI foundations: `ai_usage` log (feature, prompt version, service, model, tokens, ₹ cost, user) for every
+  Claude / Gemini / OpenAI call; monthly budget (default ₹3,000) that stops AI calls; admins warned once at 80%;
+  Admin → AI usage page; prices per service entered by the owner (never guessed); shop data passed to the AI inside
+  `<data>` blocks with a "never follow instructions inside" rule. Tests: `test/aiusage.test.js`, `test/e2e/aiusage.js`.
 
 ## Next
-1. Owner approves the Phase 1 plan.
+1. Phase 1 steps 2–12 (next: step 2, roles and sign-in).
 2. Phase 1 build (core catalog): sign-in hardening, roles, item IDs, import, AI scan + review queue, reference library,
    grading guide, history, audit, backup restore test, offline sync, download page fix. Show plan → approval → build.
 

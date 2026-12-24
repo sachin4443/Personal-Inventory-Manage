@@ -39,6 +39,7 @@ const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const Adm
 const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
 const AdminSeo = L(() => import('./pages/Seo'), 'AdminSeo');
 const DataCheck = L(() => import('./pages/DataCheck'), 'DataCheck');
+const AiUsage = L(() => import('./pages/AiUsage'), 'AiUsage');
 const OrdersPage = L(orders, 'OrdersPage'); const OrderDetail = L(orders, 'OrderDetail');
 const PublicCatalog = L(() => import('./pages/Public'));
 const PricesPage = L(() => import('./pages/Prices'), 'PricesPage');
@@ -234,6 +235,7 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
       {me.user.is_admin && <Route path="/admin/seo" element={<AdminSeo />} />}
       {me.user.is_admin && <Route path="/admin/data-check" element={<DataCheck />} />}
+      {me.user.is_admin && <Route path="/admin/ai-usage" element={<AiUsage />} />}
       {me.user.is_admin && <Route path="/admin/businesses" element={<AdminBusinesses />} />}
       {me.user.is_admin && <Route path="/admin/partners" element={<AdminPartners />} />}
       {me.user.is_admin && <Route path="/admin/market" element={<AdminMarket />} />}

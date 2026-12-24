@@ -1,4 +1,5 @@
 'use strict';
+const { who } = require('../services/aiusage');
 const express = require('express');
 const db = require('../db');
 const v = require('../lib/validate');
@@ -207,7 +208,7 @@ module.exports = function itemRoutes() {
     if (!item.name && !item.description) throw bad('Write the item name (or a description) first.');
     const agent = require('../services/agent');
     const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [req.biz.id]);
-    try { return await agent.withDeadline(80_000, () => agent.checkOneItem(biz, item)); } catch (e) {
+    try { return await agent.withDeadline(80_000, () => agent.checkOneItem(biz, item), who(req)); } catch (e) {
       throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient });
     }
   }));
@@ -226,7 +227,7 @@ module.exports = function itemRoutes() {
     try {
       const agent = require('../services/agent');
       // inside the website's 2-minute limit, so a slow AI gives a clear message instead of a broken page
-      out = await agent.withDeadline(80_000, () => agent.analyzeItemPhoto({ mime, base64 }, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) }));
+      out = await agent.withDeadline(80_000, () => agent.analyzeItemPhoto({ mime, base64 }, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) }), who(req));
     } catch (e) { throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient }); }
     const f = out.fields;
     const low = (x) => String(x || '').toLowerCase().trim();
