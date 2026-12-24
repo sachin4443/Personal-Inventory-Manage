@@ -36,9 +36,19 @@ Read this first in a new session. Keep it short and current.
   who and how (staff / Excel import / approved AI suggestion / automatic); stock changes are not versions (they have
   bills and stock adjustments). Existing products got a "starting point" version; nothing in them changed. Item page →
   History. Tests: `test/catalog-fields.test.js`, `test/e2e/catalogfields.js`.
+- Phase 1 step 5 – AI read and review: product page → "AI read" sends up to 3 photos (front, back, edge) to the first
+  working AI; each field comes back with a confidence and a basis (read / matched / inferred / unknown). Proposals are
+  stored (`ai_proposals`, raw answer in `ai_runs`) and **never change the product until accepted**. Review item screen:
+  photos beside the suggestions; accept / edit / reject each; "accept all high-confidence" (≥ 85 %, read or matched,
+  never grade, highlights or the expert check); grade shows the visible defects and a fixed warning; a doubt from the AI
+  becomes an "expert check: doubtful" suggestion, never "genuine/fake". A proposal is refused as out of date if the
+  product changed after the read. Summary is built only from accepted details. History shows "AI suggestion (approved)"
+  or "(edited, then approved)" with who approved. Queue: Items → ⋯ → Review AI suggestions. Scanner may ask for a read,
+  editor/manager/owner decide. **Tested with a fake AI service only – not with real Gemini/ChatGPT/Claude on real
+  photos**; accuracy is measured in step 12 with the labelled test set. Tests: `test/airead.test.js`, `test/e2e/aireview.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 5, AI item read and review queue).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 6, whole-stock scan in the background).
 
 ## Decisions
 | Date | Decision |

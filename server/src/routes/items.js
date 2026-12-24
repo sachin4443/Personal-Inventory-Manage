@@ -198,6 +198,32 @@ async function getItem(bizId, id) {
 module.exports = function itemRoutes() {
   const r = express.Router();
 
+  // AI read of a product + review queue (Phase 1 step 5). Reading: staff and up. Deciding: catalog editor, manager, owner.
+  r.get('/ai-review', requireBiz('manager'), h((req) => require('../services/airead').queue(req.biz.id)));
+  r.post('/ai-proposals/:pid', requireBiz('manager'), h(async (req) => {
+    const out = await require('../services/airead').decide(req.biz.id, v.id(req.params.pid), req.user.id, String(req.body.action || ''), req.body.value);
+    await activity.log(req, 'item.ai_' + out.status, `proposal ${req.params.pid}`, '');
+    return out;
+  }));
+  r.post('/:id/ai-read', require('../middleware').requireAi, requireBiz('staff'), h(async (req) => {
+    require('../middleware').limit(req, 'ai-read:' + req.biz.id, 120, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const agent = require('../services/agent');
+    try {
+      const out = await agent.withDeadline(90_000, () => require('../services/airead').readItem(req.biz.id, v.id(req.params.id), req.user.id), who(req));
+      await activity.log(req, 'item.ai_read', `item ${req.params.id}`, `${out.proposals} suggestions · ${out.by}`);
+      return out;
+    } catch (e) {
+      if (e.status) throw e;
+      throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient });
+    }
+  }));
+  r.get('/:id/ai-review', requireBiz('viewer'), h((req) => require('../services/airead').review(req.biz.id, v.id(req.params.id))));
+  r.post('/:id/ai-accept-high', requireBiz('manager'), h(async (req) => {
+    const out = await require('../services/airead').acceptHigh(req.biz.id, v.id(req.params.id), req.user.id);
+    await activity.log(req, 'item.ai_accept_high', `item ${req.params.id}`, `${out.accepted} accepted`);
+    return out;
+  }));
+
   // "Change item IDs to the new format": preview, run (owner, confirm it's you), undo
   r.get('/re-id/preview', requireBiz('owner'), h(async (req) => {
     const p = await itemids.plan(db, req.biz.id);

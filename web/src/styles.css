@@ -2037,3 +2037,26 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 .ih-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
 .item-history ul { margin: 6px 0 0; padding-left: 16px; font-size: 14px; overflow-wrap: anywhere; }
 .item-history s { color: var(--muted); }
+
+/* AI review (Phase 1 step 5) */
+.aiv-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.aiv-grid > * { min-width: 0; }
+.aiv-photos p { overflow-wrap: anywhere; }
+@media (min-width: 900px) { .aiv-grid { grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); align-items: start; } .aiv-photos { position: sticky; top: 12px; } }
+.aiv-name { font-size: 17px; margin: 0 0 8px; }
+.aiv-imgs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.aiv-imgs img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--soft, rgba(0,0,0,.04)); border-radius: 10px; }
+.aiv-warn { border: 1px solid var(--border); border-left: 4px solid #b7791f; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: var(--card); }
+.aiv-p { margin-bottom: 10px; }
+.aiv-p.doubt { border-left: 4px solid #c94c4c; }
+.aiv-p.rejected, .aiv-p.stale { opacity: .65; }
+.aiv-head { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.aiv-conf { font-weight: 700; font-size: 13px; padding: 2px 8px; border-radius: 999px; }
+.aiv-conf.hi { background: rgba(38,122,90,.15); color: #1d6a4c; } .aiv-conf.mid { background: rgba(183,121,31,.15); color: #8a5a12; } .aiv-conf.lo { background: rgba(201,76,76,.14); color: #a33a3a; }
+.aiv-vals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; overflow-wrap: anywhere; }
+.aiv-note { margin: 4px 0 8px; } .aiv-note svg { vertical-align: -2px; color: #c94c4c; }
+.aiv-btns, .aiv-edit { display: flex; flex-wrap: wrap; gap: 8px; }
+.aiv-btns .btn, .aiv-edit .btn { min-height: 44px; }
+.aiv-edit .input { flex: 1 1 160px; }
+.aiv-raw { white-space: pre-wrap; font-size: 12px; max-height: 320px; overflow: auto; }
+.row .thumb { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; }

@@ -189,6 +189,7 @@ export function ItemsPage() {
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
+            {can('manager') && <button className="row" onClick={() => { setMenu(false); nav('/items/review'); }}><div className="icon-circle c-orange"><Sparkles size={18} /></div><div className="grow"><div className="title">Review AI suggestions</div><div className="sub">Accept, edit or reject what the AI read from the photos</div></div></button>}
             {can('owner') && <button className="row" onClick={() => { setMenu(false); setReid(true); }}><div className="icon-circle c-blue"><Hash size={18} /></div><div className="grow"><div className="title">Item IDs in the new format</div><div className="sub">Preview, change, undo · old IDs are kept</div></div></button>}
             {can('viewer', 'export') && <button className="row" onClick={exportXlsx}><div className="icon-circle c-purple"><Download size={18} /></div><div className="grow"><div className="title">Export items to Excel</div></div></button>}
           </div>
@@ -513,6 +514,11 @@ export function ItemDetail() {
   const [link, setLink] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [hist, setHist] = useState(false);
+  const [reading, setReading] = useState(false);
+  async function aiRead() {
+    setReading(true);
+    try { const r = await post(`/items/${id}/ai-read`, {}); toast(`${r.proposals} suggestion(s) from ${r.by}. Nothing changes until you accept.`, 'ok'); nav(`/items/${id}/review`); } catch (e) { toast(e, 'err'); } finally { setReading(false); }
+  }
   const i = it.data;
   // one confirmation, one request (the server keeps old bills readable)
   async function remove() {
@@ -548,6 +554,7 @@ export function ItemDetail() {
   return (
     <Layout>
       <TopBar title={i ? i.name : 'Item'} back="/items" right={i && <>
+        {me?.user?.ai && can('staff') && <TbBtn icon={Sparkles} label="AI read" busy={reading} onClick={aiRead} />}
         <TbBtn icon={History} label="History" onClick={() => setHist(true)} />
         {can('staff') && <TbBtn icon={Pencil} label="Edit" onClick={() => nav(`/items/${id}/edit`)} />}
       </>} />

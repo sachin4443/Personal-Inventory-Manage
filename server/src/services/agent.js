@@ -731,9 +731,10 @@ const LISTING_SCHEMA = {
 };
 
 /** Calls one service with a picture; returns parsed JSON. */
-async function visionCall(p, system, prompt, image) {
+async function visionCall(p, system, prompt, image, schema = LISTING_SCHEMA) {
   const name = p.name;
-  const ask = prompt + '\nAnswer only with one JSON object with these keys: ' + Object.keys(LISTING_FIELDS).join(', ') + '.';
+  const imgs = [].concat(image); // one photo or several (front, back, edge)
+  const ask = prompt + '\nAnswer only with one JSON object with these keys: ' + Object.keys(schema.properties).join(', ') + '.';
   let text = '';
   try {
     if (p.id === 'claude') {
@@ -744,10 +745,10 @@ async function visionCall(p, system, prompt, image) {
           max_tokens: 4000,
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
-          output_config: { effort: p.effort, format: { type: 'json_schema', schema: LISTING_SCHEMA } },
+          output_config: { effort: p.effort, format: { type: 'json_schema', schema } },
           system,
           messages: [{ role: 'user', content: [
-            { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.base64 } },
+            ...imgs.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.base64 } })),
             { type: 'text', text: prompt }
           ] }]
         }, { timeout: Math.max(1000, timeLeft()), maxRetries: timeLeft() > 50_000 ? 2 : 0 });
@@ -763,7 +764,7 @@ async function visionCall(p, system, prompt, image) {
         try {
           const j = await postJson(`${cfg.geminiBase}/v1beta/models/${encodeURIComponent(model)}:generateContent`, head, {
             systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: 'user', parts: [{ inline_data: { mime_type: image.mime, data: image.base64 } }, { text: ask }] }],
+            contents: [{ role: 'user', parts: [...imgs.map((im) => ({ inline_data: { mime_type: im.mime, data: im.base64 } })), { text: ask }] }],
             generationConfig: { responseMimeType: 'application/json' }
           });
           const c = (j.candidates || [])[0];
@@ -773,7 +774,7 @@ async function visionCall(p, system, prompt, image) {
           if (e.status !== 404 && !(e.status === 400 && /not supported|unsupported/i.test(e.message))) throw e;
           const j = await postJson(`${cfg.geminiBase}/v1beta/interactions`, head, {
             model, system_instruction: system, store: false,
-            input: [{ type: 'image', data: image.base64, mime_type: image.mime }, { type: 'text', text: ask }]
+            input: [...imgs.map((im) => ({ type: 'image', data: im.base64, mime_type: im.mime })), { type: 'text', text: ask }]
           });
           if (j.status === 'failed') throw new Error((j.error && j.error.message) || 'could not read the photo');
           return interactionText(j);
@@ -787,7 +788,7 @@ async function visionCall(p, system, prompt, image) {
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: system },
-          { role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } }] }
+          { role: 'user', content: [{ type: 'text', text: ask }, ...imgs.map((im) => ({ type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.base64}` } }))] }
         ]
       }));
       text = (((j.choices || [])[0] || {}).message || {}).content || '';
@@ -1127,7 +1128,7 @@ async function marketPrice(biz, item) {
 }
 
 module.exports = {
-  DATA_RULE, asData, claudeClient,
+  DATA_RULE, asData, claudeClient, visionCall, timeLeft, passOnError: (a, b) => passOn(a, b),
   checkOneItem, enhancePhotoAI, marketPrice,
   analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, resetGeminiRest: () => { geminiRest.clear(); modelCache.clear(); }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   geminiModels, tokenScopes, PAGE_PERMS, IG_PERMS, publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,

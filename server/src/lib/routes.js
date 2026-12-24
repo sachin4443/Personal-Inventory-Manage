@@ -11,7 +11,7 @@ const PATTERNS = [
   `/shop/${SEG}`, `/shop/${SEG}/cart`, `/shop/${SEG}/p/${SEG}`,
   // signed-in pages (customers and the back office); they show the login screen when signed out
   '/account', `/account/${SEG}`, `/account/${SEG}/${SEG}`, '/my-orders', `/my-orders/${SEG}`, '/notifications',
-  '/items', '/items/new', `/items/${SEG}`, `/items/${SEG}/edit`, '/categories', '/bills', '/bills/new', `/bills/${SEG}`, `/bills/${SEG}/edit`,
+  '/items', '/items/new', '/items/review', `/items/${SEG}`, `/items/${SEG}/edit`, `/items/${SEG}/review`, '/categories', '/bills', '/bills/new', `/bills/${SEG}`, `/bills/${SEG}/edit`,
   '/khata', `/khata/${SEG}`, '/reports', `/reports/${SEG}`, '/expenses', '/reminders', '/orders', `/orders/${SEG}`, '/more', '/links', '/activity', '/prices',
   '/agent', '/agent/new', '/agent/connections', '/agent/descriptions', `/agent/${SEG}`, `/agent/${SEG}/edit`,
   '/settings/business', '/settings/data', '/settings/offers', '/settings/plan', '/settings/profile', '/settings/security', '/settings/team',
