@@ -171,7 +171,10 @@ function createApp(cfg) {
   api.use('/track', require('./routes/analytics')(cfg));
   api.use('/admin/seo', requireAuth, require('./middleware').requireAdmin, require('./routes/seo').adminRoutes(cfg));
   api.use('/learn', require('./routes/seo').publicRoutes());
+  api.use('/admin/deletion-requests', requireAuth, require('./middleware').requireAdmin, require('./routes/storeAccount').adminDeletionRoutes());
   api.use('/admin', requireAuth, require('./routes/admin')(cfg));
+  api.use('/store-account', require('./routes/storeAccount')(cfg));
+  api.use('/deletion-requests', require('./routes/storeAccount').deletionRequestRoutes());
   api.use('/', require('./routes/business')(cfg));
   api.use((req, res, next) => next(new AppError(404, 'NOT_FOUND', 'Unknown API call.')));
   app.use('/api', api);

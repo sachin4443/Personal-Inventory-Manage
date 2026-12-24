@@ -6,7 +6,7 @@
  */
 const SEG = '[^/]+';
 const PATTERNS = [
-  '/', '/login', '/cart', '/wishlist', '/partner', '/help', '/terms', '/contact', '/corner', '/app', '/learn', `/learn/${SEG}`,
+  '/', '/login', '/cart', '/wishlist', '/partner', '/help', '/terms', '/contact', '/corner', '/app', '/delete-account', '/learn', `/learn/${SEG}`,
   `/collection/${SEG}`, '/agent-connected', `/approve-post/${SEG}`, `/p/${SEG}`, `/q/${SEG}`,
   `/shop/${SEG}`, `/shop/${SEG}/cart`, `/shop/${SEG}/p/${SEG}`,
   // signed-in pages (customers and the back office); they show the login screen when signed out
@@ -14,8 +14,8 @@ const PATTERNS = [
   '/items', '/items/new', '/items/review', '/items/library', '/items/places', '/items/alerts', '/items/stocktake', `/items/stocktake/${SEG}`, `/items/${SEG}`, `/items/${SEG}/edit`, `/items/${SEG}/review`, '/categories', '/bills', '/bills/new', `/bills/${SEG}`, `/bills/${SEG}/edit`, '/documents', '/documents/new', `/documents/${SEG}`,
   '/khata', '/khata/leads', `/khata/leads/${SEG}`, '/khata/chat', `/khata/chat/${SEG}`, `/khata/${SEG}`, '/reports', `/reports/${SEG}`, '/expenses', '/reminders', '/orders', `/orders/${SEG}`, '/more', '/links', '/activity', '/prices',
   '/agent', '/agent/new', '/agent/connections', '/agent/descriptions', `/agent/${SEG}`, `/agent/${SEG}/edit`,
-  '/settings/business', '/settings/data', '/settings/offers', '/settings/offers/smart', '/settings/plan', '/settings/profile', '/settings/security', '/settings/team',
-  '/admin', '/admin/activity', '/admin/ai-usage', '/admin/analytics', '/admin/businesses', '/admin/data-check', '/admin/market', `/admin/market/${SEG}`, '/admin/partners', '/admin/seo', '/admin/users'
+  '/settings/business', '/settings/data', '/settings/offers', '/settings/offers/smart', '/settings/store-account', '/settings/plan', '/settings/profile', '/settings/security', '/settings/team',
+  '/admin', '/admin/activity', '/admin/deletion-requests', '/admin/ai-usage', '/admin/analytics', '/admin/businesses', '/admin/data-check', '/admin/market', `/admin/market/${SEG}`, '/admin/partners', '/admin/seo', '/admin/users'
 ];
 const RX = new RegExp(`^(?:${PATTERNS.map((p) => p.replace(/[.]/g, '\\.')).join('|')})/?$`);
 /** true when the path is a page of the web app (not a check of the data behind it: an unknown shop or product is found later). */

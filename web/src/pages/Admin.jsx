@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Sparkles, Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone, FileText, Search, ClipboardCheck, Gauge } from 'lucide-react';
+import { Sparkles, Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, Users, Building2, Server, History, ChevronRight, Upload, RotateCcw, Send, Download, Crown, Ban, CheckCircle2, BarChart3, Globe, Handshake, XCircle, Gift, HelpCircle, Bot, Smartphone, FileText, Search, ClipboardCheck, Gauge , UserX } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
@@ -105,6 +105,7 @@ export default function AdminPage() {
     { g: 'Business', id: 'analytics', icon: BarChart3, c: 'c-green', t: 'Website analytics', sub: 'Visitors & orders', go: '/admin/analytics' },
     { g: 'Business', id: 'users', icon: Users, c: 'c-blue', t: 'Users', sub: 'Disable, admin, AI on/off', go: '/admin/users' },
     { g: 'Business', id: 'biz', icon: Building2, c: 'c-purple', t: 'Businesses', go: '/admin/businesses' },
+    { g: 'Business', id: 'deletion', icon: UserX, c: 'c-red', t: 'Deletion requests', sub: 'From the public page', go: '/admin/deletion-requests' },
     { g: 'Look', id: 'logo', icon: ImageIcon, c: 'c-purple', t: 'Logo & name' },
     { g: 'Look', id: 'signin', icon: Smartphone, c: 'c-blue', t: 'Sign-in screen', sub: 'Wallpaper & glass' },
     { g: 'Look', id: 'theme', icon: Palette, c: 'c-orange', t: 'Theme', sub: 'Colours, glass' },

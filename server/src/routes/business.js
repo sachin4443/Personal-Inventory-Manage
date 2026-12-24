@@ -81,6 +81,7 @@ module.exports = function businessRoutes(cfg) {
       low_stock_default: v.round3(v.num(b.lowStockDefault, { field: 'Default low-stock alert', min: 0 }))
     };
     if (b.shopEnabled !== undefined) o.shop_enabled = v.bool(b.shopEnabled, true);
+    if (o.shop_enabled && req.biz.store_status && req.biz.store_status !== 'active') throw bad('The store is disabled or being deleted. Reactivate it first (Settings → Store account).');
     if (b.shopNote !== undefined) o.shop_note = v.str(b.shopNote, { field: 'Shop message', max: 500 });
     if (b.upiId !== undefined) {
       o.upi_id = v.str(b.upiId, { field: 'UPI ID', max: 60 });

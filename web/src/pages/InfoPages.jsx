@@ -147,6 +147,7 @@ export function InfoPage({ kind }) {
       </div>
       {kind === 'contact' ? <ContactUs /> : <main className="info-body card pad">
         {!d.data && !d.error ? <Spinner /> : <RichText text={(d.data && d.data.text) || DEFAULT_PAGES[kind]} />}
+        {kind === 'terms' && <div className="small mt2">Want your account or store deleted? <Link to="/delete-account">Ask here</Link>.</div>}
         {d.data?.updatedAt && <div className="tiny t-muted mt2">Last updated {new Date(d.data.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>}
       </main>}
       <div className="center mt mb"><Link className="btn secondary" to="/">Back to shop</Link></div>

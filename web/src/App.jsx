@@ -36,6 +36,7 @@ const Library = L(() => import('./pages/Library'));
 const Places = L(() => import('./pages/Places'));
 const Alerts = L(() => import('./pages/Alerts'));
 const SmartOffers = L(() => import('./pages/SmartOffers'));
+const storeAcc = () => import('./pages/StoreAccount'); const StoreAccountPage = L(storeAcc, 'StoreAccountPage'); const DeleteRequestPage = L(storeAcc, 'DeleteRequestPage'); const DeletionRequestsPage = L(storeAcc, 'DeletionRequestsPage');
 const stock = () => import('./pages/Stocktake'); const Stocktakes = L(stock); const StocktakePage = L(stock, 'StocktakePage');
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
 const docs = () => import('./pages/Documents'); const DocumentsPage = L(docs, 'DocumentsPage'); const DocumentForm = L(docs, 'DocumentForm'); const DocumentDetail = L(docs, 'DocumentDetail');
@@ -160,6 +161,7 @@ export default function App() {
   }
   if (['/help', '/terms', '/contact', '/corner'].includes(loc.pathname)) return <InfoPage kind={loc.pathname.slice(1)} />;
   if (loc.pathname === '/app') return <GetAppPage />;
+  if (loc.pathname === '/delete-account') return <DeleteRequestPage />;
   if (loc.pathname === '/learn') return <LearnList />;
   if (loc.pathname.startsWith('/learn/')) return <Routes><Route path="/learn/:slug" element={<LearnArticle />} /><Route path="*" element={<Navigate to="/learn" replace />} /></Routes>;
   if (loc.pathname.startsWith('/collection/')) return <Routes><Route path="/collection/:slug" element={<CollectionRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
@@ -248,6 +250,7 @@ export default function App() {
       <Route path="/settings/plan" element={<MyPlanPage />} />
       <Route path="/settings/offers" element={<OffersPage />} />
       <Route path="/settings/offers/smart" element={<SmartOffers />} />
+      <Route path="/settings/store-account" element={<StoreAccountPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/categories" element={<CategoriesPage />} />
       <Route path="/links" element={<LinksPage />} />
@@ -265,6 +268,7 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin/ai-usage" element={<AiUsage />} />}
       {me.user.is_admin && <Route path="/admin/businesses" element={<AdminBusinesses />} />}
       {me.user.is_admin && <Route path="/admin/partners" element={<AdminPartners />} />}
+      {me.user.is_admin && <Route path="/admin/deletion-requests" element={<DeletionRequestsPage />} />}
       {me.user.is_admin && <Route path="/admin/market" element={<AdminMarket />} />}
       {me.user.is_admin && <Route path="/admin/market/:tab" element={<AdminMarket />} />}
       {me.user.is_admin && <Route path="/admin/activity" element={<ActivityPage admin />} />}

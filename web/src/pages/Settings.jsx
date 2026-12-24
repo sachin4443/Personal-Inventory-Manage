@@ -1,7 +1,7 @@
 import { ROLES, INVITE_ROLES } from '../lib/roles';
 import { ShopLogoPicker } from './Market';
 import React, { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { KeyRound, Fingerprint, Smartphone, Monitor, Trash2, LogOut, Mail, UserPlus, Users, Database, Download, Upload, RotateCcw, AlertTriangle, Plus, Sun, Moon, Laptop, FileSpreadsheet, Building2, ShieldCheck } from 'lucide-react';
 import { startRegistration } from '@simplewebauthn/browser';
 import { get, post, put, del, api, getBlob } from '../api';
@@ -223,7 +223,8 @@ export function SecurityPage() {
 
 /* ---------------- Business details ---------------- */
 export function BusinessPage() {
-  const { reloadBiz, refreshMe, can } = useApp();
+  const { reloadBiz, refreshMe, can, me } = useApp();
+  const nav = useNavigate();
   const b = useLoad(() => get('/business'), []);
   const [f, setF] = useState(null);
   const [sample, setSample] = useState(0);
@@ -302,6 +303,7 @@ export function BusinessPage() {
               )}
             </div>
             {can('owner') && <Btn className="block mt2" busy={busy} disabled={!f.name.trim()} onClick={async () => { if (await run(() => put('/business', { ...f, gstPercent: f.gstOn ? f.gstPercent : '', gstIncluded: f.gstOn && f.gstIncluded }), 'Saved')) { reloadBiz(); refreshMe(); b.reload(); } }}>Save</Btn>}
+            {can('owner') && !me?.user?.is_admin && <button type="button" className="btn secondary block mt" onClick={() => nav('/settings/store-account')}>Store account: rename, disable or delete</button>}
             {sample > 0 && <PdfSheet title={`Sample invoice ${sample}`} onClose={() => setSample(0)} loader={() => getBlob(`/documents/samples/${sample}.pdf`)} />}
           </fieldset>
         )}
