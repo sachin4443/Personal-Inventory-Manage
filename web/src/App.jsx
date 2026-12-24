@@ -31,6 +31,7 @@ const PinSheet = L(sett, 'PinSheet');
 const Dashboard = L(() => import('./pages/Dashboard'));
 const AiReviewQueue = L(() => import('./pages/AiReview'), 'AiReviewQueue');
 const AiReviewItem = L(() => import('./pages/AiReview'), 'AiReviewItem');
+const Library = L(() => import('./pages/Library'));
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
 const BillsPage = L(bills, 'BillsPage'); const BillForm = L(bills, 'BillForm'); const BillDetail = L(bills, 'BillDetail');
 const KhataPage = L(khata, 'KhataPage'); const PartyDetail = L(khata, 'PartyDetail');
@@ -201,6 +202,7 @@ export default function App() {
       <Route path="/items" element={<ItemsPage />} />
       <Route path="/items/new" element={<ItemForm />} />
       <Route path="/items/review" element={<AiReviewQueue />} />
+      <Route path="/items/library" element={<Library />} />
       <Route path="/items/:id/review" element={<AiReviewItem />} />
       <Route path="/items/:id" element={<ItemDetail />} />
       <Route path="/items/:id/edit" element={<ItemForm />} />

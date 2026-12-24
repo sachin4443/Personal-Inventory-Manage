@@ -4,7 +4,7 @@ import { ReIdSheet } from './ReId';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History } from 'lucide-react';
+import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -189,6 +189,7 @@ export function ItemsPage() {
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
+            <button className="row" onClick={() => { setMenu(false); nav('/items/library'); }}><div className="icon-circle c-teal"><BookOpen size={18} /></div><div className="grow"><div className="title">Reference library & grading guide</div><div className="sub">Approved facts the AI may match, and what each grade looks like</div></div></button>
             {can('manager') && <button className="row" onClick={() => { setMenu(false); nav('/items/review'); }}><div className="icon-circle c-orange"><Sparkles size={18} /></div><div className="grow"><div className="title">Review AI suggestions</div><div className="sub">Accept, edit or reject what the AI read from the photos</div></div></button>}
             {can('owner') && <button className="row" onClick={() => { setMenu(false); setReid(true); }}><div className="icon-circle c-blue"><Hash size={18} /></div><div className="grow"><div className="title">Item IDs in the new format</div><div className="sub">Preview, change, undo · old IDs are kept</div></div></button>}
             {can('viewer', 'export') && <button className="row" onClick={exportXlsx}><div className="icon-circle c-purple"><Download size={18} /></div><div className="grow"><div className="title">Export items to Excel</div></div></button>}

@@ -61,9 +61,18 @@ Read this first in a new session. Keep it short and current.
   too" is chosen. New columns: item_type, issuer, printer, prefix, inset_letter, signatory_title, ruler, mint_mark, metal,
   variety, weight_g, diameter_mm, summary. Optional "Then let the AI read new products that have photos" starts a scan of
   just those products (step 6). Tests: `test/import-dups.test.js`, `test/e2e/importdups.js`.
+- Phase 1 step 8 – reference library and grading guide: Items → ⋯ → Reference library & grading guide.
+  Reference entries (banknote type, coin type, signatory, printer/mint) with country, denomination, years, the fields
+  they confirm, source and licence. Staff add drafts; a manager or catalog editor approves – only with a source and a
+  licence that starts with "own", "licensed" or "public domain". Editing an approved entry sends it back to draft; an
+  entry the AI has used can be retired, not deleted. **Only approved entries are given to the AI, and a suggestion stays
+  "matched" only if the AI names one of them** – otherwise it becomes "best guess"; the review screen says which entry and
+  source. Grading guide: text per banknote/coin grade with your own or licensed photos; drafts and any grade with a new
+  photo are hidden until approved; the review screen shows the approved guide next to a grade suggestion. The library is
+  empty until you add entries (nothing copied from websites). Tests: `test/reference.test.js`, `test/e2e/library.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 8, reference library and grading guide).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 9, download page).
 
 ## Decisions
 | Date | Decision |

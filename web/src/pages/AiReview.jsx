@@ -8,11 +8,12 @@ import { Spinner, ErrorBox, Empty, useLoad, useToast, Btn, useAction } from '../
 import { dateTime, money } from '../format';
 import { useCategories } from '../catalog';
 import { HIGHLIGHT_LABEL } from '../lib/catalogFields';
+import { GradeHint } from './Library';
 
 const LABEL = { name: 'Name', item_type: 'Type', country: 'Country', region: 'Region', issuer: 'Issuer', denomination: 'Denomination', year_series: 'Year / series',
   governor: 'Governor (signature)', signatory_title: 'Signatory title', printer: 'Printer / press', prefix: 'Prefix', serial_no: 'Serial no.', inset_letter: 'Inset letter',
   fancy_type: 'Fancy number', ruler: 'Ruler / authority', mint_mark: 'Mint mark', metal: 'Metal', variety: 'Variety', grade: 'Grade', highlights: 'Highlights', expert_flag: 'Expert check' };
-const BASIS = { read: 'Read from the photo', matched: 'Matched to a known type', inferred: 'Best guess', unknown: 'Unknown' };
+const BASIS = { read: 'Read from the photo', matched: 'Matched to the reference library', inferred: 'Best guess', unknown: 'Unknown' };
 const STATUS = { accepted: 'Accepted', edited: 'Edited and accepted', rejected: 'Rejected', stale: 'Out of date' };
 const shown = (p, v) => {
   if (p.field === 'highlights') { try { return JSON.parse(v || '[]').map((h) => HIGHLIGHT_LABEL[h] || h).join(', ') || '—'; } catch (e) { return v; } }
@@ -95,6 +96,8 @@ export function AiReviewItem() {
                     <div><span className="t-muted small">Now</span><div>{shown(p, p.old_value)}</div></div>
                     <div><span className="t-muted small">AI suggests</span><div><b>{shown(p, p.proposed)}</b></div></div>
                   </div>
+                  {p.basis === 'matched' && p.ref_title && <div className="small aiv-note">From the library: {p.ref_title}{p.ref_source ? ` (${p.ref_source})` : ''}</div>}
+                  {p.field === 'grade' && <GradeHint grading={d.grading} grade={p.proposed} />}
                   {p.note && <div className="small aiv-note">{p.field === 'expert_flag' ? <><ShieldAlert size={14} /> The AI saw something to check: {p.note} This does not say the item is fake or genuine – an expert decides.</> : p.note}</div>}
                   {p.status === 'pending' && decider && (edit && edit.id === p.id ? (
                     <div className="aiv-edit">

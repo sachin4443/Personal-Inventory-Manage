@@ -87,6 +87,7 @@ function createApp(cfg) {
   api.get('/health', h(async () => { await db.one('SELECT 1'); return { status: 'ok', version: pkg.version, build: currentBuild() }; }));
   api.get('/settings/public', h(async () => ({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg) })));
   api.use('/auth', require('./routes/auth')(cfg));
+  api.use('/items/ref', require('./routes/reference')());
   api.use('/items', require('./routes/items')());
   api.use('/categories', require('./routes/categories')());
   api.use('/parties', require('./routes/parties')());

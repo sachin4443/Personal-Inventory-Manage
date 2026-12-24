@@ -15,7 +15,7 @@ const imgsize = require('../services/imgsize');
 const activity = require('../services/activity');
 
 const ALLOWED = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' };
-const OWNER_TABLE = { item: 'items', txn: 'txns', party: 'parties', expense: 'expenses' };
+const OWNER_TABLE = { item: 'items', txn: 'txns', party: 'parties', expense: 'expenses', grade_guide: 'grade_guide' };
 
 /** Checks the first bytes so a renamed file cannot pretend to be an image/PDF. */
 function sniff(buf) {
@@ -90,6 +90,7 @@ module.exports = function fileRoutes() {
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING ${COLS}`,
         [req.biz.id, ownerType, ownerId, kind, name, mime, f.size, rel, thumbRel, v.str(req.body.caption, { max: 200 }), req.user.id, origId, key || null, meta]);
       });
+      if (ownerType === 'grade_guide') await db.q(`UPDATE grade_guide SET status = 'draft', approved_by = NULL, approved_at = NULL WHERE id = $1`, [ownerId]); // new photo: approve again
       await activity.log(req, 'file.upload', `${ownerType}:${ownerId}`, name + (o ? ' (+ original)' : ''));
       return row;
     } catch (e) {

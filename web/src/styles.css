@@ -2071,3 +2071,13 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 
 .imp-map { display: grid; gap: 2px; max-height: 180px; overflow: auto; margin-top: 6px; overflow-wrap: anywhere; }
 .imp-ai { flex-basis: 100%; order: -1; font-size: 13px; display: flex; gap: 8px; align-items: center; min-height: 44px; }
+
+/* reference library (Phase 1 step 8) */
+.ref-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ref-tools .input { flex: 1 1 160px; }
+.ref-e { margin-bottom: 10px; overflow-wrap: anywhere; }
+.ref-e.retired, .ref-e.empty { opacity: .7; }
+.ref-e.draft { border-left: 4px solid #b7791f; }
+.grade-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; margin: 6px 0; }
+.grade-photos img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 8px; background: rgba(0,0,0,.04); }
+.grade-hint { margin: 6px 0; }

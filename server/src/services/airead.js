@@ -32,9 +32,10 @@ const SCHEMA = {
           field: { type: 'string', enum: Object.keys(READ_FIELDS) },
           value: { type: 'string', description: 'The value, or "" when unknown' },
           confidence: { type: 'number', description: '0 to 1' },
-          basis: { type: 'string', enum: BASIS, description: 'read = text or design seen in the photo; matched = known type matched to what is seen; inferred = likely from other clues; unknown = cannot tell' }
+          basis: { type: 'string', enum: BASIS, description: 'read = text or design seen in the photo; matched = taken from one of the reference entries given (say which in ref); inferred = likely from other clues; unknown = cannot tell' },
+          ref: { type: 'integer', description: 'With basis "matched": the id of the reference entry used; otherwise 0' }
         },
-        required: ['field', 'value', 'confidence', 'basis'],
+        required: ['field', 'value', 'confidence', 'basis', 'ref'],
         additionalProperties: false
       }
     },
@@ -94,7 +95,14 @@ async function readItem(bizId, itemId, userId, { batchId = null } = {}) {
   if (!images.length) throw bad('The photos of this product could not be read.');
   const conf = await agent.aiConfig();
   if (!conf.providers.length) { const e = new Error('Reading products needs an AI key: ask the admin to add one in Admin → AI Agent.'); e.noKey = true; throw e; }
+  const refs = await require('../routes/reference').forItem(bizId, item);
+  const refIds = new Set(refs.map((r) => Number(r.id)));
+  const refText = refs.length
+    ? 'Reference entries approved by the dealer (use basis "matched" only for a value taken from one of these, with its id in ref):\n'
+      + agent.asData(refs.map((r) => `#${r.id} ${r.kind}: ${r.title}; ${[r.country, r.denomination, r.year_from && `${r.year_from}${r.year_to ? '–' + r.year_to : ''}`].filter(Boolean).join(', ')}; ${Object.entries(r.details || {}).map(([k, x]) => `${k}=${x}`).join(', ')}`).join('\n'))
+    : 'There are no reference entries: never use basis "matched".';
   const prompt = [
+    refText,
     `Photos: ${images.length} (${['front', 'back', 'edge'].slice(0, images.length).join(', ')}).`,
     `Regions: ${numis.REGIONS.join(', ')}. Grades: ${numis.GRADES.join(', ')}.`,
     `RBI governors: ${numis.GOVERNORS.filter((g) => !/^Other/.test(g)).join(', ')}. Fancy number types: ${numis.FANCY.join(', ')}.`,
@@ -117,24 +125,26 @@ async function readItem(bizId, itemId, userId, { batchId = null } = {}) {
     await c.q(`UPDATE ai_proposals SET status = 'stale' WHERE business_id = $1 AND item_id = $2 AND status = 'pending'`, [bizId, itemId]);
     const cur = await loadItem(c, bizId, itemId);
     const props = [];
-    const add = (field, proposed, confidence, basis, note = '') => props.push({ field, proposed, confidence, basis, note });
+    const add = (field, proposed, confidence, basis, refId, note = '') => props.push({ field, proposed, confidence, basis, refId, note });
     const seen = new Set();
     for (const f of Array.isArray(out.fields) ? out.fields : []) {
       if (!READ_FIELDS[f.field] || seen.has(f.field)) continue;
       seen.add(f.field);
-      const basis = BASIS.includes(f.basis) ? f.basis : 'inferred';
+      let basis = BASIS.includes(f.basis) ? f.basis : 'inferred';
+      const ref = Number(f.ref) || 0;
+      if (basis === 'matched' && !refIds.has(ref)) basis = 'inferred'; // "matched" only when an approved entry was really used
       const value = canonical(f.field, f.value);
       if (!value || basis === 'unknown' || same(value, cur[f.field])) continue; // nothing new to say
       const conf2 = Math.max(0, Math.min(1, Number(f.confidence) || 0));
-      add(f.field, value, conf2, basis, f.field === 'grade' && Array.isArray(out.defects) && out.defects.length ? 'Visible: ' + out.defects.map(norm).filter(Boolean).slice(0, 8).join('; ') : '');
+      add(f.field, value, conf2, basis, basis === 'matched' ? ref : null, f.field === 'grade' && Array.isArray(out.defects) && out.defects.length ? 'Visible: ' + out.defects.map(norm).filter(Boolean).slice(0, 8).join('; ') : '');
     }
     const hl = (Array.isArray(out.highlights) ? out.highlights : []).filter((x) => HIGHLIGHTS.includes(x));
     const merged = [...new Set([...(cur.highlights || []), ...hl])].sort();
-    if (merged.length !== (cur.highlights || []).length) add('highlights', JSON.stringify(merged), 0.5, 'inferred');
-    if (norm(out.doubt) && !cur.expert_flag) add('expert_flag', 'doubtful', 0.5, 'inferred', norm(out.doubt).slice(0, 500));
+    if (merged.length !== (cur.highlights || []).length) add('highlights', JSON.stringify(merged), 0.5, 'inferred', null);
+    if (norm(out.doubt) && !cur.expert_flag) add('expert_flag', 'doubtful', 0.5, 'inferred', null, norm(out.doubt).slice(0, 500));
     for (const x of props) {
-      await c.q(`INSERT INTO ai_proposals(business_id, run_id, item_id, field, old_value, proposed, confidence, basis, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [bizId, run.id, itemId, x.field, curValue(cur, x.field), x.proposed, x.confidence, x.basis, x.note]);
+      await c.q(`INSERT INTO ai_proposals(business_id, run_id, item_id, field, old_value, proposed, confidence, basis, note, ref_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [bizId, run.id, itemId, x.field, curValue(cur, x.field), x.proposed, x.confidence, x.basis, x.note, x.refId]);
     }
     return { runId: Number(run.id), proposals: props.length, by: by.name + (model ? ` (${model})` : '') };
   });
@@ -211,15 +221,19 @@ async function review(bizId, itemId) {
   const item = await loadItem(db, bizId, itemId);
   const run = await db.one(`SELECT r.id, r.provider, r.model, r.status, r.raw_output, r.error, r.created_at, r.file_ids, u.name AS by_name
     FROM ai_runs r LEFT JOIN users u ON u.id = r.created_by WHERE r.business_id = $1 AND r.item_id = $2 ORDER BY r.id DESC LIMIT 1`, [bizId, itemId]);
-  const proposals = await db.many(`SELECT p.id, p.field, p.old_value, p.proposed, p.confidence, p.basis, p.note, p.status, p.final_value, p.decided_at, u.name AS decided_by
-    FROM ai_proposals p LEFT JOIN users u ON u.id = p.decided_by WHERE p.business_id = $1 AND p.item_id = $2 AND (p.status = 'pending' OR p.run_id = $3) ORDER BY p.id`,
+  const proposals = await db.many(`SELECT p.id, p.field, p.old_value, p.proposed, p.confidence, p.basis, p.note, p.status, p.final_value, p.decided_at, u.name AS decided_by,
+      p.ref_id, e.title AS ref_title, e.source AS ref_source
+    FROM ai_proposals p LEFT JOIN users u ON u.id = p.decided_by LEFT JOIN ref_entries e ON e.id = p.ref_id WHERE p.business_id = $1 AND p.item_id = $2 AND (p.status = 'pending' OR p.run_id = $3) ORDER BY p.id`,
   [bizId, itemId, run ? run.id : 0]);
   const photos = await db.many(`SELECT id FROM files WHERE business_id = $1 AND owner_type = 'item' AND owner_id = $2 AND kind = 'photo' ORDER BY position, id LIMIT 3`, [bizId, itemId]);
   return {
     item: { id: item.id, code: item.code, name: item.name, summary: item.summary, denomination: item.denomination, country: item.country, ...Object.fromEntries(Object.keys(READ_FIELDS).map((k) => [k, item[k]])), highlights: item.highlights, expert_flag: item.expert_flag },
     photos: photos.map((p) => p.id),
     run, proposals: proposals.map((p) => ({ ...p, confidence: Number(p.confidence) })),
-    summaryDraft: summaryDraft(item), high: HIGH
+    summaryDraft: summaryDraft(item), high: HIGH,
+    grading: item.item_type === 'banknote' || item.item_type === 'coin' ? await db.many(`SELECT g.grade, g.description,
+        COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = g.business_id AND f.owner_type = 'grade_guide' AND f.owner_id = g.id AND f.kind = 'photo'), '[]') AS photos
+      FROM grade_guide g WHERE g.business_id = $1 AND g.item_type = $2 AND g.status = 'approved'`, [bizId, item.item_type]) : []
   };
 }
 

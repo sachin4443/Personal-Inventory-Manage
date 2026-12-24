@@ -63,7 +63,7 @@ test('a read needs a photo; then proposals are made from all photos and nothing 
   assert.ok(!by.country, 'same as now: no proposal');
   assert.ok(!by.serial_no, 'unknown: no proposal');
   assert.equal(by.governor.proposed, 'R.N. Malhotra');
-  assert.equal(by.governor.basis, 'matched');
+  assert.equal(by.governor.basis, 'inferred', 'no reference library: never "matched"');
   assert.match(by.grade.note, /two folds/);
   assert.equal(by.expert_flag.proposed, 'doubtful');
   assert.match(by.expert_flag.note, /copy/);
@@ -77,9 +77,10 @@ test('a read needs a photo; then proposals are made from all photos and nothing 
 
 test('accept all high-confidence skips grade, highlights, doubt and low ones; reject; edit; history', async () => {
   const hi = await owner.post(`/api/items/${item}/ai-accept-high`, {});
-  assert.equal(hi.data.accepted, 3, 'denomination, year, governor');
+  assert.equal(hi.data.accepted, 2, 'denomination, year (governor is only a guess without a library entry)');
   let it = (await owner.get('/api/items/' + item)).data;
-  assert.equal(it.denomination, '10 Rupees'); assert.equal(it.governor, 'R.N. Malhotra'); assert.equal(it.grade, '');
+  assert.equal(it.denomination, '10 Rupees'); assert.equal(it.governor, ''); assert.equal(it.grade, '');
+  await owner.post(`/api/items/ai-proposals/${(await owner.get(`/api/items/${item}/ai-review`)).data.proposals.find((x) => x.field === 'governor' && x.status === 'pending').id}`, { action: 'accept' });
   const rv = (await owner.get(`/api/items/${item}/ai-review`)).data;
   const p = (f) => rv.proposals.find((x) => x.field === f && x.status === 'pending');
   assert.equal((await owner.post(`/api/items/ai-proposals/${p('printer').id}`, { action: 'reject' })).data.status, 'rejected');
