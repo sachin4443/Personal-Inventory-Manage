@@ -95,6 +95,8 @@ function createApp(cfg) {
   api.use('/items', require('./routes/items')(cfg));
   api.use('/categories', require('./routes/categories')());
   api.use('/parties/crm', require('./routes/crm')());
+  api.use('/parties/chat', require('./routes/chat').staffChatRoutes());
+  api.use('/chat', require('./routes/chat').chatRoutes());
   api.use('/parties', require('./routes/parties')());
   api.use('/txns', require('./routes/txns')());
   api.use('/documents', require('./routes/documents')());

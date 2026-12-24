@@ -1,5 +1,5 @@
 import { catalogRows, HIGHLIGHT_LABEL } from '../lib/catalogFields';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -15,6 +15,7 @@ import { share, isApp, copyText } from '../native';
 import { AppBar } from './AppBar';
 import { LookPicker } from '../components';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './Shop';
+const ShopChat = lazy(() => import('./ShopChat'));
 
 /* ======================================================================
    Online storefront: the website's home page and every shop / product link.
@@ -330,6 +331,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '')}>
+      <Suspense fallback={null}><ShopChat shop={market ? siteShop : raw.shop} /></Suspense>
       <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count} />
       {heroShop && !wishPage && !home && <section className="store-hero">
         <div className="store-hero-in">

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Sparkles, Mail, MessageCircle, Users, Send, CalendarClock } from 'lucide-react';
+import { Sparkles, Mail, MessageCircle, Users, Send, CalendarClock, MessagesSquare } from 'lucide-react';
 import { get, post, put } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, Fab, PartyPicker } from '../components';
@@ -26,7 +26,7 @@ export function LeadsPage() {
   const [busy, run] = useAction();
   return (
     <Layout>
-      <TopBar title="Leads" back="/khata" />
+      <TopBar title="Leads" back="/khata" right={<button className="btn secondary" style={{ minHeight: 40 }} onClick={() => nav('/khata/chat')}><MessagesSquare size={16} />Shop chat</button>} />
       <div className="page narrow">
         <Seg value={tab} onChange={(t) => setSp({ tab: t }, { replace: true })} options={[{ value: 'leads', label: 'Leads' }, { value: 'segments', label: 'Customer groups' }]} />
         {tab === 'leads' ? (
@@ -186,3 +186,73 @@ export function ConsentCard({ party, onChange }) {
 }
 
 
+
+/* ---------------- shop chat inbox (staff) ---------------- */
+const CHAT_TABS = [{ value: 'waiting', label: 'Needs reply' }, { value: 'staff', label: 'With team' }, { value: 'bot', label: 'Assistant' }, { value: 'closed', label: 'Closed' }];
+export function ChatInbox() {
+  const nav = useNavigate();
+  const [sp, setSp] = useSearchParams();
+  const tab = CHAT_TABS.some((x) => x.value === sp.get('s')) ? sp.get('s') : 'waiting';
+  const d = useLoad(() => get('/parties/chat?status=' + tab), [tab]);
+  return (
+    <Layout>
+      <TopBar title="Shop chat" back="/khata/leads" />
+      <div className="page narrow">
+        <Seg value={tab} onChange={(s) => setSp({ s }, { replace: true })} options={CHAT_TABS.map((x) => ({ ...x, label: x.label + (d.data?.counts?.[x.value] ? ` (${d.data.counts[x.value]})` : '') }))} />
+        <p className="tiny t-muted mt">The assistant answers from your products, your delivery, payment and returns rules, and each signed-in customer's own orders. Anything else comes here.</p>
+        <ErrorBox error={d.error} onRetry={d.reload} />
+        {!d.data ? <Spinner /> : !d.data.list.length ? <Empty title="No chats here" /> : (
+          <div className="list mt">{d.data.list.map((t) => (
+            <button key={t.id} className="row" onClick={() => nav('/khata/chat/' + t.id)}>
+              <div style={{ flex: 1, textAlign: 'left', minWidth: 0 }}><div className="bold">{t.account_name || t.name || 'Shop visitor'}{t.unread && <span className="pill orange" style={{ marginLeft: 6 }}>new</span>}</div>
+                <div className="small t-muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.last_text}</div></div>
+              <span className="tiny t-muted">{dateTime(t.updated_at)}</span>
+            </button>))}</div>
+        )}
+      </div>
+    </Layout>
+  );
+}
+
+export function ChatThread() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const d = useLoad(() => get('/parties/chat/' + id), [id]);
+  const [text, setText] = useState('');
+  const [busy, run] = useAction();
+  const x = d.data;
+  return (
+    <Layout>
+      <TopBar title={x ? x.name || 'Shop visitor' : 'Chat'} back="/khata/chat" />
+      <div className="page narrow">
+        <ErrorBox error={d.error} onRetry={d.reload} />
+        {!x ? <Spinner /> : (
+          <>
+            <div className="card pad small">
+              <div>{x.contact || 'No contact left'}{x.hasAccount ? ' · has an account' : ' · no account'}</div>
+              {x.leadId && <button className="linkish" onClick={() => nav('/khata/leads/' + x.leadId)}>Open the lead</button>}
+              {!x.hasAccount && !String(x.contact || '').includes('@') && <div className="tiny t-muted">Without an account or email, they see your reply only if they open the shop chat again on the same phone.</div>}
+            </div>
+            <div className="card pad mt" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {x.messages.map((m) => (
+                <div key={m.id} className={'chat-msg ' + (m.sender === 'customer' ? '' : 'customer')} style={{ alignSelf: m.sender === 'customer' ? 'flex-start' : 'flex-end' }}>
+                  <div className="tiny" style={{ opacity: 0.75 }}>{m.sender === 'customer' ? 'Customer' : m.sender === 'bot' ? 'Assistant' : 'Team'} · {dateTime(m.at)}</div>
+                  <div style={{ whiteSpace: 'pre-line' }}>{m.text}</div>
+                  {(m.links || []).map((l) => <div key={l.href + l.label} className="tiny">{l.label}</div>)}
+                </div>))}
+            </div>
+            {x.status !== 'closed' && (
+              <div className="card pad mt">
+                <Input label="Your reply" as="textarea" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+                <Btn className="block" busy={busy} disabled={!text.trim()} onClick={async () => { if (await run(() => post(`/parties/chat/${id}/reply`, { text }), 'Sent')) { setText(''); d.reload(); } }}><Send size={16} />Send reply</Btn>
+                <div className="grid two mt">
+                  <Btn className="secondary" busy={busy} onClick={async () => { if (await run(() => post(`/parties/chat/${id}/status`, { status: 'bot' }), 'Assistant is back')) d.reload(); }}>Hand back to assistant</Btn>
+                  <Btn className="secondary" busy={busy} onClick={async () => { if (await run(() => post(`/parties/chat/${id}/status`, { status: 'closed' }), 'Closed')) d.reload(); }}>Close chat</Btn>
+                </div>
+              </div>)}
+          </>
+        )}
+      </div>
+    </Layout>
+  );
+}

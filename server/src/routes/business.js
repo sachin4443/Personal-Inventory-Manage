@@ -95,6 +95,7 @@ module.exports = function businessRoutes(cfg) {
     if (b.orderHoldDays !== undefined) o.order_hold_days = v.num(b.orderHoldDays, { field: 'Order hold (days)', min: 1, max: 30, int: true, required: true });
     if (b.state !== undefined) o.state = v.str(b.state, { field: 'State', max: 60 });
     if (b.lockInvoices !== undefined) o.lock_invoices = v.bool(b.lockInvoices, false);
+    if (b.chatEnabled !== undefined) o.chat_enabled = v.bool(b.chatEnabled, true);
     if (b.paymentDays !== undefined) o.payment_days = v.num(b.paymentDays === '' ? 0 : b.paymentDays, { field: 'Payment days', min: 0, max: 365, int: true });
     if (b.deliveryTime !== undefined) o.delivery_time = v.str(b.deliveryTime, { field: 'Delivery time', max: 120 }) || null;
     if (b.shopSlug !== undefined) {

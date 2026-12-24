@@ -53,7 +53,7 @@ async function shopBySlug(slug) {
 }
 const shopLogoFile = (cfg, id) => path.join(cfg.dataDir, 'shoplogos', `${Number(id)}.img`);
 const terms = require('../lib/terms');
-const shopInfo = (b, cfg, m) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
+const shopInfo = (b, cfg, m) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, chat: b.chat_enabled !== false, currency: b.currency,
   note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault), gst: terms.gstOf(b) });
 // price = what the customer pays (after an offer), mrp = the price before it
 // a piece held for another customer's order shows as "Reserved" (no order number or customer – nothing private)
@@ -111,7 +111,7 @@ function marketRoutes(cfg) {
     const s = await settings.all();
     return {
       enabled: true, order: m.order, name: s.branding.appName, tagline: s.branding.tagline,
-      shops: shops.map((b) => ({ ...plans.shopCard(b), whatsapp: b.whatsapp, phone: b.phone, address: b.address })).filter((b) => b.products > 0),
+      shops: shops.map((b) => ({ ...plans.shopCard(b), chat: b.chat_enabled !== false, whatsapp: b.whatsapp, phone: b.phone, address: b.address })).filter((b) => b.products > 0),
       categories, subcategories, items
     };
   }));

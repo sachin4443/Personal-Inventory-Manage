@@ -233,7 +233,7 @@ export function BusinessPage() {
       const x = b.data;
       setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0, shopEnabled: x.shop_enabled !== false, shopSlug: x.shop_slug || '', shopNote: x.shop_note || '', upiId: x.upi_id || '',
         deliveryCharge: x.delivery_charge == null ? '' : String(Number(x.delivery_charge)), freeDeliveryAbove: x.free_delivery_above == null ? '' : String(Number(x.free_delivery_above)), deliveryTime: x.delivery_time || '', orderHoldDays: String(x.order_hold_days || 3),
-        state: x.state || '', paymentDays: String(x.payment_days || 0), lockInvoices: !!x.lock_invoices,
+        state: x.state || '', paymentDays: String(x.payment_days || 0), lockInvoices: !!x.lock_invoices, chatEnabled: x.chat_enabled !== false,
         gstOn: Number(x.gst_percent) > 0, gstPercent: Number(x.gst_percent) > 0 ? String(Number(x.gst_percent)) : '18', gstIncluded: !!x.gst_included });
     }
   }, [b.data]);
@@ -265,6 +265,7 @@ export function BusinessPage() {
                 <Input label="Payment days" type="number" min="0" max="365" value={f.paymentDays} onChange={set('paymentDays')} hint="Due date on unpaid invoices (0 = none)" />
               </div>
               <Switch checked={f.lockInvoices} onChange={(v) => setF({ ...f, lockInvoices: v })} label="Lock issued sale invoices" hint="An invoice can then not be edited or deleted; you correct it with a credit note. Ask your accountant whether you need this." />
+              <Switch checked={f.chatEnabled} onChange={(v) => setF({ ...f, chatEnabled: v })} label="Chat button in the shop" hint="An assistant answers simple questions; the rest comes to Leads → Shop chat for your team." />
               <div className="label mt">Sample invoices for your accountant</div>
               <div className="small t-muted">Made-up data, marked SAMPLE. Nothing is saved.</div>
               <div className="chips mt">{[[1, 'One item'], [2, 'Many items (2+ pages)'], [3, 'With discount'], [4, 'Credit note']].map(([n, l]) => <button key={n} type="button" className="chip" onClick={() => setSample(n)}>{l}</button>)}</div>

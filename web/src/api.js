@@ -37,21 +37,21 @@ async function handle(res) {
   return res;
 }
 
-export async function api(method, url, body) {
-  try { return await send(method, url, body); } catch (e) {
+export async function api(method, url, body, opts) {
+  try { return await send(method, url, body, opts); } catch (e) {
     if (!(e instanceof ApiError) || e.code !== 'STEP_UP' || !onStepUp) throw e;
     stepUpWaiting = stepUpWaiting || Promise.resolve(onStepUp()).finally(() => { stepUpWaiting = null; });
     await stepUpWaiting; // throws when the user cancels
-    return send(method, url, body);
+    return send(method, url, body, opts);
   }
 }
 
-async function send(method, url, body) {
+async function send(method, url, body, opts) {
   let res;
   try {
     res = await fetch('/api' + url, {
       method, credentials: 'same-origin',
-      headers: headers(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': typeof body === 'string' ? 'text/csv' : 'application/json' } : {}),
+      headers: headers({ ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': typeof body === 'string' ? 'text/csv' : 'application/json' } : {}), ...((opts && opts.headers) || {}) }),
       body: body === undefined ? undefined : body instanceof FormData || typeof body === 'string' ? body : JSON.stringify(body)
     });
   } catch (e) {
