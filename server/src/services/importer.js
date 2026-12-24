@@ -203,11 +203,13 @@ async function importItem(c, req, g, catId, mode, prefixes, warn) {
   if (b.fancyType === 'None') b.fancyType = '';
   if (!b.name) b.name = numis.autoName({ denomination: b.denomination, country: b.country, region: numis.canon(numis.REGIONS, b.region), year_series: b.yearSeries, category: category ? numis.canon(numis.CATEGORIES, category) : '' });
   // same code = same item; without a code, the same name + serial number counts as the same item
-  const existing = b.code ? await c.one('SELECT id, stock FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [B, b.code])
+  // an old ID (before "change item IDs to the new format") still finds its product
+  const existing = b.code ? await c.one(`SELECT id, stock, code FROM items WHERE business_id = $1 AND (lower(code) = lower($2) OR lower(legacy_code) = lower($2))
+      ORDER BY (lower(code) = lower($2)) DESC, id LIMIT 1`, [B, b.code])
     : b.name ? await c.one(`SELECT id, stock, code FROM items WHERE business_id = $1 AND lower(name) = lower($2) AND lower(serial_no) = lower($3) ORDER BY id LIMIT 1`, [B, b.name, b.serialNo]) : null;
   if (existing && !b.code) b.code = existing.code;
   if (existing) {
-    if (mode !== 'update') return { status: 'skipped', label: `${b.code} already exists` };
+    if (mode !== 'update') return { status: 'skipped', label: `${existing.code || b.code} already exists` };
     const given = Object.fromEntries(Object.entries(b).filter(([k, x]) => x !== undefined && x !== '' && k !== 'code'));
     const o = itemInput(given, true);
     const keys = Object.keys(o);

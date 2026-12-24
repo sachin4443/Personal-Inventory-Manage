@@ -10,10 +10,11 @@ const GOVERNORS = [
   'Amitav Ghosh', 'R.N. Malhotra', 'S. Venkitaramanan', 'C. Rangarajan', 'Bimal Jalan', 'Y.V. Reddy', 'D. Subbarao',
   'Raghuram Rajan', 'Urjit Patel', 'Shaktikanta Das', 'Sanjay Malhotra', 'Other / Not applicable'
 ];
+// INPB, INBS and INPS were added in Phase 1 (not in the template) – waiting for the owner to confirm them.
 const PREFIXES = {
-  'Banknote|Indian': 'IND', 'Banknote|British India': 'INB', 'Banknote|Foreign': 'FOR',
+  'Banknote|Indian': 'IND', 'Banknote|British India': 'INB', 'Banknote|Princely States': 'INPB', 'Banknote|Foreign': 'FOR',
   'Coin|Indian': 'INC', 'Coin|British India': 'INBC', 'Coin|Princely States': 'INPC', 'Coin|Foreign': 'FOC',
-  'Set|Indian': 'PIC', 'Set|Foreign': 'FIC',
+  'Set|Indian': 'PIC', 'Set|British India': 'INBS', 'Set|Princely States': 'INPS', 'Set|Foreign': 'FIC',
   'Other|Indian': 'OI', 'Other|British India': 'OBI', 'Other|Princely States': 'OPS', 'Other|Foreign': 'OF'
 };
 

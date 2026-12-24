@@ -11,8 +11,9 @@ const activity = require('../services/activity');
 const files = require('../services/files');
 const { nextNumber } = require('../services/business');
 const numis = require('../lib/numis');
+const itemids = require('../services/itemids');
 
-const ITEM_COLS = `i.id, i.code, i.name, i.category_id, c.name AS category, i.subcategory_id,
+const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS category, i.subcategory_id,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct,
   i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
@@ -34,7 +35,7 @@ function listFilter(bizId, q) {
   if (q.q) {
     const t = '%' + String(q.q).trim().toLowerCase() + '%';
     p.push(t); const k = '$' + p.length;
-    where.push(`(lower(i.name) LIKE ${k} OR lower(i.code) LIKE ${k} OR lower(i.description) LIKE ${k} OR lower(i.serial_no) LIKE ${k} OR lower(i.country) LIKE ${k} OR lower(i.denomination) LIKE ${k} OR lower(i.year_series) LIKE ${k} OR lower(i.notes) LIKE ${k})`);
+    where.push(`(lower(i.name) LIKE ${k} OR lower(i.code) LIKE ${k} OR lower(i.legacy_code) LIKE ${k} OR lower(i.description) LIKE ${k} OR lower(i.serial_no) LIKE ${k} OR lower(i.country) LIKE ${k} OR lower(i.denomination) LIKE ${k} OR lower(i.year_series) LIKE ${k} OR lower(i.notes) LIKE ${k})`);
   }
   if (q.active === '1') where.push('i.active');
   if (q.active === '0') where.push('NOT i.active');
@@ -123,7 +124,7 @@ async function newCode(c, bizId, categoryName, region, prefixes) {
   const prefix = (prefixes && prefixes[`${numis.canon(numis.CATEGORIES, categoryName)}|${numis.canon(numis.REGIONS, region)}`]) || numis.prefixFor(categoryName, region);
   for (let i = 0; i < 1000; i++) {
     const code = prefix ? `${prefix}-${String(await nextNumber(c, bizId, 'code:' + prefix)).padStart(6, '0')}` : 'ITM-' + String(await nextNumber(c, bizId, 'item')).padStart(4, '0');
-    if (!await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [bizId, code])) return code;
+    if (!await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [bizId, code]) && !await itemids.isRetired(c, bizId, code)) return code;
   }
   throw conflict('Could not make a new item code.');
 }
@@ -138,6 +139,7 @@ async function createItem(c, bizId, userId, b, opts = {}) {
   let code = v.str(b.code, { field: 'Item code', max: 40 });
   if (!code) code = await newCode(c, bizId, catName, o.region, opts.prefixes);
   if (await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [bizId, code])) throw conflict(`Item code "${code}" is already used.`);
+  await itemids.assertUsable(c, bizId, code);
   const opening = v.round3(v.num(b.openingStock, { field: 'Opening stock', min: 0 }));
   const item = await c.one(`INSERT INTO items(business_id, code, name, category_id, unit, description, cost_price, sale_price, stock, min_stock, location, notes,
       active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id, discount_pct)
@@ -156,6 +158,23 @@ async function getItem(bizId, id) {
 
 module.exports = function itemRoutes() {
   const r = express.Router();
+
+  // "Change item IDs to the new format": preview, run (owner, confirm it's you), undo
+  r.get('/re-id/preview', requireBiz('owner'), h(async (req) => {
+    const p = await itemids.plan(db, req.biz.id);
+    return { ...p, changes: p.changes.slice(0, 2000), total: p.changes.length };
+  }));
+  r.get('/re-id/runs', requireBiz('owner'), h((req) => itemids.runs(db, req.biz.id)));
+  r.post('/re-id/run', requireBiz('owner'), requireStepUp, h(async (req) => {
+    const out = await db.tx((c) => itemids.run(c, req.biz.id, req.user.id, v.str(req.body.hash, { field: 'Preview', max: 64, required: true })));
+    await activity.log(req, 'item.re_id', `run ${out.runId}`, `${out.changed} changed`);
+    return out;
+  }));
+  r.post('/re-id/:runId/undo', requireBiz('owner'), requireStepUp, h(async (req) => {
+    const out = await db.tx((c) => itemids.undo(c, req.biz.id, v.id(req.params.runId), req.user.id));
+    await activity.log(req, 'item.re_id_undo', `run ${req.params.runId}`, `${out.restored} restored`);
+    return out;
+  }));
 
   r.get('/', requireBiz('viewer'), h(async (req) => {
     const { where, p, order } = listFilter(req.biz.id, req.query);
@@ -262,6 +281,7 @@ module.exports = function itemRoutes() {
     if (req.body.code !== undefined) {
       const code = v.str(req.body.code, { field: 'Item code', max: 40, required: true });
       if (await db.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2) AND id <> $3', [req.biz.id, code, id])) throw conflict(`Item code "${code}" is already used.`);
+      await itemids.assertUsable(db, req.biz.id, code, id);
       o.code = code;
     }
     const keys = Object.keys(o);

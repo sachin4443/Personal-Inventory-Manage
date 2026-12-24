@@ -1,7 +1,8 @@
+import { ReIdSheet } from './ReId';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2 } from 'lucide-react';
+import { Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -47,6 +48,7 @@ export function ItemsPage() {
   const [menu, setMenu] = useState(false);
   const [imp, setImp] = useState(false);
   const [match, setMatch] = useState(false);
+  const [reid, setReid] = useState(false);
   const [photosOf, setPhotosOf] = useState(null);
   const [uploading, setUploading] = useState(null);
   const quickRef = useRef(null); const quickFor = useRef(null);
@@ -62,7 +64,7 @@ export function ItemsPage() {
   useEffect(() => { setShown(PAGE); }, [qs, q]);
   const [tick, setTick] = useState(0);
   useEffect(() => onDeletesChange(() => setTick((n) => n + 1)), []);
-  const list = useMemo(() => (items.data || []).filter((i) => !pendingDeletes.has(i.id)).filter((i) => !q || [i.name, i.code, i.category, i.subcategory, i.serial_no, i.country, i.denomination, i.year_series, i.grade, i.region].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => (items.data || []).filter((i) => !pendingDeletes.has(i.id)).filter((i) => !q || [i.name, i.code, i.legacy_code, i.category, i.subcategory, i.serial_no, i.country, i.denomination, i.year_series, i.grade, i.region].join(' ').toLowerCase().includes(q.toLowerCase())), [items.data, q, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = list.slice(0, shown);
   const chips = activeFilters(sp, cats);
   function setParams(patch) {
@@ -185,12 +187,14 @@ export function ItemsPage() {
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
+            {can('owner') && <button className="row" onClick={() => { setMenu(false); setReid(true); }}><div className="icon-circle c-blue"><Hash size={18} /></div><div className="grow"><div className="title">Item IDs in the new format</div><div className="sub">Preview, change, undo · old IDs are kept</div></div></button>}
             {can('viewer', 'export') && <button className="row" onClick={exportXlsx}><div className="icon-circle c-purple"><Download size={18} /></div><div className="grow"><div className="title">Export items to Excel</div></div></button>}
           </div>
         </Sheet>
       )}
       {imp && <ImportSheet kind="items" onClose={() => setImp(false)} onDone={() => { items.reload(); reloadCategories(); }} />}
       {match && <PhotoMatchSheet onClose={() => setMatch(false)} onDone={() => items.reload()} />}
+      {reid && <ReIdSheet onClose={() => setReid(false)} onDone={() => items.reload()} />}
       {filters && <FilterSheet sp={sp} setParams={setParams} count={items.data ? list.length : null} onClose={() => setFilters(false)} />}
       {bulk && <BulkEditSheet ids={[...sel]} grades={meta?.grades} onClose={() => setBulk(false)} onDone={() => { setBulk(false); items.reload(); reloadCategories(); }} />}
       {photosOf && <PhotoSheet item={photosOf} onClose={() => setPhotosOf(null)} onChanged={() => items.reload()} />}
@@ -540,7 +544,7 @@ export function ItemDetail() {
             <div className="card pad">
               <FileGallery files={photoFiles} ownerType="item" ownerId={i.id} kind="photo" onChange={it.reload} canEdit={can('staff')} />
               <h2 className="mt" style={{ fontSize: 20 }}>{i.name} {!i.active && <span className="badge">Inactive</span>}</h2>
-              <div className="small t-muted">{i.code}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.location ? ' · ' + i.location : ''}</div>
+              <div className="small t-muted">{i.code}{i.legacy_code ? ` (old ID ${i.legacy_code})` : ''}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.location ? ' · ' + i.location : ''}</div>
               {i.description && <p className="small" style={{ whiteSpace: 'pre-line' }}>{i.description}</p>}
               {details.length > 0 && <dl className="details mt">{details.map(([k, x]) => <React.Fragment key={k}><dt>{k}</dt><dd>{x}</dd></React.Fragment>)}</dl>}
               <div className="grid three mt">

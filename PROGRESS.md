@@ -23,9 +23,14 @@ Read this first in a new session. Keep it short and current.
   restore/clear data, deleting many products, withdrawing an invoice and admin settings; window set in Admin → Sign-in
   rules (default 10 min; a fresh sign-in counts). Email codes: new code only after 60 s. Active sessions + "sign out
   other devices" already existed. Tests: `test/roles.test.js`, `test/e2e/roles.js`.
+- Phase 1 step 3 – item IDs: prefix table now includes INPB, INBS, INPS (**waiting for the owner to confirm**); an ID
+  that stopped being used (product deleted or ID changed) is never given again (`retired_codes`, database trigger);
+  "Clear data → Products" starts fresh. Items → ⋯ → "Item IDs in the new format" (owner, confirm it's you): preview
+  old → new, runs only if nothing changed since the preview, keeps the old ID (`legacy_code`, searchable, found by
+  Excel import), can be undone. **Not run on live data** – the owner runs it. Tests: `test/itemids.test.js`, `test/e2e/reid.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 3, item IDs).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 4, new note/coin fields and item history).
 
 ## Decisions
 | Date | Decision |

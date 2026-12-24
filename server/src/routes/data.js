@@ -94,7 +94,8 @@ module.exports = function dataRoutes() {
       if (has('purchases')) { await c.q(`DELETE FROM txns WHERE business_id = $1 AND type = 'purchase'`, [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'purchase'`, [B]); }
       if (has('orders')) await c.q('DELETE FROM orders WHERE business_id = $1', [B]);
       if (has('links')) await c.q('DELETE FROM public_links WHERE business_id = $1', [B]);
-      if (has('items')) { await c.q('DELETE FROM items WHERE business_id = $1', [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'item'`, [B]); }
+      // clearing all products starts fresh: their IDs may be used again (e.g. re-importing the same sheet)
+      if (has('items')) { await c.q('DELETE FROM items WHERE business_id = $1', [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'item'`, [B]); await c.q('DELETE FROM retired_codes WHERE business_id = $1', [B]); await c.q('DELETE FROM reid_runs WHERE business_id = $1', [B]); }
       if (has('payments')) await c.q('DELETE FROM payments WHERE business_id = $1', [B]);
       if (has('expenses')) await c.q('DELETE FROM expenses WHERE business_id = $1', [B]);
       if (has('parties')) await c.q('DELETE FROM parties WHERE business_id = $1', [B]);
