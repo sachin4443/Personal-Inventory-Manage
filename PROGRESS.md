@@ -137,12 +137,23 @@ Read this first in a new session. Keep it short and current.
   "Reserved". Bill picker: "Held". Holds are in backups. Tests: `test/holds.test.js` (incl. 5 orders at once),
   `test/e2e/holds.js`; `test/one-off.test.js` updated (a held piece can't be sold over the counter any more).
   Alert for holds about to end: step 7.
+- Phase 2 step 4 – QR labels: every product has a random 12-letter `qr_token` (migration 037, filled for existing
+  products, set by a trigger for new ones; not part of the product history). `server/src/services/labels.js` draws
+  the label PDF with `qrcode-generator` (MIT, approved): QR + product ID (never cut: the font shrinks) + short name,
+  no price. Layouts: A4 65-per-sheet (38.1 × 21.2 mm, L7651 positions) with "labels already used" and copies, or a
+  50 × 25 mm label printer. `POST /api/items/labels` (owner, manager, staff, catalog editor, scanner; not sales or
+  accountant). Web: Items → ⋯ → Print QR labels (the list shown), the selection bar, and "QR label" on a product.
+  Scanning opens `/q/<token>` → `GET /api/q/<token>`: a member of that business goes to the product page (switching
+  business if needed); anyone else to the shop page only if active and published, else "This product is not
+  available" (nothing else said). Tests: `test/labels.test.js`, `test/e2e/labels.js`; QR codes decoded with OpenCV
+  from a 300 dpi render (not on paper yet). Not tried: a real label sheet or printer (sheet margins differ between
+  brands – check one test print).
 
 ## Next
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 4, QR labels. The 8 questions in the plan are still
+2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 5, stock-take (web). The 8 questions in the plan are still
    open (defaults used meanwhile).
 
 ## Decisions

@@ -2,10 +2,11 @@ import { CatalogDetails, ItemHistory } from './ItemCatalog';
 import { catalogRows, HIGHLIGHT_LABEL, STATUS_LABEL, EXPERT_LABEL } from '../lib/catalogFields';
 import { ReIdSheet } from './ReId';
 import { usePlaces, PlaceSelect } from './Places';
+import { LabelSheet } from './Labels';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin } from 'lucide-react';
+import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -49,6 +50,7 @@ export function ItemsPage() {
   const [linkSheet, setLinkSheet] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [labelIds, setLabelIds] = useState(null); // products to print QR labels for
   const [imp, setImp] = useState(false);
   const [match, setMatch] = useState(false);
   const [reid, setReid] = useState(false);
@@ -120,6 +122,7 @@ export function ItemsPage() {
             <button className="btn" onClick={() => setSel(new Set(list.map((i) => i.id)))}>All {list.length}</button>
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => setBulk(true)} title="Change category, price…"><Pencil size={16} /><span className="hide-sm">Edit</span></button>}
             <button className="btn" disabled={!sel.size} onClick={() => setLinkSheet(true)} aria-label="Link" title="Share link"><Link2 size={16} /></button>
+            {can('staff') && <button className="btn" disabled={!sel.size} onClick={() => setLabelIds([...sel])} aria-label="Print QR labels" title="Print QR labels"><QrCode size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkShop(true)} aria-label="Publish on website" title="Publish on website"><Globe size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkShop(false)} aria-label="Make private" title="Make private"><Lock size={16} /></button>}
             {can('manager') && <button className="btn" disabled={!sel.size} onClick={() => bulkActive(true)} aria-label="Activate" title="Activate"><Eye size={16} /></button>}
@@ -192,6 +195,7 @@ export function ItemsPage() {
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
+            <button className="row" disabled={!list.length} onClick={() => { setMenu(false); setLabelIds(list.map((x) => x.id)); }}><div className="icon-circle c-purple"><QrCode size={18} /></div><div className="grow"><div className="title">Print QR labels</div><div className="sub">For the {list.length} product{list.length === 1 ? '' : 's'} in this list – or select some first</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/items/places'); }}><div className="icon-circle c-blue"><MapPin size={18} /></div><div className="grow"><div className="title">Places</div><div className="sub">Vaults, shelves, albums and boxes where pieces are kept</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/items/library'); }}><div className="icon-circle c-teal"><BookOpen size={18} /></div><div className="grow"><div className="title">Reference library & grading guide</div><div className="sub">Approved facts the AI may match, and what each grade looks like</div></div></button>
             {can('manager') && <button className="row" onClick={() => { setMenu(false); nav('/items/review'); }}><div className="icon-circle c-orange"><Sparkles size={18} /></div><div className="grow"><div className="title">Review AI suggestions</div><div className="sub">Accept, edit or reject what the AI read from the photos</div></div></button>}
@@ -207,6 +211,7 @@ export function ItemsPage() {
       {bulk && <BulkEditSheet ids={[...sel]} grades={meta?.grades} onClose={() => setBulk(false)} onDone={() => { setBulk(false); items.reload(); reloadCategories(); }} />}
       {photosOf && <PhotoSheet item={photosOf} onClose={() => setPhotosOf(null)} onChanged={() => items.reload()} />}
       {pdf && <PdfSheet title="Inventory PDF" onClose={() => setPdf(false)} text="Inventory list" loader={() => getBlob('/reports/stock?format=pdf')} />}
+      {labelIds && <LabelSheet ids={labelIds} onClose={() => setLabelIds(null)} />}
       {linkSheet && <LinkSheet ids={[...sel]} onClose={() => setLinkSheet(false)} onDone={() => setSel(null)} />}
     </Layout>
   );
@@ -520,6 +525,7 @@ export function ItemDetail() {
   const { can, biz, me } = useApp();
   const it = useLoad(() => get('/items/' + id), [id]);
   const [adjust, setAdjust] = useState(null);
+  const [label, setLabel] = useState(false);
   const [link, setLink] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [hist, setHist] = useState(false);
@@ -606,6 +612,7 @@ export function ItemDetail() {
                 {!(i.quantity_item === false && Number(i.stock) <= 0) && <button className="qa" onClick={() => nav(`/bills/new?type=sale&item=${i.id}`)}><div className="icon-circle c-green"><Tag size={20} /></div>Sell</button>}
                 {!(i.quantity_item === false && Number(i.stock) >= 1) && <button className="qa" onClick={() => nav(`/bills/new?type=purchase&item=${i.id}`)}><div className="icon-circle c-orange"><ShoppingCart size={20} /></div>Purchase</button>}
                 <button className="qa" onClick={() => setAdjust(i.quantity_item === false ? { dir: Number(i.stock) > 0 ? -1 : 1, qty: '1', reason: '', one: true } : { dir: 1, qty: '', reason: '' })}><div className="icon-circle c-blue"><PackagePlus size={20} /></div>Adjust stock</button>
+                <button className="qa" onClick={() => setLabel(true)}><div className="icon-circle c-purple"><QrCode size={20} /></div>QR label</button>
                 <button className="qa" onClick={shareWhatsApp} disabled={sharing}><div className="icon-circle c-green">{sharing ? <span className="spin" /> : <Share2 size={20} />}</div>WhatsApp</button>
                 <button className="qa" onClick={async () => { if (!productUrl) return setLink(true); await copyText(productUrl); toast('Product link copied', 'ok'); }}><div className="icon-circle c-purple"><Store size={20} /></div>Copy shop link</button>
                 <button className="qa" onClick={() => nav(`/reminders?new=1&item=${i.id}&title=${encodeURIComponent('Re-order ' + i.name)}`)}><div className="icon-circle c-red"><AlarmClock size={20} /></div>Reminder</button>
@@ -632,6 +639,7 @@ export function ItemDetail() {
           </>
         )}
       </div>
+      {label && i && <LabelSheet ids={[i.id]} onClose={() => setLabel(false)} />}
       {adjust && (
         <Sheet title="Adjust stock" onClose={() => setAdjust(null)} footer={<>
           <button className="btn secondary" onClick={() => setAdjust(null)}>Cancel</button>

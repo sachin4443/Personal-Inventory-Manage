@@ -1,3 +1,4 @@
+import { QrOpen } from './pages/QrOpen';
 import { seesPage } from './lib/roles';
 import React, { useEffect, useRef } from 'react';
 import { Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -158,6 +159,7 @@ export default function App() {
   if (loc.pathname.startsWith('/learn/')) return <Routes><Route path="/learn/:slug" element={<LearnArticle />} /><Route path="*" element={<Navigate to="/learn" replace />} /></Routes>;
   if (loc.pathname.startsWith('/collection/')) return <Routes><Route path="/collection/:slug" element={<CollectionRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
+  if (loc.pathname.startsWith('/q/')) return <Routes><Route path="/q/:token" element={<QrOpen />} /></Routes>;
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it
     if (loc.pathname === '/') return <StoreHome fallback={<Login />} />;

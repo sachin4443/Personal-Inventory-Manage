@@ -12,6 +12,7 @@ const files = require('../services/files');
 const { nextNumber } = require('../services/business');
 const numis = require('../lib/numis');
 const itemids = require('../services/itemids');
+const labels = require('../services/labels');
 
 const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS category, i.subcategory_id,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct,
@@ -220,8 +221,30 @@ async function getItem(bizId, id) {
   return it;
 }
 
-module.exports = function itemRoutes() {
+module.exports = function itemRoutes(cfg = {}) {
   const r = express.Router();
+
+  /** QR labels as a PDF: { ids: [...], layout: 'a4-65' | 'roll-50', skip: labels already used on the sheet, copies }. */
+  r.post('/labels', requireBiz('staff'), h(async (req, res) => {
+    const b = req.body || {};
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map((x) => v.id(x, 'item')))];
+    if (!ids.length) throw bad('Choose the products to print labels for.');
+    if (ids.length > 2000) throw bad('At most 2,000 products at a time.');
+    const layout = v.oneOf(b.layout || 'a4-65', Object.keys(labels.LAYOUTS), { field: 'Label size' });
+    const skip = v.num(b.skip ?? 0, { field: 'Labels already used', min: 0, max: 64, int: true });
+    const copies = v.num(b.copies ?? 1, { field: 'Copies', min: 1, max: 20, int: true });
+    const rows = await db.many('SELECT id, code, name, qr_token FROM items WHERE business_id = $1 AND id = ANY($2::bigint[])', [req.biz.id, ids]);
+    if (rows.length !== ids.length) throw bad('Some of these products no longer exist. Reload the list and try again.');
+    const order = new Map(ids.map((id, k) => [id, k]));
+    rows.sort((x, y) => order.get(Number(x.id)) - order.get(Number(y.id)));
+    const url = String(cfg.publicUrl || '').replace(/\/+$/, '');
+    const buf = await labels.labelsPdf(rows, { layout, skip, copies, url, title: `Labels – ${req.biz.name}` });
+    await activity.log(req, 'item.labels', `${rows.length} products`, `${layout} × ${copies}`);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="labels-${rows.length}.pdf"`);
+    res.end(buf);
+  }));
+  r.get('/labels/layouts', requireBiz('staff'), h(() => Object.entries(labels.LAYOUTS).map(([id, l]) => ({ id, label: l.label, perPage: l.cols * l.rows }))));
 
   // AI read of a product + review queue (Phase 1 step 5). Reading: staff and up. Deciding: catalog editor, manager, owner.
   r.get('/ai-review', requireBiz('manager'), h((req) => require('../services/airead').queue(req.biz.id)));
