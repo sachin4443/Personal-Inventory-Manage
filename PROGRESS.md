@@ -78,9 +78,18 @@ Read this first in a new session. Keep it short and current.
   (desktop and an emulated Pixel 7, with a 1.5 s delay, 1 and 5 fast taps): scroll unchanged, one download. Firefox and
   Safari engines are not installed here, and **the jump you saw has not been reproduced** – still needs your phone model,
   browser and a screen recording. Tests: `test/apk.test.js`, `test/e2e/download.js`.
+- Phase 1 step 11 – backups: every backup now also holds a manifest (row counts, SHA-256 of data.json and of every
+  photo) and includes the Phase 1 tables (item ID history, product history, reference library, grading guide, AI reads
+  and suggestions). Restore test (Backup & data → Restore test, and monthly by itself after 3 AM): loads the backup into
+  a separate temporary schema, compares counts with the manifest, checks links (bill lines, categories, photos) and
+  every file's checksum, then drops the schema; live data is not touched. A failed monthly test notifies owners.
+  Optional off-site copy folder (Admin → Features), refused inside the app's data folder. Older backups (no manifest)
+  are tested on presence only. Tests: `test/backup-test.test.js` (good backup passes; damaged photo, missing photo,
+  edited data.json, truncated data.json and wrong counts all fail), `test/e2e/restoretest.js`. **Not tried on the
+  Windows server** or with a real second disk / cloud-drive folder.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 11, backup restore test).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 10, Android camera screen and offline drafts).
 
 ## Decisions
 | Date | Decision |

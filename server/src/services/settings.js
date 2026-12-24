@@ -36,7 +36,7 @@ const DEFAULTS = {
   festival: { on: false, title: '', text: '', button: 'Shop now', link: '', code: '', startsAt: '', endsAt: '', imageVersion: 0, version: 0 },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true, stepUpMinutes: 10 },
-  features: { reminderEmails: true, dailyBackup: true, backupKeep: 14 },
+  features: { reminderEmails: true, dailyBackup: true, backupKeep: 14, monthlyRestoreTest: true, backupCopyDir: '' },
   // AI budget: ₹ per month (0 = no limit); rates = ₹ per 1 million tokens per service, entered by the owner from the price pages
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
   site: { homeShop: '', storefront: true, homeSkin: 'glass' },

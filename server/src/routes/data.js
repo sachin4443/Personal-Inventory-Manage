@@ -110,7 +110,15 @@ module.exports = function dataRoutes() {
   }));
 
   /* ---------------- backups ---------------- */
-  r.get('/backups', requireBiz('owner'), h((req) => db.many('SELECT id, kind, name, size, created_at FROM backups WHERE business_id = $1 ORDER BY id DESC LIMIT 100', [req.biz.id])));
+  r.get('/backups', requireBiz('owner'), h((req) => db.many('SELECT id, kind, name, size, created_at, copied_to <> \'\' AS copied, copy_error FROM backups WHERE business_id = $1 ORDER BY id DESC LIMIT 100', [req.biz.id])));
+  // restore tests: load a backup into a separate test area and check it, without touching the live data
+  r.get('/backups/tests', requireBiz('owner'), h((req) => db.many('SELECT id, backup_id, backup_name, ok, trigger, summary, details, ms, created_at FROM backup_tests WHERE business_id = $1 ORDER BY id DESC LIMIT 20', [req.biz.id])));
+  r.post('/backups/test', requireBiz('owner'), h(async (req) => {
+    const id = req.body && req.body.backupId ? v.id(req.body.backupId) : null;
+    const out = await backup.restoreTest(req.biz.id, { backupId: id, userId: req.user.id });
+    await activity.log(req, 'backup.test', out.backup || '', out.summary);
+    return out;
+  }));
   r.post('/backups', requireBiz('owner'), h(async (req) => {
     const b = await backup.create(req.biz.id, 'manual', req.user.id);
     await activity.log(req, 'backup.create', b.name, '');

@@ -50,6 +50,27 @@ async function runDailyBackups() {
   }
 }
 
+/** Monthly restore test of each business's latest backup (after the nightly backup); owners are told if it fails. */
+let lastTestDay = '';
+async function runRestoreTests() {
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10);
+  if (lastTestDay === day || now.getHours() < 3) return;
+  lastTestDay = day;
+  if ((await settings.get('features')).monthlyRestoreTest === false) return;
+  const list = await db.many(`SELECT b.id FROM businesses b WHERE EXISTS (SELECT 1 FROM backups k WHERE k.business_id = b.id)
+    AND NOT EXISTS (SELECT 1 FROM backup_tests t WHERE t.business_id = b.id AND t.created_at > now() - interval '30 days')`);
+  for (const b of list) {
+    try {
+      const r = await backup.restoreTest(b.id, { trigger: 'monthly' });
+      if (!r.ok) {
+        await db.q(`INSERT INTO notifications(user_id, business_id, title, body, link) SELECT m.user_id, $1::bigint, 'Backup restore test failed', $2, '/settings/data'
+          FROM memberships m WHERE m.business_id = $1::bigint AND m.role = 'owner'`, [b.id, r.summary]);
+      }
+    } catch (e) { console.error('[scheduler] restore test failed for business', b.id, e.message); }
+  }
+}
+
 async function runCleanup() {
   if (Date.now() - lastCleanup < 3600e3) return;
   lastCleanup = Date.now();
@@ -67,6 +88,7 @@ async function tick() {
     await runReminders();
     await agent.runDue();
     await runDailyBackups();
+    await runRestoreTests();
     await runCleanup();
   } catch (e) {
     console.error('[scheduler]', e.message);

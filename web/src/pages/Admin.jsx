@@ -276,6 +276,8 @@ export default function AdminPage() {
           <Switch checked={feat.reminderEmails} onChange={(x) => setFeat({ ...feat, reminderEmails: x })} label="Send reminder emails" />
           <Switch checked={feat.dailyBackup} onChange={(x) => setFeat({ ...feat, dailyBackup: x })} label="Automatic nightly backup (2:30 AM)" />
           <Input label="Automatic backups to keep (per business)" type="number" min="3" max="90" value={feat.backupKeep} onChange={(e) => setFeat({ ...feat, backupKeep: e.target.value })} />
+          <Switch checked={feat.monthlyRestoreTest !== false} onChange={(x) => setFeat({ ...feat, monthlyRestoreTest: x })} label="Test the latest backup once a month (owners are told if it fails)" />
+          <Input label="Off-site copy folder (optional)" value={feat.backupCopyDir || ''} onChange={(e) => setFeat({ ...feat, backupCopyDir: e.target.value })} placeholder="D:\\369numis-backups" hint="A second copy of every backup goes here – best on another disk, or a folder your cloud drive (Google Drive, OneDrive) syncs. Leave empty for none." />
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/features', feat), 'Saved')) after(); }}>Save</Btn>
         </Section>
 

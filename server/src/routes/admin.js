@@ -31,6 +31,17 @@ function dirSize(p) {
   return total;
 }
 
+/** The off-site copy folder: empty, or a full path on the server that is not inside the app's own folders. */
+function backupCopyDir(x) {
+  const p = String(x || '').trim();
+  if (!p) return '';
+  if (!path.isAbsolute(p) || p.length > 300) throw bad('Off-site copy folder: give a full path, for example D:\\369numis-backups');
+  const r = path.resolve(p);
+  const own = path.resolve(require('../services/files').abs('.'));
+  if (r === own || r.startsWith(own + path.sep)) throw bad('Off-site copy folder must be outside the app\'s data folder – ideally on another disk or a cloud-drive folder.');
+  try { fs.mkdirSync(r, { recursive: true }); fs.accessSync(r, fs.constants.W_OK); } catch (e) { throw bad('The server cannot write to that folder: ' + e.message); }
+  return r;
+}
 module.exports = function adminRoutes(cfg) {
   const r = express.Router();
   r.use(requireAdmin);
@@ -326,7 +337,9 @@ module.exports = function adminRoutes(cfg) {
     return settings.set('features', {
       reminderEmails: v.bool(b.reminderEmails, true),
       dailyBackup: v.bool(b.dailyBackup, true),
-      backupKeep: v.num(b.backupKeep, { field: 'Backups to keep', min: 3, max: 90, def: 14, int: true })
+      backupKeep: v.num(b.backupKeep, { field: 'Backups to keep', min: 3, max: 90, def: 14, int: true }),
+      monthlyRestoreTest: v.bool(b.monthlyRestoreTest, true),
+      backupCopyDir: backupCopyDir(b.backupCopyDir)
     });
   }));
 

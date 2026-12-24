@@ -2,7 +2,7 @@ import { ROLES, INVITE_ROLES } from '../lib/roles';
 import { ShopLogoPicker } from './Market';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { KeyRound, Fingerprint, Smartphone, Monitor, Trash2, LogOut, Mail, UserPlus, Users, Database, Download, Upload, RotateCcw, AlertTriangle, Plus, Sun, Moon, Laptop, FileSpreadsheet, Building2 } from 'lucide-react';
+import { KeyRound, Fingerprint, Smartphone, Monitor, Trash2, LogOut, Mail, UserPlus, Users, Database, Download, Upload, RotateCcw, AlertTriangle, Plus, Sun, Moon, Laptop, FileSpreadsheet, Building2, ShieldCheck } from 'lucide-react';
 import { startRegistration } from '@simplewebauthn/browser';
 import { get, post, put, del, api, getBlob } from '../api';
 import { useApp, isDarkOnly } from '../store';
@@ -397,7 +397,7 @@ export function DataPage() {
             {backups.data.map((b) => (
               <div key={b.id} className="row">
                 <div className="icon-circle c-orange"><Database size={18} /></div>
-                <div className="grow"><div className="title">{dateTime(b.created_at)}</div><div className="sub">{b.kind} · {fmtSize(b.size)}</div></div>
+                <div className="grow"><div className="title">{dateTime(b.created_at)}</div><div className="sub">{b.kind} · {fmtSize(b.size)}{b.copied ? ' · copied off-site' : ''}{b.copy_error ? ' · off-site copy failed' : ''}</div></div>
                 <button className="icon-btn" aria-label="Download" onClick={async () => { try { const f = await getBlob(`/data/backups/${b.id}/download`); await saveFile(f.blob, f.name); } catch (e) { toast(e, 'err'); } }}><Download size={18} /></button>
                 <button className="icon-btn" aria-label="Restore" onClick={() => setRestore({ b, text: '' })}><RotateCcw size={18} /></button>
                 <button className="icon-btn t-red" aria-label="Delete" onClick={async () => { await del('/data/backups/' + b.id).catch((e) => toast(e, 'err')); backups.reload(); }}><Trash2 size={18} /></button>
@@ -405,6 +405,8 @@ export function DataPage() {
             ))}
           </div>
         ) : <div className="card pad small t-muted">No backups yet.</div>}
+
+        <RestoreTests backups={backups.data} />
 
         <div className="section-title"><h2>Import & export</h2></div>
         <div className="list">
@@ -469,5 +471,39 @@ function ClearWizard({ onClose, onDone }) {
         </>
       )}
     </Sheet>
+  );
+}
+
+/* Restore test: the server loads a backup into a separate test area, checks row counts, links and every file's
+   checksum, then throws the test area away. The live data is never touched. Also runs by itself once a month. */
+function RestoreTests({ backups }) {
+  const tests = useLoad(() => get('/data/backups/tests'), []);
+  const [busy, run] = useAction();
+  const last = tests.data && tests.data[0];
+  return (
+    <>
+      <div className="section-title"><h2>Restore test</h2>
+        <Btn className="small" busy={busy} disabled={!backups || !backups.length} onClick={async () => { if (await run(() => post('/data/backups/test', {}), null)) tests.reload(); }}><ShieldCheck size={16} />Test latest backup</Btn>
+      </div>
+      <p className="small t-muted" style={{ marginTop: 0 }}>Checks that the latest backup can really be restored: it is loaded into a separate test area (your live data is not touched), and the number of rows and every photo's checksum are compared. This also runs by itself once a month.</p>
+      <ErrorBox error={tests.error} onRetry={tests.reload} />
+      {!tests.data ? <Spinner /> : !tests.data.length ? <div className="card pad small t-muted">Not tested yet.</div> : (
+        <div className="list">
+          {tests.data.slice(0, 5).map((t) => (
+            <div key={t.id} className="row">
+              <div className={'icon-circle ' + (t.ok ? 'c-green' : 'c-red')}>{t.ok ? <ShieldCheck size={18} /> : <AlertTriangle size={18} />}</div>
+              <div className="grow">
+                <div className="title">{t.ok ? 'Passed' : 'Failed'} · {dateTime(t.created_at)}{t.trigger === 'monthly' ? ' · monthly' : ''}</div>
+                <div className="sub">{t.backup_name ? `Backup ${t.backup_name}. ` : ''}{t.summary.replace(/^(Passed|Failed): /, '')}</div>
+                {!t.ok && t.details && t.details.problems && t.details.problems.length > 1 && (
+                  <details className="small"><summary>All problems ({t.details.problems.length})</summary><ul>{t.details.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></details>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {last && !last.ok && <p className="small t-red">The last restore test failed. Make a new backup now (Backup now), then test again. If it fails again, download a backup and contact support.</p>}
+    </>
   );
 }
