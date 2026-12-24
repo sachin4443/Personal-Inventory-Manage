@@ -2111,3 +2111,17 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 /* a product held for a shop order: the note opens the order */
 .hold-box { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; border: 0; cursor: pointer; font: inherit; font-size: 13.5px; }
 .hold-box svg { flex: none; margin-top: 2px; }
+
+/* stock-take (Phase 2 step 5) */
+.st-totals > .card { margin: 0; }
+.st-totals .big { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.st-scan .btn.block { margin-top: 8px; }
+.st-last { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-weight: 600; font-size: 14px; }
+.st-last.ok { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+.st-last.warn { background: color-mix(in srgb, var(--orange, #b7791f) 16%, transparent); color: color-mix(in srgb, var(--orange, #b7791f) 80%, var(--text)); }
+.st-last.err { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.st-last svg { flex: none; margin-top: 1px; }
+.st-line .btn { flex: none; }
+.radio-row { gap: 10px; cursor: pointer; }
+.radio-row input { width: 18px; height: 18px; accent-color: var(--brand, var(--green)); }
+details.card > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }

@@ -45,7 +45,7 @@ const FIELD_LABEL = { name: 'Name', code: 'ID', legacy_code: 'Old ID', sale_pric
   description: 'Description', notes: 'Private notes', in_shop: 'In the shop', active: 'Active', year_series: 'Year / series', serial_no: 'Serial no.', fancy_type: 'Fancy number',
   image_ref: 'Image file', min_stock: 'Low-stock alert', item_type: 'Type', inset_letter: 'Inset letter', signatory_title: 'Signatory title', mint_mark: 'Mint mark',
   weight_g: 'Weight (g)', diameter_mm: 'Diameter (mm)', expert_flag: 'Expert check', expert_note: 'Expert note' };
-const SOURCE = { staff: 'Edited', import: 'Excel import', ai: 'AI suggestion (approved)', ai_edited: 'AI suggestion (edited, then approved)', system: 'Automatic', baseline: 'Starting point' };
+const SOURCE = { staff: 'Edited', import: 'Excel import', stocktake: 'Stock-take', places: 'Places from typed locations', ai: 'AI suggestion (approved)', ai_edited: 'AI suggestion (edited, then approved)', system: 'Automatic', baseline: 'Starting point' };
 const nice = (k, x) => (k === 'highlights' && Array.isArray(x) ? x.map((h) => HIGHLIGHT_LABEL[h] || h) : k === 'status' ? STATUS_LABEL[x] || x : k === 'expert_flag' ? EXPERT_LABEL[x] || x : x);
 const show = (x) => (x === null || x === undefined || x === '' ? '—' : Array.isArray(x) ? (x.join(', ') || '—') : typeof x === 'boolean' ? (x ? 'Yes' : 'No') : String(x));
 const label = (k) => FIELD_LABEL[k] || (k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' '));

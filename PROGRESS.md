@@ -148,12 +148,24 @@ Read this first in a new session. Keep it short and current.
   available" (nothing else said). Tests: `test/labels.test.js`, `test/e2e/labels.js`; QR codes decoded with OpenCV
   from a 300 dpi render (not on paper yet). Not tried: a real label sheet or printer (sheet margins differ between
   brands – check one test print).
+- Phase 2 step 5 – stock-take (web): migration 038 (`stocktakes`, `stocktake_expected` snapshot, `stocktake_scans`
+  with who/when and the phone's `client_key`, `stocktake_lines` with resolution). `server/src/services/stocktake.js`,
+  routes `/api/items/stocktakes` (start, scan, finish, cancel, resolve line). A scan is a label address, a bare token
+  or a typed product ID (old IDs too). Results: found, scanned again (counted once), not expected here (recorded in
+  another place), sold but here, unknown label; quantity items ask for a count. One open stock-take per place.
+  Finish makes the report: missing, wrong count, not expected, sold but here, unknown. Only owner or manager decides a
+  line: mark missing (stock adjustment), correct the count, move here (place change, history source "stocktake"),
+  put back in stock, or a note. Each change names "Stock-take #N (place)". Closed when every line is decided.
+  Backups include all four tables; "Clear data → Products" clears stock-takes. Web: Items → ⋯ → Stock-take, pages
+  `/items/stocktake` and `/items/stocktake/:id`; the scan box stays focused for USB/Bluetooth scanners.
+  Tests: `test/stocktake.test.js` (the plan's 50/48+1 check), `test/e2e/stocktake.js`. Not tried: a real USB or
+  Bluetooth scanner, real stock.
 
 ## Next
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 5, stock-take (web). The 8 questions in the plan are still
+2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 6, Android scan screen (APK 3.4.0). The 8 questions in the plan are still
    open (defaults used meanwhile).
 
 ## Decisions

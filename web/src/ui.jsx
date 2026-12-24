@@ -173,13 +173,13 @@ export function Field({ label, hint, children, error, htmlFor }) {
   );
 }
 
-export function Input({ label, hint, icon: Icon, suffix, className = '', id, as, error, ...rest }) {
+export function Input({ label, hint, icon: Icon, suffix, className = '', id, as, error, inputRef, ...rest }) {
   const auto = useId();
   const fid = id || auto;
   const aria = { 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hint ? `${fid}-msg` : undefined };
   const el = as === 'textarea'
     ? <textarea id={fid} className={'input ' + className} {...aria} {...rest} />
-    : <input id={fid} className={'input ' + className} {...aria} {...rest} />;
+    : <input id={fid} ref={inputRef} className={'input ' + className} {...aria} {...rest} />;
   return (
     <Field label={label} hint={hint} htmlFor={fid} error={error}>
       {Icon || suffix ? <div className="input-wrap">{Icon && <Icon size={18} />}{el}{suffix && <span className="suffix">{suffix}</span>}</div> : el}

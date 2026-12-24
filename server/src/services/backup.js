@@ -10,7 +10,11 @@ const settings = require('./settings');
 // Insert order (parents first). txn_lines are selected through txns.
 // Since Phase 1 also: item ID history, product history, reference library, grading guide, AI reads and suggestions.
 const TABLES = ['categories', 'parties', 'places', 'items', 'place_runs', 'retired_codes', 'reid_runs', 'item_versions', 'txns', 'txn_lines', 'payments', 'expenses', 'stock_adjustments',
-  'files', 'reminders', 'public_links', 'orders', 'order_holds', 'ref_entries', 'grade_guide', 'ai_runs', 'ai_proposals', 'counters'];
+  'files', 'reminders', 'public_links', 'orders', 'order_holds', 'ref_entries', 'grade_guide', 'ai_runs', 'ai_proposals',
+  'stocktakes', 'stocktake_expected', 'stocktake_scans', 'stocktake_lines', 'counters'];
+// tables without business_id: selected and emptied through their parent
+const CHILD = { txn_lines: ['txn_id', 'txns'], stocktake_expected: ['stocktake_id', 'stocktakes'], stocktake_scans: ['stocktake_id', 'stocktakes'], stocktake_lines: ['stocktake_id', 'stocktakes'] };
+const NO_ID = new Set(['counters', 'retired_codes', 'stocktake_expected']);
 // tables that triggers on items also write to: emptied again just before their rows go back
 const TRIGGER_FED = new Set(['retired_codes', 'item_versions']);
 const sha256File = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -18,7 +22,7 @@ const sha256File = (p) => crypto.createHash('sha256').update(fs.readFileSync(p))
 async function snapshot(c, bizId) {
   const data = {};
   for (const t of TABLES) {
-    if (t === 'txn_lines') data[t] = await c.many('SELECT l.* FROM txn_lines l JOIN txns t ON t.id = l.txn_id WHERE t.business_id = $1 ORDER BY l.id', [bizId]);
+    if (CHILD[t]) data[t] = await c.many(`SELECT l.* FROM ${t} l JOIN ${CHILD[t][1]} t ON t.id = l.${CHILD[t][0]} WHERE t.business_id = $1`, [bizId]);
     // a place goes back after the place it is inside
     else if (t === 'places') data[t] = await c.many(`SELECT * FROM places WHERE business_id = $1 ORDER BY length(place_path(id)) - length(replace(place_path(id), ' › ', '')), id`, [bizId]);
     else data[t] = await c.many(`SELECT * FROM ${t} WHERE business_id = $1`, [bizId]);
@@ -78,7 +82,7 @@ async function restore(bizId, backupId) {
   const oldFiles = await db.tx(async (c) => {
     const before = await c.many('SELECT path, thumb_path FROM files WHERE business_id = $1', [bizId]);
     for (const t of [...TABLES].reverse()) {
-      if (t === 'txn_lines') await c.q('DELETE FROM txn_lines WHERE txn_id IN (SELECT id FROM txns WHERE business_id = $1)', [bizId]);
+      if (CHILD[t]) await c.q(`DELETE FROM ${t} WHERE ${CHILD[t][0]} IN (SELECT id FROM ${CHILD[t][1]} WHERE business_id = $1)`, [bizId]);
       else await c.q(`DELETE FROM ${t} WHERE business_id = $1`, [bizId]);
     }
     for (const t of TABLES) {
@@ -91,7 +95,7 @@ async function restore(bizId, backupId) {
           .map((x) => x.column_name).filter((col) => Object.prototype.hasOwnProperty.call(rows[0], col)).map((col) => `"${col}"`).join(', ');
         await c.q(`INSERT INTO ${t} (${cols}) SELECT ${cols} FROM jsonb_populate_recordset(NULL::${t}, $1::jsonb)`, [JSON.stringify(rows.slice(i, i + 500))]);
       }
-      if (t !== 'counters' && t !== 'retired_codes') await c.q(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST((SELECT COALESCE(max(id), 1) FROM ${t}), 1))`);
+      if (!NO_ID.has(t)) await c.q(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST((SELECT COALESCE(max(id), 1) FROM ${t}), 1))`);
     }
     return before;
   });

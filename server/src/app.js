@@ -90,6 +90,7 @@ function createApp(cfg) {
   api.use('/items/ref', require('./routes/reference')());
   api.use('/items/places', require('./routes/places')());
   api.use('/q', require('./routes/qr')());
+  api.use('/items/stocktakes', require('./routes/stocktakes')());
   api.use('/items', require('./routes/items')(cfg));
   api.use('/categories', require('./routes/categories')());
   api.use('/parties', require('./routes/parties')());
