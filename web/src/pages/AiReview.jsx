@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, X, Pencil, Sparkles, ShieldAlert, RefreshCw, CheckCheck, Inbox } from 'lucide-react';
+import { Check, X, Pencil, Sparkles, ShieldAlert, RefreshCw, CheckCheck, Inbox, Play, Pause, Square, ScanLine } from 'lucide-react';
 import { get, post, put, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar } from '../components';
 import { Spinner, ErrorBox, Empty, useLoad, useToast, Btn, useAction } from '../ui';
-import { dateTime } from '../format';
+import { dateTime, money } from '../format';
+import { useCategories } from '../catalog';
 import { HIGHLIGHT_LABEL } from '../lib/catalogFields';
 
 const LABEL = { name: 'Name', item_type: 'Type', country: 'Country', region: 'Region', issuer: 'Issuer', denomination: 'Denomination', year_series: 'Year / series',
@@ -26,6 +27,7 @@ export function AiReviewQueue() {
     <Layout>
       <TopBar title="AI suggestions to review" back="/items" />
       <div className="page narrow">
+        <ScanPanel onChange={q.reload} />
         <ErrorBox error={q.error} onRetry={q.reload} />
         {!q.data ? <Spinner /> : !q.data.length ? <Empty icon={Inbox} title="Nothing to review" text="Open a product and press “AI read” to get suggestions." /> : (
           <div className="list">
@@ -128,5 +130,71 @@ export function AiReviewItem() {
         )}
       </div>
     </Layout>
+  );
+}
+
+const SCAN_STATUS = { running: 'Reading…', paused: 'Paused', cancelled: 'Cancelled', done: 'Finished', budget_stop: 'Stopped: AI budget used up', stopped: 'Stopped' };
+
+/** "Scan all stock": the AI reads every product with a photo in the background, one by one. */
+function ScanPanel({ onChange }) {
+  const { me, can } = useApp();
+  const toast = useToast();
+  const cats = useCategories();
+  const list = useLoad(() => get('/items/ai-scan'), []);
+  const [scope, setScope] = useState({ categoryId: '', notReadDays: '' });
+  const [est, setEst] = useState(null);
+  const [busy, act] = useAction();
+  const cur = list.data && list.data.find((b) => ['running', 'paused', 'budget_stop', 'stopped'].includes(b.status));
+  const running = cur && cur.status === 'running';
+  useEffect(() => { if (list.data) onChange && onChange(); }, [cur && cur.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // progress refresh while it runs
+    if (!running) return undefined;
+    const t = setInterval(() => { list.reload(); onChange && onChange(); }, 5000);
+    return () => clearInterval(t);
+  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!can('manager') || !me?.user?.ai) return null;
+  const sc = () => ({ categoryId: scope.categoryId || undefined, notReadDays: scope.notReadDays || undefined });
+  const estimate = async () => { const r = await act(() => post('/items/ai-scan/estimate', { scope: sc() })); if (r) setEst(r); };
+  const start = async () => { const r = await act(() => post('/items/ai-scan', { scope: sc() })); if (r) { toast(`Scan started: ${r.total} products.`, 'ok'); setEst(null); list.reload(); } };
+  const control = async (a) => { const r = await act(() => post(`/items/ai-scan/${cur.id}/${a}`, {})); if (r) { list.reload(); onChange && onChange(); } };
+  const last = list.data && list.data[0];
+  return (
+    <div className="card pad mb scan-panel">
+      <div className="scan-head"><ScanLine size={18} /><b>Scan all stock</b></div>
+      {cur ? (
+        <>
+          <div className="scan-status" aria-live="polite"><b>{SCAN_STATUS[cur.status]}</b> {cur.done + cur.failed + cur.skipped} of {cur.total}{cur.failed ? ` · ${cur.failed} failed` : ''}{cur.skipped ? ` · ${cur.skipped} skipped` : ''}</div>
+          <progress className="scan-bar" max={cur.total} value={cur.done + cur.failed + cur.skipped} aria-label="Products read" />
+          {cur.last_error && <p className="small t-red">{cur.last_error}</p>}
+          <p className="small t-muted">It keeps going in the background, also if you close this page or the server restarts. Suggestions appear below as products are read.</p>
+          <div className="aiv-btns">
+            {running ? <Btn className="secondary" busy={busy} onClick={() => control('pause')}><Pause size={16} />Pause</Btn> : <Btn busy={busy} onClick={() => control('resume')}><Play size={16} />Resume</Btn>}
+            <button type="button" className="btn secondary" disabled={busy} onClick={() => control('cancel')}><Square size={16} />Cancel</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="small t-muted">The AI reads every product that has a photo and no suggestions waiting. Nothing changes until you accept.</p>
+          <div className="scan-scope">
+            <label className="field"><span>Category</span>
+              <select className="input" value={scope.categoryId} onChange={(e) => { setScope({ ...scope, categoryId: e.target.value }); setEst(null); }}>
+                <option value="">All products</option>
+                {(cats.tops || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></label>
+            <label className="field"><span>Skip products read in the last … days</span>
+              <input className="input" inputMode="numeric" value={scope.notReadDays} placeholder="Read all" onChange={(e) => { setScope({ ...scope, notReadDays: e.target.value.replace(/\D/g, '') }); setEst(null); }} /></label>
+          </div>
+          {est ? (
+            <div className="scan-est">
+              <p><b>{est.items}</b> products to read, about <b>{est.minutes} min</b>.{est.costInr !== null ? <> Estimated cost <b>{money(est.costInr)}</b>.</> : ' Cost: enter AI prices in Admin → AI usage to see an estimate.'}
+                {est.budgetLeftInr !== null && <> Budget left this month: {money(est.budgetLeftInr)}.</>}</p>
+              {(est.noPhoto > 0 || est.waitingReview > 0) && <p className="small t-muted">{est.noPhoto ? `${est.noPhoto} without a photo` : ''}{est.noPhoto && est.waitingReview ? ' and ' : ''}{est.waitingReview ? `${est.waitingReview} with suggestions still to review` : ''} are left out.</p>}
+              <Btn busy={busy} disabled={!est.items} onClick={start}><Play size={16} />Start scan</Btn>
+            </div>
+          ) : <Btn className="secondary" busy={busy} onClick={estimate}>Check how many</Btn>}
+          {last && <p className="small t-muted mt">Last scan: {SCAN_STATUS[last.status]} {dateTime(last.finished_at || last.updated_at)} · {last.done} read{last.failed ? `, ${last.failed} failed` : ''}</p>}
+        </>
+      )}
+    </div>
   );
 }

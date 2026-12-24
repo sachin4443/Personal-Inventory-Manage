@@ -217,6 +217,19 @@ module.exports = function itemRoutes() {
       throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient });
     }
   }));
+  // Whole-stock scan (Phase 1 step 6)
+  r.get('/ai-scan', requireBiz('manager'), h((req) => require('../services/aibatch').list(req.biz.id)));
+  r.post('/ai-scan/estimate', requireBiz('manager'), h((req) => require('../services/aibatch').estimate(req.biz.id, req.body.scope || {})));
+  r.post('/ai-scan', require('../middleware').requireAi, requireBiz('manager'), h(async (req) => {
+    const out = await require('../services/aibatch').create(req.biz.id, req.user.id, req.body.scope || {});
+    await activity.log(req, 'item.ai_scan', `scan ${out.id}`, `${out.total} products`);
+    return out;
+  }));
+  r.post('/ai-scan/:bid/:action', requireBiz('manager'), h(async (req) => {
+    const out = await require('../services/aibatch').control(req.biz.id, v.id(req.params.bid), req.params.action);
+    await activity.log(req, 'item.ai_scan_' + req.params.action, `scan ${req.params.bid}`, '');
+    return out;
+  }));
   r.get('/:id/ai-review', requireBiz('viewer'), h((req) => require('../services/airead').review(req.biz.id, v.id(req.params.id))));
   r.post('/:id/ai-accept-high', requireBiz('manager'), h(async (req) => {
     const out = await require('../services/airead').acceptHigh(req.biz.id, v.id(req.params.id), req.user.id);

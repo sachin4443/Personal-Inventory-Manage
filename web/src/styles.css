@@ -2060,3 +2060,11 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 .aiv-edit .input { flex: 1 1 160px; }
 .aiv-raw { white-space: pre-wrap; font-size: 12px; max-height: 320px; overflow: auto; }
 .row .thumb { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; }
+
+.scan-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.scan-bar { display: block; width: 100%; height: 10px; border: 0; border-radius: 999px; background: var(--border); overflow: hidden; margin: 8px 0; appearance: none; -webkit-appearance: none; }
+.scan-bar::-webkit-progress-bar { background: var(--border); border-radius: 999px; }
+.scan-bar::-webkit-progress-value { background: var(--primary, #1d6a4c); border-radius: 999px; }
+.scan-bar::-moz-progress-bar { background: var(--primary, #1d6a4c); border-radius: 999px; }
+.scan-scope { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 10px; }
+.scan-est p { margin: 6px 0; }

@@ -128,6 +128,6 @@ async function report() {
   };
 }
 
-module.exports = { PROMPTS, FEATURES, run, feature, current, checkBudget, record, tokensFrom, costOf, report, budgetError };
+module.exports = { budget, PROMPTS, FEATURES, run, feature, current, checkBudget, record, tokensFrom, costOf, report, budgetError };
 /** Who is asking, from a request (for the usage log). */
 module.exports.who = (req) => ({ userId: req.user && req.user.id, businessId: req.biz && req.biz.id });

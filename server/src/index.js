@@ -33,9 +33,9 @@ async function main() {
     console.log(`[${new Date().toISOString()}] 369numis ${pkg.version} listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.publicUrl})`);
   });
   fs.writeFileSync(path.join(cfg.dataDir, 'server.pid'), String(process.pid));
-  if (cfg.schedulerEnabled) { scheduler.start(cfg); require('./services/monitor').start(cfg); }
+  if (cfg.schedulerEnabled) { scheduler.start(cfg); require('./services/monitor').start(cfg); require('./services/aibatch').start(); }
   const stop = async () => {
-    scheduler.stop();
+    scheduler.stop(); require('./services/aibatch').stop();
     server.close();
     await db.close().catch(() => {});
     process.exit(0);

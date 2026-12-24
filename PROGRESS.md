@@ -46,9 +46,17 @@ Read this first in a new session. Keep it short and current.
   or "(edited, then approved)" with who approved. Queue: Items → ⋯ → Review AI suggestions. Scanner may ask for a read,
   editor/manager/owner decide. **Tested with a fake AI service only – not with real Gemini/ChatGPT/Claude on real
   photos**; accuracy is measured in step 12 with the labelled test set. Tests: `test/airead.test.js`, `test/e2e/aireview.js`.
+- Phase 1 step 6 – whole-stock scan: Items → ⋯ → Review AI suggestions → "Scan all stock". Choose a category and/or skip
+  products read in the last N days, "Check how many" (count, time, cost only when AI prices are entered, budget left),
+  Start. The server reads one product at a time in the background (`ai_batches`, `ai_batch_items`); pause, resume,
+  cancel; one scan at a time per business. After a restart a product that was cut off is read again, finished ones never.
+  Stops by itself when the month's AI budget is used up (resume is refused until there is budget). An AI error is tried
+  3 times, then the product is marked failed and the scan goes on; products without photos or with suggestions still to
+  review are left out. A notification says when it finished. "Clear data → Products" also clears AI reads and scans.
+  Tested with a fake AI service only. Tests: `test/aibatch.test.js`, `test/e2e/aiscan.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 6, whole-stock scan in the background).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 7, import that reports bad rows and duplicates).
 
 ## Decisions
 | Date | Decision |
