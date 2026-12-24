@@ -40,6 +40,7 @@ function loadSession() {
       const remember = row.remember;
       delete row.sid; delete row.pin_hash; delete row.remember; delete row.s_created_at; delete row.s_stepped_up_at;
       req.user = row;
+      const act = db.actor.get(); if (act) { act.userId = row.id; act.source = 'staff'; }
       if (Date.now() - new Date(row.last_seen_at).getTime() > (remember ? 5 * 60e3 : 60e3)) {
         db.q('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [req.session.id]).catch(() => {});
       }

@@ -1,8 +1,10 @@
+import { CatalogDetails, ItemHistory } from './ItemCatalog';
+import { catalogRows, HIGHLIGHT_LABEL, STATUS_LABEL, EXPERT_LABEL } from '../lib/catalogFields';
 import { ReIdSheet } from './ReId';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash } from 'lucide-react';
+import { Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -289,7 +291,9 @@ export function LinkSheet({ ids, onClose, onDone }) {
 
 const UNITS = ['pcs', 'note', 'coin', 'set', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'pair', 'bag'];
 const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pcs', costPrice: '', salePrice: '', discountPct: '', openingStock: '', minStock: '', location: '', description: '', notes: '',
-  region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true };
+  region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true,
+  itemType: '', status: '', issuer: '', printer: '', prefix: '', insetLetter: '', signatoryTitle: '', ruler: '', mintMark: '', metal: '', variety: '',
+  weightG: '', diameterMm: '', highlights: [], summary: '', expertFlag: '', expertNote: '' };
 
 export function ItemForm() {
   const { id } = useParams();
@@ -312,7 +316,10 @@ export function ItemForm() {
     if (existing.data) {
       const i = existing.data;
       setF({ name: i.name, code: i.code, categoryId: i.category_id || '', subcategoryId: i.subcategory_id || '', unit: i.unit, costPrice: i.cost_price, salePrice: i.sale_price, discountPct: Number(i.discount_pct) ? Number(i.discount_pct) : '', openingStock: '', minStock: i.min_stock || '', location: i.location, description: i.description, notes: i.notes,
-        region: i.region || '', country: i.country || '', denomination: i.denomination || '', yearSeries: i.year_series || '', governor: i.governor || '', serialNo: i.serial_no || '', fancyType: i.fancy_type || '', grade: i.grade || '', imageRef: i.image_ref || '', active: i.active, inShop: i.in_shop });
+        region: i.region || '', country: i.country || '', denomination: i.denomination || '', yearSeries: i.year_series || '', governor: i.governor || '', serialNo: i.serial_no || '', fancyType: i.fancy_type || '', grade: i.grade || '', imageRef: i.image_ref || '', active: i.active, inShop: i.in_shop,
+        itemType: i.item_type || '', status: i.status || '', issuer: i.issuer || '', printer: i.printer || '', prefix: i.prefix || '', insetLetter: i.inset_letter || '',
+        signatoryTitle: i.signatory_title || '', ruler: i.ruler || '', mintMark: i.mint_mark || '', metal: i.metal || '', variety: i.variety || '',
+        weightG: i.weight_g ?? '', diameterMm: i.diameter_mm ?? '', highlights: i.highlights || [], summary: i.summary || '', expertFlag: i.expert_flag || '', expertNote: i.expert_note || '' });
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
   }, [existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -401,6 +408,7 @@ export function ItemForm() {
               </div>
             </>
           )}
+          <CatalogDetails f={f} setF={setF} set={set} catName={catName} />
         </div>
 
         <div className="card pad mt">
@@ -504,6 +512,7 @@ export function ItemDetail() {
   const [adjust, setAdjust] = useState(null);
   const [link, setLink] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [hist, setHist] = useState(false);
   const i = it.data;
   // one confirmation, one request (the server keeps old bills readable)
   async function remove() {
@@ -532,11 +541,17 @@ export function ItemDetail() {
       await share({ text: shareText, blob, name: `${i.code || 'item'}.jpg`, target: 'whatsapp' });
     } catch (e) { toast(e, 'err'); } finally { setSharing(false); }
   }
-  const details = i ? [['Category', i.category], ['Sub category', i.subcategory], ['Region', i.region], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
-    ['Serial no.', i.serial_no], ['Fancy', i.fancy_type], ['Grade', i.grade], ['Image file', i.image_ref]].filter(([, x]) => x) : [];
+  const details = i ? [['Status', STATUS_LABEL[i.status_now] || ''], ['Category', i.category], ['Sub category', i.subcategory], ['Region', i.region], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
+    ['Serial no.', i.serial_no], ['Fancy', i.fancy_type], ['Grade', i.grade], ...catalogRows(i),
+    ['Highlights', (i.highlights || []).map((h) => HIGHLIGHT_LABEL[h] || h).join(', ')], ['Expert check', i.expert_flag ? `${EXPERT_LABEL[i.expert_flag]}${i.expert_note ? ' – ' + i.expert_note : ''}` : ''],
+    ['Summary', i.summary], ['Image file', i.image_ref]].filter(([, x]) => x) : [];
   return (
     <Layout>
-      <TopBar title={i ? i.name : 'Item'} back="/items" right={i && can('staff') && <TbBtn icon={Pencil} label="Edit" onClick={() => nav(`/items/${id}/edit`)} />} />
+      <TopBar title={i ? i.name : 'Item'} back="/items" right={i && <>
+        <TbBtn icon={History} label="History" onClick={() => setHist(true)} />
+        {can('staff') && <TbBtn icon={Pencil} label="Edit" onClick={() => nav(`/items/${id}/edit`)} />}
+      </>} />
+      {hist && <ItemHistory id={id} onClose={() => setHist(false)} />}
       <div className="page narrow">
         <ErrorBox error={it.error} onRetry={it.reload} />
         {!i ? <Spinner /> : (

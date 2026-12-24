@@ -53,6 +53,7 @@ function createApp(cfg) {
   app.use(require('./services/monitor').middleware);
   app.use(compression());
   app.use(express.json({ limit: '2mb' }));
+  app.use((req, res, next) => db.actor.run({}, next)); // product history: who changed it (set in loadSession)
   app.use(loadSession());
 
   /* ---------------- search engines: sitemap, robots, product feed, photos with descriptive file names ---------------- */

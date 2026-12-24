@@ -161,7 +161,7 @@ async function run(kind, req, table, { dryRun, mode }) {
         await c.q('SAVEPOINT row');
         try {
           let res;
-          if (kind === 'items') res = await importItem(c, req, g, catId, mode, table.prefixes, (m) => note(out.warnings, rowNo, m));
+          if (kind === 'items') res = await db.actor.as('import', () => importItem(c, req, g, catId, mode, table.prefixes, (m) => note(out.warnings, rowNo, m)));
           else if (kind === 'parties') res = await importParty(c, req, g, mode);
           else res = await importExpense(c, req, g);
           out[res.status]++;

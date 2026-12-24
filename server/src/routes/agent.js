@@ -366,7 +366,7 @@ module.exports = function agentRoutes() {
   r.post('/price-check/:id/apply', requireBiz('manager'), h(async (req) => {
     const price = Number(req.body.price);
     if (!(price > 0 && price < 1e10)) throw bad('Enter a price.');
-    const row = await db.one('UPDATE items SET sale_price = $3, updated_at = now() WHERE business_id = $1 AND id = $2 RETURNING id, sale_price', [req.biz.id, v.id(req.params.id), Math.round(price * 100) / 100]);
+    const row = await db.actor.as('ai', () => db.one('UPDATE items SET sale_price = $3, updated_at = now() WHERE business_id = $1 AND id = $2 RETURNING id, sale_price', [req.biz.id, v.id(req.params.id), Math.round(price * 100) / 100]));
     if (!row) throw notFound();
     await require('../services/activity').log(req, 'item.price_from_market', String(row.id), String(row.sale_price));
     return row;
@@ -409,7 +409,7 @@ module.exports = function agentRoutes() {
     if (s.status !== 'pending') throw bad('This suggestion was already ' + s.status + '.');
     const text = value == null ? s.new_value : v.str(value, { max: 4000 });
     // only if nobody changed the description in the meantime
-    const it = await db.one(`UPDATE items SET description = $4, updated_at = now() WHERE business_id = $1 AND id = $2 AND description = $3 RETURNING id`, [req.biz.id, s.item_id, s.old_value, text]);
+    const it = await db.actor.as('ai', () => db.one(`UPDATE items SET description = $4, updated_at = now() WHERE business_id = $1 AND id = $2 AND description = $3 RETURNING id`, [req.biz.id, s.item_id, s.old_value, text]));
     if (!it) {
       await db.q(`UPDATE ai_suggestions SET status = 'stale', decided_by = $2, decided_at = now() WHERE id = $1`, [s.id, req.user.id]);
       throw conflict('The description of this item was changed after the check, so nothing was changed. Run the check again for it.');

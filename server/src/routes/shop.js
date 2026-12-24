@@ -29,6 +29,7 @@ const { getTxn, applyStock, totals } = require('./txns');
 const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.stock, i.unit, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
+  i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm, i.highlights, i.summary,
   COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
 
 async function homeShopSlug() {

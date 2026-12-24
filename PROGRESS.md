@@ -28,9 +28,17 @@ Read this first in a new session. Keep it short and current.
   "Clear data → Products" starts fresh. Items → ⋯ → "Item IDs in the new format" (owner, confirm it's you): preview
   old → new, runs only if nothing changed since the preview, keeps the old ID (`legacy_code`, searchable, found by
   Excel import), can be undone. **Not run on live data** – the owner runs it. Tests: `test/itemids.test.js`, `test/e2e/reid.js`.
+- Phase 1 step 4 – catalog fields and history: type, issuer, printer, prefix, inset letter, signatory title, ruler,
+  mint mark, metal, variety, weight, diameter, highlights, summary, expert check and a by-hand status (empty =
+  automatic: listed / sold / incoming). Item form "More details" shows note fields for notes and coin fields for coins;
+  item page and shop page show only filled fields (expert check and status are never shown in the shop).
+  Every change to a product record is kept in `item_versions` by a database trigger (so no save path is missed), with
+  who and how (staff / Excel import / approved AI suggestion / automatic); stock changes are not versions (they have
+  bills and stock adjustments). Existing products got a "starting point" version; nothing in them changed. Item page →
+  History. Tests: `test/catalog-fields.test.js`, `test/e2e/catalogfields.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 4, new note/coin fields and item history).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 5, AI item read and review queue).
 
 ## Decisions
 | Date | Decision |

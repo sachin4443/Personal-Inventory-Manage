@@ -1,3 +1,4 @@
+import { catalogRows, HIGHLIGHT_LABEL } from '../lib/catalogFields';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -1017,7 +1018,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
     );
   }
   const url = location.origin + productHref(slug, i.id, i.name);
-  const specs = SPECS.map(([k, f]) => [k, i[f]]).filter(([, x]) => x);
+  const specs = [...SPECS.map(([k, f]) => [k, i[f]]), ...catalogRows(i), ['Highlights', (i.highlights || []).map((h) => HIGHLIGHT_LABEL[h] || h).join(', ')]].filter(([, x]) => x);
   const inCart = cart.has(i);
   const similar = items.filter((x) => !(x.id === i.id && x.shop === slug) && x.inStock && (x.category === i.category || !i.category)).slice(0, 8);
   async function shareIt() {
@@ -1072,6 +1073,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
             <p className="pv-delivery"><Truck size={16} aria-hidden="true" /><span>{deliveryLine(shop.delivery, shop.currency) || 'Delivery charge: confirmed by the seller on the invoice, before you pay.'}</span></p>
             {labelsFor(i).length > 0 && <div className="p-labels pv-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</div>}
             {specs.length > 0 && <dl className="pv-specs">{specs.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
+            {i.summary && <p className="pv-summary">{i.summary}</p>}
             {i.description && <p className="pv-desc">{i.description}</p>}
             <ProductTrust i={i} shop={shop} slug={slug} market={market} />
             {i.inStock && (

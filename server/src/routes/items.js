@@ -17,6 +17,9 @@ const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct,
   i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
+  i.item_type, i.status, COALESCE(i.status, CASE WHEN i.stock <= 0 THEN 'sold' WHEN i.in_shop AND i.active THEN 'listed' ELSE 'incoming' END) AS status_now,
+  i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm,
+  i.highlights, i.summary, i.expert_flag, i.expert_note,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
   (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS thumb_id`;
 
@@ -93,8 +96,41 @@ function itemInput(b, partial) {
     ['governor', 'governor', 60], ['serial_no', 'serialNo', 60], ['fancy_type', 'fancyType', 40], ['grade', 'grade', 30], ['image_ref', 'imageRef', 150]]) {
     if (!partial || b[src] !== undefined) o[k] = lists[k] ? numis.canon(lists[k], v.str(b[src], { field: k, max })) : v.str(b[src], { field: k, max });
   }
+  catalogInput(b, partial, o);
   return o;
 }
+
+/* Phase 1 step 4: banknote and coin details. On a new product only the fields given are stored (the rest keep their defaults). */
+const ITEM_TYPES = ['banknote', 'coin', 'set', 'other'];
+const STATUSES = ['incoming', 'under_review', 'reserved', 'returned'];
+const HIGHLIGHTS = ['star', 'error', 'fancy_serial', 'rare_signature', 'rare_variety', 'commemorative'];
+const EXPERT = ['doubtful', 'sent', 'cleared'];
+const CATALOG_TEXT = [['issuer', 'issuer', 120], ['printer', 'printer', 120], ['prefix', 'prefix', 20], ['inset_letter', 'insetLetter', 10],
+  ['signatory_title', 'signatoryTitle', 80], ['ruler', 'ruler', 120], ['mint_mark', 'mintMark', 40], ['metal', 'metal', 60], ['variety', 'variety', 120],
+  ['summary', 'summary', 600], ['expert_note', 'expertNote', 500]];
+const oneOf = (x, list, field) => {
+  const s = String(x == null ? '' : x).trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (s && !list.includes(s)) throw bad(`${field}: choose one of ${list.join(', ')}.`);
+  return s;
+};
+const optNum = (x, field, max) => (x === '' || x === null || x === undefined ? null : v.round3(v.num(x, { field, min: 0, max })));
+function catalogInput(b, partial, o) {
+  for (const [k, src, max] of CATALOG_TEXT) if (b[src] !== undefined) o[k] = v.str(b[src], { field: k.replace(/_/g, ' '), max });
+  if (b.itemType !== undefined) o.item_type = oneOf(b.itemType, ITEM_TYPES, 'Type');
+  if (b.status !== undefined) o.status = oneOf(b.status, STATUSES, 'Status') || null;
+  if (b.expertFlag !== undefined) o.expert_flag = oneOf(b.expertFlag, EXPERT, 'Expert check');
+  if (b.weightG !== undefined) o.weight_g = optNum(b.weightG, 'Weight (g)', 100000);
+  if (b.diameterMm !== undefined) o.diameter_mm = optNum(b.diameterMm, 'Diameter (mm)', 10000);
+  if (b.highlights !== undefined) {
+    const arr = Array.isArray(b.highlights) ? b.highlights : String(b.highlights || '').split(',');
+    o.highlights = [...new Set(arr.map((x) => oneOf(x, HIGHLIGHTS, 'Highlight')).filter(Boolean))];
+  }
+  return o;
+}
+const CATALOG_COLS = ['item_type', 'status', 'issuer', 'printer', 'prefix', 'inset_letter', 'signatory_title', 'ruler', 'mint_mark', 'metal', 'variety',
+  'weight_g', 'diameter_mm', 'highlights', 'summary', 'expert_flag', 'expert_note'];
+/** banknote / coin / set / other from the category name, when it is one of those. */
+const typeFromCategory = (name) => { const t = String(name || '').trim().toLowerCase(); return ITEM_TYPES.includes(t) ? t : ''; };
 
 /** Checks category + sub category of an item input (o) and keeps them consistent. cur = the item as it is now (for edits). */
 async function checkCategories(c, bizId, o, cur) {
@@ -136,16 +172,19 @@ async function createItem(c, bizId, userId, b, opts = {}) {
   const catName = o.category_id ? ((await c.one('SELECT name FROM categories WHERE id = $1', [o.category_id])) || {}).name : '';
   if (!o.name) o.name = numis.autoName({ ...o, category: catName });
   if (!o.name) throw bad('Item name is required.');
+  if (!o.item_type) o.item_type = typeFromCategory(catName);
   let code = v.str(b.code, { field: 'Item code', max: 40 });
   if (!code) code = await newCode(c, bizId, catName, o.region, opts.prefixes);
   if (await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [bizId, code])) throw conflict(`Item code "${code}" is already used.`);
   await itemids.assertUsable(c, bizId, code);
   const opening = v.round3(v.num(b.openingStock, { field: 'Opening stock', min: 0 }));
+  const extra = CATALOG_COLS.filter((k) => o[k] !== undefined);
   const item = await c.one(`INSERT INTO items(business_id, code, name, category_id, unit, description, cost_price, sale_price, stock, min_stock, location, notes,
-      active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id, discount_pct)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
+      active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id, discount_pct${extra.map((k) => ', ' + k).join('')})
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25${extra.map((k, n) => `,$${26 + n}`).join('')}) RETURNING id`,
   [bizId, code, o.name, o.category_id, o.unit, o.description, o.cost_price, o.sale_price, opening, o.min_stock, o.location, o.notes,
-    o.active, o.in_shop, o.region, o.country, o.denomination, o.year_series, o.governor, o.serial_no, o.fancy_type, o.grade, o.image_ref, o.subcategory_id, o.discount_pct]);
+    o.active, o.in_shop, o.region, o.country, o.denomination, o.year_series, o.governor, o.serial_no, o.fancy_type, o.grade, o.image_ref, o.subcategory_id, o.discount_pct,
+    ...extra.map((k) => o[k])]);
   if (opening) await c.q(`INSERT INTO stock_adjustments(business_id, item_id, qty, reason, date, created_by) VALUES ($1,$2,$3,'Opening stock', CURRENT_DATE, $4)`, [bizId, item.id, opening, userId]);
   return item.id;
 }
@@ -174,6 +213,23 @@ module.exports = function itemRoutes() {
     const out = await db.tx((c) => itemids.undo(c, req.biz.id, v.id(req.params.runId), req.user.id));
     await activity.log(req, 'item.re_id_undo', `run ${req.params.runId}`, `${out.restored} restored`);
     return out;
+  }));
+
+  // history of a product record: every saved version with who, when, how (staff / import / AI) and what changed
+  r.get('/:id/versions', requireBiz('viewer'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const rows = await db.many(`SELECT v.version, v.source, v.at, v.data, u.name AS by_name FROM item_versions v LEFT JOIN users u ON u.id = v.user_id
+      WHERE v.business_id = $1 AND v.item_id = $2 ORDER BY v.version`, [req.biz.id, id]);
+    if (!rows.length) throw notFound('No history for this product.');
+    const hide = new Set(['id', 'business_id', ...(require('../lib/roles').seesCost(req.role) ? [] : ['cost_price'])]);
+    const out = rows.map((r, n) => {
+      if (!n) return { version: r.version, source: r.source, at: r.at, by: r.by_name || '', changes: null };
+      const a = rows[n - 1].data; const b = r.data;
+      const changes = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !hide.has(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+        .map((k) => ({ field: k, from: a[k] === undefined ? null : a[k], to: b[k] === undefined ? null : b[k] }));
+      return { version: r.version, source: r.source, at: r.at, by: r.by_name || '', changes };
+    });
+    return out.reverse();
   }));
 
   r.get('/', requireBiz('viewer'), h(async (req) => {
@@ -278,6 +334,10 @@ module.exports = function itemRoutes() {
     const cur = await getItem(req.biz.id, id);
     const o = itemInput(req.body, true);
     await checkCategories(db, req.biz.id, o, cur);
+    if (o.category_id !== undefined && o.category_id !== cur.category_id && req.body.itemType === undefined) {
+      const cn = o.category_id ? ((await db.one('SELECT name FROM categories WHERE id = $1', [o.category_id])) || {}).name : '';
+      const t = typeFromCategory(cn); if (t) o.item_type = t;
+    }
     if (req.body.code !== undefined) {
       const code = v.str(req.body.code, { field: 'Item code', max: 40, required: true });
       if (await db.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2) AND id <> $3', [req.biz.id, code, id])) throw conflict(`Item code "${code}" is already used.`);
@@ -355,7 +415,7 @@ module.exports = function itemRoutes() {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
     if (!ids.length) throw bad('Select at least one item.');
     const set = req.body.set || {};
-    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop', 'discountPct'];
+    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop', 'discountPct', 'itemType', 'status', 'metal', 'expertFlag'];
     const given = Object.fromEntries(Object.entries(set).filter(([k]) => allowed.includes(k)));
     const o = itemInput(given, true);
     // price change by percent (e.g. +10 or -5), rounded to the rupee
