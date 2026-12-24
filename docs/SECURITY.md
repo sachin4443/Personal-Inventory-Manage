@@ -32,3 +32,14 @@ role checks (owner / manager / staff / viewer, site admin) on every route and pe
 build time, then no longer matched, so the browser refused every script and stylesheet and only the logo of the
 loading screen showed. Now the server writes the hashes from the files exactly as they are on the server (kept until
 a file changes), and `.gitattributes` tells git not to change `server/public` and the APK. `security.test.js` checks this.
+
+## Roles and "confirm it's you" (Phase 1, Dec 2026)
+
+- Business roles: owner, manager, staff, viewer, plus scanner, catalog editor, sales and accountant. The table is in
+  `web/src/lib/roles.js` (server copy `server/src/lib/roles.js`). Every API call is checked by role and API area on the
+  server; a role without an entry for an area is refused. The web app only hides what the server would refuse.
+- Roles that may not see cost prices (Scanner) get answers without cost or margin fields, and cannot change cost prices.
+- Sensitive actions answer `403 STEP_UP` unless the session signed in, or confirmed it is the user, within the last
+  10 minutes (Admin → Sign-in rules): team roles and invites, restore and clear data, deleting many products,
+  withdrawing an invoice, and the admin's AI keys, AI budget, users, email and sign-in settings. Confirmation by the
+  phone's fingerprint key, a passkey, or an email code tied to that one session.

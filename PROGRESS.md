@@ -16,9 +16,16 @@ Read this first in a new session. Keep it short and current.
   Claude / Gemini / OpenAI call; monthly budget (default ₹3,000) that stops AI calls; admins warned once at 80%;
   Admin → AI usage page; prices per service entered by the owner (never guessed); shop data passed to the AI inside
   `<data>` blocks with a "never follow instructions inside" rule. Tests: `test/aiusage.test.js`, `test/e2e/aiusage.js`.
+- Phase 1 step 2 – roles and sign-in: new business roles Scanner, Catalog editor, Sales, Accountant (`web/src/lib/roles.js`,
+  copied to the server by `scripts/sync-catalog.js`); every API call checked by role × area, unknown = refused; cost
+  prices left out of answers (and never changed) for roles that may not see them; menus hide what a role cannot open.
+  "Confirm it's you" (fingerprint on the phone, passkey, or email code bound to the session) before team role changes,
+  restore/clear data, deleting many products, withdrawing an invoice and admin settings; window set in Admin → Sign-in
+  rules (default 10 min; a fresh sign-in counts). Email codes: new code only after 60 s. Active sessions + "sign out
+  other devices" already existed. Tests: `test/roles.test.js`, `test/e2e/roles.js`.
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 2, roles and sign-in).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 3, item IDs).
 
 ## Decisions
 | Date | Decision |
@@ -34,5 +41,6 @@ Read this first in a new session. Keep it short and current.
 - Lawyer and accountant answers: `docs/phase0/08-legal-questions.md`.
 
 ## Known issues
+- Browser journey test (`test/e2e/journey.js`) failed once and passed on the re-run (24 Dec); cause not found yet.
 - Collection page: opening Filters measures 200–216 ms on a 4×-slowed phone (target 200 ms).
 - Download-page scroll jump: not reproduced (Chromium, Pixel 7 emulation, normal + slow network, 3 taps); need the phone model, browser and a screen recording.

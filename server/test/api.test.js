@@ -200,6 +200,7 @@ test('PIN sign-in: set, wrong PIN, correct PIN, lock after 5 wrong', async () =>
   const locked = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '482613' });
   assert.equal(locked.status, 429);
   await srv.db.q('UPDATE users SET pin_locked_until = NULL, pin_failed = 0');
+  await srv.db.q('UPDATE sessions SET created_at = now()'); // signed in just now again (sensitive actions below need a fresh sign-in)
 });
 
 test('fingerprint (Android device key) and passkey options', async () => {

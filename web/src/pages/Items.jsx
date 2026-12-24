@@ -1,3 +1,4 @@
+import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2 } from 'lucide-react';
@@ -29,7 +30,7 @@ const PAGE = 100;
 
 export function ItemsPage() {
   const nav = useNavigate();
-  const { can } = useApp();
+  const { can, me } = useApp();
   const toast = useToast(); const confirm = useConfirm();
   const cats = useCategories();
   const meta = useItemMeta();
@@ -140,7 +141,7 @@ export function ItemsPage() {
         <ErrorBox error={items.error} onRetry={items.reload} />
         {items.loading && !items.data ? <Spinner /> : list.length ? (
           <>
-            <div className="small t-muted mb mt">{list.length} item(s) · Stock value {money(list.reduce((s, i) => s + i.stock * i.cost_price, 0))} · Sale value {money(list.reduce((s, i) => s + i.stock * i.sale_price, 0))}
+            <div className="small t-muted mb mt">{list.length} item(s){seesCost(me?.role) ? ` · Stock value ${money(list.reduce((s, i) => s + i.stock * i.cost_price, 0))}` : ''} · Sale value {money(list.reduce((s, i) => s + i.stock * i.sale_price, 0))}
               {sp.get('photo') === '0' && can('staff') && <> · <button className="mini-btn" onClick={() => setMatch(true)}><Images size={14} />Add many photos by file name</button></>}
               {view === 'table' && can('staff') && <span className="hide-sm"> · Click a cell to change it – it saves by itself.</span>}</div>
             {view === 'table' ? (
@@ -180,11 +181,11 @@ export function ItemsPage() {
       {menu && (
         <Sheet title="Import & photos" onClose={() => setMenu(false)}>
           <div className="list">
-            <button className="row" onClick={() => { setMenu(false); setImp(true); }}><div className="icon-circle c-green"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">Import items from Excel / CSV</div><div className="sub">Your NUMISPRO template works directly (also a sub_category column)</div></div></button>
+            {can('staff', 'import-items') && <button className="row" onClick={() => { setMenu(false); setImp(true); }}><div className="icon-circle c-green"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">Import items from Excel / CSV</div><div className="sub">Your NUMISPRO template works directly (also a sub_category column)</div></div></button>}
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
-            <button className="row" onClick={exportXlsx}><div className="icon-circle c-purple"><Download size={18} /></div><div className="grow"><div className="title">Export items to Excel</div></div></button>
+            {can('viewer', 'export') && <button className="row" onClick={exportXlsx}><div className="icon-circle c-purple"><Download size={18} /></div><div className="grow"><div className="title">Export items to Excel</div></div></button>}
           </div>
         </Sheet>
       )}
@@ -358,7 +359,7 @@ export function ItemForm() {
             <button type="button" className="mini-btn mb" onClick={addTemplateCategories}><Plus size={14} />Add categories Banknote, Coin, Set, Other</button>
           )}
           <div className="row2">
-            <Input label="Purchase (cost) price" type="number" inputMode="decimal" step="0.01" min="0" value={f.costPrice} onChange={set('costPrice')} />
+            {seesCost(me?.role) && <Input label="Purchase (cost) price" type="number" inputMode="decimal" step="0.01" min="0" value={f.costPrice} onChange={set('costPrice')} />}
             <Input label="Sale price" type="number" inputMode="decimal" step="0.01" min="0" value={f.salePrice} onChange={set('salePrice')} hint={f.salePrice && f.costPrice ? `Margin ${money(margin)}` : ''} />
           </div>
           <div className="offer-field">
@@ -494,7 +495,7 @@ export function ItemDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const toast = useToast(); const confirm = useConfirm();
-  const { can, biz } = useApp();
+  const { can, biz, me } = useApp();
   const it = useLoad(() => get('/items/' + id), [id]);
   const [adjust, setAdjust] = useState(null);
   const [link, setLink] = useState(false);
@@ -545,9 +546,9 @@ export function ItemDetail() {
               <div className="grid three mt">
                 <div className={'stat ' + (i.stock <= 0 ? 'red' : i.min_stock > 0 && i.stock <= i.min_stock ? 'orange' : 'blue')} style={{ display: 'block', cursor: 'default' }}><div className="lbl">Stock</div><div className="val">{qty(i.stock)} <span className="small">{i.unit}</span></div></div>
                 <div className="stat green" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Sale price</div><div className="val">{money(i.sale_price)}</div></div>
-                <div className="stat purple" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Cost price</div><div className="val">{money(i.cost_price)}</div></div>
+                {seesCost(me?.role) && <div className="stat purple" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Cost price</div><div className="val">{money(i.cost_price)}</div></div>}
               </div>
-              <div className="small t-muted mt">Stock value {money(i.stock * i.cost_price)}{i.min_stock > 0 ? ` · Alert at ${qty(i.min_stock)}` : ''}</div>
+              <div className="small t-muted mt">{seesCost(me?.role) ? `Stock value ${money(i.stock * i.cost_price)}` : ''}{i.min_stock > 0 ? ` · Alert at ${qty(i.min_stock)}` : ''}</div>
               {can('staff') && (
                 <div className="mt">
                   <Switch label="Active" hint={i.active ? 'Shown in lists, bills and the shop' : 'Hidden everywhere (not deleted)'} checked={i.active} onChange={(x) => patch({ active: x }, x ? 'Item activated' : 'Item deactivated')} />

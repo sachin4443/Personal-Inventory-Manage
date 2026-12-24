@@ -1,3 +1,4 @@
+import { allowed, pageArea, seesPage } from './lib/roles';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { get, post, setBusiness, setUnauthorizedHandler } from './api';
 import { setCurrency } from './format';
@@ -162,7 +163,9 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     settings, setSettings, loadSettings, me, acceptMe, refreshMe, ready, logout, switchBusiness, unread, setUnread, biz, setBiz, reloadBiz: loadBusinessCurrency,
-    can: (min) => ({ viewer: 1, staff: 2, manager: 3, owner: 4 }[me?.role] || 0) >= ({ viewer: 1, staff: 2, manager: 3, owner: 4 }[min] || 9)
+    // area: the API area the button acts on; by default the one behind the screen that is open (lib/roles.js)
+    can: (min, area) => !!me?.role && allowed(me.role, min, area || pageArea(window.location.pathname) || 'business'),
+    sees: (path) => !!me?.role && seesPage(me.role, path)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [settings, me, ready, unread, biz]);
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

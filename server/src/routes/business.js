@@ -1,5 +1,7 @@
 'use strict';
 /** Dashboard, business settings, invoice PDFs, team members and activity log. */
+const { requireStepUp } = require('../middleware');
+const { INVITE_ROLES } = require('../lib/roles');
 const express = require('express');
 const db = require('../db');
 const v = require('../lib/validate');
@@ -167,9 +169,9 @@ module.exports = function businessRoutes(cfg) {
     invites: await db.many(`SELECT id, email, role, created_at FROM invites WHERE business_id = $1 AND accepted_at IS NULL ORDER BY id DESC`, [req.biz.id])
   })));
 
-  r.post('/team/invite', requireBiz('owner'), h(async (req) => {
+  r.post('/team/invite', requireBiz('owner'), requireStepUp, h(async (req) => {
     const email = v.email(req.body.email);
-    const role = v.oneOf(req.body.role, ['manager', 'staff', 'viewer'], { field: 'Role', def: 'staff' });
+    const role = v.oneOf(req.body.role, INVITE_ROLES, { field: 'Role', def: 'staff' });
     const user = await db.one('SELECT id FROM users WHERE email = $1', [email]);
     if (user && await db.one('SELECT 1 FROM memberships WHERE business_id = $1 AND user_id = $2', [req.biz.id, user.id])) throw conflict('This person is already a member.');
     if (user) {
@@ -187,17 +189,17 @@ module.exports = function businessRoutes(cfg) {
     return { added: !!user, invited: !user, emailed };
   }));
 
-  r.put('/team/:userId', requireBiz('owner'), h(async (req) => {
+  r.put('/team/:userId', requireBiz('owner'), requireStepUp, h(async (req) => {
     const uid = v.id(req.params.userId);
     if (uid === req.user.id) throw bad('You cannot change your own role.');
-    const role = v.oneOf(req.body.role, ['manager', 'staff', 'viewer'], { field: 'Role' });
+    const role = v.oneOf(req.body.role, INVITE_ROLES, { field: 'Role' });
     const row = await db.one(`UPDATE memberships SET role = $3 WHERE business_id = $1 AND user_id = $2 AND role <> 'owner' RETURNING user_id`, [req.biz.id, uid, role]);
     if (!row) throw notFound();
     await activity.log(req, 'team.role', String(uid), role);
     return { ok: true };
   }));
 
-  r.delete('/team/:userId', requireBiz('owner'), h(async (req) => {
+  r.delete('/team/:userId', requireBiz('owner'), requireStepUp, h(async (req) => {
     const uid = v.id(req.params.userId);
     if (uid === req.user.id) throw bad('You cannot remove yourself.');
     const row = await db.one(`DELETE FROM memberships WHERE business_id = $1 AND user_id = $2 AND role <> 'owner' RETURNING user_id`, [req.biz.id, uid]);

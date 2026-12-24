@@ -1,3 +1,4 @@
+import { ROLES, INVITE_ROLES } from '../lib/roles';
 import { ShopLogoPicker } from './Market';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -296,7 +297,8 @@ export function BusinessPage() {
 }
 
 /* ---------------- Team ---------------- */
-const ROLE_TEXT = { owner: 'Everything', manager: 'Everything except settings, backup and team', staff: 'Add items, bills, payments, reminders', viewer: 'Can only look' };
+const ROLE_TEXT = Object.fromEntries(Object.entries(ROLES).map(([k, r]) => [k, r.text]));
+const ROLE_OPTIONS = INVITE_ROLES.map((value) => ({ value, label: ROLES[value].label }));
 export function TeamPage() {
   const { me, can, refreshMe } = useApp();
   const toast = useToast(); const confirm = useConfirm();
@@ -327,11 +329,11 @@ export function TeamPage() {
                   {can('owner') && m.role !== 'owner' ? (
                     <>
                       <select className="input" style={{ width: 'auto', minHeight: 36, padding: '4px 8px' }} value={m.role} onChange={(e) => changeRole(m, e.target.value)}>
-                        <option value="manager">Manager</option><option value="staff">Staff</option><option value="viewer">Viewer</option>
+                        {ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                       </select>
                       <button className="icon-btn t-red" aria-label="Remove" onClick={() => removeMember(m)}><Trash2 size={18} /></button>
                     </>
-                  ) : <span className="pill">{m.role}</span>}
+                  ) : <span className="pill">{ROLES[m.role]?.label || m.role}</span>}
                 </div>
               ))}
             </div>
@@ -342,7 +344,7 @@ export function TeamPage() {
                   {team.data.invites.map((i) => (
                     <div key={i.id} className="row">
                       <div className="icon-circle c-orange"><Mail size={18} /></div>
-                      <div className="grow"><div className="title">{i.email}</div><div className="sub">{i.role} · invited {relTime(i.created_at)}</div></div>
+                      <div className="grow"><div className="title">{i.email}</div><div className="sub">{ROLES[i.role]?.label || i.role} · invited {relTime(i.created_at)}</div></div>
                       {can('owner') && <button className="icon-btn t-red" aria-label="Cancel invite" onClick={async () => { await del('/team/invites/' + i.id).catch((e) => toast(e, 'err')); team.reload(); }}><Trash2 size={18} /></button>}
                     </div>
                   ))}
@@ -350,7 +352,7 @@ export function TeamPage() {
               </>
             )}
             <div className="card pad mt2 small">
-              {Object.entries(ROLE_TEXT).map(([k, t]) => <div key={k}><b style={{ textTransform: 'capitalize' }}>{k}:</b> <span className="t-muted">{t}</span></div>)}
+              {Object.entries(ROLES).map(([k, r]) => <div key={k}><b>{r.label}:</b> <span className="t-muted">{r.text}</span></div>)}
             </div>
             {can('owner') && <button className="btn block mt2" onClick={() => setInv({ email: '', role: 'staff' })}><UserPlus size={18} />Invite someone</button>}
             {!can('owner') && <button className="btn danger secondary block mt2" onClick={leave}><LogOut size={18} />Leave this business</button>}
@@ -363,7 +365,7 @@ export function TeamPage() {
           if (r) { toast(r.added ? 'Added. They can see the business now.' : r.emailed ? 'Invitation emailed.' : 'Invited. (Email could not be sent — tell them to register with this email.)', 'ok'); setInv(null); team.reload(); }
         }}><Users size={18} />Invite</Btn>}>
           <Input label="Their email" type="email" value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value.trim() })} autoFocus />
-          <Select label="Role" value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })} options={[{ value: 'manager', label: 'Manager' }, { value: 'staff', label: 'Staff' }, { value: 'viewer', label: 'Viewer (read only)' }]} hint={ROLE_TEXT[inv.role]} />
+          <Select label="Role" value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })} options={ROLE_OPTIONS} hint={ROLE_TEXT[inv.role]} />
           <p className="small t-muted">If they are not registered yet, they register with this email and see your business automatically.</p>
         </Sheet>
       )}

@@ -86,7 +86,7 @@ async function send({ to, subject, html, text, smtpOverride, attachments }) {
 }
 
 async function sendOtp(to, code, purpose, minutes) {
-  const what = purpose === 'register' ? 'create your account' : purpose === 'verify' ? 'confirm this change' : 'sign in';
+  const what = purpose === 'register' ? 'create your account' : purpose === 'verify' ? 'confirm this change' : purpose === 'step-up' ? 'confirm it is you before a sensitive change' : 'sign in';
   const html = await layout('Your verification code', `<p style="margin:0 0 16px">Use this code to ${what}:</p>
     <div style="font-size:34px;letter-spacing:10px;font-weight:800;background:#f3f5f9;border-radius:10px;padding:14px 0;text-align:center">${esc(code)}</div>
     <p style="color:#6b7280;font-size:13px;margin:16px 0 0">The code expires in ${minutes} minutes. If you did not ask for it, you can ignore this email.</p>`);

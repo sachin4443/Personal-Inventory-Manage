@@ -1,4 +1,5 @@
 'use strict';
+const { requireStepUp } = require('../middleware');
 const { who } = require('../services/aiusage');
 const express = require('express');
 const db = require('../db');
@@ -360,7 +361,7 @@ module.exports = function itemRoutes() {
     return { updated: n };
   }));
 
-  r.post('/bulk-delete', requireBiz('manager'), h((req) => {
+  r.post('/bulk-delete', requireBiz('manager'), requireStepUp, h((req) => {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 2000);
     if (!ids.length) throw bad('Select at least one item.');
     return deleteItems(req, ids);

@@ -2,10 +2,12 @@
 const db = require('./db');
 const { sha256 } = require('./lib/security');
 const settings = require('./services/settings');
-const { unauthorized, forbidden, tooMany, notFound } = require('./lib/errors');
+const { AppError, unauthorized, forbidden, tooMany, notFound } = require('./lib/errors');
 
 const COOKIE = 'sh_session';
-const ROLE_RANK = { viewer: 1, staff: 2, manager: 3, owner: 4 };
+const roles = require('./lib/roles');
+const ROLE_RANK = roles.RANK;
+const ROLE_REFUSED = 'Your role in this business does not allow this. Ask the owner.';
 
 function parseCookies(header) {
   const out = {};
@@ -30,13 +32,13 @@ function loadSession() {
       if (!token || !/^[a-f0-9]{64}$/.test(token)) return next();
       // a session without "Keep me signed in" also ends after idleMinutes without use
       const idle = Math.max(5, Math.min(1440, Number(((await settings.get('auth')) || {}).idleMinutes) || 30));
-      const row = await db.one(`SELECT s.id AS sid, s.last_seen_at, s.expires_at, s.method, s.remember, s.created_at AS s_created_at, u.*
+      const row = await db.one(`SELECT s.id AS sid, s.last_seen_at, s.expires_at, s.method, s.remember, s.created_at AS s_created_at, s.stepped_up_at AS s_stepped_up_at, u.*
         FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now() AND (s.remember OR s.last_seen_at > now() - make_interval(mins => $2))`, [sha256(token), idle]);
       if (!row || row.status !== 'active') return next();
-      req.session = { id: row.sid, method: row.method, createdAt: row.s_created_at, tokenHash: sha256(token) };
+      req.session = { id: row.sid, method: row.method, createdAt: row.s_created_at, steppedUpAt: row.s_stepped_up_at, tokenHash: sha256(token) };
       const remember = row.remember;
-      delete row.sid; delete row.pin_hash; delete row.remember; delete row.s_created_at;
+      delete row.sid; delete row.pin_hash; delete row.remember; delete row.s_created_at; delete row.s_stepped_up_at;
       req.user = row;
       if (Date.now() - new Date(row.last_seen_at).getTime() > (remember ? 5 * 60e3 : 60e3)) {
         db.q('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [req.session.id]).catch(() => {});
@@ -63,13 +65,35 @@ function requireBiz(minRole = 'viewer') {
       }
       req.biz = row;
       req.role = row.role;
-      if (ROLE_RANK[row.role] < ROLE_RANK[minRole]) throw forbidden();
+      if (!roles.allowed(row.role, minRole, roles.areaOf(String(req.originalUrl || '').split('?')[0]))) throw forbidden(ROLE_REFUSED);
+      // a role that cannot see cost prices cannot change them either (an empty field must not wipe the real cost)
+      if (!roles.seesCost(row.role) && req.body && typeof req.body === 'object') {
+        delete req.body.costPrice; delete req.body.cost_price;
+        if (req.body.set && typeof req.body.set === 'object') delete req.body.set.costPrice;
+      }
       next();
     } catch (e) { next(e); }
   };
 }
 
-const can = (req, minRole) => ROLE_RANK[req.role] >= ROLE_RANK[minRole];
+/**
+ * Sensitive actions (roles, restore, AI keys, deleting products, withdrawing invoices) need a fresh check that it is
+ * really the user: a sign-in, fingerprint, passkey or email code within the last few minutes (Admin → Sign-in rules).
+ */
+async function stepUpFresh(req) {
+  if (!req.session) return false;
+  const mins = Math.max(1, Math.min(120, Number(((await settings.get('auth')) || {}).stepUpMinutes) || 10));
+  const t = Math.max(new Date(req.session.createdAt || 0).getTime(), new Date(req.session.steppedUpAt || 0).getTime());
+  return Date.now() - t < mins * 60e3;
+}
+function requireStepUp(req, res, next) {
+  stepUpFresh(req).then((ok) => {
+    if (ok) return next();
+    next(new AppError(403, 'STEP_UP', 'Please confirm it is you (fingerprint, passkey or email code) to do this.'));
+  }, next);
+}
+const can = (req, minRole) => roles.allowed(req.role, minRole, roles.areaOf(String(req.originalUrl || '').split('?')[0]));
+const seesCost = (req) => roles.seesCost(req.role);
 
 /** Very small in-memory rate limiter (single server process). */
 const buckets = new Map();
@@ -94,4 +118,4 @@ function csrfGuard(req, res, next) {
 /** AI features: only for the site admin and the users the admin turned AI on for. */
 const aiAllowed = (u) => !!u && (u.is_admin || u.ai_enabled);
 const requireAi = (req, res, next) => (!req.user ? next(unauthorized()) : aiAllowed(req.user) ? next() : next(forbidden('AI features are not turned on for your account. Ask the admin to turn them on.')));
-module.exports = { aiAllowed, requireAi, COOKIE, ROLE_RANK, loadSession, requireAuth, requireAdmin, requireBiz, can, limit, hit, resetLimits, csrfGuard, parseCookies, tokenOf };
+module.exports = { requireStepUp, stepUpFresh, seesCost, aiAllowed, requireAi, COOKIE, ROLE_RANK, loadSession, requireAuth, requireAdmin, requireBiz, can, limit, hit, resetLimits, csrfGuard, parseCookies, tokenOf };

@@ -4,6 +4,10 @@ let onUnauthorized = null;
 
 export function setBusiness(id) { businessId = id || null; try { window.__shBizHeader = businessId ? String(businessId) : ''; } catch (e) { /* no window */ } }
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
+/* "Confirm it's you": the server answers STEP_UP before a sensitive action; the handler asks the user (fingerprint,
+   passkey or email code) and resolves when done, then the request is sent once more. */
+let onStepUp = null; let stepUpWaiting = null;
+export function setStepUpHandler(fn) { onStepUp = fn; }
 
 export class ApiError extends Error {
   constructor(message, code, status, extra) { super(message); this.code = code; this.status = status; this.extra = extra; }
@@ -34,6 +38,15 @@ async function handle(res) {
 }
 
 export async function api(method, url, body) {
+  try { return await send(method, url, body); } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== 'STEP_UP' || !onStepUp) throw e;
+    stepUpWaiting = stepUpWaiting || Promise.resolve(onStepUp()).finally(() => { stepUpWaiting = null; });
+    await stepUpWaiting; // throws when the user cancels
+    return send(method, url, body);
+  }
+}
+
+async function send(method, url, body) {
   let res;
   try {
     res = await fetch('/api' + url, {

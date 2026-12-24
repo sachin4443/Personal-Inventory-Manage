@@ -22,37 +22,39 @@ const NAV = [
 ];
 
 export function Layout({ children }) {
-  const { settings, me, can } = useApp();
+  const { settings, me, can, sees } = useApp();
   const v = settings?.branding?.logoVersion || 0;
+  const nav = NAV.filter((n) => sees(n.to));
+  const S = ({ to, children, ...p }) => (sees(to) ? <NavLink to={to} {...p}>{children}</NavLink> : null);
   return (
     <div className="shell with-nav">
       <aside className="sidebar">
         <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
-        {NAV.slice(0, 4).map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
-        {can('manager') && me?.user?.ai && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
-        {can('manager') && me?.user?.ai && <NavLink to="/prices"><TrendingUp size={19} />Market prices</NavLink>}
-        <NavLink to="/reminders"><AlarmClock size={19} />Reminders</NavLink>
-        <NavLink to="/reports"><BarChart3 size={19} />Reports</NavLink>
-        <NavLink to="/expenses"><Wallet size={19} />Expenses</NavLink>
+        {nav.filter((n) => n.to !== '/more').map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
+        {can('manager', 'agent') && me?.user?.ai && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
+        {can('manager', 'agent') && me?.user?.ai && <NavLink to="/prices"><TrendingUp size={19} />Market prices</NavLink>}
+        <S to="/reminders"><AlarmClock size={19} />Reminders</S>
+        <S to="/reports"><BarChart3 size={19} />Reports</S>
+        <S to="/expenses"><Wallet size={19} />Expenses</S>
         <div className="sep" />
         <div className="side-label">Settings</div>
-        <NavLink to="/settings/business"><Settings size={19} />Business</NavLink>
+        <S to="/settings/business"><Settings size={19} />Business</S>
         <NavLink to="/settings/security"><Shield size={19} />Sign-in & security</NavLink>
-        <NavLink to="/settings/team"><Users size={19} />Team</NavLink>
-        <NavLink to="/categories"><Tags size={19} />Categories</NavLink>
-        <NavLink to="/links"><Link2 size={19} />Public links</NavLink>
-        <NavLink to="/settings/data"><Database size={19} />Backup & data</NavLink>
-        <NavLink to="/activity"><History size={19} />Activity</NavLink>
+        <S to="/settings/team"><Users size={19} />Team</S>
+        <S to="/categories"><Tags size={19} />Categories</S>
+        <S to="/links"><Link2 size={19} />Public links</S>
+        <S to="/settings/data"><Database size={19} />Backup & data</S>
+        <S to="/activity"><History size={19} />Activity</S>
         {me?.user?.is_admin && <NavLink to="/admin" end><Crown size={19} />Admin</NavLink>}
         {me?.user?.is_admin && <NavLink to="/admin/market"><Store size={19} />Partners & plans</NavLink>}
-        <NavLink to="/settings/offers"><Percent size={19} />Offers</NavLink>
-        {me?.user && !me.user.is_admin && <NavLink to="/settings/plan"><Crown size={19} />My plan</NavLink>}
+        <S to="/settings/offers"><Percent size={19} />Offers</S>
+        {me?.user && !me.user.is_admin && sees('/settings/plan') && <NavLink to="/settings/plan"><Crown size={19} />My plan</NavLink>}
         <NavLink to="/more"><MoreHorizontal size={19} />More</NavLink>
         <SideUser />
       </aside>
       <div className="main">{children}</div>
       <nav className="bottomnav">
-        {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={22} />{n.label}</NavLink>)}
+        {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={22} />{n.label}</NavLink>)}
       </nav>
     </div>
   );

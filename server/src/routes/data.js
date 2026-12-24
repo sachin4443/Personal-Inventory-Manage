@@ -1,5 +1,6 @@
 'use strict';
 /** Clear data (selective), backups / restore, CSV import and export. Owner only (except export). */
+const { requireStepUp } = require('../middleware');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -63,7 +64,7 @@ module.exports = function dataRoutes() {
 
   r.get('/preview', requireBiz('owner'), h(async (req) => ({ counts: await counts(req.biz.id), parts: PARTS, depends: DEPENDS })));
 
-  r.post('/clear', requireBiz('owner'), h(async (req) => {
+  r.post('/clear', requireBiz('owner'), requireStepUp, h(async (req) => {
     if (String(req.body.confirm || '') !== 'DELETE') throw bad('Type DELETE to confirm.');
     const { parts, auto } = resolveParts(req.body.parts);
     if (!parts.length) throw bad('Choose at least one kind of data to remove.');
@@ -123,7 +124,7 @@ module.exports = function dataRoutes() {
     res.setHeader('Content-Disposition', `attachment; filename="369numis-backup-${b.name}.json"`);
     await new Promise((resolve, reject) => { const s = fs.createReadStream(p); s.on('error', reject); s.on('end', resolve); s.pipe(res); });
   }));
-  r.post('/backups/:id/restore', requireBiz('owner'), h(async (req) => {
+  r.post('/backups/:id/restore', requireBiz('owner'), requireStepUp, h(async (req) => {
     if (String(req.body.confirm || '') !== 'RESTORE') throw bad('Type RESTORE to confirm.');
     const id = v.id(req.params.id);
     if (!await db.one('SELECT 1 FROM backups WHERE business_id = $1 AND id = $2', [req.biz.id, id])) throw notFound();

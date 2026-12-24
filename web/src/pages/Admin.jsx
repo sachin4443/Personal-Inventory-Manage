@@ -238,6 +238,7 @@ export default function AdminPage() {
             <Input label="Email code valid for (minutes)" type="number" min="3" max="30" value={auth.otpMinutes} onChange={(e) => setAuth({ ...auth, otpMinutes: e.target.value })} />
             <Input label="“Keep me signed in”: stay signed in for (days)" type="number" min="1" max="365" value={auth.sessionDays} onChange={(e) => setAuth({ ...auth, sessionDays: e.target.value })} />
             <Input label="Otherwise sign out after (minutes without use)" type="number" min="5" max="1440" value={auth.idleMinutes ?? 30} onChange={(e) => setAuth({ ...auth, idleMinutes: e.target.value })} hint="Without “Keep me signed in” the sign-in also ends when the app or browser is closed." />
+            <Input label="Confirm it's you again after (minutes)" type="number" min="1" max="120" value={auth.stepUpMinutes ?? 10} onChange={(e) => setAuth({ ...auth, stepUpMinutes: e.target.value })} hint="Team roles, backups, deleting many products, withdrawing invoices and admin settings ask for a fingerprint, passkey or email code when the last check is older than this." />
           </div>
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/auth', auth), 'Saved')) after(); }}>Save</Btn>
         </Section>

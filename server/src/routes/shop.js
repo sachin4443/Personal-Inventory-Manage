@@ -6,6 +6,7 @@
  *    previews it and publishes it. Only then does the customer see the invoice and get it by email.
  *  - The business manages orders under /api/orders.
  */
+const { requireStepUp } = require('../middleware');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -445,7 +446,7 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
   }));
 
   /** Delete the invoice: the bill goes, stock comes back, the order waits for a new invoice. */
-  r.delete('/:id/invoice', requireBiz('manager'), h(async (req) => {
+  r.delete('/:id/invoice', requireBiz('manager'), requireStepUp, h(async (req) => {
     const id = v.id(req.params.id);
     const o = await db.tx(async (c) => {
       const o = await loadOrder(req, id, c);

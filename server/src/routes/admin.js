@@ -1,5 +1,6 @@
 'use strict';
 /** Site admin: branding (name, logo), theme, email (SMTP), sign-in rules, users, system info. */
+const { requireStepUp } = require('../middleware');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -192,7 +193,7 @@ module.exports = function adminRoutes(cfg) {
     return o;
   }
 
-  r.put('/smtp', h(async (req) => {
+  r.put('/smtp', requireStepUp, h(async (req) => {
     const cur = await settings.get('smtp');
     const o = smtpInput(req.body || {}, cur);
     await settings.set('smtp', o);
@@ -208,7 +209,7 @@ module.exports = function adminRoutes(cfg) {
     return { sent: true, to };
   }));
 
-  r.put('/auth', h(async (req) => {
+  r.put('/auth', requireStepUp, h(async (req) => {
     const b = req.body || {};
     return settings.set('auth', {
       registrationOpen: v.bool(b.registrationOpen, true),
@@ -216,7 +217,8 @@ module.exports = function adminRoutes(cfg) {
       sessionDays: v.num(b.sessionDays, { field: 'Stay signed in', min: 1, max: 365, def: 60, int: true }),
       idleMinutes: v.num(b.idleMinutes, { field: 'Sign out after', min: 5, max: 1440, def: 30, int: true }),
       allowPin: v.bool(b.allowPin, true),
-      allowBiometric: v.bool(b.allowBiometric, true)
+      allowBiometric: v.bool(b.allowBiometric, true),
+      stepUpMinutes: v.num(b.stepUpMinutes, { field: 'Confirm again after', min: 1, max: 120, def: 10, int: true })
     });
   }));
 
@@ -245,7 +247,7 @@ module.exports = function adminRoutes(cfg) {
       meta: { appId: s.meta.appId, hasSecret: !!s.meta.secretEnc, graphVersion: s.meta.graphVersion, configId: s.meta.configId || '', redirectUri: `${cfg.publicUrl}/api/agent/meta/callback`, siteUrl: cfg.publicUrl }
     };
   }));
-  r.put('/agent', h(async (req) => {
+  r.put('/agent', requireStepUp, h(async (req) => {
     const b = req.body || {};
     const s = await settings.all();
     const key = v.str(b.apiKey, { max: 300 }).trim();
@@ -297,7 +299,7 @@ module.exports = function adminRoutes(cfg) {
 
   /** Admin → AI usage: this month's calls, tokens and cost, the budget and the prices per service. */
   r.get('/ai-usage', h(() => require('../services/aiusage').report()));
-  r.put('/ai-budget', h(async (req) => {
+  r.put('/ai-budget', requireStepUp, h(async (req) => {
     const b = req.body || {};
     const num = (x, max, label) => {
       if (x === '' || x === null || x === undefined) return null;
@@ -332,7 +334,7 @@ module.exports = function adminRoutes(cfg) {
       (SELECT string_agg(b.name || ' (' || m.role || ')', ', ') FROM memberships m JOIN businesses b ON b.id = m.business_id WHERE m.user_id = u.id) AS businesses
     FROM users u ORDER BY u.id`)));
 
-  r.put('/users/:id', h(async (req) => {
+  r.put('/users/:id', requireStepUp, h(async (req) => {
     const id = v.id(req.params.id);
     const status = req.body.status !== undefined ? v.oneOf(req.body.status, ['active', 'disabled'], { field: 'Status' }) : null;
     const isAdmin = req.body.isAdmin !== undefined ? v.bool(req.body.isAdmin) : null;

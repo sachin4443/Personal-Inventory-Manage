@@ -1,3 +1,4 @@
+import { seesPage } from './lib/roles';
 import React, { useEffect, useRef } from 'react';
 import { Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -194,7 +195,7 @@ export default function App() {
       <Route path="/my-orders" element={<MyOrdersPage />} />
       <Route path="/my-orders/:id" element={<MyOrdersPage />} />
       <Route path="/login" element={<Navigate to="/" replace />} />
-      <Route path="/" element={<Dashboard />} />
+      <Route path="/" element={seesPage(me.role, '/') ? <Dashboard /> : <Navigate to="/items" replace />} />
       <Route path="/items" element={<ItemsPage />} />
       <Route path="/items/new" element={<ItemForm />} />
       <Route path="/items/:id" element={<ItemDetail />} />
