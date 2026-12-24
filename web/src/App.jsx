@@ -36,6 +36,7 @@ const Library = L(() => import('./pages/Library'));
 const Places = L(() => import('./pages/Places'));
 const Alerts = L(() => import('./pages/Alerts'));
 const SmartOffers = L(() => import('./pages/SmartOffers'));
+const intel = () => import('./pages/Intel'); const TransfersPage = L(intel, 'TransfersPage'); const TransferDetail = L(intel, 'TransferDetail'); const OwnerDashboard = L(intel, 'OwnerDashboard');
 const storeAcc = () => import('./pages/StoreAccount'); const StoreAccountPage = L(storeAcc, 'StoreAccountPage'); const DeleteRequestPage = L(storeAcc, 'DeleteRequestPage'); const DeletionRequestsPage = L(storeAcc, 'DeletionRequestsPage');
 const stock = () => import('./pages/Stocktake'); const Stocktakes = L(stock); const StocktakePage = L(stock, 'StocktakePage');
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
@@ -214,6 +215,8 @@ export default function App() {
       <Route path="/items/review" element={<AiReviewQueue />} />
       <Route path="/items/library" element={<Library />} />
       <Route path="/items/places" element={<Places />} />
+      <Route path="/items/transfers" element={<TransfersPage />} />
+      <Route path="/items/transfers/:id" element={<TransferDetail />} />
       <Route path="/items/alerts" element={<Alerts />} />
       <Route path="/items/stocktake" element={<Stocktakes />} />
       <Route path="/items/stocktake/:id" element={<StocktakePage />} />
@@ -243,6 +246,7 @@ export default function App() {
       <Route path="/agent/:id" element={<PostDetail />} />
       <Route path="/agent/:id/edit" element={<PostEditor />} />
       <Route path="/reports" element={<ReportsPage />} />
+      <Route path="/reports/owner" element={<OwnerDashboard />} />
       <Route path="/reports/:type" element={<ReportView />} />
       <Route path="/more" element={<MorePage />} />
       <Route path="/cart" element={<AllCartsPage />} />

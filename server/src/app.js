@@ -92,6 +92,9 @@ function createApp(cfg) {
   api.use('/q', require('./routes/qr')());
   api.use('/items/stocktakes', require('./routes/stocktakes')());
   api.use('/items/offers', require('./routes/smartOffers')());
+  api.use('/items/intel', require('./routes/intel').itemIntelRoutes());
+  api.use('/items/transfers', require('./routes/intel').transferRoutes());
+  api.use('/dashboard/owner', require('./routes/intel').ownerDashboardRoutes());
   api.use('/items', require('./routes/items')(cfg));
   api.use('/categories', require('./routes/categories')());
   api.use('/parties/crm', require('./routes/crm')());

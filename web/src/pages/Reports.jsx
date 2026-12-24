@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BarChart3, Package, AlertTriangle, Tag, ShoppingCart, TrendingUp, ListOrdered, BookUser, Wallet, CalendarDays, FileText, FileSpreadsheet, ChevronRight } from 'lucide-react';
+import { BarChart3, Package, AlertTriangle, Tag, ShoppingCart, TrendingUp, ListOrdered, BookUser, Wallet, CalendarDays, FileText, FileSpreadsheet, ChevronRight , Gauge } from 'lucide-react';
 import { get, getBlob } from '../api';
 import { Layout, TopBar, TbBtn, PdfSheet } from '../components';
 import { Spinner, ErrorBox, useLoad, useToast, Input, Chips } from '../ui';
 import { today, monthStart } from '../format';
 import { saveFile } from '../native';
+import { useApp } from '../store';
 
 const META = {
   stock: { icon: Package, c: 'c-blue', text: 'Every item with stock and its value' },
@@ -21,11 +22,13 @@ const META = {
 
 export default function ReportsPage() {
   const nav = useNavigate();
+  const { can } = useApp();
   const list = useLoad(() => get('/reports'), []);
   return (
     <Layout>
       <TopBar title="Reports" back="/more" />
       <div className="page narrow">
+        {can('manager') && <button className="row card mb" onClick={() => nav('/reports/owner')}><div className="icon-circle c-purple"><Gauge size={20} /></div><div className="grow"><div className="title">Owner dashboard</div><div className="sub">Stock by branch, waiting stock, sales, leads and to-dos</div></div><ChevronRight size={18} className="t-muted" /></button>}
         <ErrorBox error={list.error} onRetry={list.reload} />
         {!list.data ? <Spinner /> : (
           <div className="list">

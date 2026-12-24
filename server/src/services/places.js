@@ -3,9 +3,9 @@
 const crypto = require('crypto');
 const { bad, conflict, notFound } = require('../lib/errors');
 
-const KINDS = ['vault', 'shelf', 'box', 'album', 'page', 'drawer', 'consignment', 'other'];
+const KINDS = ['branch', 'vault', 'shelf', 'box', 'album', 'page', 'drawer', 'consignment', 'other'];
 const KIND_WORDS = { vault: 'vault', locker: 'vault', safe: 'vault', shelf: 'shelf', rack: 'shelf', box: 'box', tray: 'box', album: 'album', folder: 'album',
-  binder: 'album', page: 'page', pg: 'page', drawer: 'drawer', consignment: 'consignment' };
+  binder: 'album', page: 'page', pg: 'page', drawer: 'drawer', consignment: 'consignment', branch: 'branch', store: 'branch', shop: 'branch' };
 const kindOf = (name) => KIND_WORDS[String(name).trim().toLowerCase().split(/[\s\d#-]+/)[0]] || 'other';
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 /** "Album 3, Page 2" / "Vault A > Box 1" / "Shelf 2 / Tray 4" → ['Album 3', 'Page 2'] */

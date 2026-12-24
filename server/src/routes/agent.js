@@ -359,7 +359,16 @@ module.exports = function agentRoutes() {
       ON CONFLICT (business_id, item_id) DO UPDATE SET found = EXCLUDED.found, low = EXCLUDED.low, high = EXCLUDED.high, typical = EXCLUDED.typical,
         confidence = EXCLUDED.confidence, matches = EXCLUDED.matches, note = EXCLUDED.note, by = EXCLUDED.by, our_price = EXCLUDED.our_price, checked_at = now()
       RETURNING item_id AS id, found, low, high, typical, confidence, matches, note, by, our_price, checked_at`,
-      [req.biz.id, it.id, out.found, out.low, out.high, out.typical, out.confidence, JSON.stringify(out.matches), out.note, out.by, it.sale_price]);
+      [req.biz.id, it.id, out.found, out.low, out.high, out.typical, out.confidence, JSON.stringify(out.matches), out.note, out.by, it.sale_price])
+      .then(async (row) => {
+        // price history: every check is kept as an estimate with its source, so trends stay visible
+        if (row.found && (row.typical || row.low || row.high)) {
+          const url = (Array.isArray(out.matches) && out.matches.find((m) => m && /^https:\/\//.test(m.url || '')) || {}).url || '';
+          await db.q(`INSERT INTO market_prices(business_id, item_id, kind, low, high, amount, source, source_url, note, created_by) VALUES ($1,$2,'estimate',$3,$4,$5,$6,$7,$8,$9)`,
+            [req.biz.id, it.id, row.low, row.high, row.typical, `AI price check (${row.confidence} confidence${out.by ? ', ' + out.by : ''})`.slice(0, 200), url.slice(0, 500), String(row.note || '').slice(0, 500), req.user.id]);
+        }
+        return row;
+      });
   }));
 
   /** Sets the sale price (only when the dealer presses it). */

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MapPin, Plus, Pencil, Trash2, EyeOff, Eye, Wand2, Undo2, ArrowRight } from 'lucide-react';
+import { Truck, MapPin, Plus, Pencil, Trash2, EyeOff, Eye, Wand2, Undo2, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
@@ -7,7 +7,7 @@ import { Layout, TopBar } from '../components';
 import { Spinner, ErrorBox, Empty, useLoad, useToast, useConfirm, Btn, Sheet, Input, Select, useAction } from '../ui';
 import { dateTime } from '../format';
 
-export const PLACE_KINDS = { vault: 'Vault / locker', shelf: 'Shelf / rack', box: 'Box / tray', album: 'Album / folder', page: 'Page', drawer: 'Drawer', consignment: 'With a consignor', other: 'Other' };
+export const PLACE_KINDS = { branch: 'Branch / shop', vault: 'Vault / locker', shelf: 'Shelf / rack', box: 'Box / tray', album: 'Album / folder', page: 'Page', drawer: 'Drawer', consignment: 'With a consignor', other: 'Other' };
 
 /** Loads the list of places once per screen. */
 export function usePlaces() { return useLoad(() => get('/items/places'), []); }
@@ -38,7 +38,7 @@ export default function Places() {
   }
   return (
     <Layout>
-      <TopBar title="Places" back="/items" />
+      <TopBar title="Places" back="/items" right={<button className="btn secondary" style={{ minHeight: 40 }} onClick={() => nav('/items/transfers')}><Truck size={16} />Transfers</button>} />
       <div className="page narrow">
         <p className="small t-muted">Where each piece is kept: a vault, a shelf, an album and its page, or with a consignor. Put places inside each other, e.g. Vault A › Album 3 › Page 12. Stock-takes are done per place.</p>
         {manager && (

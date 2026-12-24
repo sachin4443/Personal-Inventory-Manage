@@ -31,7 +31,7 @@ async function insert(c, b, item, pct, source, reason, detail, sourceDate, userI
 }
 
 /** Look through stock and propose offers where the data supports one. Returns how many were made. */
-async function suggest(b, userId) {
+async function suggest(b, userId, { itemId = null } = {}) {
   const fresh = Number(b.offer_recheck_days) || 30;
   const ageingDays = Number(b.alert_ageing_days) || 180;
   const rows = await db.many(`SELECT i.id, i.name, i.sale_price, i.cost_price, COALESCE(i.acquired_on, i.created_at::date) AS since,
@@ -39,7 +39,8 @@ async function suggest(b, userId) {
     FROM items i LEFT JOIN price_checks p ON p.business_id = i.business_id AND p.item_id = i.id
     WHERE i.business_id = $1 AND i.active AND i.stock > 0 AND i.sale_price > 0 AND COALESCE(i.discount_pct, 0) = 0
       AND NOT EXISTS (SELECT 1 FROM offer_proposals o WHERE o.item_id = i.id AND o.status IN ('pending', 'approved', 'review'))
-    ORDER BY i.id LIMIT 2000`, [b.id]);
+      AND ($2::bigint IS NULL OR i.id = $2)
+    ORDER BY i.id LIMIT 2000`, [b.id, itemId]);
   let made = 0; const skipped = [];
   for (const it of rows) {
     if (made >= 200) break;

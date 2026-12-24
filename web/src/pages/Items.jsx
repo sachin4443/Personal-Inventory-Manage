@@ -4,9 +4,9 @@ import { ReIdSheet } from './ReId';
 import { usePlaces, PlaceSelect } from './Places';
 import { LabelSheet } from './Labels';
 import { seesCost } from '../lib/roles';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState , Suspense, lazy} from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck, ScanLine, AlertTriangle, FileText } from 'lucide-react';
+import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck, ScanLine, AlertTriangle, FileText , LineChart } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -18,6 +18,7 @@ import { copyText, share, saveFile, canScan, openScan, draftCounts, canQr, qrFin
 import { ImportSheet } from '../importer';
 import { useCategories, reloadCategories, CategoryPicker } from '../catalog';
 import { FILTER_KEYS, filterQuery, activeFilters, FilterSheet, ItemTable, BulkEditSheet, PhotoSheet, deleteItem, pendingDeletes, onDeletesChange } from './ItemTools';
+const MarketSheet = lazy(() => import('./Intel').then((m) => ({ default: m.MarketSheet })));
 
 let metaCache = null;
 export function useItemMeta() {
@@ -536,6 +537,7 @@ export function ItemDetail() {
   const [label, setLabel] = useState(false);
   const [prov, setProv] = useState(null); // 'internal' | 'buyer'
   const [prices, setPrices] = useState(null);
+  const [market, setMarket] = useState(false);
   const [link, setLink] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [hist, setHist] = useState(false);
@@ -625,6 +627,7 @@ export function ItemDetail() {
                 <button className="qa" onClick={() => setLabel(true)}><div className="icon-circle c-purple"><QrCode size={20} /></div>QR label</button>
                 <button className="qa" onClick={() => setProv(seesCost(me?.role) ? 'choose' : 'buyer')}><div className="icon-circle c-blue"><FileText size={20} /></div>Provenance</button>
                 <button className="qa" onClick={async () => { setPrices('loading'); try { setPrices(await get(`/items/${i.id}/prices`)); } catch (e) { setPrices(null); toast(e, 'err'); } }}><div className="icon-circle c-orange"><History size={20} /></div>Price history</button>
+                <button className="qa" onClick={() => setMarket(true)}><div className="icon-circle c-teal"><LineChart size={20} /></div>Market & value</button>
                 <button className="qa" onClick={shareWhatsApp} disabled={sharing}><div className="icon-circle c-green">{sharing ? <span className="spin" /> : <Share2 size={20} />}</div>WhatsApp</button>
                 <button className="qa" onClick={async () => { if (!productUrl) return setLink(true); await copyText(productUrl); toast('Product link copied', 'ok'); }}><div className="icon-circle c-purple"><Store size={20} /></div>Copy shop link</button>
                 <button className="qa" onClick={() => nav(`/reminders?new=1&item=${i.id}&title=${encodeURIComponent('Re-order ' + i.name)}`)}><div className="icon-circle c-red"><AlarmClock size={20} /></div>Reminder</button>
@@ -660,6 +663,7 @@ export function ItemDetail() {
           </div>
         </Sheet>
       )}
+      {market && <Suspense fallback={null}><MarketSheet itemId={i.id} onClose={() => setMarket(false)} /></Suspense>}
       {prices && (
         <Sheet title="Price history" onClose={() => setPrices(null)}>
           {prices === 'loading' ? <Spinner /> : <>
