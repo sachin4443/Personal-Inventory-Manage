@@ -552,6 +552,8 @@ function OrderCard({ o, embedded }) {
         <div className="wait-box mt small"><Clock size={16} /> <span>Items total <b>{money(o.items_total, o.currency)}</b>. Waiting for {o.shop} to confirm and send the invoice.</span></div>
       )}
       {o.status === 'cancelled' && <div className="warn-box red mt small"><b>This order was cancelled by {o.shop}.</b>{o.cancel_reason ? <> Reason: {o.cancel_reason}</> : null}</div>}
+      {(o.courier || o.tracking_no) && o.status !== 'cancelled' && <div className="muted-box mt small">Sent by <b>{o.courier || 'courier'}</b>{o.tracking_no ? <> · tracking number <b>{o.tracking_no}</b></> : null}{o.tracking_url ? <> · <a href={o.tracking_url} target="_blank" rel="noopener noreferrer">Track parcel</a></> : null}</div>}
+      {o.invoice?.credit_notes?.length > 0 && <div className="muted-box mt small">Credit notes: {o.invoice.credit_notes.map((c) => `${c.number} (${money(c.total)})`).join(', ')}</div>}
       {!embedded && <OrderSteps status={o.status} invoice={inv} />}
       <div className="flex gap mt" style={{ flexWrap: 'wrap' }}>
         {inv && <button className="btn secondary small" onClick={view}><FileText size={14} />Invoice {inv.number}</button>}

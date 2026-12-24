@@ -6,7 +6,7 @@ import { KeyRound, Fingerprint, Smartphone, Monitor, Trash2, LogOut, Mail, UserP
 import { startRegistration } from '@simplewebauthn/browser';
 import { get, post, put, del, api, getBlob } from '../api';
 import { useApp, isDarkOnly } from '../store';
-import { Layout, TopBar, Avatar, AvatarPicker } from '../components';
+import { Layout, TopBar, Avatar, AvatarPicker, PdfSheet } from '../components';
 import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, Select, Switch, Seg, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
 import { bio, isApp, webauthnSupported, saveFile, copyText, share } from '../native';
@@ -226,12 +226,14 @@ export function BusinessPage() {
   const { reloadBiz, refreshMe, can } = useApp();
   const b = useLoad(() => get('/business'), []);
   const [f, setF] = useState(null);
+  const [sample, setSample] = useState(0);
   const [busy, run] = useAction();
   useEffect(() => {
     if (b.data) {
       const x = b.data;
       setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0, shopEnabled: x.shop_enabled !== false, shopSlug: x.shop_slug || '', shopNote: x.shop_note || '', upiId: x.upi_id || '',
         deliveryCharge: x.delivery_charge == null ? '' : String(Number(x.delivery_charge)), freeDeliveryAbove: x.free_delivery_above == null ? '' : String(Number(x.free_delivery_above)), deliveryTime: x.delivery_time || '', orderHoldDays: String(x.order_hold_days || 3),
+        state: x.state || '', paymentDays: String(x.payment_days || 0), lockInvoices: !!x.lock_invoices,
         gstOn: Number(x.gst_percent) > 0, gstPercent: Number(x.gst_percent) > 0 ? String(Number(x.gst_percent)) : '18', gstIncluded: !!x.gst_included });
     }
   }, [b.data]);
@@ -258,6 +260,14 @@ export function BusinessPage() {
               </div>
               <Input label="Invoice footer / terms" as="textarea" value={f.invoiceTerms} onChange={set('invoiceTerms')} maxLength={500} placeholder="e.g. Goods once sold will not be taken back. Thank you!" />
               <Input label="Default low-stock alert for new items" type="number" min="0" value={f.lowStockDefault} onChange={set('lowStockDefault')} />
+              <div className="row2">
+                <Input label="Your state" value={f.state} onChange={set('state')} maxLength={60} hint="Used for 'place of supply' on invoices, e.g. Rajasthan" />
+                <Input label="Payment days" type="number" min="0" max="365" value={f.paymentDays} onChange={set('paymentDays')} hint="Due date on unpaid invoices (0 = none)" />
+              </div>
+              <Switch checked={f.lockInvoices} onChange={(v) => setF({ ...f, lockInvoices: v })} label="Lock issued sale invoices" hint="An invoice can then not be edited or deleted; you correct it with a credit note. Ask your accountant whether you need this." />
+              <div className="label mt">Sample invoices for your accountant</div>
+              <div className="small t-muted">Made-up data, marked SAMPLE. Nothing is saved.</div>
+              <div className="chips mt">{[[1, 'One item'], [2, 'Many items (2+ pages)'], [3, 'With discount'], [4, 'Credit note']].map(([n, l]) => <button key={n} type="button" className="chip" onClick={() => setSample(n)}>{l}</button>)}</div>
             </div>
             <div className="section-title"><h2>Online shop</h2></div>
             <div className="card pad">
@@ -291,6 +301,7 @@ export function BusinessPage() {
               )}
             </div>
             {can('owner') && <Btn className="block mt2" busy={busy} disabled={!f.name.trim()} onClick={async () => { if (await run(() => put('/business', { ...f, gstPercent: f.gstOn ? f.gstPercent : '', gstIncluded: f.gstOn && f.gstIncluded }), 'Saved')) { reloadBiz(); refreshMe(); b.reload(); } }}>Save</Btn>}
+            {sample > 0 && <PdfSheet title={`Sample invoice ${sample}`} onClose={() => setSample(0)} loader={() => getBlob(`/documents/samples/${sample}.pdf`)} />}
           </fieldset>
         )}
       </div>

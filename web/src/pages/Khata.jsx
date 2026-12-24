@@ -10,8 +10,8 @@ import { money, date, today, relTime } from '../format';
 import { share } from '../native';
 
 export function PartyForm({ party, onClose, onSaved, defaultType = 'customer' }) {
-  const [f, setF] = useState(party ? { name: party.name, type: party.type, phone: party.phone, email: party.email, address: party.address, gstin: party.gstin, openingBalance: party.opening_balance || '', notes: party.notes, active: party.active !== false }
-    : { name: '', type: defaultType, phone: '', email: '', address: '', gstin: '', openingBalance: '', notes: '', active: true });
+  const [f, setF] = useState(party ? { name: party.name, type: party.type, phone: party.phone, email: party.email, address: party.address, gstin: party.gstin, state: party.state || '', openingBalance: party.opening_balance || '', notes: party.notes, active: party.active !== false }
+    : { name: '', type: defaultType, phone: '', email: '', address: '', gstin: '', state: '', openingBalance: '', notes: '', active: true });
   const [busy, run] = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
@@ -23,6 +23,7 @@ export function PartyForm({ party, onClose, onSaved, defaultType = 'customer' })
       <Select label="Type" value={f.type} onChange={set('type')} options={[{ value: 'customer', label: 'Customer (buys from you)' }, { value: 'vendor', label: 'Vendor / supplier (you buy from)' }, { value: 'both', label: 'Both' }]} />
       <div className="row2"><Input label="Mobile" type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} maxLength={20} /><Input label="Email" type="email" value={f.email} onChange={set('email')} maxLength={120} /></div>
       <Input label="Address" as="textarea" value={f.address} onChange={set('address')} maxLength={300} />
+      <Input label="State" value={f.state} onChange={set('state')} maxLength={60} hint="For place of supply on invoices, e.g. Gujarat" />
       <div className="row2"><Input label="GSTIN" value={f.gstin} onChange={set('gstin')} maxLength={20} /><Input label="Opening balance" type="number" inputMode="decimal" step="0.01" value={f.openingBalance} onChange={set('openingBalance')} hint="+ they owe you, − you owe them" /></div>
       <Input label="Notes" as="textarea" value={f.notes} onChange={set('notes')} maxLength={1000} />
       <Switch label="Active" hint="Inactive people are hidden from lists and bills (their khata stays)." checked={f.active} onChange={(x) => setF({ ...f, active: x })} />

@@ -27,7 +27,7 @@ const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS
     WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now() ORDER BY h.until DESC LIMIT 1) AS hold,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm,
   i.highlights, i.summary, i.expert_flag, i.expert_note,
-  i.place_id, place_path(i.place_id) AS place, i.acquired_from, i.acquired_on, i.consignor_party_id, (SELECT pa.name FROM parties pa WHERE pa.id = i.consignor_party_id) AS consignor, i.consign_terms, i.quantity_item,
+  i.place_id, place_path(i.place_id) AS place, i.acquired_from, i.acquired_on, i.consignor_party_id, (SELECT pa.name FROM parties pa WHERE pa.id = i.consignor_party_id) AS consignor, i.consign_terms, i.quantity_item, i.hsn,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
   (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS thumb_id`;
 
@@ -138,6 +138,7 @@ function catalogInput(b, partial, o) {
   }
   // Phase 2 step 1: inventory
   if (b.placeId !== undefined) o.place_id = v.optId(b.placeId, 'place');
+  if (b.hsn !== undefined) o.hsn = v.str(b.hsn, { field: 'HSN code', max: 12 });
   if (b.acquiredFrom !== undefined) o.acquired_from = v.str(b.acquiredFrom, { field: 'Acquired from', max: 150 });
   if (b.acquiredOn !== undefined) o.acquired_on = b.acquiredOn ? v.date(b.acquiredOn, { field: 'Acquired on' }) : null;
   if (b.consignorPartyId !== undefined) o.consignor_party_id = v.optId(b.consignorPartyId, 'consignor');
@@ -152,7 +153,7 @@ async function checkRefs(c, bizId, o) {
 }
 const CATALOG_COLS = ['item_type', 'status', 'issuer', 'printer', 'prefix', 'inset_letter', 'signatory_title', 'ruler', 'mint_mark', 'metal', 'variety',
   'weight_g', 'diameter_mm', 'highlights', 'summary', 'expert_flag', 'expert_note',
-  'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item'];
+  'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item', 'hsn'];
 /** banknote / coin / set / other from the category name, when it is one of those. */
 const typeFromCategory = (name) => { const t = String(name || '').trim().toLowerCase(); return ITEM_TYPES.includes(t) ? t : ''; };
 
@@ -302,6 +303,24 @@ module.exports = function itemRoutes(cfg = {}) {
     const out = await db.tx((c) => itemids.undo(c, req.biz.id, v.id(req.params.runId), req.user.id));
     await activity.log(req, 'item.re_id_undo', `run ${req.params.runId}`, `${out.restored} restored`);
     return out;
+  }));
+
+  // sale-price history: every change of the listed price, and the price of each sale
+  r.get('/:id/prices', requireBiz('viewer'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const vers = await db.many(`SELECT v.at, v.source, (v.data->>'sale_price')::numeric AS price, u.name AS by FROM item_versions v LEFT JOIN users u ON u.id = v.user_id
+      WHERE v.business_id = $1 AND v.item_id = $2 ORDER BY v.version`, [req.biz.id, id]);
+    if (!vers.length) throw notFound('Product not found.');
+    const changes = [];
+    let last = null;
+    for (const x of vers) {
+      const p = x.price === null ? null : Number(x.price);
+      if (p !== last) changes.push({ at: x.at, price: p, from: last, source: x.source, by: x.by });
+      last = p;
+    }
+    const sales = await db.many(`SELECT t.id AS txn_id, t.number, t.date, t.party_name, l.qty, l.rate FROM txn_lines l JOIN txns t ON t.id = l.txn_id
+      WHERE t.business_id = $1 AND t.type = 'sale' AND l.item_id = $2 ORDER BY t.date DESC, t.id DESC LIMIT 200`, [req.biz.id, id]);
+    return { changes, sales };
   }));
 
   // provenance PDF: internal (all details, cost, source) or for the buyer (no cost, supplier, consignor or place)

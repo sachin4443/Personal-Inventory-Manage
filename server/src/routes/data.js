@@ -90,7 +90,7 @@ module.exports = function dataRoutes() {
         const types = [has('sales') && 'sale', has('purchases') && 'purchase'].filter(Boolean);
         fileRows = await files.deleteWhere(c, `business_id = $1 AND owner_type = 'txn' AND owner_id IN (SELECT id FROM txns WHERE business_id = $1 AND type = ANY($2))`, [B, types]);
       }
-      if (has('sales')) { await c.q(`DELETE FROM txns WHERE business_id = $1 AND type = 'sale'`, [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'sale'`, [B]); }
+      if (has('sales')) { await c.q(`DELETE FROM documents WHERE business_id = $1`, [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key LIKE 'doc_%'`, [B]); await c.q(`DELETE FROM txns WHERE business_id = $1 AND type = 'sale'`, [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'sale'`, [B]); }
       if (has('purchases')) { await c.q(`DELETE FROM txns WHERE business_id = $1 AND type = 'purchase'`, [B]); await c.q(`DELETE FROM counters WHERE business_id = $1 AND key = 'purchase'`, [B]); }
       if (has('orders')) await c.q('DELETE FROM orders WHERE business_id = $1', [B]);
       if (has('links')) await c.q('DELETE FROM public_links WHERE business_id = $1', [B]);

@@ -37,6 +37,7 @@ const Places = L(() => import('./pages/Places'));
 const Alerts = L(() => import('./pages/Alerts'));
 const stock = () => import('./pages/Stocktake'); const Stocktakes = L(stock); const StocktakePage = L(stock, 'StocktakePage');
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
+const docs = () => import('./pages/Documents'); const DocumentsPage = L(docs, 'DocumentsPage'); const DocumentForm = L(docs, 'DocumentForm'); const DocumentDetail = L(docs, 'DocumentDetail');
 const BillsPage = L(bills, 'BillsPage'); const BillForm = L(bills, 'BillForm'); const BillDetail = L(bills, 'BillDetail');
 const KhataPage = L(khata, 'KhataPage'); const PartyDetail = L(khata, 'PartyDetail');
 const ExpensesPage = L(() => import('./pages/Expenses')); const RemindersPage = L(() => import('./pages/Reminders'));
@@ -219,6 +220,9 @@ export default function App() {
       <Route path="/bills/new" element={<BillForm />} />
       <Route path="/bills/:id" element={<BillDetail />} />
       <Route path="/bills/:id/edit" element={<BillForm />} />
+      <Route path="/documents" element={<DocumentsPage />} />
+      <Route path="/documents/new" element={<DocumentForm />} />
+      <Route path="/documents/:id" element={<DocumentDetail />} />
       <Route path="/khata" element={<KhataPage />} />
       <Route path="/khata/:id" element={<PartyDetail />} />
       <Route path="/expenses" element={<ExpensesPage />} />

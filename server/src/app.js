@@ -95,6 +95,7 @@ function createApp(cfg) {
   api.use('/categories', require('./routes/categories')());
   api.use('/parties', require('./routes/parties')());
   api.use('/txns', require('./routes/txns')());
+  api.use('/documents', require('./routes/documents')());
   api.use('/expenses', require('./routes/expenses')());
   api.use('/files', require('./routes/files')());
   api.use('/agent', require('./routes/agent')());

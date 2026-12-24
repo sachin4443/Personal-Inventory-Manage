@@ -13,7 +13,7 @@ const path = require('path');
 const db = require('../db');
 const v = require('../lib/validate');
 const { h } = require('../lib/http');
-const { bad, notFound, forbidden } = require('../lib/errors');
+const { bad, notFound, forbidden, conflict } = require('../lib/errors');
 const { requireAuth, requireBiz, limit } = require('../middleware');
 const activity = require('../services/activity');
 const files = require('../services/files');
@@ -61,7 +61,7 @@ const shopItem = (i, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pc
   stock: Number(i.stock), held: undefined, sale_price: undefined, discount_pct: undefined });
 
 const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.items_total, o.created_at, o.updated_at, o.txn_id, o.party_id,
-  o.invoiced_at, o.published_at, o.cancel_reason, o.cancelled_at, t.number AS invoice_number, t.paid, t.total - t.paid AS due`;
+  o.invoiced_at, o.published_at, o.cancel_reason, o.cancelled_at, o.courier, o.tracking_no, o.tracking_url, o.shipped_at, o.delivered_at, t.number AS invoice_number, t.paid, t.credited, t.total - t.paid - t.credited AS due`;
 const ITEMS_TEXT = `(SELECT string_agg((x->>'item_name') || ' × ' || rtrim(rtrim(x->>'qty', '0'), '.'), ', ') FROM jsonb_array_elements(o.lines) x)`;
 
 /** Order lines with the first photo of each item (and the item's code). */
@@ -132,13 +132,15 @@ module.exports = function shopRoutes(cfg) {
     const out = { id: o.id, number: o.number, status: o.status, name: o.name, phone: o.phone, address: o.address, note: o.note, created_at: o.created_at,
       shop: o.shop, shop_slug: o.shop_slug, currency: o.currency, upi_id: o.upi_id, shop_phone: o.shop_phone, shop_whatsapp: o.shop_whatsapp,
       items_total: Number(o.items_total), total: Number(o.items_total), invoice: null,
-      cancel_reason: o.status === 'cancelled' ? o.cancel_reason : null, cancelled_at: o.status === 'cancelled' ? o.cancelled_at : null };
+      cancel_reason: o.status === 'cancelled' ? o.cancel_reason : null, cancelled_at: o.status === 'cancelled' ? o.cancelled_at : null,
+      courier: o.courier || null, tracking_no: o.tracking_no || null, tracking_url: o.tracking_url || null, shipped_at: o.shipped_at || null, delivered_at: o.delivered_at || null };
     if (o.published_at && o.txn_id) {
       const t = await getTxn(o.business_id, o.txn_id);
       out.lines = await withPhotos(t.lines.map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.qty, rate: l.rate, amount: l.amount })));
       out.total = Number(t.total);
       out.invoice = { number: t.number, date: t.date, subtotal: Number(t.subtotal), discount: Number(t.discount), taxes: pdf.taxRows(t), delivery: Number(t.delivery),
-        total: Number(t.total), paid: Number(t.paid), due: Number(t.due), published_at: o.published_at };
+        total: Number(t.total), paid: Number(t.paid), credited: Number(t.credited), due: Number(t.due), published_at: o.published_at,
+        credit_notes: t.documents.filter((d) => d.kind === 'credit_note' && d.status === 'issued').map((d) => ({ number: d.number, date: d.date, total: Number(d.total) })) };
     } else {
       out.lines = await withPhotos(o.lines || []);
     }
@@ -400,6 +402,7 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
       if (o.status === 'cancelled') throw bad('This order was cancelled.');
       const old = o.txn_id ? await c.one('SELECT * FROM txns WHERE id = $1 FOR UPDATE', [o.txn_id]) : null;
       if (old && req.role === 'staff') throw forbidden('Only a manager or the owner can change an invoice that was already made.');
+      if (old && o.published_at && req.biz.lock_invoices) throw conflict(`Invoice ${old.number} is issued and locked. Make a credit note to correct it.`);
       const { lines, t, notes } = await invoiceDraft(c, req, o, body, old);
       let txnId;
       if (old) {
@@ -461,6 +464,7 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
     const o = await db.tx(async (c) => {
       const o = await loadOrder(req, id, c);
       if (!o.txn_id) throw bad('This order has no invoice.');
+      if (o.published_at && req.biz.lock_invoices) throw conflict('This invoice is issued and locked. Make a credit note to correct it.');
       const lines = await c.many('SELECT item_id, qty FROM txn_lines WHERE txn_id = $1', [o.txn_id]);
       await applyStock(c, req.biz.id, 'sale', lines, -1, { allowNegative: true });
       await c.q('DELETE FROM txns WHERE business_id = $1 AND id = $2', [req.biz.id, o.txn_id]);
@@ -483,6 +487,17 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
     const reason = status === 'cancelled' ? v.str(req.body.reason, { field: 'Reason', max: 300 }) || null : null;
     if (status === 'cancelled') {
       if (req.role === 'staff') throw forbidden('Only a manager or the owner can cancel an order.');
+      if (req.biz.lock_invoices && o.txn_id && o.published_at) {
+        const t = await db.one('SELECT number, total, credited FROM txns WHERE id = $1', [o.txn_id]);
+        if (Number(t.credited) < Number(t.total) - 0.004) throw conflict(`Invoice ${t.number} is issued and locked. Make a credit note for the full amount first, then cancel the order.`);
+        await db.tx(async (c) => {
+          await c.q(`UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), updated_at = now() WHERE id = $1`, [id, reason]);
+          await holds.release(c, id, 'cancelled');
+        });
+        await activity.log(req, 'order.cancelled', o.number, reason || '');
+        await tellCustomer(req, o, status, reason);
+        return { ok: true, status };
+      }
       await db.tx(async (c) => {
         if (o.txn_id) {
           const lines = await c.many('SELECT item_id, qty FROM txn_lines WHERE txn_id = $1', [o.txn_id]);
@@ -493,10 +508,19 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
         await holds.release(c, id, 'cancelled');
       });
     } else {
-      await db.q('UPDATE orders SET status = $2, updated_at = now() WHERE id = $1', [id, status]);
+      const courier = status === 'shipped' ? v.str(req.body.courier, { field: 'Courier', max: 60 }) || null : null;
+      const trackingNo = status === 'shipped' ? v.str(req.body.trackingNo, { field: 'Tracking number', max: 60 }) || null : null;
+      let trackingUrl = status === 'shipped' ? v.str(req.body.trackingUrl, { field: 'Tracking link', max: 300 }) || null : null;
+      if (trackingUrl && !/^https:\/\/[^\s]+$/i.test(trackingUrl)) throw bad('The tracking link must start with https://');
+      await db.q(`UPDATE orders SET status = $2, updated_at = now(),
+          courier = CASE WHEN $2 = 'shipped' THEN $3 ELSE courier END, tracking_no = CASE WHEN $2 = 'shipped' THEN $4 ELSE tracking_no END,
+          tracking_url = CASE WHEN $2 = 'shipped' THEN $5 ELSE tracking_url END,
+          shipped_at = CASE WHEN $2 = 'shipped' THEN now() ELSE shipped_at END, delivered_at = CASE WHEN $2 = 'delivered' THEN now() ELSE delivered_at END
+        WHERE id = $1`, [id, status, courier, trackingNo, trackingUrl]);
+      if (status === 'shipped' && (courier || trackingNo)) o.tracking = [courier, trackingNo && `tracking number ${trackingNo}`, trackingUrl].filter(Boolean).join(' · ');
     }
     await activity.log(req, 'order.' + status, o.number, reason || '');
-    await tellCustomer(req, o, status, reason);
+    await tellCustomer(req, o, status, reason || o.tracking || null);
     return { ok: true, status };
   }));
 

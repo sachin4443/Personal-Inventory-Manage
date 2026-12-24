@@ -35,7 +35,7 @@ module.exports = function businessRoutes(cfg) {
       db.many(`SELECT id, name, stock, min_stock, unit FROM items WHERE business_id = $1 AND min_stock > 0 AND stock <= min_stock ORDER BY stock - min_stock LIMIT 6`, [B]),
       db.many(`SELECT r.id, r.title, r.due_at, r.amount, p.name AS party_name FROM reminders r LEFT JOIN parties p ON p.id = r.party_id
                WHERE r.business_id = $1 AND r.done_at IS NULL ORDER BY r.due_at LIMIT 5`, [B]),
-      db.many(`SELECT id, type, number, date, party_name, total, total - paid AS due FROM txns WHERE business_id = $1 ORDER BY date DESC, id DESC LIMIT 6`, [B]),
+      db.many(`SELECT id, type, number, date, party_name, total, total - paid - credited AS due FROM txns WHERE business_id = $1 ORDER BY date DESC, id DESC LIMIT 6`, [B]),
       db.many(`SELECT to_char(m, 'YYYY-MM') AS month,
                  COALESCE((SELECT sum(total) FROM txns WHERE business_id = $1 AND type='sale' AND date_trunc('month', date) = m),0) AS sales,
                  COALESCE((SELECT sum(total) FROM txns WHERE business_id = $1 AND type='purchase' AND date_trunc('month', date) = m),0) AS purchases
@@ -93,6 +93,9 @@ module.exports = function businessRoutes(cfg) {
     if (b.gstPercent !== undefined) o.gst_percent = b.gstPercent === '' || b.gstPercent === null || Number(b.gstPercent) === 0 ? null : v.num(b.gstPercent, { field: 'GST %', min: 0, max: 50 });
     if (b.gstIncluded !== undefined) o.gst_included = v.bool(b.gstIncluded, false);
     if (b.orderHoldDays !== undefined) o.order_hold_days = v.num(b.orderHoldDays, { field: 'Order hold (days)', min: 1, max: 30, int: true, required: true });
+    if (b.state !== undefined) o.state = v.str(b.state, { field: 'State', max: 60 });
+    if (b.lockInvoices !== undefined) o.lock_invoices = v.bool(b.lockInvoices, false);
+    if (b.paymentDays !== undefined) o.payment_days = v.num(b.paymentDays === '' ? 0 : b.paymentDays, { field: 'Payment days', min: 0, max: 365, int: true });
     if (b.deliveryTime !== undefined) o.delivery_time = v.str(b.deliveryTime, { field: 'Delivery time', max: 120 }) || null;
     if (b.shopSlug !== undefined) {
       const slug = v.str(b.shopSlug, { field: 'Shop link', max: 40 }).toLowerCase();

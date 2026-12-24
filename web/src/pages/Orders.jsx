@@ -277,6 +277,7 @@ export function OrderDetail() {
   const [editing, setEditing] = useState(false);
   const [pdf, setPdf] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [ship, setShip] = useState(null);
   const x = o.data;
   const cur = biz?.currency || '₹';
   async function setStatus(status) {
@@ -391,10 +392,17 @@ export function OrderDetail() {
                 <div className="section-title"><h2>Delivery</h2></div>
                 <div className="grid two">
                   {NEXT.map(([s, label, Icon]) => (
-                    <Btn key={s} className={x.status === s ? '' : 'secondary'} busy={busy} disabled={x.status === s} onClick={() => setStatus(s)}><Icon size={16} />{label}</Btn>
+                    <Btn key={s} className={x.status === s ? '' : 'secondary'} busy={busy} disabled={x.status === s} onClick={() => (s === 'shipped' ? setShip({ courier: x.courier || '', trackingNo: x.tracking_no || '', trackingUrl: x.tracking_url || '' }) : setStatus(s))}><Icon size={16} />{label}</Btn>
                   ))}
                 </div>
+                {(x.courier || x.tracking_no) && <p className="small mt">Sent by <b>{x.courier || '—'}</b>{x.tracking_no ? <> · tracking <b>{x.tracking_no}</b></> : null}{x.tracking_url ? <> · <a href={x.tracking_url} target="_blank" rel="noopener noreferrer">track</a></> : null}</p>}
                 <p className="tiny t-muted">The customer gets an email and a notification for every change.</p>
+                {ship && <Sheet title="Mark as shipped" onClose={() => setShip(null)} footer={<Btn className="block" busy={busy} onClick={async () => { if (await run(() => put(`/orders/${id}/status`, { status: 'shipped', ...ship }), 'Marked as shipped')) { setShip(null); o.reload(); } }}>Mark shipped</Btn>}>
+                  <Input label="Courier" value={ship.courier} onChange={(e) => setShip({ ...ship, courier: e.target.value })} maxLength={60} placeholder="e.g. India Post, DTDC" />
+                  <Input label="Tracking number" value={ship.trackingNo} onChange={(e) => setShip({ ...ship, trackingNo: e.target.value })} maxLength={60} />
+                  <Input label="Tracking link (optional)" value={ship.trackingUrl} onChange={(e) => setShip({ ...ship, trackingUrl: e.target.value })} maxLength={300} placeholder="https://…" />
+                  <p className="small t-muted">The customer is told the courier and tracking number.</p>
+                </Sheet>}
               </>
             )}
             {!cancelled && can('manager') && <button className="btn danger secondary block mt" onClick={() => setCancelling(true)}><XCircle size={18} />{x.published_at ? 'Cancel order' : 'Reject / cancel order'}</button>}

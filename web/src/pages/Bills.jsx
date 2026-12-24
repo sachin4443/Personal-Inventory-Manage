@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Tag, ShoppingCart, Plus, Trash2, Pencil, FileText, MessageCircle, Wallet, AlarmClock, Camera, Image as ImageIcon, X, User, Calendar, ChevronDown } from 'lucide-react';
+import { Tag, ShoppingCart, Plus, Trash2, Pencil, FileText, MessageCircle, Wallet, AlarmClock, Camera, Image as ImageIcon, X, User, Calendar, ChevronDown, Receipt, Undo2, FileStack } from 'lucide-react';
+import { ReceiptSheet, CreditNoteSheet, KIND } from './Documents';
 import { get, post, put, del, getBlob } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, ItemPicker, PartyPicker, FileGallery, PdfSheet, uploadFile } from '../components';
@@ -22,7 +23,7 @@ export function BillsPage() {
   const total = rows.reduce((s, t) => s + t.total, 0);
   return (
     <Layout>
-      <TopBar title="Bills" />
+      <TopBar title="Bills" right={<TbBtn icon={FileStack} label="Quotes & receipts" onClick={() => nav("/documents")} />} />
       <div className="page">
         <Seg value={tab} onChange={(v) => { sp.set('tab', v); setSp(sp, { replace: true }); }} options={[{ value: 'sale', label: 'Sales' }, { value: 'purchase', label: 'Purchases' }]} />
         <div className="flex gap mt"><SearchBox value={q} onChange={setQ} placeholder="Search bill no., party or item" /></div>
@@ -231,6 +232,7 @@ export function BillDetail() {
   const t = useLoad(() => get('/txns/' + id), [id]);
   const [pdf, setPdf] = useState(sp.get('share') === '1');
   const [pay, setPay] = useState(null);
+  const [doc, setDoc] = useState(null);
   const x = t.data;
   const isSale = x?.type === 'sale';
   const shareText = x ? `${isSale ? 'Invoice' : 'Purchase bill'} ${x.number}\n${biz?.name || ''}\nDate: ${date(x.date)}\nTotal: ${money(x.total)}${x.due > 0.004 ? `\nBalance due: ${money(x.due)}` : '\nPaid in full. Thank you!'}` : '';
@@ -240,7 +242,7 @@ export function BillDetail() {
   }
   return (
     <Layout>
-      <TopBar title={x ? x.number : 'Bill'} back="/bills" right={x && can('manager') && <TbBtn icon={Pencil} label="Edit" onClick={() => nav(`/bills/${id}/edit`)} />} />
+      <TopBar title={x ? x.number : 'Bill'} back="/bills" right={x && can('manager') && !(biz?.lock_invoices && isSale) && <TbBtn icon={Pencil} label="Edit" onClick={() => nav(`/bills/${id}/edit`)} />} />
       <div className="page narrow">
         <ErrorBox error={t.error} onRetry={t.reload} />
         {!x ? <Spinner /> : (
@@ -270,23 +272,34 @@ export function BillDetail() {
                   : <><dt>{x.tax_type === 'igst' ? 'IGST' : 'Tax'} ({x.tax_percent}%)</dt><dd>{money(x.tax)}</dd></>)}
                 {Number(x.delivery) > 0 && <><dt>Delivery charges</dt><dd>{money(x.delivery)}</dd></>}
                 <dt className="bold" style={{ color: 'var(--text)' }}>Total</dt><dd style={{ fontSize: 18 }}>{money(x.total)}</dd>
+                {Number(x.credited) > 0 && <><dt>Credit notes</dt><dd className="t-red">− {money(x.credited)}</dd></>}
                 <dt>{isSale ? 'Received' : 'Paid'}</dt><dd className="t-green">{money(x.paid)}</dd>
                 {x.due > 0.004 && <><dt>Balance due</dt><dd className="t-red">{money(x.due)}</dd></>}
               </dl>
+              {x.due_date && x.due > 0.004 && <div className="small t-muted mt">Pay by {date(x.due_date)}{x.place_of_supply ? ` · place of supply ${x.place_of_supply}` : ''}</div>}
               {x.notes && <div className="muted-box mt" style={{ whiteSpace: 'pre-line' }}>{x.notes}</div>}
+              {!!x.documents?.length && (
+                <div className="mt"><div className="label">Receipts, credit notes & quotes</div>
+                  {x.documents.map((d) => <button key={d.id} className="row" onClick={() => nav('/documents/' + d.id)}><span style={{ flex: 1, textAlign: 'left' }}>{KIND[d.kind]} {d.number}{d.status !== 'issued' ? ` (${d.status === 'converted' ? 'invoiced' : d.status})` : ''}</span><b>{money(d.kind === 'receipt' ? d.amount : d.total)}</b></button>)}
+                </div>)}
             </div>
             <div className="grid two mt">
               <button className="btn" onClick={() => setPdf(true)}><FileText size={18} />{isSale ? 'Invoice PDF' : 'Bill PDF'}</button>
               <button className="btn wa" onClick={() => setPdf(true)}><MessageCircle size={18} />WhatsApp</button>
               {x.due > 0.004 && can('staff') && <button className="btn green" onClick={() => setPay({ amount: x.due })}><Wallet size={18} />{isSale ? 'Receive payment' : 'Make payment'}</button>}
+              {isSale && x.due > 0.004 && can('staff') && <button className="btn secondary" onClick={() => setDoc('receipt')}><Receipt size={18} />Receipt</button>}
+              {isSale && can('manager') && <button className="btn secondary" onClick={() => setDoc('credit')}><Undo2 size={18} />Credit note</button>}
               {x.due > 0.004 && x.party_id && <button className="btn secondary" onClick={() => nav(`/reminders?new=1&party=${x.party_id}&amount=${x.due}&title=${encodeURIComponent((isSale ? 'Collect ' : 'Pay ') + x.number + ' - ' + x.party_name)}`)}><AlarmClock size={18} />Reminder</button>}
             </div>
             <div className="card pad mt"><FileGallery label="Bill photos & documents" files={x.files} ownerType="txn" ownerId={x.id} kind="bill" onChange={t.reload} canEdit={can('staff')} /></div>
-            {can('manager') && <button className="btn danger secondary block mt2" onClick={remove}><Trash2 size={18} />Delete bill</button>}
+            {can('manager') && !(biz?.lock_invoices && isSale) && <button className="btn danger secondary block mt2" onClick={remove}><Trash2 size={18} />Delete bill</button>}
+            {biz?.lock_invoices && isSale && <p className="small t-muted mt2">Issued invoices are locked (Business settings). Correct this one with a credit note.</p>}
           </>
         )}
       </div>
       {pdf && x && <PdfSheet title={isSale ? `Invoice ${x.number}` : `Bill ${x.number}`} text={shareText} phone={x.party_phone} onClose={() => { setPdf(false); if (sp.get('share')) { sp.delete('share'); setSp(sp, { replace: true }); } }} loader={() => getBlob(`/txns/${x.id}/pdf`)} />}
+      {doc === 'receipt' && x && <ReceiptSheet txn={x} onClose={() => setDoc(null)} onDone={(r) => { setDoc(null); nav('/documents/' + r.id); }} />}
+      {doc === 'credit' && x && <CreditNoteSheet txn={x} onClose={() => setDoc(null)} onDone={(r) => { setDoc(null); nav('/documents/' + r.id); }} />}
       {pay && (
         <Sheet title={isSale ? 'Receive payment' : 'Make payment'} onClose={() => setPay(null)} footer={<Btn className="block" onClick={async () => {
           try { const r = await post(`/txns/${id}/pay`, { amount: Number(pay.amount) }); t.setData(r); setPay(null); toast('Payment saved', 'ok'); } catch (e) { toast(e, 'err'); }

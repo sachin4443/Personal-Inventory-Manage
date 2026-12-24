@@ -73,7 +73,7 @@ async function build(type, biz, from, to) {
 
   if (type === 'sales' || type === 'purchases') {
     const t = type === 'sales' ? 'sale' : 'purchase';
-    const rows = await db.many(`SELECT t.date, t.number, t.party_name, t.total, t.paid, t.total - t.paid AS due, t.discount,
+    const rows = await db.many(`SELECT t.date, t.number, t.party_name, t.total, t.paid, t.total - t.paid - t.credited AS due, t.discount,
         (SELECT string_agg(l.item_name || ' × ' || trim(to_char(l.qty, 'FM999999990.###')), ', ' ORDER BY l.position) FROM txn_lines l WHERE l.txn_id = t.id) AS items
       FROM txns t WHERE t.business_id = $1 AND t.type = $2 AND t.date BETWEEN $3 AND $4 ORDER BY t.date, t.id`, [B, t, from, to]);
     const total = sum(rows, 'total'); const paid = sum(rows, 'paid');

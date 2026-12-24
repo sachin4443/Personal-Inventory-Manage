@@ -9,7 +9,7 @@ const activity = require('../services/activity');
 
 /** balance > 0: the party owes us (receivable). balance < 0: we owe the party (payable). */
 const BALANCE = `(p.opening_balance
-  + COALESCE((SELECT sum(CASE WHEN t.type = 'sale' THEN t.total - t.paid ELSE -(t.total - t.paid) END) FROM txns t WHERE t.party_id = p.id), 0)
+  + COALESCE((SELECT sum(CASE WHEN t.type = 'sale' THEN t.total - t.paid - t.credited ELSE -(t.total - t.paid - t.credited) END) FROM txns t WHERE t.party_id = p.id), 0)
   + COALESCE((SELECT sum(CASE WHEN y.direction = 'out' THEN y.amount ELSE -y.amount END) FROM payments y WHERE y.party_id = p.id), 0))`;
 
 function partyInput(b, partial) {
@@ -21,6 +21,7 @@ function partyInput(b, partial) {
   }
   if (!partial || b.active !== undefined) o.active = v.bool(b.active, true);
   if (!partial || b.openingBalance !== undefined) o.opening_balance = v.round2(v.num(b.openingBalance, { field: 'Opening balance' }));
+  if (!partial || b.state !== undefined) o.state = v.str(b.state, { field: 'State', max: 60 });
   return o;
 }
 
@@ -69,8 +70,8 @@ module.exports = function partyRoutes() {
 
   r.post('/', requireBiz('staff'), h(async (req) => {
     const o = partyInput(req.body, false);
-    const row = await db.one(`INSERT INTO parties(business_id, type, name, phone, email, address, gstin, opening_balance, notes, active)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [req.biz.id, o.type, o.name, o.phone, o.email, o.address, o.gstin, o.opening_balance, o.notes, o.active]);
+    const row = await db.one(`INSERT INTO parties(business_id, type, name, phone, email, address, gstin, opening_balance, notes, active, state)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [req.biz.id, o.type, o.name, o.phone, o.email, o.address, o.gstin, o.opening_balance, o.notes, o.active, o.state]);
     await activity.log(req, 'party.create', String(row.id), o.name);
     return getParty(req.biz.id, row.id);
   }));

@@ -313,7 +313,7 @@ const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pc
   region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true,
   itemType: '', status: '', issuer: '', printer: '', prefix: '', insetLetter: '', signatoryTitle: '', ruler: '', mintMark: '', metal: '', variety: '',
   weightG: '', diameterMm: '', highlights: [], summary: '', expertFlag: '', expertNote: '',
-  placeId: '', acquiredFrom: '', acquiredOn: '', consignorPartyId: '', consignTerms: '', quantityItem: false };
+  placeId: '', acquiredFrom: '', acquiredOn: '', consignorPartyId: '', consignTerms: '', quantityItem: false, hsn: '' };
 
 export function ItemForm() {
   const { id } = useParams();
@@ -340,7 +340,7 @@ export function ItemForm() {
         itemType: i.item_type || '', status: i.status || '', issuer: i.issuer || '', printer: i.printer || '', prefix: i.prefix || '', insetLetter: i.inset_letter || '',
         signatoryTitle: i.signatory_title || '', ruler: i.ruler || '', mintMark: i.mint_mark || '', metal: i.metal || '', variety: i.variety || '',
         weightG: i.weight_g ?? '', diameterMm: i.diameter_mm ?? '', highlights: i.highlights || [], summary: i.summary || '', expertFlag: i.expert_flag || '', expertNote: i.expert_note || '',
-        placeId: i.place_id ? String(i.place_id) : '', acquiredFrom: i.acquired_from || '', acquiredOn: i.acquired_on ? String(i.acquired_on).slice(0, 10) : '', consignorPartyId: i.consignor_party_id ? String(i.consignor_party_id) : '', consignTerms: i.consign_terms || '', quantityItem: !!i.quantity_item });
+        placeId: i.place_id ? String(i.place_id) : '', acquiredFrom: i.acquired_from || '', acquiredOn: i.acquired_on ? String(i.acquired_on).slice(0, 10) : '', consignorPartyId: i.consignor_party_id ? String(i.consignor_party_id) : '', consignTerms: i.consign_terms || '', quantityItem: !!i.quantity_item, hsn: i.hsn || '' });
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
   }, [existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -535,6 +535,7 @@ export function ItemDetail() {
   const [adjust, setAdjust] = useState(null);
   const [label, setLabel] = useState(false);
   const [prov, setProv] = useState(null); // 'internal' | 'buyer'
+  const [prices, setPrices] = useState(null);
   const [link, setLink] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [hist, setHist] = useState(false);
@@ -623,6 +624,7 @@ export function ItemDetail() {
                 <button className="qa" onClick={() => setAdjust(i.quantity_item === false ? { dir: Number(i.stock) > 0 ? -1 : 1, qty: '1', reason: '', one: true } : { dir: 1, qty: '', reason: '' })}><div className="icon-circle c-blue"><PackagePlus size={20} /></div>Adjust stock</button>
                 <button className="qa" onClick={() => setLabel(true)}><div className="icon-circle c-purple"><QrCode size={20} /></div>QR label</button>
                 <button className="qa" onClick={() => setProv(seesCost(me?.role) ? 'choose' : 'buyer')}><div className="icon-circle c-blue"><FileText size={20} /></div>Provenance</button>
+                <button className="qa" onClick={async () => { setPrices('loading'); try { setPrices(await get(`/items/${i.id}/prices`)); } catch (e) { setPrices(null); toast(e, 'err'); } }}><div className="icon-circle c-orange"><History size={20} /></div>Price history</button>
                 <button className="qa" onClick={shareWhatsApp} disabled={sharing}><div className="icon-circle c-green">{sharing ? <span className="spin" /> : <Share2 size={20} />}</div>WhatsApp</button>
                 <button className="qa" onClick={async () => { if (!productUrl) return setLink(true); await copyText(productUrl); toast('Product link copied', 'ok'); }}><div className="icon-circle c-purple"><Store size={20} /></div>Copy shop link</button>
                 <button className="qa" onClick={() => nav(`/reminders?new=1&item=${i.id}&title=${encodeURIComponent('Re-order ' + i.name)}`)}><div className="icon-circle c-red"><AlarmClock size={20} /></div>Reminder</button>
@@ -656,6 +658,16 @@ export function ItemDetail() {
             <button className="row" onClick={() => setProv('buyer')}><div className="icon-circle c-green"><FileText size={18} /></div><div className="grow"><div className="title">For the buyer</div><div className="sub">Photos, details, grade, AI checks and history – no cost, supplier, consignor or place</div></div></button>
             <button className="row" onClick={() => setProv('internal')}><div className="icon-circle c-orange"><FileText size={18} /></div><div className="grow"><div className="title">Internal</div><div className="sub">Everything, also cost, acquired from, consignor and place</div></div></button>
           </div>
+        </Sheet>
+      )}
+      {prices && (
+        <Sheet title="Price history" onClose={() => setPrices(null)}>
+          {prices === 'loading' ? <Spinner /> : <>
+            <div className="label">Listed price</div>
+            {prices.changes.map((c, n) => <div key={n} className="flex gap small" style={{ padding: '6px 0' }}><span style={{ flex: 1 }}>{dateTime(c.at)}{c.by ? ` · ${c.by}` : ''}</span><b>{c.price == null ? 'no price' : money(c.price)}</b></div>)}
+            <div className="label mt">Sold at</div>
+            {!prices.sales.length ? <div className="small t-muted">Not sold yet.</div> : prices.sales.map((x) => <button key={x.txn_id + '-' + x.number} className="row" onClick={() => nav('/bills/' + x.txn_id)}><span style={{ flex: 1, textAlign: 'left' }}>{date(x.date)} · {x.number} · {x.party_name || 'Cash sale'}</span><b>{qty(x.qty)} × {money(x.rate)}</b></button>)}
+          </>}
         </Sheet>
       )}
       {(prov === 'buyer' || prov === 'internal') && i && (
@@ -769,6 +781,7 @@ function InventoryFields({ f, setF, cost }) {
       <Input label="Location note (optional)" value={f.location} onChange={set('location')} maxLength={120} placeholder="e.g. Album 3, Page 2" hint={f.placeId ? 'Extra detail, e.g. the slot on the page' : ''} />
       {cost && (
         <div className="row2">
+          <Input label="HSN code" value={f.hsn} onChange={set('hsn')} maxLength={12} hint="Printed on invoices. Ask your accountant which code applies." />
           <Input label="Acquired from (private)" value={f.acquiredFrom} onChange={set('acquiredFrom')} maxLength={150} placeholder="Dealer, auction lot, collection…" />
           <Input label="Acquired on" type="date" value={f.acquiredOn} onChange={set('acquiredOn')} />
         </div>

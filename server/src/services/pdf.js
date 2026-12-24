@@ -131,24 +131,30 @@ function footer(doc, text) {
 }
 
 /** Sale invoice or purchase voucher. */
-async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8', draft = false }) {
-  const isSale = txn.type === 'sale';
-  const title = isSale ? (txn.tax > 0 ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL';
+async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8', draft = false, docTitle, mark, partyLabel, extraRight = [], hidePaid = false }) {
+  const isSale = txn.type !== 'purchase';
+  const title = docTitle || (isSale ? (txn.tax > 0 ? 'TAX INVOICE' : 'INVOICE') : 'PURCHASE BILL');
   const doc = newDoc(`${title} ${txn.number}`);
   const cur = biz.currency || '₹';
-  header(doc, { biz, brand, logoPath, primary, title, rightLines: [`No: ${txn.number}`, `Date: ${dateFmt(txn.date)}`, txn.payment_mode ? `Payment: ${txn.payment_mode}` : ''].filter(Boolean) });
+  const right = [`No: ${txn.number}`, `Date: ${dateFmt(txn.date)}`, txn.due_date ? `Due: ${dateFmt(txn.due_date instanceof Date ? txn.due_date.toISOString() : txn.due_date)}` : '',
+    txn.place_of_supply ? `Place of supply: ${txn.place_of_supply}` : '', !docTitle && txn.payment_mode ? `Payment: ${txn.payment_mode}` : '', ...extraRight].filter(Boolean);
+  const drawHeader = () => header(doc, { biz, brand, logoPath, primary, title, rightLines: right });
+  drawHeader();
+  // the seller's header repeats on every page of a long invoice
+  doc.on('pageAdded', drawHeader);
 
   const x0 = doc.page.margins.left; const w = doc.page.width - x0 - doc.page.margins.right;
   const boxY = doc.y;
-  doc.font('B').fontSize(9).fillColor('#6B7280').text(isSale ? 'BILL TO' : 'SUPPLIER', x0, boxY);
+  doc.font('B').fontSize(9).fillColor('#6B7280').text(partyLabel || (isSale ? 'BILL TO' : 'SUPPLIER'), x0, boxY);
   doc.font('B').fontSize(11).fillColor('#111827').text(txn.party_name || (isSale ? 'Cash customer' : 'Cash purchase'), x0, doc.y + 2, { width: w * 0.6 });
   doc.font('R').fontSize(8.5).fillColor('#4B5563');
-  for (const l of [txn.party_address, txn.party_phone && 'Phone: ' + txn.party_phone, txn.party_gstin && 'GSTIN: ' + txn.party_gstin].filter(Boolean)) doc.text(l, x0, doc.y + 1, { width: w * 0.6 });
+  for (const l of [txn.party_address, txn.party_state && 'State: ' + txn.party_state, txn.party_phone && 'Phone: ' + txn.party_phone, txn.party_gstin && 'GSTIN: ' + txn.party_gstin].filter(Boolean)) doc.text(l, x0, doc.y + 1, { width: w * 0.6 });
   doc.y += 10;
 
+  const hasHsn = (txn.lines || []).some((l) => l.hsn);
   table(doc, [
     { label: '#', key: 'n', width: 0.06 },
-    { label: 'Item', key: 'item_name', width: 0.44 },
+    ...(hasHsn ? [{ label: 'Item', key: 'item_name', width: 0.32 }, { label: 'HSN', key: 'hsn', width: 0.12 }] : [{ label: 'Item', key: 'item_name', width: 0.44 }]),
     { label: 'Qty', key: 'qty', width: 0.14, align: 'right', format: (v, r) => qtyFmt(v) + (r.unit ? ' ' + r.unit : '') },
     { label: 'Rate', key: 'rate', width: 0.17, align: 'right', format: (v) => money(v, cur) },
     { label: 'Amount', key: 'amount', width: 0.19, align: 'right', format: (v) => money(v, cur) }
@@ -160,9 +166,12 @@ async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8', draf
   for (const r of taxRows(txn)) rows.push([r[0], money(r[1], cur)]);
   if (Number(txn.delivery) > 0) rows.push(['Delivery & handling', money(txn.delivery, cur)]);
   rows.push(['TOTAL', money(txn.total, cur)]);
-  if (!draft) {
+  if (!draft && !hidePaid) {
+    if (Number(txn.credited) > 0) rows.push(['Credit notes', '- ' + money(txn.credited, cur)]);
     rows.push(['Paid', money(txn.paid, cur)]);
-    if (txn.total - txn.paid > 0.004) rows.push(['Balance due', money(txn.total - txn.paid, cur)]);
+    const due = txn.total - txn.paid - (Number(txn.credited) || 0);
+    if (due > 0.004) rows.push(['Balance due', money(due, cur)]);
+    else if (due < -0.004) rows.push(['Refund due to you', money(-due, cur)]);
   }
   if (doc.y + rows.length * 18 + 80 > doc.page.height - doc.page.margins.bottom) doc.addPage();
   let y = doc.y + 8;
@@ -182,12 +191,13 @@ async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8', draf
   if (isSale && biz.invoice_terms) { doc.font('R').fontSize(8.5).fillColor('#6B7280').text(biz.invoice_terms, x0, doc.y + 6, { width: w, align: 'center' }); }
   doc.font('R').fontSize(8.5).fillColor('#374151').text(`For ${biz.name}`, x0 + w * 0.6, doc.y + 30, { width: w * 0.4, align: 'right' });
   doc.text('Authorised signatory', x0 + w * 0.6, doc.y + 22, { width: w * 0.4, align: 'right' });
-  if (draft) {
+  doc.removeListener('pageAdded', drawHeader);
+  if (draft || mark) {
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
       doc.switchToPage(i);
       doc.save().rotate(-30, { origin: [doc.page.width / 2, doc.page.height / 2] });
-      doc.font('B').fontSize(70).fillColor('#E8740C').opacity(0.12).text('PREVIEW', 0, doc.page.height / 2 - 40, { width: doc.page.width, align: 'center', lineBreak: false });
+      doc.font('B').fontSize(70).fillColor('#E8740C').opacity(0.12).text(mark || 'PREVIEW', 0, doc.page.height / 2 - 40, { width: doc.page.width, align: 'center', lineBreak: false });
       doc.restore().opacity(1);
     }
   }
