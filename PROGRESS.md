@@ -111,7 +111,8 @@ Read this first in a new session. Keep it short and current.
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. After sign-off: Phase 2 plan (inventory: QR stock-take, sold-once rule, ageing and low-stock alerts, provenance PDF).
+2. Phase 2 plan written (`docs/phase2/plan.md`): places, sold-once rule, order holds, QR labels, stock-take (web +
+   native scan, APK 3.4.0), alerts, provenance PDF, exports. **Waiting for owner approval** and the 8 questions in it.
 
 ## Decisions
 | Date | Decision |
