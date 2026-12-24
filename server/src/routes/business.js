@@ -48,7 +48,7 @@ module.exports = function businessRoutes(cfg) {
       items: stock.items, stockValue: stock.value, saleValue: stock.sale_value, outOfStock: stock.out_of_stock,
       monthSales: month.sales, monthPurchases: month.purchases, saleCount: month.sale_count, purchaseCount: month.purchase_count,
       monthExpenses: exp.total, monthProfit: profit, receivable: dues.receivable, payable: dues.payable,
-      lowStock: low, reminders, recent, chart, newOrders: orders.n, shopUrl: `${cfg.publicUrl}/shop/${req.biz.shop_slug}`
+      lowStock: low, alerts: (await require('../services/alerts').counts(B)).counts, reminders, recent, chart, newOrders: orders.n, shopUrl: `${cfg.publicUrl}/shop/${req.biz.shop_slug}`
     };
   }));
 

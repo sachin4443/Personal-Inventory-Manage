@@ -231,4 +231,4 @@ async function reportPdf({ biz, brand, logoPath, primary = '#1F4FD8', title, sub
   return toBuffer(doc);
 }
 
-module.exports = { invoicePdf, taxRows, reportPdf, amountInWords, money, qtyFmt, dateFmt };
+module.exports = { invoicePdf, taxRows, reportPdf, amountInWords, money, qtyFmt, dateFmt, newDoc, header, table, footer, toBuffer };

@@ -7,9 +7,11 @@ import { Layout, TopBar } from '../components';
 import { ErrorBox, useLoad } from '../ui';
 import { money, moneyShort, qty, date, relTime } from '../format';
 import { scheduleReminders } from '../native';
+import { ALERT } from './ItemTools';
+const ALERT_KINDS = ['ageing', 'unlisted', 'low', 'holds'];
 
 export default function Dashboard() {
-  const { me, settings } = useApp();
+  const { me, settings, can } = useApp();
   const nav = useNavigate();
   const { data: d, error, reload } = useLoad(() => get('/dashboard'), [me?.business?.id]);
   const [hideTip, setHideTip] = useState(() => { try { return localStorage.getItem('sh_tip_security') === '1'; } catch (e) { return false; } });
@@ -86,6 +88,20 @@ export default function Dashboard() {
                   </div>
                 ) : <div className="card pad small t-muted">No reminders. <a href="/reminders" onClick={(e) => { e.preventDefault(); nav('/reminders?new=1'); }}>Add one</a></div>}
 
+                {d.alerts && Object.values(d.alerts).some(Boolean) && (
+                  <>
+                    <div className="section-title"><h2>Inventory alerts</h2>{can('manager') && <a href="/items/alerts" onClick={(e) => { e.preventDefault(); nav('/items/alerts'); }}>Settings</a>}</div>
+                    <div className="list">
+                      {ALERT_KINDS.filter((k) => d.alerts[k]).map((k) => (
+                        <button key={k} className="row" onClick={() => nav('/items?alert=' + k)}>
+                          <div className="icon-circle c-orange"><AlertTriangle size={20} /></div>
+                          <div className="grow"><div className="title">{ALERT[k]}</div></div>
+                          <div className="end bold">{d.alerts[k]}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
                 {d.lowStock.length > 0 && (
                   <>
                     <div className="section-title"><h2>Low stock</h2><a href="/items?stock=low" onClick={(e) => { e.preventDefault(); nav('/items?stock=low'); }}>See all</a></div>

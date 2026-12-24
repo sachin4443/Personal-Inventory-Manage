@@ -2,10 +2,12 @@
 const { requireStepUp } = require('../middleware');
 const { who } = require('../services/aiusage');
 const express = require('express');
+const alerts = require('../services/alerts');
 const db = require('../db');
 const v = require('../lib/validate');
 const { h } = require('../lib/http');
-const { bad, notFound, conflict } = require('../lib/errors');
+const { bad, notFound, conflict, forbidden } = require('../lib/errors');
+const settings = require('../services/settings');
 const { requireBiz } = require('../middleware');
 const activity = require('../services/activity');
 const files = require('../services/files');
@@ -302,6 +304,22 @@ module.exports = function itemRoutes(cfg = {}) {
     return out;
   }));
 
+  // provenance PDF: internal (all details, cost, source) or for the buyer (no cost, supplier, consignor or place)
+  r.get('/:id/provenance', requireBiz('viewer'), h(async (req, res) => {
+    const id = v.id(req.params.id);
+    const version = req.query.version === 'buyer' ? 'buyer' : 'internal';
+    if (version === 'internal' && !require('../lib/roles').seesCost(req.role)) throw forbidden('Your role can only make the buyer version.');
+    const s = await settings.all();
+    const buf = await require('../services/provenance').provenancePdf({ biz: req.biz, bizId: req.biz.id, itemId: id, version,
+      brand: s.branding.appName, logoPath: await require('../services/branding').brandPath('icon-192.png'), primary: s.theme.primary });
+    if (!buf) throw notFound('Product not found.');
+    const code = (await db.one('SELECT code FROM items WHERE id = $1', [id])).code;
+    await activity.log(req, 'item.provenance', code, version);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${String(code).replace(/[^A-Za-z0-9_-]+/g, '_')}-provenance${version === 'buyer' ? '' : '-internal'}.pdf"`);
+    res.end(buf);
+  }));
+
   // history of a product record: every saved version with who, when, how (staff / import / AI) and what changed
   r.get('/:id/versions', requireBiz('viewer'), h(async (req) => {
     const id = v.id(req.params.id);
@@ -321,7 +339,45 @@ module.exports = function itemRoutes(cfg = {}) {
 
   r.get('/', requireBiz('viewer'), h(async (req) => {
     const { where, p, order } = listFilter(req.biz.id, req.query);
+    if (req.query.alert) {
+      if (!alerts.KINDS.includes(req.query.alert)) throw bad('Unknown alert.');
+      where.push(alerts.where(req.query.alert, await alerts.bizRow(req.biz.id)));
+    }
     return db.many(`SELECT ${ITEM_COLS} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE ${where.join(' AND ')} ORDER BY ${order}, i.id LIMIT 5000`, p);
+  }));
+
+  // inventory CSV: every field, with the filters of the Items list (cost and supplier only for roles that see cost)
+  r.get('/export.csv', requireBiz('viewer'), h(async (req, res) => {
+    const { where, p, order } = listFilter(req.biz.id, req.query);
+    if (req.query.alert && alerts.KINDS.includes(req.query.alert)) where.push(alerts.where(req.query.alert, await alerts.bizRow(req.biz.id)));
+    const cost = require('../lib/roles').seesCost(req.role);
+    const rows = await db.many(`SELECT i.*, c.name AS category, (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory,
+        place_path(i.place_id) AS place_path, pa.name AS consignor
+      FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN parties pa ON pa.id = i.consignor_party_id
+      WHERE ${where.join(' AND ')} ORDER BY ${order}, i.id`, p);
+    const cols = [['code', 'item_id'], ['legacy_code', 'old_id'], ['name', 'name'], ['item_type', 'item_type'], ['category', 'category'], ['subcategory', 'sub_category'],
+      ['region', 'region'], ['country', 'country'], ['issuer', 'issuer'], ['denomination', 'denomination'], ['year_series', 'year_or_series'], ['governor', 'governor'],
+      ['signatory_title', 'signatory_title'], ['printer', 'printer'], ['prefix', 'prefix'], ['inset_letter', 'inset_letter'], ['serial_no', 'serial_no'],
+      ['fancy_type', 'fancy_type'], ['ruler', 'ruler'], ['mint_mark', 'mint_mark'], ['metal', 'metal'], ['variety', 'variety'], ['weight_g', 'weight_g'],
+      ['diameter_mm', 'diameter_mm'], ['grade', 'grade'], ['highlights', 'highlights'], ['summary', 'summary'], ['description', 'description'],
+      ['stock', 'qty'], ['unit', 'unit'], ['min_stock', 'min_stock'], ...(cost ? [['cost_price', 'cost_price']] : []), ['sale_price', 'selling_price'], ['discount_pct', 'offer_pct'],
+      ['place_path', 'place_path'], ['location', 'location'], ['quantity_item', 'quantity_item'], ['active', 'active'], ['in_shop', 'in_shop'], ['status', 'status'],
+      ['expert_flag', 'expert_check'], ...(cost ? [['acquired_from', 'acquired_from'], ['acquired_on', 'acquired_on'], ['consignor', 'consigned_by'], ['consign_terms', 'consign_terms']] : []),
+      ['listed_on', 'listed_on'], ['created_at', 'added_on'], ['notes', 'notes']];
+    const cell = (x) => (x === null || x === undefined ? '' : x instanceof Date ? x.toISOString().slice(0, 10) : Array.isArray(x) ? x.join('; ') : typeof x === 'boolean' ? (x ? 'yes' : 'no') : x);
+    await activity.log(req, 'items.export_csv', '', `${rows.length} rows`);
+    require('../lib/csv').send(res, 'inventory.csv', cols.map((c) => c[1]), rows.map((x) => cols.map(([k]) => cell(x[k]))));
+  }));
+
+  // inventory alerts: counts and settings (Phase 2 step 7)
+  r.get('/alerts', requireBiz('viewer'), h((req) => alerts.counts(req.biz.id)));
+  r.put('/alerts', requireBiz('manager'), h(async (req) => {
+    const b = req.body || {};
+    const ageing = v.num(b.ageingDays, { field: 'Ageing (days)', min: 1, max: 3650, int: true, required: true });
+    const unlisted = v.num(b.unlistedDays, { field: 'Unlisted (days)', min: 1, max: 365, int: true, required: true });
+    await db.q('UPDATE businesses SET alert_ageing_days = $2, alert_unlisted_days = $3, alert_daily = $4 WHERE id = $1', [req.biz.id, ageing, unlisted, v.bool(b.daily, true)]);
+    await activity.log(req, 'alerts.settings', '', `${ageing}/${unlisted}`);
+    return alerts.counts(req.biz.id);
   }));
 
   // values for the filter menu: what exists in this business

@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ClipboardCheck, Plus, ScanLine, CheckCircle2, AlertTriangle, HelpCircle, PackageX, MapPin, ArrowRight, Hash } from 'lucide-react';
-import { get, post } from '../api';
-import { Layout, TopBar } from '../components';
+import { get, post, getBlob } from '../api';
+import { Layout, TopBar, TbBtn, PdfSheet } from '../components';
 import { Spinner, ErrorBox, Empty, useLoad, useToast, useConfirm, Btn, Sheet, Input, useAction } from '../ui';
 import { dateTime } from '../format';
 import { usePlaces, PlaceSelect } from './Places';
 import { useApp } from '../store';
-import { canQr, qrStocktake } from '../native';
-import { Camera } from 'lucide-react';
+import { canQr, qrStocktake, saveFile } from '../native';
+import { Camera, FileText, FileSpreadsheet } from 'lucide-react';
 
 const STATUS = { open: 'Scanning', finished: 'To resolve', closed: 'Closed', cancelled: 'Cancelled' };
 const KIND = {
@@ -79,12 +79,18 @@ function StartSheet({ onClose, onDone }) {
 export function StocktakePage() {
   const { id } = useParams();
   const st = useLoad(() => get(`/items/stocktakes/${id}`), [id]);
+  const [pdf, setPdf] = useState(false);
+  const toast = useToast();
   if (st.loading && !st.data) return <Layout><TopBar title="Stock-take" back="/items/stocktake" /><Spinner /></Layout>;
   if (st.error) return <Layout><TopBar title="Stock-take" back="/items/stocktake" /><div className="page narrow"><ErrorBox error={st.error} onRetry={st.reload} /></div></Layout>;
   const s = st.data;
   return (
     <Layout>
-      <TopBar title={`Stock-take #${s.number}`} back="/items/stocktake" />
+      <TopBar title={`Stock-take #${s.number}`} back="/items/stocktake" right={<>
+        <TbBtn icon={FileText} label="Report PDF" onClick={() => setPdf(true)} />
+        <TbBtn icon={FileSpreadsheet} label="Report CSV" onClick={async () => { try { const f = await getBlob(`/items/stocktakes/${s.id}/report.csv`); await saveFile(f.blob, f.name); } catch (e) { toast(e, 'err'); } }} />
+      </>} />
+      {pdf && <PdfSheet title={`Stock-take #${s.number} report`} text={`Stock-take #${s.number} report`} onClose={() => setPdf(false)} loader={() => getBlob(`/items/stocktakes/${s.id}/report.pdf`)} />}
       <div className="page narrow">
         <div className="small t-muted mb">{s.place_path || 'Everything'} · {STATUS[s.status]} · started {dateTime(s.started_at)} by {s.started_by_name}{s.note ? ` · ${s.note}` : ''}</div>
         {s.status === 'open' ? <Scanning s={s} reload={st.reload} /> : <Report s={s} reload={st.reload} />}

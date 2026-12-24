@@ -34,6 +34,7 @@ const AiReviewQueue = L(() => import('./pages/AiReview'), 'AiReviewQueue');
 const AiReviewItem = L(() => import('./pages/AiReview'), 'AiReviewItem');
 const Library = L(() => import('./pages/Library'));
 const Places = L(() => import('./pages/Places'));
+const Alerts = L(() => import('./pages/Alerts'));
 const stock = () => import('./pages/Stocktake'); const Stocktakes = L(stock); const StocktakePage = L(stock, 'StocktakePage');
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
 const BillsPage = L(bills, 'BillsPage'); const BillForm = L(bills, 'BillForm'); const BillDetail = L(bills, 'BillDetail');
@@ -208,6 +209,7 @@ export default function App() {
       <Route path="/items/review" element={<AiReviewQueue />} />
       <Route path="/items/library" element={<Library />} />
       <Route path="/items/places" element={<Places />} />
+      <Route path="/items/alerts" element={<Alerts />} />
       <Route path="/items/stocktake" element={<Stocktakes />} />
       <Route path="/items/stocktake/:id" element={<StocktakePage />} />
       <Route path="/items/:id/review" element={<AiReviewItem />} />

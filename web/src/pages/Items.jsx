@@ -6,7 +6,7 @@ import { LabelSheet } from './Labels';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck, ScanLine } from 'lucide-react';
+import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck, ScanLine, AlertTriangle, FileText } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -202,6 +202,8 @@ export function ItemsPage() {
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
             <button className="row" disabled={!list.length} onClick={() => { setMenu(false); setLabelIds(list.map((x) => x.id)); }}><div className="icon-circle c-purple"><QrCode size={18} /></div><div className="grow"><div className="title">Print QR labels</div><div className="sub">For the {list.length} product{list.length === 1 ? '' : 's'} in this list – or select some first</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/items/stocktake'); }}><div className="icon-circle c-green"><ClipboardCheck size={18} /></div><div className="grow"><div className="title">Stock-take</div><div className="sub">Scan the labels in a place and see what is missing or misplaced</div></div></button>
+            <button className="row" onClick={async () => { setMenu(false); try { const f = await getBlob('/items/export.csv?' + qs); await saveFile(f.blob, f.name); } catch (e) { toast(e, 'err'); } }}><div className="icon-circle c-green"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">Export CSV (this list)</div><div className="sub">Every field of the {list.length} product{list.length === 1 ? '' : 's'} shown, with the filters you chose</div></div></button>
+            <button className="row" onClick={() => { setMenu(false); nav('/items/alerts'); }}><div className="icon-circle c-orange"><AlertTriangle size={18} /></div><div className="grow"><div className="title">Inventory alerts</div><div className="sub">In stock a long time, not in the shop, low stock, holds ending</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/items/places'); }}><div className="icon-circle c-blue"><MapPin size={18} /></div><div className="grow"><div className="title">Places</div><div className="sub">Vaults, shelves, albums and boxes where pieces are kept</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/items/library'); }}><div className="icon-circle c-teal"><BookOpen size={18} /></div><div className="grow"><div className="title">Reference library & grading guide</div><div className="sub">Approved facts the AI may match, and what each grade looks like</div></div></button>
             {can('manager') && <button className="row" onClick={() => { setMenu(false); nav('/items/review'); }}><div className="icon-circle c-orange"><Sparkles size={18} /></div><div className="grow"><div className="title">Review AI suggestions</div><div className="sub">Accept, edit or reject what the AI read from the photos</div></div></button>}
@@ -532,6 +534,7 @@ export function ItemDetail() {
   const it = useLoad(() => get('/items/' + id), [id]);
   const [adjust, setAdjust] = useState(null);
   const [label, setLabel] = useState(false);
+  const [prov, setProv] = useState(null); // 'internal' | 'buyer'
   const [link, setLink] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [hist, setHist] = useState(false);
@@ -619,6 +622,7 @@ export function ItemDetail() {
                 {!(i.quantity_item === false && Number(i.stock) >= 1) && <button className="qa" onClick={() => nav(`/bills/new?type=purchase&item=${i.id}`)}><div className="icon-circle c-orange"><ShoppingCart size={20} /></div>Purchase</button>}
                 <button className="qa" onClick={() => setAdjust(i.quantity_item === false ? { dir: Number(i.stock) > 0 ? -1 : 1, qty: '1', reason: '', one: true } : { dir: 1, qty: '', reason: '' })}><div className="icon-circle c-blue"><PackagePlus size={20} /></div>Adjust stock</button>
                 <button className="qa" onClick={() => setLabel(true)}><div className="icon-circle c-purple"><QrCode size={20} /></div>QR label</button>
+                <button className="qa" onClick={() => setProv(seesCost(me?.role) ? 'choose' : 'buyer')}><div className="icon-circle c-blue"><FileText size={20} /></div>Provenance</button>
                 <button className="qa" onClick={shareWhatsApp} disabled={sharing}><div className="icon-circle c-green">{sharing ? <span className="spin" /> : <Share2 size={20} />}</div>WhatsApp</button>
                 <button className="qa" onClick={async () => { if (!productUrl) return setLink(true); await copyText(productUrl); toast('Product link copied', 'ok'); }}><div className="icon-circle c-purple"><Store size={20} /></div>Copy shop link</button>
                 <button className="qa" onClick={() => nav(`/reminders?new=1&item=${i.id}&title=${encodeURIComponent('Re-order ' + i.name)}`)}><div className="icon-circle c-red"><AlarmClock size={20} /></div>Reminder</button>
@@ -646,6 +650,18 @@ export function ItemDetail() {
         )}
       </div>
       {label && i && <LabelSheet ids={[i.id]} onClose={() => setLabel(false)} />}
+      {prov === 'choose' && (
+        <Sheet title="Provenance PDF" onClose={() => setProv(null)}>
+          <div className="list">
+            <button className="row" onClick={() => setProv('buyer')}><div className="icon-circle c-green"><FileText size={18} /></div><div className="grow"><div className="title">For the buyer</div><div className="sub">Photos, details, grade, AI checks and history – no cost, supplier, consignor or place</div></div></button>
+            <button className="row" onClick={() => setProv('internal')}><div className="icon-circle c-orange"><FileText size={18} /></div><div className="grow"><div className="title">Internal</div><div className="sub">Everything, also cost, acquired from, consignor and place</div></div></button>
+          </div>
+        </Sheet>
+      )}
+      {(prov === 'buyer' || prov === 'internal') && i && (
+        <PdfSheet key={prov} title={prov === 'buyer' ? 'Provenance (for the buyer)' : 'Provenance (internal)'} onClose={() => setProv(null)} text={`${i.name} – provenance record`}
+          loader={() => getBlob(`/items/${i.id}/provenance?version=${prov}`)} />
+      )}
       {adjust && (
         <Sheet title="Adjust stock" onClose={() => setAdjust(null)} footer={<>
           <button className="btn secondary" onClick={() => setAdjust(null)}>Cancel</button>

@@ -9,7 +9,7 @@ import { money, qty } from '../format';
 import { useCategories, CategoryPicker, SubcategorySelect } from '../catalog';
 
 /* ---------------- filters ---------------- */
-export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'subcategory', 'region', 'country', 'grade', 'year', 'stock', 'place', 'from', 'to', 'sort'];
+export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'subcategory', 'region', 'country', 'grade', 'year', 'stock', 'place', 'alert', 'from', 'to', 'sort'];
 const DEFAULTS = { show: 'active', sort: 'name' };
 export const fval = (sp, k) => sp.get(k) || DEFAULTS[k] || '';
 
@@ -27,6 +27,7 @@ export function filterQuery(sp) {
 const PHOTO = { 0: 'No photo', 1: '1 photo', many: '2+ photos', has: 'With photo' };
 const PRICE = { none: 'No price', has: 'With price', loss: 'Price below cost', nocost: 'No cost price' };
 const STOCK = { in: 'In stock', low: 'Low stock', out: 'Out of stock' };
+export const ALERT = { ageing: 'In stock a long time', unlisted: 'Has a photo, not in the shop', low: 'Low stock', holds: 'Order holds ending within 24 hours' };
 const SORTS = [
   { value: 'name', label: 'Name (A–Z)' }, { value: 'new', label: 'Newest first' }, { value: 'old', label: 'Oldest first' }, { value: 'updated', label: 'Recently changed' },
   { value: 'price', label: 'Price: low → high' }, { value: 'price_desc', label: 'Price: high → low' }, { value: 'stock', label: 'Lowest stock first' },
@@ -54,6 +55,7 @@ export function activeFilters(sp, cats, places) {
   for (const [k, t] of [['region', 'Region'], ['country', 'Country'], ['grade', 'Grade'], ['year', 'Year']]) if (sp.get(k)) out.push({ keys: [k], label: sp.get(k) === 'none' ? `No ${t.toLowerCase()}` : `${t}: ${sp.get(k)}` });
   if (sp.get('place')) out.push({ keys: ['place'], label: sp.get('place') === 'none' ? 'No place' : `Place: ${((places || []).find((x) => String(x.id) === sp.get('place')) || {}).path || '…'}` });
   if (sp.get('stock')) out.push({ keys: ['stock'], label: STOCK[sp.get('stock')] || 'Stock' });
+  if (sp.get('alert')) out.push({ keys: ['alert'], label: 'Alert: ' + (ALERT[sp.get('alert')] || sp.get('alert')) });
   if (sp.get('from') || sp.get('to')) out.push({ keys: ['from', 'to'], label: `Added ${sp.get('from') || '…'} → ${sp.get('to') || 'today'}` });
   return out;
 }

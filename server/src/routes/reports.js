@@ -16,6 +16,7 @@ const monthStart = () => today().slice(0, 8) + '01';
 const REPORTS = {
   stock: { title: 'Stock Valuation', range: false },
   lowstock: { title: 'Low Stock', range: false },
+  byplace: { title: 'Stock Value by Place', range: false },
   sales: { title: 'Sales Register', range: true },
   purchases: { title: 'Purchase Register', range: true },
   profit: { title: 'Profit & Loss', range: true },
@@ -54,6 +55,19 @@ async function build(type, biz, from, to) {
       totalsRow: type === 'stock' ? { name: `Total (${rows.length} items)`, value: m(value) } : null,
       summary: type === 'stock' ? [{ label: 'Items', value: String(rows.length) }, { label: 'Stock value (cost)', value: m(value) }, { label: 'Stock value (sale price)', value: m(sum(rows, 'sale_value')) }, { label: 'Out of stock', value: String(rows.filter((r) => r.stock <= 0).length) }]
         : [{ label: 'Items to re-order', value: String(rows.length), color: '#B91C1C' }]
+    };
+  }
+
+  if (type === 'byplace') {
+    const rows = await db.many(`SELECT COALESCE(place_path(i.place_id), 'No place') AS place, count(*)::int AS products, COALESCE(sum(i.stock), 0) AS pieces,
+        round(COALESCE(sum(i.stock * i.cost_price), 0), 2) AS value, round(COALESCE(sum(i.stock * i.sale_price), 0), 2) AS sale_value
+      FROM items i WHERE i.business_id = $1 AND i.active AND i.stock > 0 GROUP BY 1 ORDER BY 1`, [B]);
+    return {
+      title: meta.title, subtitle, rows,
+      columns: [{ label: 'Place', key: 'place', width: 0.36 }, { label: 'Products', key: 'products', width: 0.12, align: 'right' }, { label: 'Pieces', key: 'pieces', width: 0.12, align: 'right', format: q },
+        { label: 'Value (cost)', key: 'value', width: 0.2, align: 'right', format: m }, { label: 'Value (sale price)', key: 'sale_value', width: 0.2, align: 'right', format: m }],
+      totalsRow: { place: 'Total', products: String(rows.reduce((t, r) => t + r.products, 0)), pieces: q(sum(rows, 'pieces')), value: m(sum(rows, 'value')), sale_value: m(sum(rows, 'sale_value')) },
+      summary: [{ label: 'Places', value: String(rows.length) }, { label: 'Value (cost)', value: m(sum(rows, 'value')) }, { label: 'Value (sale price)', value: m(sum(rows, 'sale_value')) }]
     };
   }
 

@@ -220,4 +220,23 @@ async function get(c, bizId, stId) {
   return { ...st, started_by_name: (await c.one(`SELECT ${who('$1::bigint')} AS n`, [st.started_by])).n, totals: t, expected, scans, lines, actions: ACTIONS };
 }
 
-module.exports = { identify, start, scan, finish, resolve, cancel, list, get, totals, ACTIONS };
+const KIND_LABEL = { missing: 'Missing', count: 'Wrong count', unexpected: 'Not expected here', sold: 'Sold but here', unknown: 'Unknown label' };
+const RES_LABEL = { moved: 'Moved to this place', missing: 'Marked missing', corrected: 'Stock corrected', found: 'Put back in stock', note: 'Note only' };
+
+/** Report rows: every expected piece (found or not), then extra scans, with the decision taken on each line. */
+async function reportRows(c, bizId, stId) {
+  const d = await get(c, bizId, stId);
+  const byItem = new Map(d.lines.filter((l) => l.item_id).map((l) => [Number(l.item_id), l]));
+  const res = (l) => (l ? (l.resolution ? RES_LABEL[l.resolution] + (l.note ? ' – ' + l.note : '') : 'Not decided yet') : '');
+  const rows = d.expected.map((e) => {
+    const l = byItem.get(Number(e.item_id));
+    const found = e.quantity_item ? (e.counted == null ? (e.found ? '' : '0') : String(Number(e.counted))) : (e.found ? '1' : '0');
+    return { code: e.code, name: e.name, place: e.place || '', expected: String(Number(e.qty)), found, result: l ? KIND_LABEL[l.kind] : (e.found ? 'Found' : (d.status === 'open' ? 'Not scanned yet' : 'Found')), decision: res(l) };
+  });
+  for (const l of d.lines.filter((x) => ['unexpected', 'sold', 'unknown'].includes(x.kind))) {
+    rows.push({ code: l.code || '', name: l.name || l.note || '', place: l.item_place || '', expected: '0', found: String(Number(l.found || 1)), result: KIND_LABEL[l.kind], decision: res(l) });
+  }
+  return { st: d, rows };
+}
+
+module.exports = { identify, start, scan, finish, resolve, cancel, list, get, totals, reportRows, ACTIONS };
