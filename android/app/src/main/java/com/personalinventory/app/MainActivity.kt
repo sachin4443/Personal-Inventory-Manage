@@ -116,6 +116,8 @@ class MainActivity : AppCompatActivity() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         binding.retryButton.setOnClickListener { load(currentUrl) }
+        binding.scanOfflineButton.setOnClickListener { ScanActivity.open(this, 0) }
+        SyncWorker.enqueue(this) // drafts photographed while offline go up once the phone is online
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = onBack()
         })
@@ -226,6 +228,11 @@ class MainActivity : AppCompatActivity() {
             is BridgeMessage.File -> onFileChunk(msg.chunk)
             is BridgeMessage.ShareText -> share(msg.text, null, null, msg.target)
             is BridgeMessage.Theme -> applyTheme(msg)
+            is BridgeMessage.Scan -> ScanActivity.open(this, msg.bizId)
+            is BridgeMessage.Drafts -> {
+                val c = DraftStore(this).use { it.counts() }
+                reply(proxy, msg.id, JSONObject().put("waiting", c.waiting).put("conflicts", c.conflicts), null)
+            }
         }
     }
 

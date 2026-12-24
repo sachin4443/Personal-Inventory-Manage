@@ -87,9 +87,21 @@ Read this first in a new session. Keep it short and current.
   are tested on presence only. Tests: `test/backup-test.test.js` (good backup passes; damaged photo, missing photo,
   edited data.json, truncated data.json and wrong counts all fail), `test/e2e/restoretest.js`. **Not tried on the
   Windows server** or with a real second disk / cloud-drive folder.
+- Phase 1 step 10 – Android 3.3.0 (`dist/369numis-3.3.0.apk`): native camera screen (CameraX) with a frame box and
+  on-phone checks (dark, blurry, glare, not in the box → Retake / Use anyway); drafts in SQLite on the phone (plain
+  SQLiteOpenHelper, not Room – fewer build dependencies; same job); WorkManager upload with `clientKey` on the product
+  (new `items.client_key`, migration 033) and `uploadKey` on photos; "N waiting to sync · M need attention" on the
+  camera screen and on Items; conflicts shown with the server's reason, Retry / Discard. Entry points: Items →
+  Photograph products; "Photograph products offline" on the no-internet screen. Tests: 41 Android unit tests
+  (QualityCheckTest, DraftSyncTest: offline→online, lost connection after save, refused → conflict, product deleted,
+  signed out, 5xx; bridge + launch), `server/test/clientkey.test.js`, `server/test/e2e/offlinescan.js`.
+  **Not device-tested**: no emulator or phone here, so the camera, the quality thresholds, WorkManager and the
+  airplane-mode scenario have only run in unit tests. The APK is signed with the build machine's debug key (same as
+  3.2.3) – see docs/ANDROID.md "Which key signs the app today". The build machine reads already-downloaded libraries
+  from a local copy because Maven Central was rate-limiting it (not part of the project).
 
 ## Next
-1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 10, Android camera screen and offline drafts).
+1. Phase 1 steps 2–12 in the order of `docs/phase1/plan.md` (next: step 12, AI accuracy report).
 
 ## Decisions
 | Date | Decision |

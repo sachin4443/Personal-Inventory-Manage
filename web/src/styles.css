@@ -2091,3 +2091,6 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
   padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
 .update-notice span { flex: 1; font-size: 14px; }
 .update-notice .btn { min-height: 44px; }
+.offline-scan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.offline-scan .btn { min-height: 44px; }
+.offline-scan .chip { min-height: 36px; }

@@ -16,6 +16,10 @@ sealed class BridgeMessage {
     data class Theme(val color: Int, val dark: Boolean) : BridgeMessage()
     /** Fingerprint sign-in: op = status | enroll | unlock | clear; replied to with the same id. */
     data class Bio(val id: Int, val op: String, val deviceId: Long = 0, val secret: String = "", val email: String = "") : BridgeMessage()
+    /** Open the native camera screen; bizId = the business the drafts belong to. */
+    data class Scan(val bizId: Long) : BridgeMessage()
+    /** How many offline drafts wait to sync / need attention; replied to with the same id. */
+    data class Drafts(val id: Int) : BridgeMessage()
     /** Upcoming reminders to show as phone notifications. */
     data class Reminders(val list: List<ReminderScheduler.Reminder>) : BridgeMessage()
 
@@ -69,6 +73,8 @@ sealed class BridgeMessage {
                 "error" -> Error(o.optString("message").take(300))
                 "bio" -> bio(o)
                 "reminders" -> reminders(o.optJSONArray("list"))
+                "scan" -> Scan(o.optLong("biz", 0).coerceAtLeast(0))
+                "drafts" -> o.optInt("id", -1).let { if (it < 0) null else Drafts(it) }
                 "shareText" -> o.optString("text").take(5000).let { if (it.isBlank()) null else ShareText(it, ShareTargets.clean(o.optString("target"))) }
                 "file" -> try {
                     File(ChunkAssembler.FileChunk(

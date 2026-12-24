@@ -12,7 +12,7 @@ import { plainShot, releaseShot } from '../smartphoto';
 import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, Switch, useAction } from '../ui';
 import { DiffText } from './Agent';
 import { money, qty, date, today } from '../format';
-import { copyText, share, saveFile } from '../native';
+import { copyText, share, saveFile, canScan, openScan, draftCounts } from '../native';
 import { ImportSheet } from '../importer';
 import { useCategories, reloadCategories, CategoryPicker } from '../catalog';
 import { FILTER_KEYS, filterQuery, activeFilters, FilterSheet, ItemTable, BulkEditSheet, PhotoSheet, deleteItem, pendingDeletes, onDeletesChange } from './ItemTools';
@@ -111,6 +111,7 @@ export function ItemsPage() {
         {view === 'list' && <TbBtn icon={sel ? X : CheckSquare} label={sel ? 'Cancel selection' : 'Select'} onClick={() => setSel(sel ? null : new Set())} />}
       </>} />
       <div className={'page' + (view === 'table' ? ' wide' : '')}>
+        {can('staff') && <OfflineScan onSynced={items.reload} />}
         {selecting && (
           <div className="selectbar">
             <b style={{ flex: 1 }}>{sel.size} selected</b>
@@ -668,6 +669,38 @@ function AiItemCheck({ form, onUse }) {
           )}
           <div className="tiny muted mt">Nothing is changed until you press Use this and save the item</div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/* In the Android app (3.3.0+): open the native camera screen, which keeps photos as drafts on the phone when there is
+   no internet, and show how many drafts still wait to upload or need attention. */
+function OfflineScan({ onSynced }) {
+  const { biz } = useApp();
+  const [c, setC] = useState(null);
+  useEffect(() => {
+    if (!canScan()) return undefined;
+    let last = null;
+    const read = () => draftCounts().then((x) => {
+      if (last && x && x.waiting < last.waiting) onSynced();
+      last = x; setC(x);
+    });
+    read();
+    const on = () => { if (document.visibilityState === 'visible') read(); };
+    document.addEventListener('visibilitychange', on);
+    const t = setInterval(read, 15000);
+    return () => { document.removeEventListener('visibilitychange', on); clearInterval(t); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!canScan()) return null;
+  return (
+    <div className="card pad offline-scan">
+      <button type="button" className="btn primary" onClick={() => openScan(biz && biz.id)}><Camera size={18} />Photograph products</button>
+      <span className="small t-muted">Works without internet – drafts upload by themselves.</span>
+      {c && (c.waiting > 0 || c.conflicts > 0) && (
+        <button type="button" className="chip" onClick={() => openScan(biz && biz.id)}>
+          {[c.waiting > 0 && `${c.waiting} waiting to sync`, c.conflicts > 0 && `${c.conflicts} need attention`].filter(Boolean).join(' · ')}
+        </button>
       )}
     </div>
   );

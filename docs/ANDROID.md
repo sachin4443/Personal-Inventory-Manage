@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| APK to install | **`dist/369numis-3.2.3.apk`**. It can also be downloaded at `https://369numis.shop/download/android`. |
-| Package | `com.personalinventory.app`, version 3.2.3 (code 15), name **369numis**. It installs over the old app (same signing key), no uninstall needed. |
+| APK to install | **`dist/369numis-3.3.0.apk`**. It can also be downloaded at `https://369numis.shop/download/android`. |
+| Package | `com.personalinventory.app`, version 3.3.0 (code 16), name **369numis**. It installs over the old app (same signing key), no uninstall needed. |
 | Android versions | 8.0 (API 26) to 16 (API 36). Fingerprint needs a phone with a fingerprint sensor. |
 | Server it opens | `APP_URL` in `android/gradle.properties` (`https://369numis.shop`) |
 
@@ -26,6 +26,7 @@ The app shows the same web app as the browser, so all data and permission checks
 | **Save files** | CSV, PDF and backup files go to **Downloads/369numis**. |
 | **Share / WhatsApp** | Files and messages open WhatsApp (or WhatsApp Business) directly, or the share sheet. Sharing a product sends its photo with the name, price and the shop product link as the caption. This works with the existing APK: no new build is needed. |
 | **Photos** | Camera, gallery or files when adding item or bill photos. Images are rotated correctly and resized. |
+| **Photograph products offline** (3.3.0) | Items → **Photograph products**, or **Photograph products offline** on the "no internet" screen. A CameraX screen shows a box for the item; after each photo (front, then back or "No back photo") the phone checks it: too dark, blurry, glare, or item not in the box – with **Retake** or **Use anyway**. The checks use a small copy; the saved photo is the camera's original, unchanged. Optional type, name and notes, then **Save draft**. Drafts are kept in the app's private storage (`drafts.db` + photo files) and uploaded by WorkManager when the phone is online: first the product (`clientKey` = draft id, so a retry never makes a second product), then each photo (`uploadKey` = draft id + photo number). Network errors and server errors wait for the next try; a signed-out app waits for sign-in; anything the server refuses (code already used, product limit, product deleted…) becomes a **conflict** with the server's reason, shown on the camera screen ("N need attention") with **Retry** or **Discard** – never merged or changed silently. Uploaded drafts are removed from the phone. |
 | **Back button** | Closes the open window first, then goes back a page. On the home screen, press it twice to exit. |
 | **Status bar** | Its colour follows the theme chosen in Admin. |
 | **Links** | `https://369numis.shop/...` links (for example a catalogue link) can open in the app. Every other site opens in the phone's browser or app. |
@@ -52,6 +53,17 @@ cd android
 
 - `testDebugUnitTest assembleDebug` runs the unit tests and writes `app/build/outputs/apk/debug/app-debug.apk`.
 - `assembleRelease` makes a signed release build. It needs `android/keystore.properties` (storeFile, storePassword, keyAlias, keyPassword). Never commit that file or the keystore.
+
+### Which key signs the app today (important)
+
+Up to 3.3.0 the APK has been signed with the **Android debug key of the build machine** (certificate SHA-256
+`2c:ed:54:21:1b:02:c1:f7:51:21:5d:b7:99:6e:74:e1:f3:c6:16:1a:70:09:e5:b8:69:3e:73:e0:e3:fe:87:7d`). That key lives only on
+the machine that built it. If it is lost, the next APK will not install over the old one. Two ways out:
+1. **Keep it:** copy `~/.android/debug.keystore` from the build machine to a safe place now (password `android`, alias
+   `androiddebugkey`), and build future versions with it.
+2. **Move to your own release key (recommended for a long-lived app):** make a new keystore, build with
+   `android/keystore.properties`; phones then have to uninstall the old app once and install the new one
+   (fingerprint sign-in has to be set up again on each phone).
 
 ### Back up the signing key (do this once, today)
 

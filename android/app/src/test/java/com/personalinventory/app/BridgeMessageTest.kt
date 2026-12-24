@@ -63,4 +63,11 @@ class BridgeMessageTest {
         assertEquals(BridgeMessage.Reminders(emptyList()), BridgeMessage.parse("""{"t":"reminders","list":[]}"""))
         assertNull(BridgeMessage.parse("""{"t":"reminders"}"""))
     }
+
+    @Test fun parsesScanAndDrafts() {
+        assertEquals(BridgeMessage.Scan(12), BridgeMessage.parse("""{"t":"scan","biz":12}"""))
+        assertEquals(BridgeMessage.Scan(0), BridgeMessage.parse("""{"t":"scan","biz":-3}"""))
+        assertEquals(BridgeMessage.Drafts(4), BridgeMessage.parse("""{"t":"drafts","op":"count","id":4}"""))
+        assertNull(BridgeMessage.parse("""{"t":"drafts"}"""))
+    }
 }

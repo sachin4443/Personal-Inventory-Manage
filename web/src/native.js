@@ -84,3 +84,9 @@ export function scheduleReminders(list) {
 }
 
 export const webauthnSupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential && window.isSecureContext && !isApp();
+
+/* Native camera screen with offline drafts (app 3.3.0 and newer). */
+export const canScan = () => isApp() && typeof N().scan === 'function';
+export function openScan(bizId) { if (canScan()) N().scan({ biz: bizId || 0 }); }
+/** {waiting, conflicts} drafts kept on this phone, or null outside the app / older app. */
+export function draftCounts() { return canScan() && N().drafts ? N().drafts().catch(() => null) : Promise.resolve(null); }

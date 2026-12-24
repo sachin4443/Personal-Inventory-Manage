@@ -42,4 +42,10 @@ class LaunchTest {
         val i = PdfViewerActivity.intent(ctx, Uri.parse("file:///nonexistent/x.pdf"), "x.pdf", viewOnly = true)
         ActivityScenario.launch<PdfViewerActivity>(i).use { assertEquals(Lifecycle.State.RESUMED, it.state) }
     }
+
+    @Test fun scanScreenStartsWithoutCrashing() {
+        ActivityScenario.launch(ScanActivity::class.java).use { s ->
+            s.onActivity { a -> assertTrue(a.findViewById<View>(R.id.shutter) != null) }
+        }
+    }
 }

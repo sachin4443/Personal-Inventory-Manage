@@ -178,7 +178,8 @@ async function createItem(c, bizId, userId, b, opts = {}) {
   if (await c.one('SELECT 1 FROM items WHERE business_id = $1 AND lower(code) = lower($2)', [bizId, code])) throw conflict(`Item code "${code}" is already used.`);
   await itemids.assertUsable(c, bizId, code);
   const opening = v.round3(v.num(b.openingStock, { field: 'Opening stock', min: 0 }));
-  const extra = CATALOG_COLS.filter((k) => o[k] !== undefined);
+  if (opts.clientKey) o.client_key = opts.clientKey;
+  const extra = [...CATALOG_COLS.filter((k) => o[k] !== undefined), ...(opts.clientKey ? ['client_key'] : [])];
   const item = await c.one(`INSERT INTO items(business_id, code, name, category_id, unit, description, cost_price, sale_price, stock, min_stock, location, notes,
       active, in_shop, region, country, denomination, year_series, governor, serial_no, fancy_type, grade, image_ref, subcategory_id, discount_pct${extra.map((k) => ', ' + k).join('')})
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25${extra.map((k, n) => `,$${26 + n}`).join('')}) RETURNING id`,
@@ -363,7 +364,23 @@ module.exports = function itemRoutes() {
   }));
 
   r.post('/', requireBiz('staff'), h(async (req) => {
-    const id = await db.tx((c) => createItem(c, req.biz.id, req.user.id, req.body));
+    // offline drafts from the Android app send a clientKey: a retry returns the product made the first time
+    const key = String((req.body && req.body.clientKey) || '').replace(/[^\w-]/g, '').slice(0, 64);
+    if (key) {
+      const again = await db.one('SELECT id FROM items WHERE business_id = $1 AND client_key = $2', [req.biz.id, key]);
+      if (again) return { ...(await getItem(req.biz.id, again.id)), again: true };
+    }
+    let id;
+    try {
+      id = await db.tx((c) => createItem(c, req.biz.id, req.user.id, req.body, { clientKey: key || null }));
+    } catch (e) {
+      // two retries at the same moment: the second one loses the unique key race – give it the first one's product
+      if (key && e.code === '23505' && /client_key/.test(e.constraint || e.message)) {
+        const again = await db.one('SELECT id FROM items WHERE business_id = $1 AND client_key = $2', [req.biz.id, key]);
+        if (again) return { ...(await getItem(req.biz.id, again.id)), again: true };
+      }
+      throw e;
+    }
     await activity.log(req, 'item.create', String(id), req.body.name);
     return getItem(req.biz.id, id);
   }));

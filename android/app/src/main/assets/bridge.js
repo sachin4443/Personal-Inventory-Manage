@@ -11,6 +11,8 @@
  *   theme('#RRGGBB')           status-bar colour follows the page's top bar
  *   bio.status/enroll/unlock/clear  fingerprint sign-in (promises)
  *   reminders(list)            phone notifications for upcoming reminders
+ *   scan({biz})                native camera screen; photos + details kept as offline drafts until uploaded
+ *   drafts()                   {waiting, conflicts} offline drafts on this phone (promise)
  * The hardware Back button asks window.SHBack() (set by the web app) first.
  *
  * Messages go through the "SHAndroid" object that androidx.webkit injects only into pages of the
@@ -45,11 +47,11 @@
   /* ---------- request / reply (fingerprint) ---------- */
   var rid = 0;
   var waiting = {};
-  function call(op, data) {
+  function call(op, data, t) {
     return new Promise(function (resolve, reject) {
       var id = ++rid;
       waiting[id] = { resolve: resolve, reject: reject };
-      send({ t: 'bio', op: op, id: id, data: data || null });
+      send({ t: t || 'bio', op: op, id: id, data: data || null });
     });
   }
 
@@ -73,6 +75,8 @@
       unlock: function () { return call('unlock'); },
       clear: function () { return call('clear'); }
     }),
+    scan: function (o) { send({ t: 'scan', biz: Math.max(0, Number((o && o.biz) || 0) || 0) }); },
+    drafts: function () { return call('count', null, 'drafts'); },
     reminders: function (list) {
       var out = [];
       (Array.isArray(list) ? list : []).slice(0, 50).forEach(function (r) {
