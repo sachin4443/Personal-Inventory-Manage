@@ -12,7 +12,7 @@ import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFil
 import { plainShot, releaseShot } from '../smartphoto';
 import { Spinner, Empty, ErrorBox, useLoad, useToast, useConfirm, Sheet, Btn, Input, Select, Chips, Switch, useAction } from '../ui';
 import { DiffText } from './Agent';
-import { money, qty, date, today } from '../format';
+import { money, qty, date, dateTime, today } from '../format';
 import { copyText, share, saveFile, canScan, openScan, draftCounts } from '../native';
 import { ImportSheet } from '../importer';
 import { useCategories, reloadCategories, CategoryPicker } from '../catalog';
@@ -585,6 +585,11 @@ export function ItemDetail() {
                 <div className="stat green" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Sale price</div><div className="val">{money(i.sale_price)}</div></div>
                 {seesCost(me?.role) && <div className="stat purple" style={{ display: 'block', cursor: 'default' }}><div className="lbl">Cost price</div><div className="val">{money(i.cost_price)}</div></div>}
               </div>
+              {i.hold && (
+                <button type="button" className="warn-box mt hold-box" onClick={() => nav(`/orders/${i.hold.order_id}`)}>
+                  <Lock size={15} aria-hidden="true" /> <span>Held for order <b>{i.hold.number}</b> until {dateTime(i.hold.until)}. It can't be sold to anyone else until that order is invoiced or cancelled.</span>
+                </button>
+              )}
               {(i.acquired_from || i.acquired_on || i.consignor || i.quantity_item) && (
                 <div className="small t-muted mt">{[i.quantity_item && 'Quantity item', i.acquired_from && `From ${i.acquired_from}`, i.acquired_on && `acquired ${date(i.acquired_on)}`, i.consignor && `Consigned by ${i.consignor}${i.consign_terms ? ` (${i.consign_terms})` : ''}`].filter(Boolean).join(' · ')}</div>
               )}

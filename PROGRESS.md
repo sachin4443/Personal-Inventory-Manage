@@ -127,12 +127,22 @@ Read this first in a new session. Keep it short and current.
   Also fixed: desktop sidebar – only the menu scrolls now; the name / Android app / Sign out block keeps its own space
   (it used to cover the last menu items in the glass looks, and sat on white in the dark-sidebar looks, where
   "Android app (APK)" was unreadable – all 204 problems of the all-themes test).
+- Phase 2 step 3 – order holds: a shop order holds its one-off pieces (migration 036, table `order_holds`,
+  `server/src/services/holds.js`) for `businesses.order_hold_days` (default 3, Business settings, 1–30). While held,
+  another customer's order gets "reserved for another customer's order" (no order number shown) and a bill gets
+  "held for order ORD-… until …"; its own order can still invoice it. The hold ends when the order is invoiced,
+  cancelled or its time runs out (checked on read, no job needed); deleting the invoice or reopening the order holds
+  again (not if another order holds it meanwhile). Order page: "Held for this order" + "Give more time / Hold again"
+  (manager). Shop: "Reserved" badge, no Add to cart, cart blocks it. Product page: "Held for order …" note; status
+  "Reserved". Bill picker: "Held". Holds are in backups. Tests: `test/holds.test.js` (incl. 5 orders at once),
+  `test/e2e/holds.js`; `test/one-off.test.js` updated (a held piece can't be sold over the counter any more).
+  Alert for holds about to end: step 7.
 
 ## Next
 1. Phase 1 exit checks (from `docs/phase1/plan.md`): accuracy targets met on the labelled test set
    (`docs/AI-EVALUATION.md`), a backup restore test passing on the live server, the download page keeping its position
    on the owner's phone, app 3.3.0 tested on a real phone (camera, offline drafts, sync). Then owner sign-off.
-2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 3, order holds. The 8 questions in the plan are still
+2. Phase 2 steps 3–9 (`docs/phase2/plan.md`); next: step 4, the stock movement log. The 8 questions in the plan are still
    open (defaults used meanwhile).
 
 ## Decisions

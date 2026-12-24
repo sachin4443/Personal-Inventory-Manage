@@ -10,7 +10,7 @@ const settings = require('./settings');
 // Insert order (parents first). txn_lines are selected through txns.
 // Since Phase 1 also: item ID history, product history, reference library, grading guide, AI reads and suggestions.
 const TABLES = ['categories', 'parties', 'places', 'items', 'place_runs', 'retired_codes', 'reid_runs', 'item_versions', 'txns', 'txn_lines', 'payments', 'expenses', 'stock_adjustments',
-  'files', 'reminders', 'public_links', 'orders', 'ref_entries', 'grade_guide', 'ai_runs', 'ai_proposals', 'counters'];
+  'files', 'reminders', 'public_links', 'orders', 'order_holds', 'ref_entries', 'grade_guide', 'ai_runs', 'ai_proposals', 'counters'];
 // tables that triggers on items also write to: emptied again just before their rows go back
 const TRIGGER_FED = new Set(['retired_codes', 'item_versions']);
 const sha256File = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');

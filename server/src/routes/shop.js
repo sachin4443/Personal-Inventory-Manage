@@ -24,13 +24,15 @@ const mailer = require('../services/mailer');
 const pdf = require('../services/pdf');
 const { nextNumber } = require('../services/business');
 const offers = require('../services/offers');
+const holds = require('../services/holds');
 const { getTxn, applyStock, totals } = require('./txns');
 
 const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.stock, i.unit, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm, i.highlights, i.summary,
-  COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos`;
+  COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
+  EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held`;
 
 async function homeShopSlug() {
   const site = await settings.get('site');
@@ -54,7 +56,9 @@ const terms = require('../lib/terms');
 const shopInfo = (b, cfg, m) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, currency: b.currency,
   note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault), gst: terms.gstOf(b) });
 // price = what the customer pays (after an offer), mrp = the price before it
-const shopItem = (i, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b), inStock: Number(i.stock) > 0, stock: Number(i.stock), sale_price: undefined, discount_pct: undefined });
+// a piece held for another customer's order shows as "Reserved" (no order number or customer – nothing private)
+const shopItem = (i, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held,
+  stock: Number(i.stock), held: undefined, sale_price: undefined, discount_pct: undefined });
 
 const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.items_total, o.created_at, o.updated_at, o.txn_id, o.party_id,
   o.invoiced_at, o.published_at, o.cancel_reason, o.cancelled_at, t.number AS invoice_number, t.paid, t.total - t.paid AS due`;
@@ -253,8 +257,9 @@ module.exports = function shopRoutes(cfg) {
       }
       const lines = [];
       for (const [id, qty] of per) {
-        const it = await c.one('SELECT id, code, name, sale_price, discount_pct, stock FROM items WHERE business_id = $1 AND id = $2 AND active AND in_shop', [b.id, id]);
+        const it = await c.one('SELECT id, code, name, sale_price, discount_pct, stock FROM items WHERE business_id = $1 AND id = $2 AND active AND in_shop FOR UPDATE', [b.id, id]);
         if (!it) throw bad('A product in your cart is no longer available. Please remove it.', { code: 'UNAVAILABLE', itemId: id });
+        await holds.assertFree(c, id, null, { forShop: true });
         if (Number(it.stock) < qty) throw bad(Number(it.stock) > 0 ? `Only ${Number(it.stock)} of "${it.name}" left.` : `"${it.name}" is sold out.`, { code: 'STOCK', itemId: id, stock: Number(it.stock) });
         const rate = offers.priced(it.sale_price, it.discount_pct, b).price;
         lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty, rate, amount: v.round2(qty * rate) });
@@ -266,8 +271,10 @@ module.exports = function shopRoutes(cfg) {
       if (party) await c.q(`UPDATE parties SET user_id = $2, phone = CASE WHEN phone = '' THEN $3 ELSE phone END, address = CASE WHEN address = '' THEN $4 ELSE address END, active = true, updated_at = now() WHERE id = $1`, [party.id, req.user.id, phone, address]);
       else party = await c.one(`INSERT INTO parties(business_id, type, name, phone, email, address, user_id, notes) VALUES ($1,'customer',$2,$3,$4,$5,$6,'Online shop customer') RETURNING id`, [b.id, name, phone, req.user.email, address, req.user.id]);
       const orderNo = 'ORD-' + String(await nextNumber(c, b.id, 'order')).padStart(4, '0');
-      return c.one(`INSERT INTO orders(business_id, number, user_id, party_id, name, phone, email, address, note, total, items_total, lines)
+      const created = await c.one(`INSERT INTO orders(business_id, number, user_id, party_id, name, phone, email, address, note, total, items_total, lines)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING *`, [b.id, orderNo, req.user.id, party.id, name, phone, req.user.email, address, note, total, JSON.stringify(lines)]);
+      await holds.hold(c, b.id, created.id, lines); // its one-off pieces wait for it
+      return created;
     });
     // keep the customer's details for the next order
     await db.q(`UPDATE users SET name = CASE WHEN name = '' THEN $2 ELSE name END, phone = CASE WHEN phone = '' THEN $3 ELSE phone END, address = $4 WHERE id = $1`, [req.user.id, name, phone, address]);
@@ -362,6 +369,7 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
     const raw = await db.one('SELECT lines FROM orders WHERE id = $1', [o.id]);
     o.ordered = await withPhotos(raw.lines || []);
     o.invoice = o.txn_id ? await getTxn(req.biz.id, o.txn_id) : null;
+    o.holds = await holds.ofOrder(db, o.id);
     o.lines = o.invoice ? await withPhotos(o.invoice.lines.map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.qty, rate: l.rate, amount: l.amount }))) : o.ordered;
     if (o.invoice) o.invoice.taxes = pdf.taxRows(o.invoice);
     const biz = await db.one('SELECT delivery_charge, free_delivery_above, delivery_time, gst_percent, gst_included FROM businesses WHERE id = $1', [req.biz.id]);
@@ -410,7 +418,8 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
       for (const l of lines) {
         await c.q('INSERT INTO txn_lines(txn_id, item_id, item_name, qty, rate, cost, amount, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [txnId, l.item_id, l.item_name, l.qty, l.rate, l.cost, l.amount, l.position]);
       }
-      await applyStock(c, req.biz.id, 'sale', lines, 1, { allowNegative: v.bool(body.allowNegative) });
+      await applyStock(c, req.biz.id, 'sale', lines, 1, { allowNegative: v.bool(body.allowNegative), orderId: id });
+      await holds.release(c, id, 'invoiced'); // the pieces are sold now
       return c.one(`UPDATE orders SET txn_id = $2, total = $3, invoiced_at = now(), published_at = NULL, updated_at = now() WHERE id = $1 RETURNING *`, [id, txnId, t.total]);
     });
     await activity.log(req, 'order.invoice', o.number, String(o.total));
@@ -455,8 +464,10 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
       const lines = await c.many('SELECT item_id, qty FROM txn_lines WHERE txn_id = $1', [o.txn_id]);
       await applyStock(c, req.biz.id, 'sale', lines, -1, { allowNegative: true });
       await c.q('DELETE FROM txns WHERE business_id = $1 AND id = $2', [req.biz.id, o.txn_id]);
-      return c.one(`UPDATE orders SET txn_id = NULL, total = items_total, invoiced_at = NULL, published_at = NULL,
+      const back = await c.one(`UPDATE orders SET txn_id = NULL, total = items_total, invoiced_at = NULL, published_at = NULL,
         status = CASE WHEN status = 'cancelled' THEN status ELSE 'new' END, updated_at = now() WHERE id = $1 RETURNING *`, [id]);
+      if (back.status === 'new') await holds.hold(c, req.biz.id, id, back.lines); // waiting again: its pieces are held again
+      return back;
     });
     await activity.log(req, 'order.invoice.delete', o.number, '');
     return { ok: true };
@@ -479,6 +490,7 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
           await c.q('DELETE FROM txns WHERE business_id = $1 AND id = $2', [req.biz.id, o.txn_id]);
         }
         await c.q(`UPDATE orders SET status = 'cancelled', txn_id = NULL, published_at = NULL, invoiced_at = NULL, cancel_reason = $2, cancelled_at = now(), updated_at = now() WHERE id = $1`, [id, reason]);
+        await holds.release(c, id, 'cancelled');
       });
     } else {
       await db.q('UPDATE orders SET status = $2, updated_at = now() WHERE id = $1', [id, status]);
@@ -493,10 +505,25 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
     const id = v.id(req.params.id);
     const o = await loadOrder(req, id);
     if (o.status !== 'cancelled') throw bad('Only a cancelled order can be reopened.');
-    await db.q(`UPDATE orders SET status = 'new', cancel_reason = NULL, cancelled_at = NULL, updated_at = now() WHERE id = $1`, [id]);
+    const held = await db.tx(async (c) => {
+      await c.q(`UPDATE orders SET status = 'new', cancel_reason = NULL, cancelled_at = NULL, updated_at = now() WHERE id = $1`, [id]);
+      return holds.hold(c, req.biz.id, id, o.lines);
+    });
     await activity.log(req, 'order.reopened', o.number, '');
     await tellCustomer(req, o, 'new', null);
-    return { ok: true, status: 'new' };
+    return { ok: true, status: 'new', held: held.held, notHeld: held.skipped };
+  }));
+
+  /** Hold the order's pieces again for the set number of days (after the hold ran out, or to give more time). */
+  r.post('/:id/hold', requireBiz('manager'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const out = await db.tx(async (c) => {
+      const o = await loadOrder(req, id, c);
+      if (o.status !== 'new' || o.txn_id) throw bad('Only an order that waits for its invoice holds pieces.');
+      return holds.hold(c, req.biz.id, id, o.lines);
+    });
+    await activity.log(req, 'order.hold', String(id), `${out.held.length} held, ${out.skipped.length} not`);
+    return { held: out.held, notHeld: out.skipped, days: out.days, holds: await holds.ofOrder(db, id) };
   }));
 
   async function tellCustomer(req, o, status, reason) {

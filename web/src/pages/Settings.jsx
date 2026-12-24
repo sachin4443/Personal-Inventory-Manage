@@ -231,7 +231,7 @@ export function BusinessPage() {
     if (b.data) {
       const x = b.data;
       setF({ name: x.name, address: x.address || '', phone: x.phone || '', email: x.email || '', gstin: x.gstin || '', whatsapp: x.whatsapp || '', currency: x.currency || '₹', invoicePrefix: x.invoice_prefix, purchasePrefix: x.purchase_prefix, invoiceTerms: x.invoice_terms || '', lowStockDefault: x.low_stock_default || 0, shopEnabled: x.shop_enabled !== false, shopSlug: x.shop_slug || '', shopNote: x.shop_note || '', upiId: x.upi_id || '',
-        deliveryCharge: x.delivery_charge == null ? '' : String(Number(x.delivery_charge)), freeDeliveryAbove: x.free_delivery_above == null ? '' : String(Number(x.free_delivery_above)), deliveryTime: x.delivery_time || '',
+        deliveryCharge: x.delivery_charge == null ? '' : String(Number(x.delivery_charge)), freeDeliveryAbove: x.free_delivery_above == null ? '' : String(Number(x.free_delivery_above)), deliveryTime: x.delivery_time || '', orderHoldDays: String(x.order_hold_days || 3),
         gstOn: Number(x.gst_percent) > 0, gstPercent: Number(x.gst_percent) > 0 ? String(Number(x.gst_percent)) : '18', gstIncluded: !!x.gst_included });
     }
   }, [b.data]);
@@ -273,6 +273,8 @@ export function BusinessPage() {
                 <Input label="Free delivery above (₹)" type="number" inputMode="decimal" min="0" value={f.freeDeliveryAbove} onChange={set('freeDeliveryAbove')} placeholder="e.g. 999" hint="Optional" />
               </div>
               <Input label="Delivery time" value={f.deliveryTime} onChange={set('deliveryTime')} maxLength={120} placeholder="e.g. Dispatched in 2 days, delivered in 4–7 days" />
+              <Input label="Hold a single piece for a new order (days)" type="number" inputMode="numeric" min="1" max="30" value={f.orderHoldDays} onChange={set('orderHoldDays')}
+                hint="While an order waits for your invoice, its single pieces can't be ordered or billed by anyone else. After these days the hold ends by itself." />
               <div className="section-title"><h2>GST (shown before ordering)</h2></div>
               <Switch label="I charge GST" hint="Off: the cart says no GST is charged. On: buyers see the GST before they order; you can still change it on each invoice." checked={f.gstOn} onChange={(x) => setF({ ...f, gstOn: x })} />
               {f.gstOn && (

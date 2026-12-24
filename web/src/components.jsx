@@ -9,7 +9,7 @@ import {
 import { useApp, applyTheme, isDarkOnly, hasLooks, currentLook, LOOKS } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
-import { initials, money, qty } from './format';
+import { initials, money, qty, dateTime } from './format';
 import { isApp, saveFile, share, viewPdf } from './native';
 
 /* ---------------- app frame ---------------- */
@@ -418,7 +418,7 @@ export function PdfSheet({ title = 'PDF', loader, text = '', phone = '', onClose
 }
 
 /** Searchable item picker. */
-export function ItemPicker({ items, onPick, onClose, allowNew, type }) {
+export function ItemPicker({ items, onPick, onClose, allowNew, type, orderId }) {
   const [q, setQ] = useState('');
   const list = items.filter((i) => !q || (i.name + ' ' + i.code).toLowerCase().includes(q.toLowerCase())).slice(0, 200);
   return (
@@ -431,13 +431,16 @@ export function ItemPicker({ items, onPick, onClose, allowNew, type }) {
         {list.map((i) => {
           // a one-off piece: sold once (no sale at 0), and only one copy (no purchase at 1)
           const one = i.quantity_item === false;
-          const blocked = one && (type === 'purchase' ? Number(i.stock) >= 1 : Number(i.stock) <= 0);
+          const sold = one && (type === 'purchase' ? Number(i.stock) >= 1 : Number(i.stock) <= 0);
+          // held for a shop order: only that order may bill it
+          const held = type !== 'purchase' && !sold && i.hold && Number(i.hold.order_id) !== Number(orderId) ? i.hold : null;
+          const blocked = sold || !!held;
           return (
             <button key={i.id} className={'row' + (blocked ? ' is-blocked' : '')} disabled={blocked} onClick={() => onPick(i)}>
               <div className="thumb" style={{ width: 42, height: 42 }}>{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" /> : <Package size={20} />}</div>
               <div className="grow"><div className="title">{i.name}</div>
-                <div className="sub">{i.code} · {blocked ? (type === 'purchase' ? 'One-off piece, already in stock' : 'Sold – a one-off piece is sold once') : one ? (Number(i.stock) > 0 ? 'Single piece' : 'Not in stock') : `Stock ${qty(i.stock)} ${i.unit}`}</div></div>
-              {blocked ? <span className="pill">{type === 'purchase' ? 'In stock' : 'Sold'}</span> : <div className="end small bold">{money(type === 'purchase' ? i.cost_price : i.sale_price)}</div>}
+                <div className="sub">{i.code} · {held ? `Held for order ${held.number} until ${dateTime(held.until)}` : blocked ? (type === 'purchase' ? 'One-off piece, already in stock' : 'Sold – a one-off piece is sold once') : one ? (Number(i.stock) > 0 ? 'Single piece' : 'Not in stock') : `Stock ${qty(i.stock)} ${i.unit}`}</div></div>
+              {blocked ? <span className="pill">{held ? 'Held' : type === 'purchase' ? 'In stock' : 'Sold'}</span> : <div className="end small bold">{money(type === 'purchase' ? i.cost_price : i.sale_price)}</div>}
             </button>
           );
         })}

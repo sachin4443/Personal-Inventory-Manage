@@ -207,7 +207,7 @@ export function ShopCart() {
   useEffect(() => {
     if (!d.data) return;
     const byId = new Map(d.data.items.map((i) => [i.id, i]));
-    const fresh = cart.cart.filter((l) => byId.has(l.id)).map((l) => { const i = byId.get(l.id); return { ...l, name: i.name, price: i.price, stock: i.stock, photo: i.photos[0] || null, qty: Math.min(l.qty, Math.max(1, Math.floor(i.stock))) }; });
+    const fresh = cart.cart.filter((l) => byId.has(l.id)).map((l) => { const i = byId.get(l.id); return { ...l, name: i.name, price: i.price, stock: i.stock, reserved: !!i.reserved, photo: i.photos[0] || null, qty: Math.min(l.qty, Math.max(1, Math.floor(i.stock))) }; });
     if (JSON.stringify(fresh) !== JSON.stringify(cart.cart)) cart.replace(fresh);
   }, [d.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (d.error && !d.data) return <Closed error={d.error} />;
@@ -215,7 +215,7 @@ export function ShopCart() {
   const { shop } = d.data;
   const sums = cartTotals(cart.cart, shop.delivery, shop.gst);
   const total = sums.total == null ? sums.subtotal : sums.total; // what the buyer pays before GST (if the seller adds it)
-  const soldOut = cart.cart.filter((l) => !(l.stock > 0));
+  const soldOut = cart.cart.filter((l) => !(l.stock > 0) || l.reserved);
   const errs = { ...contactErrors(f), ...addressErrors(a) };
   async function order(details) {
     if (!details && Object.keys(errs).length) { setShow(Object.fromEntries(Object.keys(FIRST_FIELD).map((k) => [k, true]))); focusFirst(errs); return; }
@@ -242,7 +242,7 @@ export function ShopCart() {
                   <Link to={`/shop/${slug}/p/${l.id}`} className="thumb" aria-label={`Open ${l.name}`}>{l.photo ? <img src={photoUrl(slug, l.photo, 160)} alt="" width="64" height="64" /> : <Package size={22} />}</Link>
                   <div className="grow">
                     <div className="title">{l.name}</div>
-                    <div className="sub">{money(l.price, shop.currency)} {l.stock > 0 ? '' : <b className="t-red">· sold out</b>}</div>
+                    <div className="sub">{money(l.price, shop.currency)} {l.reserved ? <b className="t-red">· reserved for another order</b> : l.stock > 0 ? '' : <b className="t-red">· sold out</b>}</div>
                     <div className="qty-box mt" style={{ display: 'inline-flex' }}>
                       <button onClick={() => (l.qty > 1 ? cart.setQty(l.id, l.qty - 1) : cart.remove(l.id))} aria-label="Less"><Minus size={14} /></button><b>{l.qty}</b>
                       <button onClick={() => cart.setQty(l.id, l.qty + 1)} disabled={l.qty >= l.stock} aria-label="More"><Plus size={14} /></button>
@@ -254,7 +254,7 @@ export function ShopCart() {
             </div>
             <CartSummary sums={sums} shop={shop} />
             <details className="card pad mt how-buy"><summary><b>How buying works</b> <span className="small t-muted">– you pay only after the invoice</span></summary><OrderSteps status="new" preview /></details>
-            {soldOut.length > 0 && <div className="danger-box mt small">Please remove the sold out item(s) to continue.</div>}
+            {soldOut.length > 0 && <div className="danger-box mt small">Please remove the sold out or reserved item(s) to continue.</div>}
             <div className="mt">
               {!me?.user ? <GuestCheckout total={total} shop={shop} blocked={soldOut.length > 0} onOrder={order} busy={busy} unknownDelivery={sums.total == null} /> : (
                 <form className="card pad" noValidate onSubmit={(e) => { e.preventDefault(); order(); }}

@@ -5,6 +5,7 @@ const db = require('../db');
 const v = require('../lib/validate');
 const { h } = require('../lib/http');
 const { AppError, bad, notFound } = require('../lib/errors');
+const holds = require('../services/holds');
 const { requireBiz } = require('../middleware');
 const activity = require('../services/activity');
 const files = require('../services/files');
@@ -57,6 +58,8 @@ async function applyStock(c, bizId, type, lines, sign, opts = {}) {
   for (const l of lines) if (l.item_id) per.set(l.item_id, (per.get(l.item_id) || 0) + Number(l.qty));
   for (const [itemId, qty] of per) {
     const delta = (type === 'purchase' ? 1 : -1) * sign * qty;
+    // a piece held for a shop order cannot be sold to anyone else (its own order passes opts.orderId)
+    if (type === 'sale' && sign > 0) await holds.assertFree(c, itemId, opts.orderId || null);
     if (delta < 0 && !opts.allowNegative) {
       const it = await c.one('SELECT name, code, stock, unit, quantity_item FROM items WHERE id = $1 FOR UPDATE', [itemId]);
       if (it && Number(it.stock) + delta < -0.0005) {

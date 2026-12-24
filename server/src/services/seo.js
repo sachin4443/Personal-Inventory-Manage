@@ -48,13 +48,14 @@ async function catalogue() {
   const byId = new Map(shops.map((b) => [Number(b.id), b]));
   const rows = shops.length ? await db.many(`SELECT i.id, i.business_id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.stock, i.created_at, i.updated_at,
       c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
-      COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos
+      COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
+      EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held
     FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN categories sc ON sc.id = i.subcategory_id
     WHERE i.business_id = ANY($1::bigint[]) AND i.active AND i.in_shop ORDER BY i.id DESC LIMIT 20000`, [shops.map((b) => Number(b.id))]) : [];
   const items = rows.map((r) => {
     const b = byId.get(Number(r.business_id));
     const pr = offers.priced(r.sale_price, r.discount_pct, b);
-    return { ...r, shop: b.shop_slug, seller: b.name, platform: !!b.owner_admin, currency: b.currency || '₹', price: pr.price, mrp: pr.mrp, inStock: Number(r.stock) > 0 };
+    return { ...r, shop: b.shop_slug, seller: b.name, platform: !!b.owner_admin, currency: b.currency || '₹', price: pr.price, mrp: pr.mrp, inStock: Number(r.stock) > 0 && !r.held, held: undefined };
   });
   cache = { at: Date.now(), shops, items, multi: shops.length > 1 || s.market.enabled !== false };
   cacheAt = Date.now();

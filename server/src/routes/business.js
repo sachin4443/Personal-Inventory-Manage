@@ -92,6 +92,7 @@ module.exports = function businessRoutes(cfg) {
     if (b.freeDeliveryAbove !== undefined) o.free_delivery_above = optMoney(b.freeDeliveryAbove, 'Free delivery above');
     if (b.gstPercent !== undefined) o.gst_percent = b.gstPercent === '' || b.gstPercent === null || Number(b.gstPercent) === 0 ? null : v.num(b.gstPercent, { field: 'GST %', min: 0, max: 50 });
     if (b.gstIncluded !== undefined) o.gst_included = v.bool(b.gstIncluded, false);
+    if (b.orderHoldDays !== undefined) o.order_hold_days = v.num(b.orderHoldDays, { field: 'Order hold (days)', min: 1, max: 30, int: true, required: true });
     if (b.deliveryTime !== undefined) o.delivery_time = v.str(b.deliveryTime, { field: 'Delivery time', max: 120 }) || null;
     if (b.shopSlug !== undefined) {
       const slug = v.str(b.shopSlug, { field: 'Shop link', max: 40 }).toLowerCase();

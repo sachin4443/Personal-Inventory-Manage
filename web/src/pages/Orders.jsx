@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { deliveryFor } from '../lib/catalog';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ShoppingBag, RotateCcw, Ban, Phone, MessageCircle, FileText, Copy, Share2, Store, Users, Eye, IndianRupee, Package, Truck, CheckCircle2, XCircle, MapPin, Clock, Receipt, Trash2, Plus, Send, Pencil, FileCheck2 } from 'lucide-react';
+import { ShoppingBag, RotateCcw, Ban, Phone, MessageCircle, FileText, Copy, Share2, Store, Users, Eye, IndianRupee, Package, Truck, CheckCircle2, XCircle, MapPin, Clock, Receipt, Trash2, Plus, Send, Pencil, FileCheck2, Lock } from 'lucide-react';
 import { get, put, post, del, fileUrl, getBlob } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, PdfSheet, ItemPicker } from '../components';
@@ -199,7 +199,7 @@ function InvoiceEditor({ x, cur, onSaved, onCancel }) {
       <p className="tiny t-muted">The customer sees nothing until you press <b>Publish</b>. Generating takes the items out of stock and adds the bill to Bills and Khata.</p>
       {preview && <PdfSheet title="Invoice preview" text={`Invoice for order ${x.number}`} phone={x.phone} onClose={() => setPreview(null)} loader={() => getBlob(`/orders/${x.id}/invoice/preview`, preview)} />}
       {picker && items.data && (
-        <ItemPicker items={items.data} onClose={() => setPicker(false)} onPick={(it) => {
+        <ItemPicker items={items.data} type="sale" orderId={x.id} onClose={() => setPicker(false)} onPick={(it) => {
           setPicker(false);
           setF((o) => ({ ...o, lines: [...o.lines, { itemId: it.id, name: it.name, code: it.code, qty: 1, rate: Number(it.sale_price) || 0, photo: it.thumb_id || null, stock: Number(it.stock) }] }));
         }} />
@@ -244,6 +244,26 @@ export function CancelOrderSheet({ order, onClose, onDone }) {
       <Input label="Reason (the customer sees this)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Optional" />
       {order.email && <Switch label="Email the customer" checked={notify} onChange={setNotify} />}
     </Sheet>
+  );
+}
+
+/** The single pieces this order holds while it waits for its invoice, and until when. */
+function OrderHolds({ x, canHold, busy, onHold }) {
+  const ended = x.holds.some((h) => !h.active);
+  return (
+    <div className="card pad mt holds-card">
+      <div className="flex gap" style={{ alignItems: 'center' }}><Lock size={18} className="t-primary" /><h3 style={{ margin: 0, flex: 1 }}>Held for this order</h3></div>
+      <p className="small t-muted">Nobody else can order or bill these single pieces while this order waits for its invoice.</p>
+      <div className="order-lines">
+        {x.holds.map((h) => (
+          <div key={h.item_id} className="flex gap small" style={{ alignItems: 'baseline' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>{h.name} <span className="t-muted">{h.code}</span></div>
+            {h.active ? <span>until {dateTime(h.until)}</span> : <b className="t-red">{h.released_at ? 'not held' : `hold ended ${dateTime(h.until)}`}</b>}
+          </div>
+        ))}
+      </div>
+      {canHold && <Btn className="secondary small mt" busy={busy} onClick={onHold}><Lock size={15} />{ended ? 'Hold the pieces again' : 'Give more time'}</Btn>}
+    </div>
   );
 }
 
@@ -316,6 +336,8 @@ export function OrderDetail() {
                     : <><FileText size={20} /><div><b>Invoice {inv.number} ready – not sent yet</b><div className="small">Check the preview. Press Publish to send it to the customer.</div></div></>}
               </div>
             )}
+
+            {!cancelled && !inv && x.holds?.length > 0 && <OrderHolds x={x} canHold={can('manager')} busy={busy} onHold={async () => { const r = await run(() => post(`/orders/${id}/hold`, {})); if (r) { o.reload(); } }} />}
 
             {!inv && !showEditor && (
               <div className="list mt">

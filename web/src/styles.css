@@ -2108,3 +2108,6 @@ html[data-look="green"], html[data-look="black"], html.dark { --err: #FFA39A; }
 }
 /* "Sign out" stays red but readable on the sidebar's own colour (light text on a dark sidebar → a lighter red) */
 @media (min-width: 960px) { .sidebar .side-signout { color: color-mix(in srgb, var(--red) 55%, var(--b-side-fg, var(--text))); } }
+/* a product held for a shop order: the note opens the order */
+.hold-box { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; border: 0; cursor: pointer; font: inherit; font-size: 13.5px; }
+.hold-box svg { flex: none; margin-top: 2px; }

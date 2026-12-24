@@ -17,7 +17,11 @@ const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct,
   i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
-  i.item_type, i.status, COALESCE(i.status, CASE WHEN i.stock <= 0 THEN 'sold' WHEN i.in_shop AND i.active THEN 'listed' ELSE 'incoming' END) AS status_now,
+  i.item_type, i.status, COALESCE(i.status, CASE WHEN i.stock <= 0 THEN 'sold'
+    WHEN EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) THEN 'reserved'
+    WHEN i.in_shop AND i.active THEN 'listed' ELSE 'incoming' END) AS status_now,
+  (SELECT json_build_object('order_id', o.id, 'number', o.number, 'until', h.until) FROM order_holds h JOIN orders o ON o.id = h.order_id
+    WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now() ORDER BY h.until DESC LIMIT 1) AS hold,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm,
   i.highlights, i.summary, i.expert_flag, i.expert_note,
   i.place_id, place_path(i.place_id) AS place, i.acquired_from, i.acquired_on, i.consignor_party_id, (SELECT pa.name FROM parties pa WHERE pa.id = i.consignor_party_id) AS consignor, i.consign_terms, i.quantity_item,

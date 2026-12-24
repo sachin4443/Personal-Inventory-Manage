@@ -101,6 +101,7 @@ test('shop: a sold piece cannot be ordered, and an order whose piece was sold me
   const o = await customer.post('/api/shop/one-off-coins/orders', { lines: [{ itemId: it.id, qty: 1 }], name: 'Mohan', phone: '9876500001', address: 'MI Road, Jaipur' });
   assert.equal(o.ok, true, JSON.stringify(o.error));
   const oid = (await owner.get('/api/orders')).data[0].id;
+  await srv.db.q(`UPDATE order_holds SET until = now() - interval '1 second' WHERE order_id = $1`, [oid]); // its hold ran out (step 3)
   assert.equal((await sell(it.id)).ok, true, 'sold over the counter meanwhile');
   const inv = await owner.post(`/api/orders/${oid}/invoice`, { lines: [{ itemId: it.id, qty: 1, rate: 100 }], allowNegative: true });
   assert.equal(inv.status, 409);

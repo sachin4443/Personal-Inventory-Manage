@@ -88,6 +88,7 @@ function labelsFor(i) {
 }
 /** The one badge on a product card, from the product's own data only (most important first). */
 function badgeFor(i) {
+  if (i.reserved) return ['red', 'Reserved'];
   if (!i.inStock) return ['red', 'Sold out'];
   if (i.off > 0) return ['off', `${i.off}% OFF`];
   if (i.fancy_type) return ['gold', i.fancy_type];
@@ -1068,7 +1069,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
               : <Link className="pv-seller" to={`/shop/${slug}`} replace><ShopLogo shop={shop} size={26} /><span>Listed on <b>{location.host}</b> · Sold by <b>{shop.name}</b></span><ChevronRight size={16} /></Link>)}
             <div className="pv-price-row">
               <Price i={i} cur={shop.currency} big />
-              {i.inStock ? <span className="pv-stock in"><Check size={14} /> In stock{i.stock > 1 ? ` · ${i.stock} available` : ''}</span> : <span className="pv-stock out">Sold out</span>}
+              {i.inStock ? <span className="pv-stock in"><Check size={14} /> In stock{i.stock > 1 ? ` · ${i.stock} available` : ''}</span> : <span className="pv-stock out">{i.reserved ? 'Reserved – on hold for another order' : 'Sold out'}</span>}
             </div>
             <p className="pv-delivery"><Truck size={16} aria-hidden="true" /><span>{deliveryLine(shop.delivery, shop.currency) || 'Delivery charge: confirmed by the seller on the invoice, before you pay.'}</span></p>
             {labelsFor(i).length > 0 && <div className="p-labels pv-labels">{labelsFor(i).map(([k, t]) => <em key={k} className={'p-label ' + k}>{t}</em>)}</div>}
