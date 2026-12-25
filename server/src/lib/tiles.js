@@ -1,0 +1,65 @@
+'use strict';
+/* Home page tiles (Admin → Marketing → Home tiles). The home page is a grid of tiles; each tile opens its products.
+   Stored in settings key "tiles" as { list: [...] }. An empty list means "use the standard tiles" (built in the browser
+   from the shop's own data), so a new site never shows an empty home page.
+
+   A tile: { id, on, variant, size, title, sub, icon, badge, target: { type, value }, start, end }
+     variant  offer | bucket | collection | spotlight | info
+     size     s (1×1) | w (2×1, wide) | t (1×2, tall) | xl (2×2, feature)
+     target   bucket (deal, off50, under, free, gifts, continue, newest, toprated) | collection (catalog key) |
+              category (name) | search (words) | product (shop/id) | all (the full catalogue) | app | partner | link (/path)
+     start/end  dates (YYYY-MM-DD, India time) between which it shows; empty = always */
+const v = require('./validate');
+const { bad } = require('./errors');
+
+const VARIANTS = ['offer', 'bucket', 'collection', 'spotlight', 'info'];
+const SIZES = ['s', 'w', 't', 'xl'];
+const BUCKETS = ['deal', 'off50', 'under', 'free', 'gifts', 'continue', 'newest', 'toprated'];
+const TARGETS = ['bucket', 'collection', 'category', 'search', 'product', 'all', 'app', 'partner', 'link'];
+// lucide icon names the browser knows (lib/icons.js TILE_ICONS); anything else falls back to the variant's icon
+const ICONS = ['Sparkles', 'BadgePercent', 'Percent', 'IndianRupee', 'Truck', 'Gift', 'History', 'Clock3', 'Star', 'Crown', 'Hash', 'Gem',
+  'Globe', 'Award', 'Coins', 'Banknote', 'LayoutGrid', 'Smartphone', 'ShieldCheck', 'Handshake', 'Tag', 'Flame', 'Heart', 'BookOpen', 'Search'];
+const MAX = 40;
+
+const dateOrEmpty = (x, field) => (x ? v.date(x, { field }) : '');
+
+function clean(list) {
+  if (!Array.isArray(list)) throw bad('Tiles must be a list.');
+  if (list.length > MAX) throw bad(`At most ${MAX} tiles.`);
+  const seen = new Set();
+  return list.map((t, k) => {
+    const id = String(t.id || `t${k + 1}`).replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || `t${k + 1}`;
+    if (seen.has(id)) throw bad(`Two tiles have the id "${id}".`);
+    seen.add(id);
+    const variant = VARIANTS.includes(t.variant) ? t.variant : 'bucket';
+    const size = SIZES.includes(t.size) ? t.size : variant === 'offer' ? 'xl' : 's';
+    const tg = t.target || {};
+    const type = TARGETS.includes(tg.type) ? tg.type : 'all';
+    let value = v.str(tg.value, { field: 'Tile target', max: 120 });
+    if (type === 'bucket' && !BUCKETS.includes(value)) throw bad(`Tile "${t.title || id}": choose a bucket (${BUCKETS.join(', ')}).`);
+    if (type === 'link' && !/^\/[^\s]*$/.test(value)) throw bad(`Tile "${t.title || id}": a link must start with / (a page of this site).`);
+    if (type === 'product' && !/^[a-z0-9-]{4,40}\/\d+$/.test(value)) throw bad(`Tile "${t.title || id}": a product is written shop/number, e.g. seetaram/12.`);
+    if (['all', 'app', 'partner'].includes(type)) value = '';
+    const start = dateOrEmpty(t.start, 'Start date');
+    const end = dateOrEmpty(t.end, 'End date');
+    if (start && end && end < start) throw bad(`Tile "${t.title || id}": the end date is before the start date.`);
+    return {
+      id, on: t.on !== false, variant, size,
+      title: v.str(t.title, { field: 'Tile title', max: 60, required: true }),
+      sub: v.str(t.sub, { field: 'Tile text', max: 120 }),
+      icon: ICONS.includes(t.icon) ? t.icon : '',
+      badge: v.str(t.badge, { field: 'Badge', max: 24 }),
+      target: { type, value }, start, end
+    };
+  });
+}
+
+/** India date (the shop's day), so a tile ending "25 Dec" still shows all of 25 Dec. */
+const indiaDay = (now = Date.now()) => new Date(now + 5.5 * 3600e3).toISOString().slice(0, 10);
+/** The tiles a visitor sees now: switched on and inside their dates. */
+function live(list, now = Date.now()) {
+  const d = indiaDay(now);
+  return (Array.isArray(list) ? list : []).filter((t) => t.on !== false && (!t.start || t.start <= d) && (!t.end || t.end >= d));
+}
+
+module.exports = { clean, live, indiaDay, VARIANTS, SIZES, BUCKETS, TARGETS, ICONS };

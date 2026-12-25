@@ -30,6 +30,7 @@ async function addItem(c, browser, name, price, cat, bg) {
   // ---- data: admin shop, a plan, a partner with a plan and a logo ----
   const admin = new Client2(srv.base);
   await register(srv, admin, 'admin@example.com', 'Sachin', '369numis');
+  await admin.put('/api/admin/site', { homeLayout: 'list' }); // these checks use the long product list; the tile home page has its own test (e2e/tiles.js)
   await admin.put('/api/business', { name: '369numis', shopNote: 'Rare notes and coins, checked one by one.', whatsapp: '919800000000', currency: '₹', invoicePrefix: 'INV-', purchasePrefix: 'PUR-' });
   const basic = (await admin.post('/api/admin/plans', { name: 'Starter', price: 499, days: 30, maxProducts: 50, features: 'Own shop page with logo\nProducts on the home page', sort: 1 })).data;
   await admin.post('/api/admin/plans', { name: 'Pro', price: 3999, days: 365, maxProducts: 0, features: 'Unlimited products\nAI posts on Facebook & Instagram\nTop of the home page', highlight: true, sort: 2 });
@@ -160,7 +161,7 @@ async function addItem(c, browser, name, price, cat, bg) {
   if (!/Starter/.test(await pp.locator('.plan-now').innerText())) errors.push('my plan');
   if (!/3 \/ 50/.test(await pp.locator('.plan-now').innerText())) errors.push('usage: ' + await pp.locator('.plan-now').innerText());
   await shot('12-my-plan', pp);
-  await pp.getByRole('button', { name: 'Ask for this plan' }).last().click();
+  await pp.getByRole('button', { name: /^(Ask for this plan|Upgrade|Downgrade)$/ }).last().click();
   await pp.waitForSelector('text=You asked for');
   await pp.goto(srv.base + '/settings/business');
   await pp.waitForSelector('.logo-pick img');

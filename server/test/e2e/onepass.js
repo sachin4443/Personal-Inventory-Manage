@@ -35,6 +35,7 @@ async function picture(browser, kind, hue) {
   const ok = (c, m) => { if (!c) fails.push(m); };
   const owner = new Client2(srv.base);
   await register(srv, owner, 'one@example.com', 'Sita Ram', '369numis');
+  await owner.put('/api/admin/site', { homeLayout: 'list' }); // these checks use the long product list; the tile home page has its own test (e2e/tiles.js)
   await owner.put('/api/business', { name: '369numis', shopSlug: 'numis-main', shopEnabled: true, whatsapp: '919800000000', deliveryCharge: 100, freeDeliveryAbove: 5000, deliveryTime: '3–5 days', upiId: 'shop@upi' });
   await owner.put('/api/admin/theme', { preset: 'numis-glass', radius: 12, defaultMode: 'light' });
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'glass' });

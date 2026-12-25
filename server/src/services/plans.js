@@ -234,7 +234,7 @@ async function marketShops({ ranks, hidden } = {}) {
     .map((b) => ({ ...b, delivery_default: m.deliveryDefault, free_default: m.freeDeliveryDefault }));
 }
 
-const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, ${offers.FLOOR_SQL}, i.stock, i.unit, i.created_at, c.name AS category,
+const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, i.mrp AS list_mrp, i.gift, ${offers.RATING_SQL}, ${offers.FLOOR_SQL}, i.stock, i.unit, i.created_at, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
   EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held, i.featured, length(COALESCE(i.description, '')) AS desc_len`;
@@ -255,7 +255,7 @@ async function marketItems(shops, order, max = 3000) {
   else rows.sort((a, b) => p(a) - p(b) || inStock(a) - inStock(b) || Number(b.id) - Number(a.id));
   return rows.map((i) => {
     const b = bySlug.get(Number(i.business_id));
-    return { id: i.id, code: i.code, name: i.name, ...offers.priced(i.sale_price, i.discount_pct, b, i._floor), stock: Number(i.stock), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held, unit: i.unit, created_at: i.created_at,
+    return { id: i.id, code: i.code, name: i.name, ...offers.priced(i.sale_price, i.discount_pct, b, i._floor, i.list_mrp), rating: offers.ratingOf(i.rating), gift: !!i.gift, stock: Number(i.stock), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held, unit: i.unit, created_at: i.created_at,
       category: i.category, subcategory: i.subcategory, country: i.country, denomination: i.denomination, year_series: i.year_series, governor: i.governor,
       serial_no: i.serial_no, fancy_type: i.fancy_type, grade: i.grade, region: i.region, photos: i.photos, shop: b.shop_slug,
       _biz: Number(i.business_id), _featured: !!i.featured, _descLen: Number(i.desc_len) || 0 };

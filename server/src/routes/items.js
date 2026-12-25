@@ -18,7 +18,7 @@ const itemids = require('../services/itemids');
 const labels = require('../services/labels');
 
 const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS category, i.subcategory_id,
-  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct,
+  (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct, i.mrp, i.gift,
   i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop, i.featured,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
   i.item_type, i.status, COALESCE(i.status, CASE WHEN i.stock <= 0 THEN 'sold'
@@ -145,6 +145,9 @@ function catalogInput(b, partial, o) {
   if (b.consignorPartyId !== undefined) o.consignor_party_id = v.optId(b.consignorPartyId, 'consignor');
   if (b.consignTerms !== undefined) o.consign_terms = v.str(b.consignTerms, { field: 'Consignment terms', max: 500 });
   if (b.quantityItem !== undefined) o.quantity_item = v.bool(b.quantityItem, false);
+  // list price (MRP) shown struck through on the shop; empty = none. Gift: shows in "Gifts for your well-wishers"
+  if (b.mrp !== undefined) o.mrp = b.mrp === '' || b.mrp === null ? null : v.round2(v.num(b.mrp, { field: 'MRP (list price)', min: 0 }));
+  if (b.gift !== undefined) o.gift = v.bool(b.gift, false);
   return o;
 }
 /** The place and the consignor must belong to this business. */
@@ -154,7 +157,7 @@ async function checkRefs(c, bizId, o) {
 }
 const CATALOG_COLS = ['item_type', 'status', 'issuer', 'printer', 'prefix', 'inset_letter', 'signatory_title', 'ruler', 'mint_mark', 'metal', 'variety',
   'weight_g', 'diameter_mm', 'highlights', 'summary', 'expert_flag', 'expert_note',
-  'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item', 'hsn'];
+  'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item', 'hsn', 'mrp', 'gift'];
 /** banknote / coin / set / other from the category name, when it is one of those. */
 const typeFromCategory = (name) => { const t = String(name || '').trim().toLowerCase(); return ITEM_TYPES.includes(t) ? t : ''; };
 
@@ -624,7 +627,7 @@ module.exports = function itemRoutes(cfg = {}) {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
     if (!ids.length) throw bad('Select at least one item.');
     const set = req.body.set || {};
-    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop', 'discountPct', 'itemType', 'status', 'metal', 'expertFlag', 'placeId', 'quantityItem'];
+    const allowed = ['categoryId', 'subcategoryId', 'salePrice', 'costPrice', 'minStock', 'grade', 'region', 'country', 'unit', 'location', 'active', 'inShop', 'discountPct', 'itemType', 'status', 'metal', 'expertFlag', 'placeId', 'quantityItem', 'gift', 'mrp'];
     const given = Object.fromEntries(Object.entries(set).filter(([k]) => allowed.includes(k)));
     const o = itemInput(given, true);
     await checkRefs(db, req.biz.id, o);

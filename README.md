@@ -96,6 +96,12 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
 - **Market and branches**
   - Market & value on each product: prices labelled estimate or confirmed sale, with sources.
   - Transfers between branches, and an owner dashboard under Reports.
+- **Home page tiles and deals**
+  - The home page is a grid of tiles (Platform admin → Home tiles & deals): deal groups, collections, categories, one product, the app or any page. Each tile has a size, style, badge, order and dates (for festivals). The grid fills its gaps on its own; the older long list is one switch away.
+  - Deal groups with their own pages (`/deals/…`): Deal for you, 50% off (from a real MRP on the product), Under ₹500, Free delivery, Gifts, Continue shopping (signed-in only), Newly added, Top rated. The amounts are settings.
+  - Gift tag on products, and a gift-wrap note and message at checkout.
+- **Reviews**: 1–5 stars and text on each product. A buyer's review shows at once with "Verified purchase"; others wait for the seller. One per person per product, editable. Sellers approve, hide and reply (Marketing → Reviews). Ratings show on cards and help the home page ranking.
+- **Email**: presets for Resend, Brevo, ZeptoMail and Amazon SES; retries and a queue; a log; bounce and spam-complaint handling; a "Check my domain" button. DNS steps: [docs/EMAIL-DNS.md](docs/EMAIL-DNS.md).
 - **User guide**: [docs/369numis-User-Guide.pdf](docs/369numis-User-Guide.pdf) (Hinglish), also under **More → User guide** in the app. Rebuild it with `cd server && node ../docs/guide/build-guide.js`.
 
 ## Development

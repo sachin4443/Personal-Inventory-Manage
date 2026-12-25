@@ -10,6 +10,7 @@ const sharp = require(S + '/node_modules/sharp');
 (async () => {
   const srv = await startServer(); const b = await chromium.launch();
   const a = new Client2(srv.base); await register(srv, a, 'x@example.com', 'X', 'Sita Coins');
+  await a.put('/api/admin/site', { homeLayout: 'list' }); // these checks use the long product list; the tile home page has its own test (e2e/tiles.js)
   await a.put('/api/business', { name: 'Sita Coins', whatsapp: '919800000000' });
   const c = (await a.post('/api/categories', { name: 'Coins' })).data.id; const n = (await a.post('/api/categories', { name: 'Banknotes' })).data.id;
   const pic = await sharp({ create: { width: 800, height: 400, channels: 3, background: '#a98' } }).jpeg().toBuffer();

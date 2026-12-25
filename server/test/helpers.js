@@ -64,7 +64,7 @@ class Client2 {
 function lastCode(mailer, email) {
   for (let i = mailer.outbox.length - 1; i >= 0; i--) {
     const m = mailer.outbox[i];
-    if (m.to === email) { const x = /(\d{6}) is your verification code/.exec(m.subject); if (x) return x[1]; }
+    if (m.to === email && m.kind === 'otp') { const x = /verification code is (\d{6})/.exec(m.text); if (x) return x[1]; }
   }
   return null;
 }

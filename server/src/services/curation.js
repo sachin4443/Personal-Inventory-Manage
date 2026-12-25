@@ -13,7 +13,7 @@ const settings = require('./settings');
 
 const DEFAULTS = {
   enabled: true,
-  weights: { quality: 30, trust: 25, freshness: 20, engagement: 15, plan: 10 },
+  weights: { quality: 30, trust: 25, freshness: 20, engagement: 15, rating: 10, plan: 10 },
   planCap: 0.15,        // the plan tier adds at most this share of the maximum score
   perSeller: 2,         // products of one seller per section
   newSellerDays: 30,    // sellers whose first listing is this recent get one guaranteed slot per section
@@ -88,19 +88,24 @@ function score(i, shop, sig, cfg, now = Date.now()) {
   const v = sig.views.get(Number(i.id)) || 0;
   const wl = sig.wish.get(Number(i.id)) || 0;
   const engagement = clamp01(Math.log1p(v + 4 * wl) / Math.log1p(200));
+  // reviews: the average pulled towards 3.5 stars while there are few, so one 5-star review cannot jump the queue;
+  // no reviews = neutral (0.625), so new pieces are not pushed down
+  const rt = i.rating && i.rating.n ? i.rating : null;
+  const rating = clamp01(((rt ? rt.avg * rt.n : 0) + 3.5 * 3) / ((rt ? rt.n : 0) + 3) / 4 - 0.25);
   // plan tier: the plan's boost (0–100), then capped
   const boost = shop && shop.perks ? clamp01(Number(shop.perks.boost) / 100) : 0;
   const parts = {
     quality: (Number(w.quality) || 0) * quality,
     trust: (Number(w.trust) || 0) * trust,
     freshness: (Number(w.freshness) || 0) * freshness,
-    engagement: (Number(w.engagement) || 0) * engagement
+    engagement: (Number(w.engagement) || 0) * engagement,
+    rating: (Number(w.rating) || 0) * rating
   };
   const base = Object.values(parts).reduce((a, b) => a + b, 0);
   parts.plan = Math.min((Number(w.plan) || 0) * boost, cfg.planCap * total);
   const s = (100 * (base + parts.plan)) / total;
   for (const k of Object.keys(parts)) parts[k] = Math.round((1000 * parts[k]) / total) / 10;
-  return { score: Math.round(s * 10) / 10, parts, raw: { quality, trust, freshness, engagement, boost, views: v, wishlists: wl, ageDays: Math.round(ageDays) } };
+  return { score: Math.round(s * 10) / 10, parts, raw: { quality, trust, freshness, engagement, rating, reviews: rt ? rt.n : 0, boost, views: v, wishlists: wl, ageDays: Math.round(ageDays) } };
 }
 
 /* deterministic pseudo-random numbers: the same seed gives the same draw (tests, explain view) */

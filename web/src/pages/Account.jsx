@@ -15,6 +15,7 @@ import { UserAvatar, AvatarPicker, ThemeToggle } from '../components';
 import { buildRails, loadForYou } from '../lib/forYou';
 import { t } from '../lib/i18n';
 import { LangSwitch } from '../lib/LangSwitch';
+import { useAppVersion } from './AppBar';
 
 /* The shopper's account, grouped like a world-class store: Shopping / Account / Support.
    /account is the overview (prompt, free-delivery progress, personal rails); each screen has its own address. */
@@ -61,7 +62,7 @@ export default function Account() {
   return (
     <div className="portal">
       <header className="portal-top">
-        <Link to="/" className="portal-brand"><img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" /><span>{settings?.branding?.appName}</span></Link>
+        <Link to="/" className="portal-brand"><img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" /><div className="brand-lock"><span>{settings?.branding?.appName}</span>{settings?.site?.byline && <small className="brand-byline">{settings.site.byline}</small>}</div></Link>
         <div className="portal-actions">
           <ThemeToggle className="icon-btn light" />
           <Link to="/notifications" className="icon-btn light" aria-label={t('Notifications')}><Bell size={19} />{unread > 0 && <span className="badge-dot">{unread}</span>}</Link>
@@ -378,6 +379,7 @@ function SecurityTab({ onLogout }) {
   const { me, acceptMe } = useApp();
   const [pin, setPin] = useState(false);
   const [busy, run] = useAction();
+  const apkVer = useAppVersion();
   return (
     <>
       <div className="list">
@@ -393,7 +395,7 @@ function SecurityTab({ onLogout }) {
         </button>
         <Link className="row" to="/app">
           <div className="icon-circle c-green"><Download size={18} /></div>
-          <div className="grow"><div className="title">{t('Android app (APK)')}</div><div className="sub">{t('Download and install 369numis on your phone')}</div></div>
+          <div className="grow"><div className="title">{t('Android app (APK)')}</div><div className="sub">{t('Download and install 369numis on your phone')}{apkVer ? ` · ${apkVer}` : ''}</div></div>
           <ChevronRight size={18} className="t-muted" />
         </Link>
         <button className="row" onClick={onLogout}>

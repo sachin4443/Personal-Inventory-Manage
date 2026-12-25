@@ -14,6 +14,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   const srv = await startServer();
   const owner = new Client2(srv.base);
   await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
+  await owner.put('/api/admin/site', { homeLayout: 'list' }); // these checks use the long product list; the tile home page has its own test (e2e/tiles.js)
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-e2e-'));
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Inventory');
   ws.addRow(['item_id', 'category', 'region', 'country', 'denomination', 'year_or_series', 'governor', 'serial_no', 'fancy_type', 'grade', 'qty', 'cost_price', 'selling_price', 'location', 'image', 'notes']);

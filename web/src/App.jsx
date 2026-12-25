@@ -50,6 +50,8 @@ const MorePage = L(more); const NotificationsPage = L(more, 'NotificationsPage')
 const ProfilePage = L(sett, 'ProfilePage'); const SecurityPage = L(sett, 'SecurityPage'); const BusinessPage = L(sett, 'BusinessPage'); const TeamPage = L(sett, 'TeamPage'); const DataPage = L(sett, 'DataPage');
 const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const AdminBusinesses = L(admin, 'AdminBusinesses'); const AdminAnalytics = L(admin, 'AdminAnalytics'); const AdminPartners = L(admin, 'AdminPartners');
 const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
+const ReviewsAdmin = L(() => import('./pages/ReviewsAdmin'), 'default');
+const AdminTiles = L(() => import('./pages/AdminTiles'), 'default');
 const HelpGuide = L(() => import('./pages/HelpGuide'), 'HelpGuide');
 const SiteMap = L(() => import('./pages/HelpGuide'), 'SiteMap');
 const AdminSeo = L(() => import('./pages/Seo'), 'AdminSeo');
@@ -112,6 +114,11 @@ function CollectionRoute() {
   return <StoreHome key={slug} collection={slug} fallback={<Navigate to="/" replace />} />;
 }
 
+function DealsRoute() {
+  const { slug } = useParams();
+  return <StoreHome key={'deal:' + slug} bucket={slug} fallback={<Navigate to="/" replace />} />;
+}
+
 function MyOrdersRedirect() {
   const { id } = useParams();
   return <Navigate to={`/account/orders/${id}`} replace />;
@@ -169,6 +176,8 @@ export default function App() {
   if (loc.pathname.startsWith('/learn/')) return <Routes><Route path="/learn/:slug" element={<LearnArticle />} /><Route path="*" element={<Navigate to="/learn" replace />} /></Routes>;
   if (loc.pathname.startsWith('/collection/')) return <Routes><Route path="/collection/:slug" element={<CollectionRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
+  // deal pages after the account is known ("Continue shopping" is for signed-in shoppers)
+  if (loc.pathname.startsWith('/deals/')) return <Routes><Route path="/deals/:slug" element={<DealsRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (loc.pathname.startsWith('/q/')) return <Routes><Route path="/q/:token" element={<QrOpen />} /></Routes>;
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it
@@ -260,6 +269,7 @@ export default function App() {
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/categories" element={<CategoriesPage />} />
       <Route path="/links" element={<LinksPage />} />
+      <Route path="/reviews" element={<ReviewsAdmin />} />
       <Route path="/activity" element={<ActivityPage />} />
       <Route path="/guide" element={<HelpGuide />} />
       <Route path="/site-map" element={<SiteMap />} />
@@ -270,6 +280,7 @@ export default function App() {
       <Route path="/settings/data" element={<DataPage />} />
       {me.user.is_admin && <Route path="/admin" element={<AdminPage />} />}
       {me.user.is_admin && <Route path="/admin/users" element={<AdminUsers />} />}
+      {me.user.is_admin && <Route path="/admin/tiles" element={<AdminTiles />} />}
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
       {me.user.is_admin && <Route path="/admin/seo" element={<AdminSeo />} />}
       {me.user.is_admin && <Route path="/admin/data-check" element={<DataCheck />} />}

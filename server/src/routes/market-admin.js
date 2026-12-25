@@ -134,7 +134,7 @@ function mount(r, cfg) {
     const sec = b.sections || {};
     const out = {
       enabled: b.enabled === undefined ? cur.enabled : v.bool(b.enabled),
-      weights: { quality: W('quality'), trust: W('trust'), freshness: W('freshness'), engagement: W('engagement'), plan: W('plan') },
+      weights: { quality: W('quality'), trust: W('trust'), freshness: W('freshness'), engagement: W('engagement'), rating: W('rating'), plan: W('plan') },
       planCap: b.planCap === undefined ? cur.planCap : v.num(b.planCap, { field: 'Plan cap', min: 0, max: 0.5 }),
       perSeller: b.perSeller === undefined ? cur.perSeller : v.num(b.perSeller, { field: 'Products per seller', min: 1, max: 6, int: true }),
       newSellerDays: b.newSellerDays === undefined ? cur.newSellerDays : v.num(b.newSellerDays, { field: 'New seller days', min: 0, max: 365, int: true }),

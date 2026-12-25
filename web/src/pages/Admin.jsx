@@ -50,6 +50,43 @@ async function brandFiles(file) {
   };
 }
 
+/** Email deliverability: a live SPF / DKIM / DMARC check of the From domain, the records to add, and the send log. */
+function MailHealth() {
+  const [chk, setChk] = useState(null);
+  const [log, setLog] = useState(null);
+  const [busy, run] = useAction();
+  return (
+    <div className="mail-health">
+      <div className="flex gap wrap">
+        <Btn variant="secondary" busy={busy} onClick={() => run(async () => setChk(await get('/admin/smtp/check')))}>Check my domain</Btn>
+        <button type="button" className="btn ghost" onClick={() => run(async () => setLog(await get('/admin/smtp/log')))}>Show sent emails</button>
+      </div>
+      {chk && (
+        <div className="mh-box">
+          <p className="small"><b>{chk.domain || '—'}</b> · {chk.providerName || 'no service'} {chk.allOk ? '· ✅ all checks pass' : ''}</p>
+          <ul className="mh-list">{chk.items.map((x) => <li key={x.key} className={x.ok ? 'ok' : 'bad'}><span aria-hidden="true">{x.ok ? '✅' : '⚠️'}</span><span><b>{x.label}</b><br /><small>{x.detail}</small></span></li>)}</ul>
+          {chk.records?.length > 0 && (
+            <>
+              <p className="small"><b>Records to add at your domain host</b> (GoDaddy → DNS → Add record):</p>
+              <div className="table-wrap"><table className="data-table"><thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Why</th></tr></thead>
+                <tbody>{chk.records.map((r, n) => <tr key={n} className={r.later ? 't-muted' : ''}><td>{r.type}{r.priority ? ` (priority ${r.priority})` : ''}</td><td><code>{r.host}</code></td><td><code className="mh-val">{r.value}</code></td><td className="small">{r.later ? 'Later: ' : ''}{r.why}</td></tr>)}</tbody></table></div>
+              <p className="tiny t-muted">Bounce webhook address: <code>{chk.webhookUrl}</code>. DNS changes can take up to a few hours.</p>
+            </>
+          )}
+        </div>
+      )}
+      {log && (
+        <div className="mh-box">
+          <p className="small">Last 7 days: {Object.entries(log.week).map(([k, n]) => `${n} ${k}`).join(' · ') || 'nothing yet'}{log.waiting ? ` · ${log.waiting} waiting to retry` : ''}</p>
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>When</th><th>To</th><th>Subject</th><th>Result</th></tr></thead>
+            <tbody>{log.log.map((r) => <tr key={r.id}><td className="nowrap small">{new Date(r.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td className="small">{r.to_addr}</td><td className="small">{r.subject}</td><td className="small">{r.status}{r.attempts > 1 ? ` (${r.attempts} tries)` : ''}{r.error ? ` – ${r.error}` : ''}</td></tr>)}</tbody></table></div>
+          {log.suppressed.length > 0 && <p className="tiny t-muted">Not emailed any more (bounced or marked spam): {log.suppressed.map((x) => x.email).join(', ')}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const nav = useNavigate();
   const { loadSettings, me } = useApp();
@@ -207,10 +244,13 @@ export default function AdminPage() {
 
         <Section icon={Mail} c="c-blue" title="Email (SMTP)" id="email">
           {smtp.fromConfigFile && <div className="muted-box small mb">Now using the email from the server’s config file ({smtp.fileUser || smtp.fileHost}). Fill this in to override it.</div>}
+          <div className="muted-box small mb">Codes reach the inbox (not spam) only when they are sent by an email service that signs for your domain. Use <b>Resend</b> (free 3,000 emails a month), Brevo, Zoho ZeptoMail or Amazon SES with a From address like <b>no-reply@{(location.host || '369numis.shop').replace(/^www\./, '')}</b>, then press <b>Check my domain</b> below and add the records it lists at your domain host (GoDaddy).</div>
           <div className="flex gap wrap mb">
-            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.gmail.com', port: 587, secure: false })}>Gmail</button>
-            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.office365.com', port: 587, secure: false })}>Outlook</button>
-            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.zoho.in', port: 465, secure: true })}>Zoho</button>
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.resend.com', port: 465, secure: true, user: 'resend' })}>Resend (recommended)</button>
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp-relay.brevo.com', port: 587, secure: false })}>Brevo</button>
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.zeptomail.in', port: 587, secure: false, user: 'emailapikey' })}>ZeptoMail</button>
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'email-smtp.ap-south-1.amazonaws.com', port: 587, secure: false })}>Amazon SES (Mumbai)</button>
+            <button type="button" className="chip" onClick={() => setSmtp({ ...smtp, host: 'smtp.gmail.com', port: 587, secure: false })}>Gmail (testing only)</button>
           </div>
           <div className="row2">
             <Input label="SMTP host" value={smtp.host} onChange={(e) => setSmtp({ ...smtp, host: e.target.value.trim() })} placeholder="smtp.gmail.com" />
@@ -218,17 +258,24 @@ export default function AdminPage() {
           </div>
           <Input label="Username (email)" value={smtp.user} onChange={(e) => setSmtp({ ...smtp, user: e.target.value.trim() })} autoComplete="off" />
           <Input label={smtp.hasPassword ? 'Password / app password (saved — leave empty to keep)' : 'Password / app password'} type="password" value={smtp.pass} onChange={(e) => setSmtp({ ...smtp, pass: e.target.value })} autoComplete="new-password"
-            hint="For Gmail: Google Account → Security → 2-Step Verification → App passwords. It is stored encrypted." />
+            hint="Resend: an API key (resend.com → API Keys). Gmail: an app password. It is stored encrypted." />
           <div className="row2">
             <Input label="From name" value={smtp.fromName} onChange={(e) => setSmtp({ ...smtp, fromName: e.target.value })} placeholder={brand.appName} />
-            <Input label="From address" type="email" value={smtp.from} onChange={(e) => setSmtp({ ...smtp, from: e.target.value.trim() })} placeholder="Same as username" />
+            <Input label="From address" type="email" value={smtp.from} onChange={(e) => setSmtp({ ...smtp, from: e.target.value.trim() })} placeholder="no-reply@yourdomain" />
           </div>
+          <div className="row2">
+            <Input label="Reply-to address (optional)" type="email" value={smtp.replyTo || ''} onChange={(e) => setSmtp({ ...smtp, replyTo: e.target.value.trim() })} hint="Where customers’ replies go (a mailbox you read)." />
+            <Input label="DKIM selector (optional)" value={smtp.dkimSelector || ''} onChange={(e) => setSmtp({ ...smtp, dkimSelector: e.target.value.trim() })} placeholder="resend" hint="For the domain check. Resend: resend." />
+          </div>
+          <Input label={smtp.hasWebhookSecret ? 'Bounce webhook signing secret (saved — leave empty to keep)' : 'Bounce webhook signing secret (optional)'} type="password" value={smtp.webhookSecret || ''} onChange={(e) => setSmtp({ ...smtp, webhookSecret: e.target.value.trim() })} autoComplete="off"
+            hint="Resend → Webhooks → add the address shown by “Check my domain”, events email.bounced and email.complained; paste its secret (starts with whsec_). Bounced addresses then get no more emails." />
           <Switch checked={smtp.secure} onChange={(x) => setSmtp({ ...smtp, secure: x })} label="Use SSL (port 465)" hint="Leave off for port 587 (STARTTLS)." />
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/smtp', smtp), 'Email settings saved')) after(); }}>Save</Btn>
           <div className="flex gap mt2" style={{ alignItems: 'flex-end' }}>
             <div style={{ flex: 1 }}><Input label="Send a test email to" type="email" value={testTo} onChange={(e) => setTestTo(e.target.value.trim())} /></div>
             <Btn className="secondary" busy={busy} onClick={() => run(() => post('/admin/smtp/test', { to: testTo }), 'Test email sent — check the inbox')} style={{ marginBottom: 14 }}><Send size={16} />Test</Btn>
           </div>
+          <MailHealth />
         </Section>
 
         <Section icon={ShieldCheck} c="c-green" title="Sign-in rules" id="rules">

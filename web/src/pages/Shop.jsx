@@ -196,6 +196,8 @@ export function ShopCart() {
   const d = useLoad(() => get(`/shop/${slug}`), [slug]);
   const saved = (() => { try { return JSON.parse(localStorage.getItem('sh_ship') || '{}'); } catch (e) { return {}; } })();
   const [f, setF] = useState({ name: '', phone: '', note: '' });
+  const [gift, setGift] = useState({ on: false, msg: '' });
+  const { settings: appSettings } = useApp();
   const [a, setA] = useState(emptyAddress());
   const [show, setShow] = useState({});
   const [busy, setBusy] = useState(false);
@@ -225,7 +227,7 @@ export function ShopCart() {
     setBusy(true);
     const address = joinAddress(a);
     try {
-      const r = await post(`/shop/${slug}/orders`, { lines: cart.cart.map((l) => ({ itemId: l.id, qty: l.qty })), ...(details || { name: f.name, phone: f.phone, note: f.note, address }) });
+      const r = await post(`/shop/${slug}/orders`, { lines: cart.cart.map((l) => ({ itemId: l.id, qty: l.qty })), ...(details || { name: f.name, phone: f.phone, note: f.note, address }), note: withGift((details || f).note, gift) });
       if (!details) { try { localStorage.setItem('sh_ship', JSON.stringify({ name: f.name, phone: f.phone, address, addr: a })); } catch (e) { /* ignore */ } }
       gaEvent('generate_lead', { currency: 'INR', value: cart.cart.reduce((a, l) => a + (Number(l.price) || 0) * l.qty, 0) });
       cart.clear(); setDone(r); window.scrollTo(0, 0);
@@ -260,6 +262,7 @@ export function ShopCart() {
             <details className="card pad mt how-buy"><summary><b>{tx('How buying works')}</b> <span className="small t-muted">{tx('– you pay only after the invoice')}</span></summary><OrderSteps status="new" preview /></details>
             {soldOut.length > 0 && <div className="danger-box mt small">Please remove the sold out or reserved item(s) to continue.</div>}
             <div className="mt">
+              {appSettings?.site?.giftNote !== false && <GiftBox gift={gift} setGift={setGift} />}
               {!me?.user ? <GuestCheckout total={total} shop={shop} blocked={soldOut.length > 0} onOrder={order} busy={busy} unknownDelivery={sums.total == null} /> : (
                 <form className="card pad" noValidate onSubmit={(e) => { e.preventDefault(); order(); }}
                   onBlur={(e) => { const k = { 'co-name': 'name', 'co-phone': 'phone', 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
@@ -280,6 +283,23 @@ export function ShopCart() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** "This is a gift": gift wrap and a short message, sent to the seller with the order note. */
+export function withGift(note, gift) {
+  const n = String(note || '').trim();
+  if (!gift || !gift.on) return n;
+  const g = `🎁 Gift – please gift-wrap.${gift.msg.trim() ? ` Message: "${gift.msg.trim()}"` : ''}`;
+  return (n ? `${n}\n${g}` : g).slice(0, 500);
+}
+function GiftBox({ gift, setGift }) {
+  return (
+    <div className="gift-box">
+      <label className="flex gap" style={{ alignItems: 'center', minHeight: 44 }}><input type="checkbox" checked={gift.on} onChange={(e) => setGift({ ...gift, on: e.target.checked })} /> <span><b>🎁 This is a gift</b> <span className="small t-muted">– ask the seller to gift-wrap it</span></span></label>
+      {gift.on && <Input label="Gift message (optional)" value={gift.msg} maxLength={200} onChange={(e) => setGift({ ...gift, msg: e.target.value })} placeholder="Happy Diwali! With love…" />}
+      {gift.on && <p className="tiny t-muted">The seller sees this with your order and confirms gift-wrap on the invoice.</p>}
     </div>
   );
 }

@@ -20,7 +20,18 @@ function shopOffer(b) {
 }
 
 /** { price, mrp, off }: price to pay, the price before the discount (null when none) and the % off. */
-function priced(salePrice, itemPct, b, floor) {
+function priced(salePrice, itemPct, b, floor, listMrp) {
+  const r = offerPriced(salePrice, itemPct, b, floor);
+  // the seller's list price (MRP) shows struck through when it is above what the customer pays
+  const lm = Number(listMrp) || 0;
+  if (lm > 0 && r.price > 0 && lm > r.price && lm >= (r.mrp || 0)) return { price: r.price, mrp: lm, off: Math.round((1 - r.price / lm) * 1000) / 10 };
+  return r;
+}
+/** Rating of a product from its visible reviews (null when it has none). */
+const RATING_SQL = `(SELECT json_build_object('avg', round(avg(rv.rating)::numeric, 1), 'n', count(*)) FROM product_reviews rv WHERE rv.item_id = i.id AND rv.status = 'visible') AS rating`;
+const ratingOf = (r) => (r && Number(r.n) > 0 ? { avg: Number(r.avg), n: Number(r.n) } : null);
+
+function offerPriced(salePrice, itemPct, b, floor) {
   const base = Number(salePrice) || 0;
   const own = Number(itemPct) || 0;
   const so = own > 0 ? null : shopOffer(b);
@@ -47,4 +58,4 @@ function limitProblem(b, { salePrice, cost, pct }) {
   return null;
 }
 
-module.exports = { shopOffer, priced, limitProblem, FLOOR_SQL };
+module.exports = { shopOffer, priced, limitProblem, FLOOR_SQL, RATING_SQL, ratingOf };

@@ -310,7 +310,7 @@ export function LinkSheet({ ids, onClose, onDone }) {
 }
 
 const UNITS = ['pcs', 'note', 'coin', 'set', 'kg', 'g', 'litre', 'ml', 'box', 'pack', 'dozen', 'metre', 'pair', 'bag'];
-const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pcs', costPrice: '', salePrice: '', discountPct: '', openingStock: '', minStock: '', location: '', description: '', notes: '',
+const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pcs', costPrice: '', salePrice: '', discountPct: '', mrp: '', gift: false, openingStock: '', minStock: '', location: '', description: '', notes: '',
   region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true,
   itemType: '', status: '', issuer: '', printer: '', prefix: '', insetLetter: '', signatoryTitle: '', ruler: '', mintMark: '', metal: '', variety: '',
   weightG: '', diameterMm: '', highlights: [], summary: '', expertFlag: '', expertNote: '',
@@ -336,7 +336,7 @@ export function ItemForm() {
   useEffect(() => {
     if (existing.data) {
       const i = existing.data;
-      setF({ name: i.name, code: i.code, categoryId: i.category_id || '', subcategoryId: i.subcategory_id || '', unit: i.unit, costPrice: i.cost_price, salePrice: i.sale_price, discountPct: Number(i.discount_pct) ? Number(i.discount_pct) : '', openingStock: '', minStock: i.min_stock || '', location: i.location, description: i.description, notes: i.notes,
+      setF({ name: i.name, code: i.code, categoryId: i.category_id || '', subcategoryId: i.subcategory_id || '', unit: i.unit, costPrice: i.cost_price, salePrice: i.sale_price, discountPct: Number(i.discount_pct) ? Number(i.discount_pct) : '', mrp: i.mrp != null && Number(i.mrp) > 0 ? Number(i.mrp) : '', gift: !!i.gift, openingStock: '', minStock: i.min_stock || '', location: i.location, description: i.description, notes: i.notes,
         region: i.region || '', country: i.country || '', denomination: i.denomination || '', yearSeries: i.year_series || '', governor: i.governor || '', serialNo: i.serial_no || '', fancyType: i.fancy_type || '', grade: i.grade || '', imageRef: i.image_ref || '', active: i.active, inShop: i.in_shop,
         itemType: i.item_type || '', status: i.status || '', issuer: i.issuer || '', printer: i.printer || '', prefix: i.prefix || '', insetLetter: i.inset_letter || '',
         signatoryTitle: i.signatory_title || '', ruler: i.ruler || '', mintMark: i.mint_mark || '', metal: i.metal || '', variety: i.variety || '',
@@ -401,6 +401,9 @@ export function ItemForm() {
             <Input label="Offer % off (optional)" type="number" inputMode="decimal" step="0.5" min="0" max="90" value={f.discountPct} onChange={set('discountPct')} placeholder="e.g. 10"
               hint={Number(f.discountPct) > 0 && Number(f.salePrice) > 0 ? `Customers pay ${money(Math.round(Number(f.salePrice) * (100 - Number(f.discountPct)) / 100))} instead of ${money(f.salePrice)}` : 'Shown on the website as “10% OFF” with the old price struck through'} />
             <div className="flex gap wrap">{[5, 10, 15, 20].map((x) => <button key={x} type="button" className={'chip' + (Number(f.discountPct) === x ? ' on' : '')} onClick={() => setF((p) => ({ ...p, discountPct: Number(p.discountPct) === x ? '' : x }))}>{x}%</button>)}</div>
+            <Input label="MRP / list price (optional)" type="number" inputMode="decimal" min="0" value={f.mrp} onChange={set('mrp')} placeholder="e.g. 2000"
+              hint={Number(f.mrp) > Number(f.salePrice) && Number(f.salePrice) > 0 ? `Shown struck through: ${money(f.mrp)} → ${money(f.salePrice)} (${Math.round((1 - Number(f.salePrice) / Number(f.mrp)) * 100)}% off)` : 'Only if there is a real earlier or printed price. It must be higher than the sale price.'} />
+            <label className="flex gap" style={{ alignItems: 'center', minHeight: 44 }}><input type="checkbox" checked={!!f.gift} onChange={(e) => setF((p) => ({ ...p, gift: e.target.checked }))} /> <span><b>Good as a gift</b> <span className="small t-muted">– shows in “Gifts for your well-wishers”</span></span></label>
           </div>
           <div className="row2">
             {isNew ? <Input label="Opening stock (qty)" type="number" inputMode="decimal" step="any" min="0" value={f.openingStock} onChange={set('openingStock')} hint="Stock you already have" /> : <div className="field"><label>Stock</label><div className="muted-box">{qty(existing.data.stock)} {existing.data.unit} — change it with “Adjust stock”, a purchase or a sale.</div></div>}

@@ -30,6 +30,7 @@ async function picture(browser, kind, hue) {
   const clsAll = [];
   const owner = new Client2(srv.base);
   await register(srv, owner, 'ui@example.com', 'Sita Ram', 'Sita Coins');
+  await owner.put('/api/admin/site', { homeLayout: 'list' }); // these checks use the long product list; the tile home page has its own test (e2e/tiles.js)
   await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins', shopEnabled: true });
   await owner.put('/api/admin/theme', { preset: 'numis-glass', radius: 12, defaultMode: 'light' });
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'glass' });

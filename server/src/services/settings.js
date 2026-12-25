@@ -40,7 +40,9 @@ const DEFAULTS = {
   // AI budget: ₹ per month (0 = no limit); rates = ₹ per 1 million tokens per service, entered by the owner from the price pages
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
   // catClick: what a "Shop by category" chip does – 'scroll' (filter and bring the first product into view) or 'open' (open the first product)
-  site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '', catClick: 'scroll' },
+  site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '', catClick: 'scroll', homeLayout: 'tiles', byline: 'By Deepak Sharma', underPrice: 500, bigOff: 50, giftNote: true },
+  // home page tiles (lib/tiles.js); empty = the standard tiles
+  tiles: { list: [] },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
@@ -98,7 +100,10 @@ async function publicView() {
   return {
     branding: s.branding,
     loginLook: s.loginLook,
-    site: { homeSkin: s.site.homeSkin || 'glass', authenticity: s.site.authenticity || '', catClick: s.site.catClick === 'open' ? 'open' : 'scroll' },
+    site: { homeSkin: s.site.homeSkin || 'glass', authenticity: s.site.authenticity || '', catClick: s.site.catClick === 'open' ? 'open' : 'scroll',
+      homeLayout: s.site.homeLayout === 'list' ? 'list' : 'tiles', byline: s.site.byline == null ? 'By Deepak Sharma' : String(s.site.byline),
+      underPrice: Number(s.site.underPrice) > 0 ? Number(s.site.underPrice) : 500, bigOff: Number(s.site.bigOff) > 0 ? Number(s.site.bigOff) : 50, giftNote: s.site.giftNote !== false },
+    tiles: require('../lib/tiles').live(s.tiles && s.tiles.list),
     freeDelivery: s.market.freeDeliveryDefault == null ? null : Number(s.market.freeDeliveryDefault),
     seo: { ga4: /^G-[A-Z0-9]{4,15}$/.test(s.seo.ga4 || '') ? s.seo.ga4 : '' },
     theme: s.theme,

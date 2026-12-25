@@ -95,6 +95,7 @@ async function inspect(page, phone) {
   /* ---------- data: a shop with photos, bills, khata, an order from a customer, a partner request ---------- */
   const owner = new Client2(srv.base);
   await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
+  await owner.put('/api/admin/site', { homeLayout: 'list' }); // these checks use the long product list; the tile home page has its own test (e2e/tiles.js)
   await owner.put('/api/business', { name: 'Sita Coins', shopSlug: 'sita-coins', shopEnabled: true, shopTagline: 'Discover History. Collect Heritage.' });
   await owner.post('/api/categories', { name: 'Banknote' }); await owner.post('/api/categories', { name: 'Coin' });
   const items = [

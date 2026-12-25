@@ -87,5 +87,23 @@ export const GUIDE = [
       hi: ['Settings → Backup & data → Backup now। हर रात अपने आप भी बैकअप बनता है।', 'Test latest backup जाँचता है कि बैकअप सच में वापस आता है, आपके असली डेटा को छुए बिना।'],
       hl: ['Settings → Backup & data → Backup now. Har raat apne aap bhi backup banta hai.', 'Test latest backup check karta hai ki backup sach mein restore hota hai, aapke live data ko chhue bina.']
     }
+  },
+  {
+    id: 'tiles', to: '/admin/tiles',
+    title: { en: 'Home page tiles and deals', hi: 'होम पेज टाइल और डील', hl: 'Home page tiles aur deals' },
+    steps: {
+      en: ['Platform admin → Home tiles & deals.', 'Choose the layout (Tiles or the older long list), the line under the logo, the "Under ₹…" amount and the "…% off" amount.', 'Add a tile: title, style, size (small, wide, tall, big), icon, badge and what it opens (a deal group, a collection, a category, a search, one product or a page). Set dates to show it only for a festival.', 'Use the arrows to change the order and the eye to hide a tile. The preview shows the grid with today’s products. Press Save tiles.', 'A tile with no products hides by itself; empty places are filled with products automatically.'],
+      hi: ['Platform admin → Home tiles & deals।', 'लेआउट (टाइल या पुरानी लंबी लिस्ट), लोगो के नीचे की लाइन, "₹… से कम" की रकम और "…% छूट" चुनें।', 'टाइल जोड़ें: नाम, स्टाइल, साइज़ (छोटी, चौड़ी, लंबी, बड़ी), आइकन, बैज और वह क्या खोलेगी (डील, संग्रह, श्रेणी, खोज, एक प्रोडक्ट या पेज)। त्योहार के लिए तारीखें डालें।', 'तीर से क्रम बदलें, आँख वाले बटन से छिपाएँ। प्रीव्यू में आज के प्रोडक्ट के साथ ग्रिड दिखता है। Save tiles दबाएँ।', 'जिस टाइल में प्रोडक्ट नहीं, वह अपने आप छिप जाती है; खाली जगह प्रोडक्ट से भर जाती है।'],
+      hl: ['Platform admin → Home tiles & deals.', 'Layout (Tiles ya purani lambi list), logo ke neeche ki line, "₹… se kam" ki rakam aur "…% off" chunein.', 'Tile add karein: naam, style, size (chhoti, chaudi, lambi, badi), icon, badge aur wo kya kholegi (deal, collection, category, search, ek product ya page). Tyohaar ke liye dates daalein.', 'Arrows se order badlein, aankh wale button se chhupayein. Preview mein aaj ke products ke saath grid dikhta hai. Save tiles dabayein.', 'Jis tile mein product nahi, wo apne aap chhup jaati hai; khaali jagah products se bhar jaati hai.']
+    }
+  },
+  {
+    id: 'reviews', to: '/reviews',
+    title: { en: 'Customer reviews', hi: 'ग्राहक समीक्षाएँ', hl: 'Customer reviews' },
+    steps: {
+      en: ['Marketing → Reviews. "Waiting" shows reviews from people who did not buy the piece here; a buyer’s review shows at once with "Verified purchase".', 'Tap a row to read it, set Shown / Hidden / Flagged and reply as the shop. Tick several rows to show or hide them together.', 'Hide a review only if it breaks the rules (abuse, personal details, spam) — not because it is negative. Never write reviews for your own products.'],
+      hi: ['Marketing → Reviews। "Waiting" में उन लोगों की समीक्षा है जिन्होंने यहाँ से नहीं खरीदा; खरीदार की समीक्षा "पक्की खरीद" के साथ तुरंत दिखती है।', 'पंक्ति दबाकर पढ़ें, Shown / Hidden / Flagged चुनें और दुकान की ओर से जवाब दें। कई पंक्तियाँ टिक करके एक साथ दिखाएँ या छिपाएँ।', 'समीक्षा तभी छिपाएँ जब वह नियम तोड़े (गाली, निजी जानकारी, स्पैम) — बुरी होने पर नहीं। अपने प्रोडक्ट की समीक्षा खुद कभी न लिखें।'],
+      hl: ['Marketing → Reviews. "Waiting" mein un logon ke review hain jinhone yahan se nahi kharida; buyer ka review "Verified" ke saath turant dikhta hai.', 'Row dabakar padhein, Shown / Hidden / Flagged chunein aur shop ki taraf se reply karein. Kai rows tick karke ek saath dikhayein ya chhupayein.', 'Review tabhi chhupayein jab wo niyam tode (gaali, personal details, spam) — kharab hone par nahi. Apne product ka review khud kabhi na likhein.']
+    }
   }
 ];

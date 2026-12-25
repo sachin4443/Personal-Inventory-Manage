@@ -382,6 +382,7 @@ const SIGNALS = [
   ['trust', 'Seller trust', 'Verified seller, orders confirmed with an invoice, few cancellations, quick replies'],
   ['freshness', 'Freshness', 'Newer listings first; the effect halves every few weeks'],
   ['engagement', 'Engagement', 'Views and wishlists in the last 30 days'],
+  ['rating', 'Reviews', 'Star ratings from customers (few reviews count less)'],
   ['plan', 'Plan tier', 'The plan’s home page boost – always capped below']
 ];
 const SECTION_NAMES = { fresh: 'Newly listed', trending: 'Trending now', verified: 'Verified partner picks', editors: "Editor's picks" };

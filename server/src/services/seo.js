@@ -33,6 +33,16 @@ let cache = null; let cacheAt = 0;
 const invalidate = () => { cache = null; };
 
 /** Every shop whose products are public, and every public product, with what search engines need. */
+/** The bucket thresholds (site settings) and each shop's free-delivery amount. */
+async function bucketCtx(s, cat, site) {
+  const terms = require('../lib/terms');
+  const ids = cat.shops.map((b) => Number(b.id));
+  const rows = ids.length ? await db.many('SELECT * FROM businesses WHERE id = ANY($1::bigint[])', [ids]) : [];
+  const free = new Map(rows.map((b) => [b.shop_slug, terms.deliveryOf(b, s.market.deliveryDefault, s.market.freeDeliveryDefault).freeAbove]));
+  return { site, under: Number(s.site.underPrice) > 0 ? Number(s.site.underPrice) : 500, bigOff: Number(s.site.bigOff) > 0 ? Number(s.site.bigOff) : 50,
+    freeOf: (i) => (free.get(i.shop) == null ? null : Number(free.get(i.shop))) };
+}
+
 async function catalogue() {
   if (cache && Date.now() - cacheAt < 60e3) return cache;
   const s = await settings.all();
@@ -46,16 +56,16 @@ async function catalogue() {
     }
   }
   const byId = new Map(shops.map((b) => [Number(b.id), b]));
-  const rows = shops.length ? await db.many(`SELECT i.id, i.business_id, i.code, i.name, i.description, i.sale_price, i.discount_pct, ${offers.FLOOR_SQL}, i.stock, i.created_at, i.updated_at,
-      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.mint_mark,
+  const rows = shops.length ? await db.many(`SELECT i.id, i.business_id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.mrp AS list_mrp, ${offers.RATING_SQL}, ${offers.FLOOR_SQL}, i.stock, i.created_at, i.updated_at,
+      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.mint_mark, i.gift,
       COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
       EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held
     FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN categories sc ON sc.id = i.subcategory_id
     WHERE i.business_id = ANY($1::bigint[]) AND i.active AND i.in_shop ORDER BY i.id DESC LIMIT 20000`, [shops.map((b) => Number(b.id))]) : [];
   const items = rows.map((r) => {
     const b = byId.get(Number(r.business_id));
-    const pr = offers.priced(r.sale_price, r.discount_pct, b, r._floor);
-    return { ...r, _floor: undefined, shop: b.shop_slug, seller: b.name, platform: !!b.owner_admin, currency: b.currency || '₹', price: pr.price, mrp: pr.mrp, inStock: Number(r.stock) > 0 && !r.held, held: undefined };
+    const pr = offers.priced(r.sale_price, r.discount_pct, b, r._floor, r.list_mrp);
+    return { ...r, _floor: undefined, list_mrp: undefined, rating: offers.ratingOf(r.rating), shop: b.shop_slug, seller: b.name, platform: !!b.owner_admin, currency: b.currency || '₹', price: pr.price, mrp: pr.mrp, inStock: Number(r.stock) > 0 && !r.held, held: undefined };
   });
   cache = { at: Date.now(), shops, items, multi: shops.length > 1 || s.market.enabled !== false };
   cacheAt = Date.now();
@@ -98,6 +108,8 @@ function productLd(i, base, host) {
     ...(i.code ? { sku: String(i.code) } : {}),
     ...(i.category ? { category: [i.category, i.subcategory].filter(Boolean).join(' > ') } : {}),
     ...(props.length ? { additionalProperty: props } : {}),
+    // only real reviews shown on the page (approved ones); none → no rating at all
+    ...(i.rating && i.rating.n > 0 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: String(i.rating.avg), reviewCount: i.rating.n, bestRating: '5', worstRating: '1' } } : {}),
     ...(cur && i.price > 0 ? { offers: {
       '@type': 'Offer', url, price: Number(i.price).toFixed(2), priceCurrency: cur,
       availability: i.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
@@ -140,7 +152,7 @@ function productHtml(i, host) {
 }
 
 /* ---------------- one page ---------------- */
-const PUBLIC_PREFIX = /^\/(?:$|shop\/|collection\/|learn(?:\/|$)|help$|terms$|contact$|corner$|app$)/;
+const PUBLIC_PREFIX = /^\/(?:$|shop\/|collection\/|deals\/|learn(?:\/|$)|help$|terms$|contact$|corner$|app$)/;
 /**
  * What the HTML head of a page says: { title, description, ogTitle, canonical, robots, image, type, ld[], status, redirect }.
  * Pages that are not public (sign-in, cart, account, the back office) get noindex.
@@ -191,6 +203,22 @@ async function pageMeta(p, cfg) {
       ld: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: c.title, description: intro, url: `${base}/collection/${c.slug}` },
         itemList(base, list), crumbs(base, [['Home', '/'], [c.name, `/collection/${c.slug}`]])],
       body: navHtml([['Home', '/'], [c.name, `/collection/${c.slug}`]]) + `<h1>${h(c.title)}</h1><p>${h(intro)}</p>${cardsHtml(list, 48)}` };
+  }
+  m = /^\/deals\/([a-z0-9-]{2,60})\/?$/.exec(p);
+  if (m) {
+    const B = require('../lib/buckets');
+    const bk = B.bySlug(m[1]);
+    if (!bk) return { ...out, title: `Not found – ${site}`, ogTitle: site, description: '', canonical: base + p, robots: 'noindex,follow', status: 404 };
+    const ctx = await bucketCtx(s, cat, site);
+    const list = bk.personal ? [] : B.pick(bk, cat.items, ctx);
+    const name = B.words(bk.name, ctx); const title = B.words(bk.title, ctx);
+    const intro = bk.personal ? `Pick up where you left off on ${site}.` : B.words(bk.intro, ctx) + (list.length ? ` ${list.length} piece${list.length === 1 ? '' : 's'} now.` : '');
+    return { ...out, title: `${title} | ${site}`, ogTitle: `${name} – ${site}`, description: intro, canonical: `${base}/deals/${bk.slug}`,
+      robots: list.length ? 'index,follow' : 'noindex,follow',
+      image: list[0] && list[0].photos[0] ? base + imagePath(list[0].shop, list[0].photos[0], list[0].name, 0) : `${base}/og/site.jpg?v=${ogVersion(cat)}`,
+      ld: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, description: intro, url: `${base}/deals/${bk.slug}` },
+        itemList(base, list), crumbs(base, [['Home', '/'], [name, `/deals/${bk.slug}`]])],
+      body: navHtml([['Home', '/'], [name, `/deals/${bk.slug}`]]) + `<h1>${h(title)}</h1><p>${h(intro)}</p>${cardsHtml(list, 48)}` };
   }
   m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15})(-[a-z0-9-]*)?)?\/?$/.exec(p);
   if (m) {
@@ -283,6 +311,11 @@ async function sitemap(cfg) {
   const add = (p, lastmod, images = []) => urls.push(`<url><loc>${xml(base + p)}</loc>${lastmod ? `<lastmod>${day(lastmod)}</lastmod>` : ''}${images.map(([src, title]) => `<image:image><image:loc>${xml(base + src)}</image:loc><image:title>${xml(title)}</image:title></image:image>`).join('')}</url>`);
   const newest = cat.items.reduce((a, i) => (i.updated_at > a ? i.updated_at : a), new Date(0));
   if (cat.shops.length) add('/', cat.items.length ? newest : null);
+  {
+    const B = require('../lib/buckets');
+    const ctx = await bucketCtx(await settings.all(), cat, '');
+    for (const bk of B.BUCKETS) { if (bk.personal) continue; const l = B.pick(bk, cat.items, ctx); if (l.length) add(`/deals/${bk.slug}`, l.reduce((a, i) => (i.updated_at > a ? i.updated_at : a), new Date(0))); }
+  }
   for (const c of COLLECTIONS) { const l = cat.items.filter(c.test); if (l.length && l.length < cat.items.length) add(`/collection/${c.slug}`, l.reduce((a, i) => (i.updated_at > a ? i.updated_at : a), new Date(0))); }
   if (cat.multi) for (const b of cat.shops) { const l = cat.items.filter((i) => i.shop === b.shop_slug); if (l.length) add(`/shop/${b.shop_slug}`, l.reduce((a, i) => (i.updated_at > a ? i.updated_at : a), new Date(0))); }
   for (const i of cat.items) add(productPath(i.shop, i.id, i.name), i.updated_at, (i.photos || []).slice(0, 5).map((f, k) => [imagePath(i.shop, f, i.name, k), photoAlt(i, k)]));

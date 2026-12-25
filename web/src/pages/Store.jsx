@@ -19,6 +19,9 @@ import { categoryIcon, collectionIcon, ALL_ICON } from '../lib/icons';
 import { share, isApp, copyText } from '../native';
 import { buildRails, loadForYou, noteView } from '../lib/forYou';
 import { AppBar } from './AppBar';
+import { TileGrid } from '../lib/Tiles';
+import { ProductReviews } from '../lib/Reviews';
+import { bucketBySlug, bucketCtx, bucketItems, bucketWords } from '../lib/buckets';
 import { LookPicker } from '../components';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './Shop';
 const ShopChat = lazy(() => import('./ShopChat'));
@@ -156,15 +159,15 @@ const marketOn = (m) => m && m.enabled !== false && (m.shops || []).length > 0;
 
 /** "/" — every partner's products (or the one home shop when the admin turned the marketplace off). */
 let homeShop = null; // which shop is the home page: kept, so signing in does not show a blank page while it is asked again
-export function StoreHome({ fallback, collection }) {
+export function StoreHome({ fallback, collection, bucket }) {
   const m = useMarket();
   const h0 = useLoad(() => get('/shop').then((r) => { homeShop = r; return r; }), []);
   const h = { loading: h0.loading, data: h0.data || homeShop };
   if ((m.loading && !m.data) || (h.loading && !h.data)) return <div className="boot"><Spinner /></div>;
-  if (marketOn(m.data)) return <Storefront market initial={m.data} collection={collection} />;
+  if (marketOn(m.data)) return <Storefront market initial={m.data} collection={collection} bucket={bucket} />;
   if (m.data && m.data.enabled !== false && (m.data.shops || []).length === 0 && !h.data?.slug) return fallback;
   if (!h.data || !h.data.slug) return fallback;
-  return <Storefront slug={h.data.slug} home collection={collection} />;
+  return <Storefront slug={h.data.slug} home collection={collection} bucket={bucket} />;
 }
 
 /** /shop/:slug and /shop/:slug/p/:id — the partner's products on the home page (or their own shop when they are not on it). */
@@ -179,7 +182,7 @@ export function ShopOrMarket({ slug, productId }) {
 
 const PRICE_RANGES = [['', 'Any price'], ['0-500', 'Under ₹500'], ['500-2000', '₹500 – 2,000'], ['2000-10000', '₹2,000 – 10,000'], ['10000-', 'Above ₹10,000']];
 
-export function Storefront({ slug, productId, productShop, home, market, initial, focusShop = '', collection = '' }) {
+export function Storefront({ slug, productId, productShop, home, market, initial, focusShop = '', collection = '', bucket = '' }) {
   const nav = useNavigate();
   const loc = useLocation();
   const { me, settings } = useApp();
@@ -245,11 +248,17 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const cartLink = market ? (cart.carts.length === 1 ? `/shop/${cart.carts[0].slug}/cart` : '/cart') : `/shop/${slug}/cart`;
 
   const [pMin, pMax] = price.map((x) => (x === '' ? null : Number(x)));
+  // a deal page (/deals/<slug>): the bucket's products (the same rules as the server's /deals page)
+  const bk = bucket ? bucketBySlug(bucket) : null;
+  const showAll = new URLSearchParams(loc.search).get('view') === 'all';
+  const recommendedFor = useMemo(() => (me?.user && fy.data && items.length ? buildRails(items, fy.data).recommended : []), [me?.user, fy.data, items]);
+  const bkCtx = useMemo(() => bucketCtx(settings, shopBy, me?.user ? fy.data : null, recommendedFor), [settings, shopBy, me?.user, fy.data, recommendedFor]);
+  const bkPos = useMemo(() => (bk && !(bk.personal && !me?.user) ? new Map(bucketItems(bk, items, bkCtx).map((i, n) => [`${i.shop}:${i.id}`, n])) : bk ? new Map() : null), [bk, items, bkCtx, me?.user]);
   const shopNameOf = useCallback((i) => (many ? shopBy.get(i.shop)?.name || '' : ''), [many, shopBy]);
   // the page's own choices (wishlist, collection, partner, category, stock, price): the base for the filter counts
-  const based = useMemo(() => items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
+  const based = useMemo(() => items.filter((i) => (!wishPage || wish.list.includes(wishKey(i))) && (!coll || COLLECTIONS.find((c) => c[0] === coll)[3](i)) && (!bkPos || bkPos.has(`${i.shop}:${i.id}`)) && (!shopSel || i.shop === shopSel) && (!cat || i.category === cat) && (!sub || i.subcategory === sub) && (!inStock || i.inStock)
       && (pMin === null || i.price >= pMin) && (pMax === null || i.price <= pMax)),
-  [items, cat, sub, inStock, shopSel, pMin, pMax, wishPage, wish.list, coll]);
+  [items, cat, sub, inStock, shopSel, pMin, pMax, wishPage, wish.list, coll, bkPos]);
   // filtered by everything except the search words (the "no result" help looks here for close matches)
   const filtered = useMemo(() => based.filter((i) => matchFilters(i, nf)), [based, nf]);
   // counts in the filter sheet: among the products that pass the search and every other filter
@@ -260,8 +269,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
     if (sort === 'low') out.sort((a, b) => a.price - b.price);
     if (sort === 'high') out.sort((a, b) => b.price - a.price);
     if (sort === 'latest') out.sort((a, b) => Number(b.id) - Number(a.id));
+    if (bkPos && sort === 'new' && !q.trim()) out.sort((a, b) => bkPos.get(`${a.shop}:${a.id}`) - bkPos.get(`${b.shop}:${b.id}`));
     return out;
-  }, [filtered, q, sort, shopNameOf]);
+  }, [filtered, q, sort, shopNameOf, bkPos]);
   const suggestions = useMemo(() => (q.trim() && !list.length ? closeMatches(items, q, shopNameOf) : []), [q, list.length, items, shopNameOf]);
   const cats = useMemo(() => (shopSel ? [...new Set(items.filter((i) => i.shop === shopSel).map((i) => i.category).filter(Boolean))].sort() : raw?.categories || []), [items, shopSel, raw]);
   const subs = useMemo(() => (cat ? [...new Set(items.filter((i) => i.category === cat && (!shopSel || i.shop === shopSel)).map((i) => i.subcategory).filter(Boolean))].sort() : []), [items, cat, shopSel]);
@@ -298,6 +308,10 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const collTotal = collInfo ? items.filter(collInfo.test).length : 0;
   useEffect(() => {
     if (!raw || productId) return undefined;
+    if (bk && !focus) {
+      document.title = `${bucketWords(bk.title, bkCtx)} | ${siteName}`;
+      return undefined;
+    }
     if (collInfo && !focus) {
       // the same title and description as the server sends for /collection/<slug>
       document.title = `${collInfo.title} | ${siteName}`;
@@ -308,7 +322,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
     }
     document.title = market ? (focus ? `${focus.name} – ${siteName}` : siteName) : raw.shop.name;
     return undefined;
-  }, [raw, productId, market, focus, siteName, collInfo, collTotal]);
+  }, [raw, productId, market, focus, siteName, collInfo, collTotal, bk, bkCtx]);
 
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data) return <div className="boot"><Spinner /></div>;
@@ -327,6 +341,19 @@ export function Storefront({ slug, productId, productShop, home, market, initial
     }));
   };
   const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, JSON.stringify({ y: window.scrollY, shown, q, cat, sub, sort, coll, inStock, price, shopSel, nf })); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
+  // a tile: its deal page, collection, product – or, on this same page, the full catalogue with a category or a search
+  const goTile = (href, item) => {
+    if (item) { open(item); return; }
+    const u = new URL(href, window.location.origin);
+    if (u.pathname === loc.pathname && u.searchParams.get('view') === 'all') {
+      setQ(u.searchParams.get('q') || ''); setCat(u.searchParams.get('cat') || ''); setSub('');
+      nav(u.pathname + u.search);
+      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('products')?.scrollIntoView({ block: 'start' })));
+      return;
+    }
+    nav(u.pathname + u.search);
+    window.scrollTo(0, 0);
+  };
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   // the grid's cards get the same actions on every draw (they call the latest ones), so opening Filters or typing does not redraw every card
   latest.current = { cart, open, pickShop };
@@ -335,11 +362,13 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const offerShops = (heroShop ? [heroShop] : shops).filter((x) => x && x.offer);
   // the site's own shop (Admin → Home page) answers WhatsApp questions on the home page
   const siteShop = heroShop || shopBy.get(settings?.site?.homeShop) || shops.find((x) => x.whatsapp) || shops[0] || null;
-  const catCards = !wishPage && !heroShop && !q && !coll && cats.length > 0 ? cats.map((c) => {
+  const catCards = !wishPage && !heroShop && !q && !coll && !bk && cats.length > 0 ? cats.map((c) => {
     const count = items.reduce((n, i) => n + (i.category === c ? 1 : 0), 0);
     return { name: c, count, Icon: categoryIcon(c) };
   }) : [];
-  const homeView = !wishPage && !heroShop && !q && !cat && !coll;
+  const homeView = !wishPage && !heroShop && !q && !cat && !coll && !bk;
+  // the home page as tiles (Admin → Home page → Layout); "Explore collection" (?view=all) shows the full catalogue
+  const tilesOn = homeView && !showAll && (market || home) && settings?.site?.homeLayout !== 'list';
   const byKey = new Map(items.map((i) => [wishKey(i), i]));
   const rails = me?.user && fy.data && homeView && market ? buildRails(items, fy.data) : null;
   const recentItems = rails ? rails.recent : [];
@@ -348,6 +377,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const curated = homeView && Array.isArray(d.data?.sections) ? d.data.sections.map((x) => ({ ...x, list: x.items.map((id) => byId.get(String(id))).filter(Boolean) })).filter((x) => x.list.length >= 2) : [];
   const curOf = (k) => curated.find((x) => x.key === k);
   const newest = curated.length ? [] : homeView && items.length > 8 ? [...items].sort((a, b) => Number(b.id) - Number(a.id)).filter((i) => i.inStock).slice(0, 12) : [];
+  // products for the tiles that fill holes in the grid: the fair, mixed sections first, then the newest
+  const tilePool = tilesOn ? [...curated.flatMap((x) => x.list), ...[...items].sort((a, b) => Number(b.id) - Number(a.id))] : [];
   const collections = homeView ? COLLECTIONS.map(([k, t, Icon, f]) => ({ k, t, Icon, n: items.filter(f).length })).filter((c) => c.n > 0 && c.n < items.length) : [];
   const goProducts = () => setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 30);
   // home page style (Admin → Home page); ?skin=… tries one without saving
@@ -460,6 +491,13 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
+      {tilesOn && (
+        <TileGrid tiles={settings?.tiles || []} items={items} ctx={bkCtx} me={me?.user || null} inApp={isApp()} pool={tilePool}
+          collections={COLLECTIONS.map(([k, t, Icon, f]) => ({ k, t, n: items.filter((i) => i.inStock && f(i)).length })).filter((c) => c.n > 0)}
+          photoUrl={photoUrl} money={(v) => money(v, cur)} onGo={goTile} />
+      )}
+      {!tilesOn && (
+        <>
       {!ed && recentItems.length > 0 && <Rail title={tx('Recently viewed')} icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
       {!ed && rails && rails.recommended.length >= 2 && <Rail title={tx('Recommended for you')} icon={Sparkles} list={rails.recommended} shopBy={shopBy} onOpen={open} />}
       {newest.length > 0 && <Rail title={tx('Newly listed')} icon={Clock3} list={newest} shopBy={shopBy} onOpen={open} />}
@@ -489,6 +527,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       {ed && recentItems.length > 0 && <Rail title={tx('Recently viewed')} icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
       {ed && rails && rails.recommended.length >= 2 && <Rail title={tx('Recommended for you')} icon={Sparkles} list={rails.recommended} shopBy={shopBy} onOpen={open} />}
       {rails && rails.value.length >= 2 && <Rail title={tx('Great value')} icon={Tag} list={rails.value} shopBy={shopBy} onOpen={open} />}
+        </>
+      )}
 
       {collInfo && (
         <section className="coll-head" aria-labelledby="coll-h1">
@@ -506,6 +546,26 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
+      {bk && (
+        <section className="coll-head" aria-labelledby="bk-h1">
+          <div className="rb-sec-in">
+            <nav className="crumbs" aria-label="Breadcrumb">
+              <ol>
+                <li><Link to="/">{tx('Home')}</Link></li>
+                <li aria-current="page">{bucketWords(bk.name, bkCtx)}</li>
+              </ol>
+            </nav>
+            <h1 id="bk-h1">{bucketWords(bk.title, bkCtx)}</h1>
+            <p className="coll-line">{bucketWords(bk.sub, bkCtx)}</p>
+            {bk.personal && !me?.user
+              ? <p className="coll-count"><Link to="/login">{tx('Sign in')}</Link> {tx('to see the pieces you looked at.')}</p>
+              : <p className="coll-count">{tx(list.length === 1 ? '{n} piece' : '{n} pieces', { n: list.length })}</p>}
+          </div>
+        </section>
+      )}
+
+      {!tilesOn && (
+        <>
       <div className="store-tools" id="products">
         <div className="store-tools-in">
           {catCards.length === 0 && !coll && <div className="cat-row">
@@ -562,6 +622,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         ) : <div className="store-empty">{wishPage ? <Heart size={40} /> : <Package size={40} />}<p>{wishPage ? 'Your wishlist is empty.' : 'No products found.'}</p>{wishPage && <Link className="btn" to="/">{tx('Browse products')}</Link>}{!!(q || cat || inStock || filtersOn) && <button className="btn secondary" onClick={clearAll}>{tx('Show all products')}</button>}</div>}
         {shown < list.length && <div ref={more} className="center mt"><button className="btn secondary" onClick={() => setShown(shown + PAGE)}>{tx('Show more')}</button></div>}
       </main>
+        </>
+      )}
 
       {!wishPage && !RB_SKINS.has(skin) && (
         <section className="store-trust" aria-label={tx('How buying works')}>
@@ -971,7 +1033,9 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
       <div className="store-top-in">
         <Link to={base} className="store-brand" onClick={() => window.scrollTo(0, 0)}>
           {shop?.logo ? <img src={shop.logo} alt="" /> : <img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" />}
-          <BrandWord name={market ? settings?.branding?.appName || '' : shop?.name} />
+          {market && settings?.site?.byline
+            ? <div className="brand-lock"><BrandWord name={settings?.branding?.appName || ''} /><small className="brand-byline">{settings.site.byline}</small></div>
+            : <BrandWord name={market ? settings?.branding?.appName || '' : shop?.name} />}
         </Link>
         {setQ && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} onChange={(e) => { setQ(e.target.value); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }} placeholder={tx('Search notes, coins, year, serial…')} aria-label={tx('Search')} /></div>}
         <nav className="store-nav">
@@ -1024,6 +1088,7 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop, first }) {
         {t.second && <span className="p-meta p-serial">{t.second}</span>}
         {meta && <span className="p-meta p-meta-full">{meta}</span>}
         {short && <span className="p-meta p-meta-short">{short}</span>}
+        {i.rating && i.rating.n > 0 && <span className="p-stars" aria-label={`${i.rating.avg} out of 5, ${i.rating.n} review${i.rating.n === 1 ? '' : 's'}`}><Star size={12} fill="currentColor" aria-hidden="true" />{Number(i.rating.avg).toFixed(1)}<small>({i.rating.n})</small></span>}
         <div className="p-foot">
           <Price i={i} cur={shop.currency} />
           {i.inStock && <AddButton i={i} cart={cart} toast={toast} />}
@@ -1203,6 +1268,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
             )}
           </div>
         </div>
+        <ProductReviews slug={slug} id={i.id} />
         {similar.length > 0 && (
           <div className="pv-similar">
             <div className="pv-similar-head"><h2>{tx('You may also like')}</h2><button className="btn ghost small" onClick={onClose}>{tx('See all')}</button></div>

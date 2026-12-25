@@ -52,6 +52,8 @@ function createApp(cfg) {
   }
   app.use(require('./services/monitor').middleware);
   app.use(compression());
+  // bounce / complaint reports from the mail service: the raw body is needed to check its signature
+  app.post('/api/mail/webhook/resend', express.raw({ type: '*/*', limit: '256kb' }), require('./routes/mailhook')(cfg));
   app.use(express.json({ limit: '2mb' }));
   app.use((req, res, next) => db.actor.run({}, next)); // product history: who changed it (set in loadSession)
   app.use(loadSession());
@@ -130,6 +132,7 @@ function createApp(cfg) {
   api.use('/orders', require('./routes/shop').orderRoutes(cfg));
   api.use('/market', require('./routes/shop').marketRoutes(cfg));
   api.use('/me', require('./routes/me')(cfg));
+  api.use('/reviews', require('./routes/reviews')());
   // Help / Terms & Conditions text (Admin → Help & T&C); empty = the website's built-in text
   api.get('/pages/:key', h(async (req) => {
     if (!['help', 'terms', 'consent', 'corner'].includes(req.params.key)) throw require('./lib/errors').notFound('Page not found.');

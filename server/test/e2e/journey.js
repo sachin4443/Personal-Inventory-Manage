@@ -40,6 +40,7 @@ const CONTRAST = () => {
     // ---- data: seller A (with delivery terms) and seller B (without) ----
     const a = new Client2(srv.base);
     await register(srv, a, 'journey-a@example.com', 'Sita', 'Sita Coins');
+    await a.put('/api/admin/site', { homeLayout: 'list' }); // these checks use the long product list; the tile home page has its own test (e2e/tiles.js)
     await a.put('/api/business', { name: 'Sita Coins', whatsapp: '919800000000', deliveryCharge: '80', freeDeliveryAbove: '2000', deliveryTime: 'Dispatched in 2 days, delivered in 4–7 days' });
     const plan = (await a.post('/api/admin/plans', { name: 'Starter', price: 0, days: 30, maxProducts: 50, sort: 1 })).data;
     const cat = async (c, n) => (await c.post('/api/categories', { name: n })).data.id;

@@ -97,6 +97,7 @@ async function tick() {
     if (Date.now() - lastWish > 60 * 60e3) { lastWish = Date.now(); await require('./crm').wishlistAlerts(); }
     if (Date.now() - lastDel > 60 * 60e3) { lastDel = Date.now(); await require('../routes/storeAccount').finishDeletions(); }
     if (Date.now() - lastPlan > 60 * 60e3) { lastPlan = Date.now(); await require('./plans').expiryAlerts(cfg && cfg.publicUrl); }
+    await require('./mailer').flushQueue();
     await runCleanup();
   } catch (e) {
     console.error('[scheduler]', e.message);

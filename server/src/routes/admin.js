@@ -48,12 +48,12 @@ module.exports = function adminRoutes(cfg) {
 
   r.get('/settings', h(async () => {
     const s = await settings.all();
-    const { passEnc, ...smtp } = s.smtp;
+    const { passEnc, webhookSecretEnc, ...smtp } = s.smtp;
     const envSmtp = !s.smtp.host && !!cfg.smtp.host;
     return {
       branding: s.branding, loginLook: s.loginLook, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features, site: s.site,
       shops: await db.many(`SELECT id, name, shop_slug, shop_enabled FROM businesses ORDER BY id`),
-      smtp: { ...smtp, hasPassword: !!passEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
+      smtp: { ...smtp, hasPassword: !!passEnc, hasWebhookSecret: !!webhookSecretEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
       mailConfigured: await mailer.isConfigured(),
       pendingPartners: Number((await db.one(`SELECT count(*)::int AS n FROM partner_requests WHERE status = 'pending'`)).n),
       planRequests: Number((await db.one(`SELECT count(*)::int AS n FROM plan_requests WHERE status = 'pending'`)).n)
@@ -197,9 +197,18 @@ module.exports = function adminRoutes(cfg) {
       secure: v.bool(b.secure, false),
       user: v.str(b.user, { field: 'Username', max: 120 }),
       fromName: v.str(b.fromName, { field: 'From name', max: 80 }),
-      from: b.from ? v.email(b.from, 'From address') : ''
+      from: b.from ? v.email(b.from, 'From address') : '',
+      replyTo: b.replyTo ? v.email(b.replyTo, 'Reply-to address') : (b.replyTo === '' ? '' : current.replyTo || ''),
+      dkimSelector: b.dkimSelector !== undefined ? v.str(b.dkimSelector, { field: 'DKIM selector', max: 63 }).replace(/[^a-z0-9_-]/gi, '') : current.dkimSelector || ''
     };
-    if (o.host && !/^[A-Za-z0-9.-]+$/.test(o.host)) throw bad('SMTP host looks wrong (example: smtp.gmail.com).');
+    if (o.host && !/^[A-Za-z0-9.-]+$/.test(o.host)) throw bad('SMTP host looks wrong (example: smtp.resend.com).');
+    const fp = require('../services/maildns').fromProblem(o.host, o.from, o.user);
+    if (fp) throw bad(fp);
+    // the signing secret of the bounce webhook (Resend → Webhooks), stored encrypted
+    if (b.webhookSecret) {
+      if (!/^whsec_[A-Za-z0-9+/=]{16,}$/.test(String(b.webhookSecret).trim())) throw bad('The webhook signing secret starts with whsec_.');
+      o.webhookSecretEnc = encrypt(String(b.webhookSecret).trim(), cfg.secretKey);
+    } else o.webhookSecretEnc = b.clearWebhookSecret ? '' : current.webhookSecretEnc || '';
     o.passEnc = b.pass ? encrypt(String(b.pass).replace(/\s+/g, ''), cfg.secretKey) : (b.clearPassword ? '' : current.passEnc);
     return o;
   }
@@ -209,8 +218,30 @@ module.exports = function adminRoutes(cfg) {
     const o = smtpInput(req.body || {}, cur);
     await settings.set('smtp', o);
     await activity.log(req, 'admin.smtp', o.host, o.user, null);
-    const { passEnc, ...rest } = o;
-    return { ...rest, hasPassword: !!passEnc };
+    const { passEnc, webhookSecretEnc, ...rest } = o;
+    return { ...rest, hasPassword: !!passEnc, hasWebhookSecret: !!webhookSecretEnc };
+  }));
+
+  /* Email deliverability: provider presets, a live SPF / DKIM / DMARC check of the From domain, the send log */
+  r.get('/smtp/check', h(async () => {
+    const md = require('../services/maildns');
+    const s = await mailer.smtpConfig();
+    const sm = await settings.get('smtp');
+    return { ...(await md.check({ host: s.host, from: s.from, user: s.user, selector: sm.dkimSelector })), providers: md.PROVIDERS, webhookUrl: `${cfg.publicUrl}/api/mail/webhook/resend` };
+  }));
+  r.get('/smtp/log', h(async () => {
+    const db2 = require('../db');
+    const [log, queue, sup, counts] = await Promise.all([
+      db2.many('SELECT id, at, to_addr, subject, kind, status, attempts, error FROM mail_log ORDER BY id DESC LIMIT 60'),
+      db2.one('SELECT count(*)::int AS n FROM mail_queue WHERE done_at IS NULL'),
+      db2.many('SELECT email, reason, at FROM mail_suppress ORDER BY at DESC LIMIT 50'),
+      db2.many(`SELECT status, count(*)::int AS n FROM mail_log WHERE at > now() - interval '7 days' GROUP BY status`)
+    ]);
+    return { log, waiting: queue.n, suppressed: sup, week: Object.fromEntries(counts.map((c) => [c.status, c.n])) };
+  }));
+  r.delete('/smtp/suppress/:email', h(async (req) => {
+    await require('../db').q('DELETE FROM mail_suppress WHERE email = $1', [String(req.params.email).toLowerCase()]);
+    return { ok: true };
   }));
 
   r.post('/smtp/test', h(async (req) => {
@@ -240,7 +271,22 @@ module.exports = function adminRoutes(cfg) {
     const homeSkin = ['classic', 'aurora', 'vault', 'sunrise', 'midnight', 'ivory', 'heritage', 'emerald', 'ocean', 'rose', 'navy', 'pearl', 'royal', 'luxe', 'problue', 'rheritage', 'noir', 'signature', 'royalblack', 'glass', 'editorial'].includes(b.homeSkin) ? b.homeSkin : undefined;
     const authenticity = b.authenticity === undefined ? undefined : v.str(b.authenticity, { field: 'Authenticity promise', max: 240 });
     const catClick = ['scroll', 'open'].includes(b.catClick) ? b.catClick : undefined;
-    return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true), ...(homeSkin ? { homeSkin } : {}), ...(authenticity !== undefined ? { authenticity } : {}), ...(catClick ? { catClick } : {}) });
+    const extra = {};
+    if (['tiles', 'list'].includes(b.homeLayout)) extra.homeLayout = b.homeLayout;
+    if (b.byline !== undefined) extra.byline = v.str(b.byline, { field: 'Byline', max: 40 });
+    if (b.underPrice !== undefined) extra.underPrice = v.num(b.underPrice, { field: '"Under" price', min: 1, max: 10000000, int: true });
+    if (b.bigOff !== undefined) extra.bigOff = v.num(b.bigOff, { field: '"Big discount" %', min: 5, max: 90, int: true });
+    if (b.giftNote !== undefined) extra.giftNote = v.bool(b.giftNote, true);
+    return settings.set('site', { ...(b.homeShop !== undefined ? { homeShop } : {}), ...(b.storefront !== undefined ? { storefront: v.bool(b.storefront, true) } : {}), ...(homeSkin ? { homeSkin } : {}), ...(authenticity !== undefined ? { authenticity } : {}), ...(catClick ? { catClick } : {}), ...extra });
+  }));
+
+  /* Home page tiles (Marketing → Home tiles): which tiles show, their size, order, target, badge and dates */
+  r.get('/tiles', h(async () => ({ list: (await settings.get('tiles')).list || [], buckets: require('../lib/tiles').BUCKETS, icons: require('../lib/tiles').ICONS })));
+  r.put('/tiles', h(async (req) => {
+    const list = require('../lib/tiles').clean((req.body || {}).list);
+    await settings.set('tiles', { list });
+    await require('../services/activity').log(req, 'admin.tiles', '', `${list.length} tiles`, null).catch(() => {});
+    return { list };
   }));
 
   /* AI Agent: keys for Claude, Google Gemini and OpenAI (captions), and the Facebook app (for "Connect with Facebook").

@@ -277,3 +277,51 @@
 .plan-alert .grow { min-width: 200px; }
 .plan-alert .btn { margin-left: auto; flex: none; }
 .acct-back { min-width: 44px; min-height: 44px; color: var(--text); }
+
+/* ---------------- Reviews table (/reviews) ---------------- */
+.rv-admin { display: grid; gap: 12px; }
+.rv-tools { display: grid; gap: 10px; }
+.rv-tools-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rv-tools-row > :first-child { flex: 1 1 220px; }
+.rv-tools-row select { min-height: 44px; }
+.rv-chk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.rv-cols { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 12px; }
+.rv-bulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 9%, transparent); }
+.rv-table td { vertical-align: top; }
+.rv-table tr.click { cursor: pointer; }
+.rv-table tr.click:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.rv-table .w-chk { width: 44px; text-align: center; }
+.rv-table .w-chk input { width: 20px; height: 20px; }
+.rv-st { color: #c99a2e; letter-spacing: 1px; white-space: nowrap; }
+.rv-body-cell { max-width: 380px; }
+.rv-replied { display: inline-flex; gap: 3px; align-items: center; margin-left: 6px; font-size: 12px; color: var(--muted); }
+.rv-ver-ico { margin-left: 4px; color: var(--green, #267a5a); vertical-align: -2px; }
+.rv-st-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 700; background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.rv-st-pill.s-visible { color: var(--green, #267a5a); }
+.rv-st-pill.s-pending { color: #b7791f; }
+.rv-st-pill.s-flagged { color: var(--red, #c94c4c); }
+.rv-pages { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.rv-drawer { display: grid; gap: 10px; }
+.rv-full { font-size: 15.5px; line-height: 1.6; white-space: pre-line; margin: 0; }
+.rv-drawer textarea { width: 100%; font-size: 16px; }
+
+/* ---------------- Home tiles & deals (/admin/tiles) ---------------- */
+.at-page { display: grid; gap: 14px; }
+.at-page .card { padding: 16px; display: grid; gap: 12px; }
+.at-page h2 { margin: 0; font-size: 17px; }
+.at-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.at-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.at-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.at-rows li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 12px; }
+.at-rows li.off { opacity: .55; }
+.at-rows .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-rows .btn.icon { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.at-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); flex: 0 0 auto; }
+.at-preview .tiles-wrap { padding: 0; }
+.at-form { display: grid; gap: 10px; }
+.mail-health { display: grid; gap: 10px; margin-top: 10px; }
+.mh-box { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.mh-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mh-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.mh-list small { color: var(--muted); word-break: break-word; }
+.mh-val { word-break: break-all; }
