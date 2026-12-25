@@ -11,7 +11,9 @@ export function splitBrand(name) {
 }
 
 export default function BrandWordmark({ name, size, className = '', as: Tag = 'span' }) {
-  const label = String(name || '').trim() || '369numis';
+  // a name that is only figures ("369") would show the figures alone: the brand is always written in full
+  const given = String(name || '').trim();
+  const label = /[A-Za-z\u0900-\u097F]/.test(given) ? given : '369numis';
   const [num, word] = splitBrand(label);
   return (
     <Tag className={'bwm ' + className} role="img" aria-label={label} style={size ? { '--bwm': size + 'px' } : undefined}>

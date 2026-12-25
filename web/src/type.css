@@ -51,13 +51,13 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 /* sizes by place (the figures' height) */
 .store-brand .bwm { --bwm: 30px; }
 @media (max-width: 400px) { .store-brand .bwm { --bwm: 26px; } }
-.site-foot .sf-name .bwm { --bwm: 34px; }
+.site-foot .sf-name .bwm { --bwm: 30px; }
 .side .brand .bwm, .portal-brand .bwm { --bwm: 22px; }
 .ax-brand .bwm { --bwm: 32px; }
 .shop-chat-id .bwm { --bwm: 21px; }
 .guide-head .bwm { --bwm: 26px; }
 .made-with .bwm { --bwm: 15px; vertical-align: -1px; }
-.sf-copy .bwm, .menu-copy .bwm { --bwm: 15px; vertical-align: -1px; }
+.sf-copy .bwm, .menu-copy .bwm { --bwm: 20px; vertical-align: -2px; }
 /* the customer account bar on phones: brand + bell + shop + sign out; the theme picker moves into the hero */
 .portal-look-narrow { display: none; }
 .portal-look-wide { display: contents; }
@@ -75,3 +75,19 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 /* the login card's head sits on a photo or a dark panel: the word is in the heading's colour */
 .ax-brand { color: #fff; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .55)); }
 .ax-brand .bwm { --bwm-word: currentColor; }
+
+/* AB — product details in the plain body sans (Inter / Noto Sans Devanagari), never the display serif.
+   The serif stays for the brand wordmark and page-level headings only. Readable sizes: body text 16 px with
+   1.5 line-height, labels 13 px; numbers line up (tabular figures). Same in every skin, look and in the app. */
+.pv :is(.pv-name, .pv-top-title, .pv-crumbs, .pv-price, .pv-price-row, .pv-stock, .pv-specs, .pv-specs dt, .pv-specs dd,
+  .pv-desc, .pv-desc *, .pv-summary, .pv-delivery, .pv-seller, .pv-trust, .pv-buy, .pv-buybar, .pv-buybar *, .pv-t-item,
+  .pv-t-item *, .pv-labels, .p-label, .sim-card, .sim-card *, .pv-similar-head h2, .off, .mrp) {
+  font-family: var(--font-body) !important; font-style: normal !important;
+}
+.pv .pv-name { font-size: clamp(22px, 2.2vw, 28px) !important; font-weight: 700 !important; line-height: 1.3 !important; letter-spacing: -.005em !important; }
+.pv :is(.pv-price, .pv-buybar b, .pv-specs dd, .pv-crumbs) { font-variant-numeric: tabular-nums lining-nums; }
+.pv .pv-desc, .pv .pv-summary, .pv .pv-delivery, .pv .pv-seller, .pv .pv-t-item p { font-size: 16px !important; line-height: 1.5 !important; }
+.pv .pv-specs dd { font-size: 16px !important; line-height: 1.4 !important; font-weight: 600 !important; }
+.pv .pv-specs dt { font-size: 13px !important; letter-spacing: .01em !important; }
+.pv .pv-crumbs { font-size: 13px !important; letter-spacing: .04em !important; }
+.pv .pv-trust { font-size: 14px !important; line-height: 1.5 !important; }

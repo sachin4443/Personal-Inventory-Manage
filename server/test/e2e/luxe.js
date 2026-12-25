@@ -124,7 +124,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await pg.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await pg.waitForTimeout(300);
     const clear = await pg.evaluate(() => {
-      const bar = document.querySelector('.store-bnav, .bnav, .tabbar'); const last = document.querySelector('.sf-legal, footer');
+      const bar = document.querySelector('.store-bnav, .bnav, .tabbar'); const last = document.querySelector('.sf-bar, footer');
       if (!bar || !last) return { ok: true, why: 'no bar' };
       const b = bar.getBoundingClientRect(); const l = last.getBoundingClientRect();
       return { ok: l.bottom <= b.top + 2, lb: Math.round(l.bottom), bt: Math.round(b.top) };

@@ -1,11 +1,14 @@
 'use strict';
 /* Header and footer system, in a real browser:
-   - footer: four labelled columns (Shop / Collectors / Company & help / Account), contact, social row, how buying
-     works, offers-by-email with consent, legal bar (© year, Terms, Privacy, Sitemap, language, theme); no empty band;
+   - footer (condensed): three labelled columns (Shop / Collectors / Company & help; no Account column), ONE WhatsApp
+     line, social row, a one-line offers-by-email row with its terms as helper text, ONE slim bottom bar (© year,
+     Terms, Privacy, Sitemap, how paying works, language, theme); the full "369 NUMIS" wordmark; short; no empty band;
+   - product pages: the slim footer (a few links + the bottom bar);
      every link opens a real page (and the right part of it); contrast; 360 / 768 / 1366 px × 3 looks × 3 languages;
    - phones: the columns fold, tap targets ≥ 44 px, the footer is not hidden behind the bottom bar;
    - header: account, wishlist, cart, WhatsApp in that order; condenses on scroll with no layout shift;
-   - Android app: no web footer, a bottom bar with Menu, the Menu screen has the same groups; /sitemap for everyone;
+   - Android app: no web footer, a bottom bar with Menu, the Menu screen mirrors the condensed footer; /sitemap lists
+     every page (Account too);
    - admin: footer & contact settings are checked and shown.
    Run:  DB_PASSWORD=... SHOTS=/dir node test/e2e/footer.js */
 const path = require('path');
@@ -14,7 +17,7 @@ const { startServer, Client2, register } = require(S + '/test/helpers');
 const { chromium } = require('playwright');
 const OUT = process.env.SHOTS || '';
 const LOOKS = ['pearl', 'green', 'black'];
-const LANGS = { en: ['Shop', 'Collectors', 'Company & help', 'Account'], hi: ['दुकान', 'संग्राहक', 'कंपनी और मदद'], hl: ['Shop', 'Collectors', 'Company aur madad'] };
+const LANGS = { en: ['Shop', 'Collectors', 'Company & help'], hi: ['दुकान', 'संग्राहक', 'कंपनी और मदद'], hl: ['Shop', 'Collectors', 'Company aur madad'] };
 
 const CONTRAST = () => {
   const lum = (c) => { const m = c.match(/[\d.]+/g); if (!m) return null; let [r, g, b, a = 1] = m.map(Number); if (/^color\(srgb/.test(c)) { r *= 255; g *= 255; b *= 255; } if (a < 0.5) return null; const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -89,7 +92,7 @@ const CONTRAST = () => {
         await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(300);
         const f = await pg.evaluate(() => {
           const ft = document.querySelector('.site-foot'); if (!ft) return null;
-          const fr = ft.getBoundingClientRect(); const last = ft.querySelector('.sf-legal').getBoundingClientRect();
+          const fr = ft.getBoundingClientRect(); const last = ft.querySelector('.sf-bar').getBoundingClientRect();
           const cols = [...ft.querySelectorAll('.sf-col')];
           const visibleLinks = [...ft.querySelectorAll('a')].filter((a) => a.getBoundingClientRect().height > 0);
           return {
@@ -98,27 +101,35 @@ const CONTRAST = () => {
             copy: ft.querySelector('.sf-copy').textContent,
             legal: [...ft.querySelectorAll('.sf-legal-links a')].map((a) => a.getAttribute('href')),
             lang: !!ft.querySelector('.foot-lang .lang-seg, .foot-lang button'), theme: !!ft.querySelector('.foot-look .look-pick'),
-            wa: !!ft.querySelector('.sf-contact a[href^="https://wa.me/917775811068"]'), tel: !!ft.querySelector('a[href="tel:+917775811068"]'), mail: !!ft.querySelector('a[href="mailto:hello@369numis.example"]'),
+            wa: !!ft.querySelector('.sf-contact a[href^="https://wa.me/917775811068"]'), waN: ft.querySelectorAll('a[href^="https://wa.me/"]').length, waText: ft.querySelector('.sf-contact a[href^="https://wa.me/"]')?.textContent.trim(), mail: !!ft.querySelector('a[href="mailto:hello@369numis.example"]'),
+            words: [...ft.querySelectorAll('.bwm')].map((b) => b.textContent.trim()), account: [...ft.querySelectorAll('a')].filter((a) => /^\/account\/|^\/wishlist/.test(a.getAttribute('href') || '')).length,
+            consentBox: !!ft.querySelector('.sf-news input[type="checkbox"]'), note: !!ft.querySelector('.sf-news .sf-note'), height: Math.round(fr.height),
+            newsRow: (() => { const l = ft.querySelector('.sf-news > label'); const i = ft.querySelector('#sf-news-email'); const b = ft.querySelector('.sf-news button'); if (!l || !i || !b) return null; const [a, c, d] = [l, i, b].map((e) => e.getBoundingClientRect()); return Math.max(a.top, c.top, d.top) - Math.min(a.top, c.top, d.top) < 30 && Math.abs(c.top - d.top) < 4; })(),
+            coarse: matchMedia('(pointer: coarse)').matches,
             social: [...ft.querySelectorAll('.sf-social a')].map((a) => a.getAttribute('aria-label')),
             trust: ft.querySelectorAll('.sf-trust li').length, news: !!ft.querySelector('.sf-news'),
-            small: visibleLinks.filter((a) => a.getBoundingClientRect().height < 39.5).map((a) => a.textContent.trim().slice(0, 20)),
-            tail: fr.bottom - last.bottom, legalPad: parseFloat(getComputedStyle(ft.querySelector('.sf-legal')).paddingBottom), gap: Math.round(fr.height),
+            small: visibleLinks.filter((a) => a.getBoundingClientRect().height < (matchMedia('(pointer: coarse)').matches ? 43.5 : 31.5)).map((a) => a.textContent.trim().slice(0, 20)),
+            tail: fr.bottom - last.bottom, legalPad: parseFloat(getComputedStyle(ft.querySelector('.sf-bar')).paddingBottom), gap: Math.round(fr.height),
             wide: document.documentElement.scrollWidth - innerWidth,
             out: [...ft.querySelectorAll('input:not(.hp), button, label, a, p')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > Math.min(innerWidth, fr.right) + 1 || r.left < -1); }).map((e) => (e.textContent || e.placeholder || e.tagName).trim().slice(0, 18)),
-            covered: (() => { const ctl = [...ft.querySelectorAll('.sf-legal a, .sf-legal button, .sf-legal .sf-copy')].map((e) => e.getBoundingClientRect()).filter((r) => r.width); return [...document.querySelectorAll('.to-top, .shop-chat-btn, .cart-float')].filter((b) => { const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return r.width && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.1 && ctl.some((c) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top); }).map((b) => b.className); })()
+            covered: (() => { const ctl = [...ft.querySelectorAll('.sf-bar a, .sf-bar button, .sf-bar .sf-copy')].map((e) => e.getBoundingClientRect()).filter((r) => r.width); return [...document.querySelectorAll('.to-top, .shop-chat-btn, .cart-float')].filter((b) => { const r = b.getBoundingClientRect(); const cs = getComputedStyle(b); return r.width && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.1 && ctl.some((c) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top); }).map((b) => b.className); })()
           };
         });
         if (!f) { fails.push(`${tag}: no footer`); await ctx.close(); continue; }
-        check(LANGS[lang].every((x) => f.heads.includes(x)) && f.heads.length === 4, `${tag}: column headings ${f.heads}`);
+        check(LANGS[lang].every((x) => f.heads.includes(x)) && f.heads.length === 3, `${tag}: column headings ${f.heads}`);
         check(w >= 768 ? f.open.every(Boolean) : f.open.every((x) => !x), `${tag}: columns ${w >= 768 ? 'open' : 'folded'} ${f.open}`);
         check(f.copy.includes('© ' + new Date().getFullYear()), `${tag}: © year`);
         check(['/terms', '/terms#privacy', '/sitemap'].every((x) => f.legal.includes(x)), `${tag}: legal links ${f.legal}`);
         check(f.lang && f.theme, `${tag}: language and theme switches`);
-        check(f.wa && f.tel && f.mail, `${tag}: contact block`);
-        check(f.social.join() === 'WhatsApp,Instagram,YouTube', `${tag}: social ${f.social}`);
+        check(f.wa && f.waN === 1 && /WhatsApp \+91 77758 11068/.test(f.waText) && f.mail, `${tag}: one WhatsApp line + email (${f.waN} WhatsApp links, "${f.waText}")`);
+        check(f.social.join() === 'Instagram,YouTube', `${tag}: social ${f.social}`);
+        check(f.words.length === 2 && f.words.every((x) => x === '369NUMIS'), `${tag}: full wordmark in brand block and © line ${f.words}`);
+        check(!f.account, `${tag}: account pages are not in the footer (${f.account})`);
+        check(!f.consentBox && f.note && f.newsRow, `${tag}: one-line offers row with helper text (row ${f.newsRow}, box ${f.consentBox})`);
+        check(f.height < (w >= 1366 ? 470 : w >= 768 ? 620 : 900), `${tag}: footer height ${f.height}px`);
         check(f.trust >= 3 && f.news, `${tag}: trust row and offers box`);
         check(!f.small.length, `${tag}: small tap targets ${f.small}`);
-        check(f.tail >= 0 && f.tail < 4 && f.legalPad < 60, `${tag}: no empty band under the legal bar (${f.tail}px)`);
+        check(f.tail >= 0 && f.tail < 4 && f.legalPad < 60, `${tag}: no empty band under the bottom bar (${f.tail}px)`);
         check(f.wide <= 1, `${tag}: sideways scroll ${f.wide}px`);
         check(!f.out.length, `${tag}: cut off at the edge: ${f.out}`);
         check(!f.covered.length, `${tag}: floating buttons cover the last footer row: ${f.covered}`);
@@ -144,7 +155,7 @@ const CONTRAST = () => {
     const { ctx, pg } = await open(1366);
     await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const links = await pg.evaluate(() => [...new Set([...document.querySelectorAll('.site-foot a[href^="/"]')].map((a) => a.getAttribute('href')))]);
-    check(links.length >= 22, `footer links: ${links.length}`);
+    check(links.length >= 15, `footer links: ${links.length}`);
     for (const href of links) {
       await pg.goto(srv.base + href, { waitUntil: 'networkidle' });
       await pg.waitForTimeout(250);
@@ -157,14 +168,12 @@ const CONTRAST = () => {
       check(!r.nf, `${href}: page not found`);
       check(r.found && r.inView, `${href}: part "${r.hash}" ${r.found ? 'not in view' : 'missing'}`);
     }
-    // offers by email: consent is required, then saved as a lead
+    // offers by email: pressing Sign up next to the stated terms is the consent; saved as a lead
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
     await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    check(await pg.locator('.sf-news button[type="submit"]').isDisabled(), 'offers: Sign up waits for an email');
     await pg.fill('#sf-news-email', 'collector@example.com');
-    await pg.locator('.sf-news button[type="submit"]').click();
-    await pg.waitForTimeout(400);
-    check(!(await pg.locator('.sf-news-done').count()), 'offers: not saved without consent');
-    await pg.locator('.sf-consent input').check();
+    check(/OTP/.test(await pg.locator('#sf-news-note').innerText()) && (await pg.locator('.sf-news').getAttribute('aria-describedby')) === 'sf-news-note', 'offers: terms as helper text, linked to the form');
     await pg.locator('.sf-news button[type="submit"]').click();
     await pg.waitForSelector('.sf-news-done', { timeout: 5000 }).catch(() => fails.push('offers: no thank-you'));
     const leads = await owner.get('/api/parties/crm/leads');
@@ -180,7 +189,7 @@ const CONTRAST = () => {
     const { ctx, pg } = await open(360);
     await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(300);
     const r = await pg.evaluate(() => {
-      const bar = document.querySelector('.ed-bnav').getBoundingClientRect(); const legal = document.querySelector('.sf-legal').getBoundingClientRect();
+      const bar = document.querySelector('.ed-bnav').getBoundingClientRect(); const legal = document.querySelector('.sf-bar').getBoundingClientRect();
       const tabs = [...document.querySelectorAll('.ed-bnav > *')].map((e) => e.textContent.trim());
       const bigFootButtons = [...document.querySelectorAll('.site-foot .btn, .site-foot button')].map((e) => e.textContent.trim()).filter((x) => tabs.includes(x));
       return { below: legal.bottom <= bar.top + 1, bigFootButtons, tabs };
@@ -202,7 +211,9 @@ const CONTRAST = () => {
     await pg.locator('.ed-bnav a', { hasText: 'Menu' }).click();
     await pg.waitForSelector('.menu-page');
     const m = await pg.evaluate(() => ({ heads: [...document.querySelectorAll('.menu-group h2')].map((x) => x.textContent.trim()), small: [...document.querySelectorAll('.menu-page a, .menu-page button')].filter((a) => { const b = a.getBoundingClientRect(); return b.height && b.height < 43.5; }).length, wide: document.documentElement.scrollWidth - innerWidth }));
-    check(['Shop', 'Collectors', 'Company & help', 'Account', 'Contact', 'Follow us', 'Settings', 'Legal', 'App info'].every((x) => m.heads.includes(x)), `app ${look}: menu groups ${m.heads}`);
+    check(['Shop', 'Collectors', 'Company & help', 'Contact', 'Settings'].every((x) => m.heads.includes(x)) && !m.heads.includes('Account'), `app ${look}: menu groups ${m.heads}`);
+    const mb = await pg.evaluate(() => ({ legal: [...document.querySelectorAll('.menu-bar a')].map((a) => a.getAttribute('href')), trust: document.querySelector('.menu-trust')?.textContent || '', app: !!document.querySelector('.menu-page a[href="/app"]'), wa: document.querySelectorAll('.menu-page a[href^="https://wa.me/"]').length }));
+    check(['/terms', '/terms#privacy', '/terms#returns', '/sitemap'].every((x) => mb.legal.includes(x)) && /Pay after invoice/.test(mb.trust) && mb.app && mb.wa === 1, `app ${look}: Menu has the footer's bottom bar ${JSON.stringify(mb)}`);
     check(!m.small && m.wide <= 1, `app ${look}: menu tap targets / width ${JSON.stringify(m)}`);
     check(await pg.locator('.menu-page .foot-lang .lang-seg, .menu-page .foot-lang button').count() > 0 && await pg.locator('.menu-page .look-pick').count() > 0, `app ${look}: language and theme in Menu`);
     check(!errs.length, `app ${look}: page errors ${errs.join('; ')}`);
@@ -215,6 +226,14 @@ const CONTRAST = () => {
     const { ctx, pg } = await open(1366);
     await pg.goto(srv.base + '/sitemap', { waitUntil: 'networkidle' });
     check((await pg.locator('.menu-head h1').innerText()) === 'Sitemap' && await pg.locator('.menu-group').count() >= 6, 'site map page');
+    check(await pg.locator('.menu-page a[href="/account/orders"]').count() === 1 && await pg.locator('.menu-page a[href="/learn"]').count() === 1, 'site map lists every page (account and learn too)');
+    // product page: the slim footer
+    await pg.goto(srv.base + '/?view=all', { waitUntil: 'networkidle' });
+    await pg.locator('.p-card a, .p-card').first().click(); await pg.waitForSelector('.pv-name');
+    await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(200);
+    const sl = await pg.evaluate(() => { const f = document.querySelector('.site-foot'); return f && { slim: f.classList.contains('sf-slim'), cols: !!f.querySelector('.sf-cols'), h: Math.round(f.getBoundingClientRect().height), bar: !!f.querySelector('.sf-bar .sf-legal-links'), wa: f.querySelectorAll('a[href^="https://wa.me/"]').length }; });
+    check(sl && sl.slim && !sl.cols && sl.bar && sl.h < 160 && sl.wa === 1, 'product page: slim footer ' + JSON.stringify(sl));
+    if (OUT) await pg.locator('.site-foot').screenshot({ path: path.join(OUT, 'footer-product-slim-1366.png') });
     await ctx.close();
     const actx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
     await actx.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);
@@ -229,5 +248,5 @@ const CONTRAST = () => {
   await browser.close();
   await srv.stop();
   if (fails.length) { console.log('FAIL footer:\n - ' + fails.slice(0, 60).join('\n - ') + (fails.length > 60 ? `\n … ${fails.length - 60} more` : '')); process.exit(1); }
-  console.log('PASS footer: 27 width × look × language views (columns, contact, social, trust, offers, legal bar, contrast, no empty band, CLS), header order + condense, every link opens its page/part, offers need consent, editorial phone bar clearance, app Menu in 3 looks, site map, admin');
+  console.log('PASS footer: 27 width × look × language views (3 columns, one WhatsApp line, full wordmark, one-line offers, one bottom bar, height, contrast, no empty band, CLS), header order + condense, every link opens its page/part, offers consent text, slim product footer, editorial phone bar clearance, app Menu mirrors the footer in 3 looks, full site map, admin');
 })().catch((e) => { console.error(e); process.exit(1); });

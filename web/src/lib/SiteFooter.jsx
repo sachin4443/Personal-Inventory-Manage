@@ -1,10 +1,11 @@
-/* The website footer: four labelled link columns (Shop, Collectors, Company & help, Account), contact, social pages,
-   the Android app, how paying works, an optional "offers by email" box, and a legal bar with © year, policies,
-   site map, language and theme. On phones the columns fold into tidy sections; the footer sizes to its content.
+/* The website footer, kept short: a brand block (wordmark, tagline, one WhatsApp line, a small app badge), three
+   tight link columns (Shop, Collectors, Company & help — account pages live in the profile menu), a one-line
+   "offers by email" row, and ONE slim bottom bar: © year, policies, site map, how paying works, language, theme.
+   On phones the columns fold (closed). Deep pages (a product) pass slim: only the bottom bar and a few links.
    Contact and social links come from Admin → Home tiles & deals → Footer & contact (empty fields are hidden). */
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Mail, MapPin, Phone, ShieldCheck, Smartphone, Receipt, Lock, BadgeCheck } from 'lucide-react';
+import { ChevronDown, Mail, ShieldCheck, Smartphone, Receipt, Lock, BadgeCheck } from 'lucide-react';
 import { t } from './i18n';
 import { siteGroups, LEGAL, contactOf, prettyPhone } from './siteLinks';
 import { openFeedback } from './Feedback';
@@ -42,39 +43,70 @@ function Newsletter() {
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [ok, setOk] = useState(false);
-  const [agree, setAgree] = useState(false);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const send = async (e) => {
     e.preventDefault();
-    if (!agree) { toast.error(t('Please tick the box to agree to receive offers by email.')); return; }
     setBusy(true);
+    // pressing "Sign up" next to the stated terms is the consent (helper text under the row)
     try { await post('/newsletter', { email, consent: true, website: e.currentTarget.website.value }); setDone(true); }
     catch (err) { toast.error(err.message); }
     finally { setBusy(false); }
   };
   if (done) return <p className="sf-news-done" role="status"><BadgeCheck size={18} aria-hidden="true" /> {t('Thank you. We will email you new arrivals and offers. You can ask us to stop at any time.')}</p>;
   return (
-    <form className="sf-news" onSubmit={send} noValidate={false}>
+    <form className="sf-news" onSubmit={send} aria-describedby="sf-news-note">
       <label htmlFor="sf-news-email" className="sf-h">{t('Offers by email')}</label>
-      <p className="sf-small">{t('New arrivals and offers, now and then. No OTPs or passwords are ever asked for by email.')}</p>
       <div className="sf-news-row">
         <input id="sf-news-email" type="email" required autoComplete="email" inputMode="email" placeholder={t('Your email')} value={email} onChange={(e) => { setEmail(e.target.value); setOk(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.target.value.trim())); }} />
         <Btn type="submit" busy={busy} disabled={!ok}>{t('Sign up')}</Btn>
       </div>
       <input name="website" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
-      <label className="sf-consent"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> <span>{t('I agree to receive offers by email. I can unsubscribe at any time.')}</span></label>
+      <p id="sf-news-note" className="sf-note">{t('Signing up means you agree to offers by email. We never ask for OTPs or passwords by email. Unsubscribe any time.')}</p>
     </form>
   );
 }
 
-export function SiteFooter({ shop, name, tagline, market = true, app = false }) {
+/* the slim bottom bar: © year · policies · site map · how paying works · language · theme (one line on wide screens) */
+function BottomBar({ name, market, settings }) {
+  const year = new Date().getFullYear();
+  const auth = settings?.site?.authenticity;
+  return (
+    <div className="sf-bar">
+      <p className="sf-copy">© {year} {market ? <BrandWordmark name={name} /> : name}</p>
+      <nav className="sf-legal-links" aria-label={t('Legal')}>
+        {LEGAL.map((l) => <Link key={l.label} to={l.to}>{t(l.label)}</Link>)}
+      </nav>
+      <ul className="sf-trust" aria-label={t('How buying works')}>
+        <li title={t('UPI and bank transfer accepted')}><span className="sf-upi" aria-hidden="true">UPI</span><span className="sr-only">{t('UPI and bank transfer accepted')}</span></li>
+        <li><Receipt size={15} aria-hidden="true" />{t('Pay after invoice')}</li>
+        <li title={t('Secure site (HTTPS)')}><Lock size={15} aria-hidden="true" />{t('Secure')}</li>
+        {auth && <li><ShieldCheck size={15} aria-hidden="true" />{auth}</li>}
+      </ul>
+      <div className="sf-switches">
+        <div className="foot-look foot-lang"><span className="sr-only">{t('Language')}</span><LangSwitch /></div>
+        {hasLooks(settings?.theme) && <div className="foot-look"><span className="sr-only">{t('Theme')}</span><LookPicker /></div>}
+      </div>
+    </div>
+  );
+}
+
+export function SiteFooter({ shop, name, tagline, market = true, app = false, slim = false }) {
   const { settings } = useApp();
   const wide = useWide();
   const c = contactOf(settings, shop);
   const groups = siteGroups(settings, { market });
-  const year = new Date().getFullYear();
-  const auth = settings?.site?.authenticity;
+  const wa = c.whatsapp && `https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`;
+  if (slim) {
+    // product and other task pages: a few links and the bottom bar only
+    const few = [{ to: '/help', label: 'Help & FAQ' }, { to: '/terms#delivery', label: 'Shipping & delivery' }, { to: '/contact', label: 'Contact us' }];
+    return (
+      <footer className="store-foot site-foot sf-slim" aria-label={t('Site footer')}>
+        <nav className="sf-slim-links" aria-label={t('Footer')}>{few.map((l) => <Link key={l.to} to={l.to}>{t(l.label)}</Link>)}{wa && <a href={wa} target="_blank" rel="noreferrer">WhatsApp {prettyPhone(c.whatsapp)}</a>}</nav>
+        <BottomBar name={name} market={market} settings={settings} />
+      </footer>
+    );
+  }
   return (
     <footer className="store-foot site-foot" aria-label={t('Site footer')}>
       <div className="sf-in">
@@ -82,20 +114,20 @@ export function SiteFooter({ shop, name, tagline, market = true, app = false }) 
           <div className="sf-name">{market ? <BrandWordmark name={name} /> : <b>{name}</b>}</div>
           {tagline && <p className="sf-small">{tagline}</p>}
           <address className="sf-contact">
-            {c.whatsapp && <a href={`https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer">{SOCIAL.whatsapp.icon}<span>{t('WhatsApp support')}</span></a>}
-            {c.phone && <a href={`tel:${c.phone.length === 10 ? '+91' + c.phone : c.phone}`}><Phone size={18} aria-hidden="true" /><span>{prettyPhone(c.phone)}</span></a>}
-            {c.email && <a href={`mailto:${c.email}`}><Mail size={18} aria-hidden="true" /><span>{c.email}</span></a>}
-            {c.address && <span className="sf-addr"><MapPin size={18} aria-hidden="true" /><span>{c.address}</span></span>}
+            {wa && <a href={wa} target="_blank" rel="noreferrer">{SOCIAL.whatsapp.icon}<span>WhatsApp {prettyPhone(c.whatsapp)}</span></a>}
+            {!wa && c.phone && <a href={`tel:${c.phone.length === 10 ? '+91' + c.phone : c.phone}`}><span>{prettyPhone(c.phone)}</span></a>}
+            {c.email && <a href={`mailto:${c.email}`}><Mail size={16} aria-hidden="true" /><span>{c.email}</span></a>}
           </address>
-          {(c.social.length > 0 || c.whatsapp) && (
-            <ul className="sf-social" aria-label={t('Follow us')}>
-              {c.whatsapp && <li><a href={`https://wa.me/${c.whatsapp}`} target="_blank" rel="noreferrer" aria-label="WhatsApp" title="WhatsApp">{SOCIAL.whatsapp.icon}</a></li>}
-              {c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noreferrer me" aria-label={SOCIAL[s.k].name} title={SOCIAL[s.k].name}>{SOCIAL[s.k].icon}</a></li>)}
-            </ul>
-          )}
-          {!app && settings?.androidApp && (
-            <Link to="/app" className="sf-app"><Smartphone size={22} aria-hidden="true" /><span><small>{t('Get the')}</small><b>{t('Android app (APK)')}</b></span></Link>
-          )}
+          <div className="sf-brand-row">
+            {c.social.length > 0 && (
+              <ul className="sf-social" aria-label={t('Follow us')}>
+                {c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noreferrer me" aria-label={SOCIAL[s.k].name} title={SOCIAL[s.k].name}>{SOCIAL[s.k].icon}</a></li>)}
+              </ul>
+            )}
+            {!app && settings?.androidApp && (
+              <Link to="/app" className="sf-app"><Smartphone size={16} aria-hidden="true" /><span>{t('Get the Android app')}</span></Link>
+            )}
+          </div>
         </div>
 
         <nav className="sf-cols" aria-label={t('Footer')}>
@@ -111,24 +143,7 @@ export function SiteFooter({ shop, name, tagline, market = true, app = false }) 
 
         {c.newsletter && !app && <div className="sf-newsbox"><Newsletter /></div>}
       </div>
-
-      <ul className="sf-trust" aria-label={t('How buying works')}>
-        <li><span className="sf-upi" aria-hidden="true">UPI</span>{t('UPI and bank transfer accepted')}</li>
-        <li><Receipt size={18} aria-hidden="true" />{t('Pay after invoice')}</li>
-        <li><Lock size={18} aria-hidden="true" />{t('Secure site (HTTPS)')}</li>
-        {auth && <li><ShieldCheck size={18} aria-hidden="true" />{auth}</li>}
-      </ul>
-
-      <div className="sf-legal">
-        <p className="sf-copy">© {year} {market ? <BrandWordmark name={name} /> : name}</p>
-        <nav className="sf-legal-links store-foot-links" aria-label={t('Legal')}>
-          {LEGAL.map((l) => <Link key={l.label} to={l.to}>{t(l.label)}</Link>)}
-        </nav>
-        <div className="sf-switches">
-          <div className="foot-look foot-lang"><span>{t('Language')}</span><LangSwitch /></div>
-          {hasLooks(settings?.theme) && <div className="foot-look"><span>{t('Theme')}</span><LookPicker /></div>}
-        </div>
-      </div>
+      <BottomBar name={name} market={market} settings={settings} />
     </footer>
   );
 }

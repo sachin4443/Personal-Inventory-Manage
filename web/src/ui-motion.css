@@ -376,3 +376,11 @@ html[data-tab-hidden] .tile .tile-ico svg, html[data-tab-hidden] .tile .tile-vis
 /* the home shows a few tiles; the rest wait behind a calm "See more" */
 .tiles-more { display: flex; justify-content: center; margin: 18px 0 4px; }
 .tiles-more .btn { min-height: 44px; padding: 0 22px; gap: 8px; border-radius: 999px; }
+
+/* AC — Add / Add-to-cart buttons: a soft depth in the look's own colour (never pink), the same on product cards, the
+   product page and the sticky buy bar. Hover adds the gold glow above; press removes the shadow. */
+:root { --add-shadow: 0 3px 10px -5px rgba(0, 0, 0, .28); }
+:root[data-brand="glass"] { --add-shadow: 0 4px 12px -6px color-mix(in srgb, var(--g-primary, #0E4A38) 60%, transparent); }
+:root[data-theme="dark"] { --add-shadow: 0 4px 12px -6px rgba(0, 0, 0, .55); }
+.p-add, .pv-buy .btn:not(.ghost), .pv-buybar .btn:not(.ghost) { box-shadow: var(--add-shadow); }
+.p-add:active, .pv-buy .btn:active, .pv-buybar .btn:active { box-shadow: none; }

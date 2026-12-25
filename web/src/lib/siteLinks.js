@@ -4,44 +4,48 @@ import { BUCKETS } from './buckets';
 
 const bucketPath = (key) => { const b = BUCKETS.find((x) => x.key === key); return b ? `/deals/${b.slug}` : null; };
 
-/** @returns [{ key, title, links: [{ to, label, vars? }] }] */
-export function siteGroups(settings, { market = true } = {}) {
+/** The footer (and the app's Menu) show three short columns with only their most useful links; account pages live in
+    the profile menu (one "Your account" link). The public site map passes { full: true } for every page, Account too.
+    @returns [{ key, title, links: [{ to, label, vars? }] }] */
+export function siteGroups(settings, { market = true, full = false } = {}) {
   const site = (settings && settings.site) || {};
   const under = Number(site.underPrice) > 0 ? Number(site.underPrice) : 500;
   const has = (x) => !!x.to;
+  const only = (x) => full || !x.more;
   return [
     { key: 'shop', title: 'Shop', links: [
       { to: '/?view=all', label: 'Explore collection' },
-      { to: '/?view=all#categories', label: 'Categories' },
-      { to: bucketPath('deal'), label: 'Deals & offers' },
+      { to: '/?view=all#categories', label: 'Categories', more: true },
       { to: bucketPath('newest'), label: 'New arrivals' },
+      { to: bucketPath('deal'), label: 'Deals & offers' },
       { to: bucketPath('under'), label: 'Under ₹{under}', vars: { under: under.toLocaleString('en-IN') } },
-      { to: bucketPath('gifts'), label: 'Gifts' }
-    ].filter(has) },
+      { to: bucketPath('gifts'), label: 'Gifts', more: true }
+    ].filter(has).filter(only) },
     { key: 'collectors', title: 'Collectors', links: [
       { to: '/corner', label: "Collector's Corner" },
-      { to: '/learn', label: 'Learn' },
-      { to: '/glossary', label: 'Glossary' },
-      { to: '/collector/collection', label: 'My Collection' },
       { to: '/corner#grades-from-best-to-worn', label: 'How grading works' },
       { to: '/corner#fancy-numbers', label: 'Fancy numbers guide' },
-      { to: '/corner#buying-wisely', label: 'Authenticity' }
-    ] },
+      { to: '/glossary', label: 'Glossary' },
+      { to: '/learn', label: 'Learn', more: true },
+      { to: '/collector/collection', label: 'My Collection', more: true },
+      { to: '/corner#buying-wisely', label: 'Authenticity', more: true }
+    ].filter(only) },
     { key: 'help', title: 'Company & help', links: [
       { to: '/contact', label: 'Contact us' },
       { to: '/help', label: 'Help & FAQ' },
-      { to: '#feedback', label: 'Give feedback' },
-      market ? { to: '/partner', label: 'Become a seller' } : {},
       { to: '/terms#delivery', label: 'Shipping & delivery' },
-      { to: '/terms#returns', label: 'Returns & refunds' }
-    ].filter(has) },
-    { key: 'account', title: 'Account', links: [
+      market ? { to: '/partner', label: 'Become a seller' } : {},
+      { to: '#feedback', label: 'Give feedback' },
+      { to: '/terms#returns', label: 'Returns & refunds', more: true },
+      full ? {} : { to: '/account', label: 'Your account' }
+    ].filter(has).filter(only) },
+    ...(full ? [{ key: 'account', title: 'Account', links: [
       { to: '/account/orders', label: 'My orders' },
       { to: '/account/tracking', label: 'Order tracking' },
       { to: '/wishlist', label: 'Wishlist' },
       { to: '/account/invoices', label: 'Billing & invoices' },
       { to: '/account', label: 'Account' }
-    ] }
+    ] }] : [])
   ];
 }
 

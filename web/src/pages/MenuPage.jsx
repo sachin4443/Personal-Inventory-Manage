@@ -1,9 +1,10 @@
-/* The app's Menu screen (bottom bar → Menu) and the website's public site map (/sitemap): the same groups and labels
-   as the website footer (lib/siteLinks.js), shown as tidy lists instead of a long footer. */
+/* The app's Menu screen (bottom bar → Menu) and the website's public site map (/sitemap). The Menu mirrors the
+   condensed website footer: the same three groups, one WhatsApp line, and the same slim bottom bar (policies, how
+   paying works, language, theme). The site map lists every page (lib/siteLinks.js with full: true). */
 import React from 'react';
 import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Mail, MapPin, Phone, Smartphone, UserRound, Info, FileText } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Mail, MapPin, Smartphone, UserRound, Info, Receipt, Lock } from 'lucide-react';
 import { t } from '../lib/i18n';
 import { siteGroups, LEGAL, contactOf, prettyPhone } from '../lib/siteLinks';
 import { openFeedback } from '../lib/Feedback';
@@ -21,7 +22,7 @@ export function MenuPage() {
   const asMap = loc.pathname === '/sitemap' && !app;
   const c = contactOf(settings);
   const name = settings?.branding?.appName || '';
-  const groups = siteGroups(settings);
+  const groups = siteGroups(settings, { full: asMap }).map((g) => ({ ...g, links: g.links.filter((l) => asMap || l.to !== '/account') }));
   const user = me?.user;
   return (
     <div className="menu-page">
@@ -43,38 +44,27 @@ export function MenuPage() {
             <ul>{g.links.map((l) => <li key={l.to}>{l.to === '#feedback' ? <button type="button" onClick={() => openFeedback('bug')}><span>{t(l.label)}</span><ChevronRight size={18} aria-hidden="true" /></button> : <Link to={l.to}><span>{t(l.label, l.vars)}</span><ChevronRight size={18} aria-hidden="true" /></Link>}</li>)}</ul>
           </section>
         ))}
-        {(c.whatsapp || c.phone || c.email || c.address) && (
+        {(c.whatsapp || c.email || c.address) && (
           <section className="menu-group" aria-labelledby="mg-contact">
             <h2 id="mg-contact">{t('Contact')}</h2>
             <ul>
-              {c.whatsapp && <li><a href={`https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer">{SOCIAL.whatsapp.icon}<span>{t('WhatsApp support')}</span><ChevronRight size={18} aria-hidden="true" /></a></li>}
-              {c.phone && <li><a href={`tel:${c.phone.length === 10 ? '+91' + c.phone : c.phone}`}><Phone size={20} aria-hidden="true" /><span>{prettyPhone(c.phone)}</span><ChevronRight size={18} aria-hidden="true" /></a></li>}
+              {c.whatsapp && <li><a href={`https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer">{SOCIAL.whatsapp.icon}<span>WhatsApp {prettyPhone(c.whatsapp)}</span><ChevronRight size={18} aria-hidden="true" /></a></li>}
               {c.email && <li><a href={`mailto:${c.email}`}><Mail size={20} aria-hidden="true" /><span>{c.email}</span><ChevronRight size={18} aria-hidden="true" /></a></li>}
               {c.address && <li><span className="menu-row"><MapPin size={20} aria-hidden="true" /><span>{c.address}</span></span></li>}
             </ul>
-          </section>
-        )}
-        {c.social.length > 0 && (
-          <section className="menu-group" aria-labelledby="mg-social">
-            <h2 id="mg-social">{t('Follow us')}</h2>
-            <ul className="menu-social">{c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noreferrer me" aria-label={SOCIAL[s.k].name}>{SOCIAL[s.k].icon}<span>{SOCIAL[s.k].name}</span></a></li>)}</ul>
+            {c.social.length > 0 && <ul className="menu-social" aria-label={t('Follow us')}>{c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noreferrer me" aria-label={SOCIAL[s.k].name}>{SOCIAL[s.k].icon}<span>{SOCIAL[s.k].name}</span></a></li>)}</ul>}
           </section>
         )}
         <section className="menu-group" aria-labelledby="mg-settings">
           <h2 id="mg-settings">{t('Settings')}</h2>
           <div className="menu-set foot-lang"><span>{t('Language')}</span><LangSwitch /></div>
           {hasLooks(settings?.theme) && <div className="menu-set foot-look"><span>{t('Theme')}</span><LookPicker /></div>}
+          <ul><li><Link to="/app">{app ? <Info size={20} aria-hidden="true" /> : <Smartphone size={20} aria-hidden="true" />}<span>{app ? t('Version {v}', { v: settings?.version || '' }) : t('Android app (APK)')}</span><ChevronRight size={18} aria-hidden="true" /></Link></li></ul>
         </section>
-        <section className="menu-group" aria-labelledby="mg-legal">
-          <h2 id="mg-legal">{t('Legal')}</h2>
-          <ul>{LEGAL.filter((l) => l.to !== '/sitemap').map((l) => <li key={l.label}><Link to={l.to}><FileText size={18} aria-hidden="true" /><span>{t(l.label)}</span><ChevronRight size={18} aria-hidden="true" /></Link></li>)}</ul>
-        </section>
-        <section className="menu-group" aria-labelledby="mg-app">
-          <h2 id="mg-app">{app ? t('App info') : t('Android app')}</h2>
-          <ul>
-            <li><Link to="/app">{app ? <Info size={20} aria-hidden="true" /> : <Smartphone size={20} aria-hidden="true" />}<span>{app ? t('Version {v}', { v: settings?.version || '' }) : t('Android app (APK)')}</span><ChevronRight size={18} aria-hidden="true" /></Link></li>
-          </ul>
-        </section>
+        <nav className="menu-bar" aria-label={t('Legal')}>
+          {LEGAL.filter((l) => !(asMap && l.to === '/sitemap')).map((l) => <Link key={l.label} to={l.to}>{t(l.label)}</Link>)}
+        </nav>
+        <p className="menu-trust"><span className="sf-upi" aria-hidden="true">UPI</span><span className="sr-only">{t('UPI and bank transfer accepted')}</span><span><Receipt size={14} aria-hidden="true" />{t('Pay after invoice')}</span><span><Lock size={14} aria-hidden="true" />{t('Secure')}</span></p>
         <p className="menu-copy">© {new Date().getFullYear()} <BrandWordmark name={name} />{settings?.site?.byline ? ` · ${settings.site.byline}` : ''}</p>
       </main>
     </div>

@@ -1203,7 +1203,7 @@ select.ax-input option { color: #111; }
 :root:not([data-theme="dark"]) .store[class*="sk-"] .p-card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(214, 40, 90, .16); }
 :root:not([data-theme="dark"]) .store[class*="sk-"] .p-img { background: linear-gradient(160deg, #fbf8ff, #f4eefc); }
 :root:not([data-theme="dark"]) .store[class*="sk-"] .p-price { font-weight: 800; background: linear-gradient(90deg, var(--sk-m), var(--sk-o)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-:root:not([data-theme="dark"]) .store[class*="sk-"] .p-add { border: 0; color: #fff; background: var(--sk-grad); box-shadow: 0 4px 12px rgba(214, 40, 90, .25); }
+:root:not([data-theme="dark"]) .store[class*="sk-"] .p-add { border: 0; color: #fff; background: var(--sk-grad); box-shadow: var(--add-shadow); }
 :root:not([data-theme="dark"]) .store[class*="sk-"] .partner-chip { background: rgba(255, 255, 255, .7); border-color: rgba(36, 6, 90, .1); }
 :root:not([data-theme="dark"]) .store[class*="sk-"] .partner-chip.on { border-color: var(--sk-m); box-shadow: 0 0 0 2px rgba(214, 40, 90, .2); background: #fff; }
 :root:not([data-theme="dark"]) .store[class*="sk-"] .hero-btn { position: relative; overflow: hidden; background: var(--sk-grad); color: #fff; border: 0; box-shadow: 0 10px 26px rgba(214, 40, 90, .35); }

@@ -639,7 +639,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       )}
 
       <HashScroll ready={!!list.length || !items.length} />
-      {!isApp() && <SiteFooter shop={heroShop || siteShop} name={heroShop ? heroShop.name : siteName} tagline={heroShop ? '' : settings?.branding?.tagline} market={market} />}
+      {!isApp() && <SiteFooter shop={heroShop || siteShop} name={heroShop ? heroShop.name : siteName} tagline={heroShop ? '' : settings?.branding?.tagline} market={market} slim={!!productId} />}
 
       {!productId && <FastScroll />}
       {bnav && <EdBottomNav app={isApp()} cats={catCards} collections={collections} cat={cat} me={me} wishCount={wish.count}
