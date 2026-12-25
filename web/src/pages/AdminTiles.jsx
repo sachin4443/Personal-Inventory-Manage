@@ -72,6 +72,8 @@ export default function AdminTiles() {
               <Btn busy={busy} disabled={site === null} onClick={saveSite}><Save size={16} />Save</Btn>
             </section>
 
+            <FooterCard />
+
             <section className="card at-list">
               <div className="at-head">
                 <h2>Tiles</h2>
@@ -211,5 +213,34 @@ function TilePicture({ t, set }) {
       )}
       <Switch checked={t.animate !== false} onChange={(v) => set({ animate: v })} label="Movement (slow zoom, icon animation, gold shine)" />
     </fieldset>
+  );
+}
+
+/* Footer & contact: what the website footer and the app's Menu show. Empty = hidden. */
+function FooterCard() {
+  const { settings, reloadSettings } = useApp();
+  const f0 = settings?.footer || {};
+  const [f, setF] = useState(null);
+  const [busy, run] = useAction();
+  const v = f ?? { phone: f0.phone || '', whatsapp: f0.whatsapp || '', email: f0.email || '', address: f0.address || '', instagram: f0.instagram || '', facebook: f0.facebook || '', youtube: f0.youtube || '', x: f0.x || '', newsletter: f0.newsletter !== false };
+  const upd = (patch) => setF({ ...v, ...patch });
+  const save = () => run(async () => { await put('/admin/footer', v); setF(null); reloadSettings && reloadSettings(); }, 'Footer saved');
+  return (
+    <section className="card at-site at-foot">
+      <h2>Footer &amp; contact</h2>
+      <p className="small t-muted">Shown in the website footer and the app’s Menu. Leave a field empty to hide it. Links to pages (Shop, Collectors, Help, Account, policies) are added automatically.</p>
+      <div className="at-grid2">
+        <Input label="Phone" inputMode="tel" maxLength={20} value={v.phone} onChange={(e) => upd({ phone: e.target.value })} hint="10 digits, or with +country code" />
+        <Input label="WhatsApp number" inputMode="tel" maxLength={20} value={v.whatsapp} onChange={(e) => upd({ whatsapp: e.target.value })} hint="Empty = the phone number" />
+        <Input label="Business email" type="email" maxLength={120} value={v.email} onChange={(e) => upd({ email: e.target.value })} />
+        <Input label="Business name and address" maxLength={240} value={v.address} onChange={(e) => upd({ address: e.target.value })} />
+        <Input label="Instagram page" type="url" placeholder="https://instagram.com/…" value={v.instagram} onChange={(e) => upd({ instagram: e.target.value })} />
+        <Input label="Facebook page" type="url" placeholder="https://facebook.com/…" value={v.facebook} onChange={(e) => upd({ facebook: e.target.value })} />
+        <Input label="YouTube channel" type="url" placeholder="https://youtube.com/@…" value={v.youtube} onChange={(e) => upd({ youtube: e.target.value })} />
+        <Input label="X (Twitter)" type="url" placeholder="https://x.com/…" value={v.x} onChange={(e) => upd({ x: e.target.value })} />
+      </div>
+      <Switch checked={v.newsletter} onChange={(x) => upd({ newsletter: x })} label="“Offers by email” box in the footer" hint="Visitors tick a consent box; each sign-up is saved as a lead (Khata → Leads) with the time of consent. Nothing is emailed automatically." />
+      <Btn busy={busy} disabled={f === null} onClick={save}><Save size={16} />Save footer</Btn>
+    </section>
   );
 }

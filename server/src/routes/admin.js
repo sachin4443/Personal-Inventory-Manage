@@ -280,6 +280,17 @@ module.exports = function adminRoutes(cfg) {
     return settings.set('site', { ...(b.homeShop !== undefined ? { homeShop } : {}), ...(b.storefront !== undefined ? { storefront: v.bool(b.storefront, true) } : {}), ...(homeSkin ? { homeSkin } : {}), ...(authenticity !== undefined ? { authenticity } : {}), ...(catClick ? { catClick } : {}), ...extra });
   }));
 
+  /* Footer & contact: phone, WhatsApp, email, address, social pages, "offers by email" box */
+  r.put('/footer', h(async (req) => {
+    const b = req.body || {}; const out = {};
+    for (const k of ['phone', 'whatsapp']) if (b[k] !== undefined) { const x = v.str(b[k], { field: k === 'phone' ? 'Phone' : 'WhatsApp', max: 20 }); if (x && !/^\+?[\d\s-]{8,18}$/.test(x)) throw bad(`Check the ${k === 'phone' ? 'phone' : 'WhatsApp'} number.`); out[k] = x; }
+    if (b.email !== undefined) { const x = v.str(b.email, { field: 'Email', max: 120 }); if (x && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) throw bad('Check the email address.'); out.email = x; }
+    if (b.address !== undefined) out.address = v.str(b.address, { field: 'Address', max: 240 });
+    for (const k of ['instagram', 'facebook', 'youtube', 'x']) if (b[k] !== undefined) { const x = v.str(b[k], { field: k, max: 200 }); if (x && !/^https:\/\/[^\s"'<>]+$/.test(x)) throw bad(`The ${k === 'x' ? 'X' : k[0].toUpperCase() + k.slice(1)} link must start with https://`); out[k] = x; }
+    if (b.newsletter !== undefined) out.newsletter = v.bool(b.newsletter, true);
+    return settings.footerView(await settings.set('footer', out));
+  }));
+
   /* Home page tiles (Marketing → Home tiles): which tiles show, their size, order, target, badge and dates */
   // a picture for a tile (Admin → Home tiles → Picture: my own); returns its id, used in the tile's "art" list
   r.post('/tiles/art', h(async (req) => {

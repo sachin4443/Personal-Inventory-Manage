@@ -5,6 +5,7 @@ import { get, put, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Spinner, useLoad, useAction, Seg } from '../ui';
 import { PlainTop } from '../components';
+import { headingId } from '../lib/siteLinks';
 
 /* Help and Terms & Conditions pages of the website. The admin can rewrite them (Admin → Help & T&C);
    until then the text below is shown. Simple format: "# " heading, "- " point, empty line = new paragraph. */
@@ -119,7 +120,7 @@ export function RichText({ text }) {
         let pts = [];
         const flush = () => { if (pts.length) { out.push(<ul key={'u' + out.length}>{pts.map((p, k) => <li key={k}>{inline(p)}</li>)}</ul>); pts = []; } };
         for (const l of lines) {
-          if (/^#\s/.test(l)) { flush(); out.push(<h2 key={'h' + out.length}>{inline(l.replace(/^#\s+/, ''))}</h2>); }
+          if (/^#\s/.test(l)) { flush(); { const h = l.replace(/^#\s+/, ''); out.push(<h2 key={'h' + out.length} id={headingId(h)}>{inline(h)}</h2>); } }
           else if (/^[-•]\s/.test(l)) pts.push(l.replace(/^[-•]\s+/, ''));
           else { flush(); out.push(<p key={'p' + out.length}>{inline(l)}</p>); }
         }
@@ -135,7 +136,14 @@ export function InfoPage({ kind }) {
   const d = useLoad(() => (kind === 'contact' ? Promise.resolve({}) : get('/pages/' + kind)), [kind]);
   const title = kind === 'help' ? 'Help' : kind === 'contact' ? 'Contact us' : kind === 'corner' ? "Collector's Corner" : 'Terms & Conditions';
   const name = settings?.branding?.appName || '';
-  useEffect(() => { document.title = `${title} – ${name}`; window.scrollTo(0, 0); }, [title, name]);
+  useEffect(() => { document.title = `${title} – ${name}`; if (!window.location.hash) window.scrollTo(0, 0); }, [title, name]);
+  // a link to one part (/terms#returns, /corner#fancy-numbers): go there once the text is in
+  const loaded = !!(d.data || d.error);
+  useEffect(() => {
+    const id = decodeURIComponent((window.location.hash || '').slice(1));
+    if (!id || !loaded) return;
+    requestAnimationFrame(() => { const el = document.getElementById(id); if (el) { el.scrollIntoView({ block: 'start' }); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); } });
+  }, [loaded, kind]);
   return (
     <div className="info-page">
       <PlainTop title={title} />

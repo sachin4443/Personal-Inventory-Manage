@@ -322,7 +322,7 @@ html[data-tab-hidden] .tile .tile-ico svg, html[data-tab-hidden] .tile .tile-vis
 /* the lockup keeps its full width: the byline is never cut ("By Deepak Sh…"); the search / buttons give way instead */
 .brand-lock { display: flex; flex-direction: column; justify-content: center; flex: 0 0 auto; min-width: max-content; line-height: 1.05; }
 .brand-lock > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.store .brand-lock .brand-byline { color: color-mix(in srgb, var(--s-top-fg, currentColor) 62%, transparent); }
+.store .brand-lock .brand-byline { color: color-mix(in srgb, currentColor 80%, transparent); } /* follows the header text colour in every look (light on green / black, dark on pearl) */
 .portal-brand .brand-byline { color: inherit; opacity: .7; }
 
 /* ---------------------------------------------------------------- reviews on the product page */

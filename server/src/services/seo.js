@@ -24,6 +24,7 @@ const INFO = {
   '/terms': ['Terms, Shipping, Returns & Privacy', 'The terms of use, shipping, return and privacy policy of {site}.'],
   '/contact': ['Contact us', 'Write to {site}: questions about a coin, a banknote, an order or selling with us.'],
   '/corner': ["Collector's Corner – Banknote & Coin Collecting Guide", 'How to read a banknote, coin and note grades (UNC to G), fancy serial numbers and caring for a collection.'],
+  '/sitemap': ['Site map', 'Every page of {site}: shop, deals, collector guides, help, policies and your account.'],
   '/app': ['Android App', 'Download the {site} Android app: browse coins and banknotes, order, and sign in with your fingerprint.'],
   '/learn': ['Learn – Coin & Banknote Collecting Articles', 'Articles for collectors of coins and banknotes, from {site}.']
 };
@@ -152,7 +153,7 @@ function productHtml(i, host) {
 }
 
 /* ---------------- one page ---------------- */
-const PUBLIC_PREFIX = /^\/(?:$|shop\/|collection\/|deals\/|learn(?:\/|$)|help$|terms$|contact$|corner$|app$)/;
+const PUBLIC_PREFIX = /^\/(?:$|shop\/|collection\/|deals\/|learn(?:\/|$)|help$|terms$|contact$|corner$|app$|sitemap$)/;
 /**
  * What the HTML head of a page says: { title, description, ogTitle, canonical, robots, image, type, ld[], status, redirect }.
  * Pages that are not public (sign-in, cart, account, the back office) get noindex.
@@ -322,7 +323,7 @@ async function sitemap(cfg) {
   const arts = await db.many('SELECT slug, updated_at FROM articles WHERE published ORDER BY id');
   if (arts.length) add('/learn', arts.reduce((a, x) => (x.updated_at > a ? x.updated_at : a), new Date(0)));
   for (const a of arts) add(`/learn/${a.slug}`, a.updated_at);
-  for (const p of ['/corner', '/help', '/contact', '/terms', '/app']) add(p);
+  for (const p of ['/corner', '/help', '/contact', '/terms', '/app', '/sitemap']) add(p);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>\n`;
 }
 

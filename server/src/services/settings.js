@@ -41,6 +41,8 @@ const DEFAULTS = {
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
   // catClick: what a "Shop by category" chip does – 'scroll' (filter and bring the first product into view) or 'open' (open the first product)
   site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '', catClick: 'scroll', homeLayout: 'tiles', byline: 'By Deepak Sharma', underPrice: 500, bigOff: 50, giftNote: true },
+  // footer and contact (Admin → Home tiles & deals → Footer & contact); empty fields are hidden. newsletter = "offers by email" box (with consent)
+  footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: '', facebook: '', youtube: '', x: '', newsletter: true },
   // home page tiles (lib/tiles.js); empty = the standard tiles
   tiles: { list: [] },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
@@ -94,6 +96,14 @@ function festivalNow(f) {
     image: f.imageVersion ? `/api/festival/image?v=${f.imageVersion}` : null };
 }
 
+/** Footer contact and social links for everyone: only filled-in fields, social links only as https addresses. */
+function footerView(f = {}) {
+  const url = (x) => (/^https:\/\/[^\s"'<>]+$/.test(String(x || '').trim()) ? String(x).trim() : '');
+  const digits = (x) => String(x || '').replace(/[^\d+]/g, '').slice(0, 16);
+  return { phone: digits(f.phone), whatsapp: digits(f.whatsapp).replace(/^\+/, ''), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(f.email || '').trim()) ? String(f.email).trim() : '',
+    address: String(f.address || '').slice(0, 240), instagram: url(f.instagram), facebook: url(f.facebook), youtube: url(f.youtube), x: url(f.x), newsletter: f.newsletter !== false };
+}
+
 /** What every visitor (even signed out) may see. */
 async function publicView() {
   const s = await all();
@@ -104,6 +114,7 @@ async function publicView() {
       homeLayout: s.site.homeLayout === 'list' ? 'list' : 'tiles', byline: s.site.byline == null ? 'By Deepak Sharma' : String(s.site.byline),
       underPrice: Number(s.site.underPrice) > 0 ? Number(s.site.underPrice) : 500, bigOff: Number(s.site.bigOff) > 0 ? Number(s.site.bigOff) : 50, giftNote: s.site.giftNote !== false },
     tiles: require('../lib/tiles').live(s.tiles && s.tiles.list),
+    footer: footerView(s.footer),
     freeDelivery: s.market.freeDeliveryDefault == null ? null : Number(s.market.freeDeliveryDefault),
     seo: { ga4: /^G-[A-Z0-9]{4,15}$/.test(s.seo.ga4 || '') ? s.seo.ga4 : '' },
     theme: s.theme,
@@ -115,4 +126,4 @@ async function publicView() {
   };
 }
 
-module.exports = { festivalNow, all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };
+module.exports = { footerView, festivalNow, all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };

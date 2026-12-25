@@ -6,7 +6,7 @@
  */
 const SEG = '[^/]+';
 const PATTERNS = [
-  '/', '/login', '/cart', '/wishlist', '/partner', '/help', '/terms', '/contact', '/corner', '/app', '/delete-account', '/learn', `/learn/${SEG}`,
+  '/', '/login', '/cart', '/wishlist', '/partner', '/help', '/terms', '/contact', '/corner', '/app', '/menu', '/sitemap', '/delete-account', '/learn', `/learn/${SEG}`,
   `/collection/${SEG}`, `/deals/${SEG}`, '/reviews', '/admin/tiles', '/agent-connected', `/approve-post/${SEG}`, `/p/${SEG}`, `/q/${SEG}`,
   `/shop/${SEG}`, `/shop/${SEG}/cart`, `/shop/${SEG}/p/${SEG}`,
   // signed-in pages (customers and the back office); they show the login screen when signed out

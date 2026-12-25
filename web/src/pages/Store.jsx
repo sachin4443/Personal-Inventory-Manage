@@ -4,7 +4,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
+  Package, ShoppingCart, Menu, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
 , Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag } from 'lucide-react';
 import { FestivalOffer } from './Offers';
@@ -19,6 +19,7 @@ import { categoryIcon, collectionIcon, ALL_ICON } from '../lib/icons';
 import { share, isApp, copyText } from '../native';
 import { buildRails, loadForYou, noteView } from '../lib/forYou';
 import { AppBar } from './AppBar';
+import { SiteFooter } from '../lib/SiteFooter';
 import { TileGrid } from '../lib/Tiles';
 import { ProductReviews } from '../lib/Reviews';
 import { bucketBySlug, bucketCtx, bucketItems, bucketWords } from '../lib/buckets';
@@ -388,9 +389,10 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   // 369Numis Luxury Editorial: the Glass shop layout and engine, dressed by editorial.css (+ a phone bottom bar)
   const ed = skinPick === 'editorial';
   const skin = ed ? 'glass' : skinPick;
+  const bnav = (ed || isApp()) && !productId; // phone bottom bar: Luxury Editorial, and always in the Android app
 
   return (
-    <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '') + (ed ? ' sk-editorial' : '')}>
+    <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '') + (ed ? ' sk-editorial' : '') + (bnav ? ' has-bnav' : '')}>
       <Suspense fallback={null}><ShopChat shop={market ? siteShop : raw.shop} /></Suspense>
       <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count} />
       {heroShop && !wishPage && !home && <section className="store-hero">
@@ -471,7 +473,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
 
       {catCards.length > 0 && (
-        <section className="cat-icons" aria-label={tx('Shop by category')}>
+        <section className="cat-icons" id="categories" aria-label={tx('Shop by category')}>
           <div className="cat-icons-in">
             <h2 className="cat-icons-title">{tx('Shop by category')}</h2>
             <ScrollRow className="cat-icons-row" label="categories">
@@ -649,44 +651,11 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      <footer className="store-foot">
-        <div className="store-foot-in">
-          {heroShop ? (
-            <>
-              <div><b>{heroShop.name}</b>{heroShop.address && <div><MapPin size={13} /> {heroShop.address}</div>}</div>
-              <div className="flex gap wrap">
-                {heroShop.phone && <a href={`tel:${heroShop.phone}`}><Phone size={14} /> {heroShop.phone}</a>}
-                {heroShop.whatsapp && <a href={`https://wa.me/${heroShop.whatsapp}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> {tx('WhatsApp')}</a>}
-                {heroShop.email && <a href={`mailto:${heroShop.email}`}>{heroShop.email}</a>}
-                {market && <Link to="/partner">{tx('Sell with us')}</Link>}
-              </div>
-            </>
-          ) : (
-            <>
-              <div><b>{siteName}</b>{settings?.branding?.tagline && <div>{settings.branding.tagline}</div>}</div>
-              <div className="flex gap wrap">
-                {siteShop?.whatsapp && <a href={`https://wa.me/${siteShop.whatsapp}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> {tx('WhatsApp support')}</a>}
-                {siteShop?.phone && <a href={`tel:${siteShop.phone}`}><Phone size={14} /> {siteShop.phone}</a>}
-                <Link to="/partner"><Handshake size={14} /> {tx('Become a seller')}</Link><Link to="/account">{tx('My orders')}</Link>
-              </div>
-            </>
-          )}
-        </div>
-        <div className="store-foot-links">
-          <Link to="/help"><HelpCircle size={14} /> {tx('Help & FAQ')}</Link>
-          <Link to="/corner"><BookOpen size={14} /> {tx("Collector's Corner")}</Link>
-          <Link to="/learn"><BookOpen size={14} /> {tx('Learn')}</Link>
-          <Link to="/contact"><Mail size={14} /> {tx('Contact us')}</Link>
-          {!isApp() && <Link to="/app"><Smartphone size={14} /> {tx('Android app')}</Link>}
-          <Link to="/terms"><FileText size={14} /> {tx('Terms & policies')}</Link>
-          <Link to="/wishlist"><Heart size={14} /> {tx('Wishlist')}</Link>
-        </div>
-        <div className="foot-look foot-lang"><span>{tx('Language')}</span><LangSwitch /></div>
-        {hasLooks(settings?.theme) && <div className="foot-look"><span>{tx('Theme')}</span><LookPicker /></div>}
-      </footer>
+      <HashScroll ready={!!list.length || !items.length} />
+      {!isApp() && <SiteFooter shop={heroShop || siteShop} name={heroShop ? heroShop.name : siteName} tagline={heroShop ? '' : settings?.branding?.tagline} market={market} />}
 
       {!productId && <FastScroll />}
-      {ed && !productId && <EdBottomNav cats={catCards} collections={collections} cat={cat} me={me} wishCount={wish.count}
+      {bnav && <EdBottomNav app={isApp()} cats={catCards} collections={collections} cat={cat} me={me} wishCount={wish.count}
         onCat={(name) => pickCat(name)}
         onColl={(k) => { nav(`/collection/${COLL_SLUG[k]}`); window.scrollTo(0, 0); }} />}
 
@@ -854,7 +823,7 @@ function NoResults({ q, suggestions, cats, wa, shopBy, cart, many, onOpen, onCat
     and a "Back to top" button after two screens. Long product lists only. */
 /** Luxury Editorial on phones: Home · Categories · Search · Wishlist · Account. Cart stays in the header.
     Categories opens a drawer with the shop's categories, collections and the partner page. */
-function EdBottomNav({ cats, collections, cat, me, wishCount, onCat, onColl }) {
+function EdBottomNav({ app, cats, collections, cat, me, wishCount, onCat, onColl }) {
   const nav = useNavigate();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
@@ -865,6 +834,7 @@ function EdBottomNav({ cats, collections, cat, me, wishCount, onCat, onColl }) {
     setTimeout(() => { const i = document.querySelector('.store-search-m input') || document.querySelector('.store-search input'); if (i) i.focus(); }, 250);
   };
   const here = loc.pathname === '/' && !open;
+  useEffect(() => { const r = document.documentElement; r.setAttribute('data-bnav', ''); return () => r.removeAttribute('data-bnav'); }, []); // the chat button and "to top" move above the bar
   return (
     <>
       <nav className="ed-bnav" aria-label="Shop menu">
@@ -872,7 +842,9 @@ function EdBottomNav({ cats, collections, cat, me, wishCount, onCat, onColl }) {
         <button type="button" className={open ? 'on' : ''} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}><LayoutGrid size={21} aria-hidden="true" /><span>{tx('Categories')}</span></button>
         <button type="button" onClick={search}><Search size={21} aria-hidden="true" /><span>{tx('Search')}</span></button>
         <Link to="/wishlist" className={loc.pathname === '/wishlist' ? 'on' : ''}><span className="ed-bnav-ico"><Heart size={21} aria-hidden="true" />{wishCount > 0 && <b className="ed-bnav-n">{wishCount}</b>}</span><span>{tx('Wishlist')}</span></Link>
-        <Link to={me?.user ? (me.business ? '/' : '/account') : '/login'}><UserRound size={21} aria-hidden="true" /><span>{me?.user ? tx('Account') : tx('Login')}</span></Link>
+        {app
+          ? <Link to="/menu" className={loc.pathname === '/menu' ? 'on' : ''}><Menu size={21} aria-hidden="true" /><span>{tx('Menu')}</span></Link>
+          : <Link to={me?.user ? (me.business ? '/' : '/account') : '/login'}><UserRound size={21} aria-hidden="true" /><span>{me?.user ? tx('Account') : tx('Login')}</span></Link>}
       </nav>
       {open && createPortal(
         <div className="ed-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
@@ -914,7 +886,7 @@ function FastScroll() {
       raf = 0;
       const max = document.documentElement.scrollHeight - window.innerHeight;
       const long = max > window.innerHeight * 3;
-      setSt((s) => ({ ...s, long, far: window.scrollY > window.innerHeight * 2, top: max > 0 ? Math.round((window.scrollY / max) * trackLen()) : 0 }));
+      setSt((s) => ({ ...s, long, far: window.scrollY > window.innerHeight * 2, end: max - window.scrollY < 260, top: max > 0 ? Math.round((window.scrollY / max) * trackLen()) : 0 }));
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -956,7 +928,7 @@ function FastScroll() {
           </div>
         </div>
       )}
-      {st.far && <button type="button" className="to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><ChevronUp size={18} /> Back to top</button>}
+      {st.far && <button type="button" className={'to-top' + (st.end ? ' compact' : '')} aria-label={tx('Back to top')} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><ChevronUp size={18} aria-hidden="true" /><span className="tt-label"> {tx('Back to top')}</span></button>}
     </>
   );
 }
@@ -1021,6 +993,15 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
     const ro = new ResizeObserver(set); ro.observe(el); set();
     return () => ro.disconnect();
   }, []);
+  // condenses once the page scrolls: the logo and name shrink (transform only, so nothing below moves); search and cart stay
+  useEffect(() => {
+    const el = head.current; if (!el) return undefined;
+    let raf = 0;
+    const on = () => { raf = 0; el.classList.toggle('condensed', window.scrollY > 24); };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(on); };
+    window.addEventListener('scroll', onScroll, { passive: true }); on();
+    return () => { window.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
   return (
     <header className="store-top" ref={head}>
       <AppBar />
@@ -1042,9 +1023,9 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
           {market && !me?.business && <Link to="/partner" className="store-login sell hide-phone" title="Sell your notes & coins on this site" aria-label={tx('Sell with us')}><Handshake size={17} /><span className="sell-long">{tx('Sell with us')}</span><span className="sell-short">Sell</span></Link>}
           <LangSwitch compact className="hide-phone" />
           {account}
-          {wa && <a className="store-wa" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer" title="Chat with us on WhatsApp" aria-label="Chat with us on WhatsApp"><WhatsAppIcon /></a>}
           <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title={tx('Wishlist')}><Heart size={20} />{wishCount > 0 && <span className="cart-count">{wishCount}</span>}</Link>
           <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} />{count > 0 && <span className="cart-count">{count}</span>}</Link>
+          {wa && <a className="store-wa" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer" title="Chat with us on WhatsApp" aria-label="Chat with us on WhatsApp"><WhatsAppIcon /></a>}
         </nav>
       </div>
       {setQ && (
@@ -1506,4 +1487,16 @@ function Lightbox({ slug, photos, at, name, onClose }) {
       )}
     </div>
   );
+}
+
+/** A link to a part of the shop (/?view=all#categories from the footer): go there once it is drawn; the products if that part is not shown. */
+function HashScroll({ ready }) {
+  const loc = useLocation();
+  useEffect(() => {
+    const id = decodeURIComponent((loc.hash || '').slice(1));
+    if (!id || !ready) return undefined;
+    const t = setTimeout(() => { const el = document.getElementById(id) || document.getElementById('products'); if (el) el.scrollIntoView({ block: 'start' }); }, 60);
+    return () => clearTimeout(t);
+  }, [loc.hash, loc.search, ready]);
+  return null;
 }

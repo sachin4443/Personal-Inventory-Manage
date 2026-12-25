@@ -26,7 +26,7 @@ const admin = () => import('./pages/Admin'); const orders = () => import('./page
 // public pages other than the shop: loaded when opened, so the shop's first visit downloads less
 const Login = L(() => import('./pages/Login')); const Account = L(() => import('./pages/Account'));
 const market = () => import('./pages/Market'); const AllCartsPage = L(market, 'AllCartsPage'); const BecomePartnerPage = L(market, 'BecomePartnerPage'); const MyPlanPage = L(market, 'MyPlanPage');
-const InfoPage = L(() => import('./pages/InfoPages'), 'InfoPage'); const GetAppPage = L(() => import('./pages/GetApp'), 'GetAppPage');
+const InfoPage = L(() => import('./pages/InfoPages'), 'InfoPage'); const MenuPage = L(() => import('./pages/MenuPage'), 'MenuPage'); const GetAppPage = L(() => import('./pages/GetApp'), 'GetAppPage');
 const learn = () => import('./pages/Learn'); const LearnList = L(learn, 'LearnList'); const LearnArticle = L(learn, 'LearnArticle');
 const PinSheet = L(sett, 'PinSheet');
 const Dashboard = L(() => import('./pages/Dashboard'));
@@ -176,6 +176,8 @@ export default function App() {
   if (loc.pathname.startsWith('/learn/')) return <Routes><Route path="/learn/:slug" element={<LearnArticle />} /><Route path="*" element={<Navigate to="/learn" replace />} /></Routes>;
   if (loc.pathname.startsWith('/collection/')) return <Routes><Route path="/collection/:slug" element={<CollectionRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
+  // the app's Menu screen and the public site map: the same groups as the website footer
+  if (loc.pathname === '/menu' || loc.pathname === '/sitemap') return <MenuPage />;
   // deal pages after the account is known ("Continue shopping" is for signed-in shoppers)
   if (loc.pathname.startsWith('/deals/')) return <Routes><Route path="/deals/:slug" element={<DealsRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (loc.pathname.startsWith('/q/')) return <Routes><Route path="/q/:token" element={<QrOpen />} /></Routes>;
