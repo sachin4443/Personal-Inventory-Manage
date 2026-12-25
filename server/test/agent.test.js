@@ -382,7 +382,7 @@ test('AI Smart Listing: product details from a photo', async () => {
   // bad input
   assert.equal((await owner.post('/api/items/ai-listing', { mime: 'image/gif', image: img })).status, 400);
   assert.equal((await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: 'abc' })).status, 400);
-  // Gemini reads the photo; category, sub category, grade, region and governor are matched to the shop's own lists
+  // Gemini reads the photo; category, grade, region and governor are matched to the shop's own lists
   const cat = (await owner.post('/api/categories', { name: 'Banknote' })).data;
   const sub = (await owner.post('/api/categories', { name: 'Republic India', parentId: cat.id })).data;
   fake.gemini = 'ok'; require('../src/services/agent').resetGeminiRest();
@@ -392,7 +392,7 @@ test('AI Smart Listing: product details from a photo', async () => {
   assert.equal(r.status, 200, JSON.stringify(r.error));
   const f = r.data.fields;
   assert.equal(f.categoryId, cat.id);
-  assert.equal(f.subcategoryId, sub.id);
+  assert.equal(f.subcategoryId, undefined, 'sub categories are not used any more');
   assert.equal(f.grade, 'UNC');
   assert.equal(f.region, 'Indian');
   assert.equal(f.governor, 'R.N. Malhotra');
@@ -401,7 +401,8 @@ test('AI Smart Listing: product details from a photo', async () => {
   assert.match(r.data.by, /Gemini/);
   const sent = aiCalls.find((c) => c.who === 'gemini' && c.body);
   assert.equal(sent.body.contents[0].parts[0].inline_data.data, img, 'the photo is sent to the AI');
-  assert.match(JSON.stringify(sent.body), /Republic India/, 'the shop\'s categories are in the prompt');
+  assert.match(JSON.stringify(sent.body), /Banknote/, 'the shop\'s categories are in the prompt');
+  assert.doesNotMatch(JSON.stringify(sent.body), /Republic India|sub categor/i, 'sub categories are not used any more');
   // Gemini busy ("high demand"): wait a moment, then another Gemini model reads it; the saved model is kept
   agent.setBusyWait(10);
   fake.gemini = 'busy'; aiCalls.length = 0; require('../src/services/agent').resetGeminiRest();

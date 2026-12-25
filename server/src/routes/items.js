@@ -466,7 +466,7 @@ module.exports = function itemRoutes(cfg = {}) {
     if (base64.length < 2000 || base64.length > 1_800_000 || !/^[A-Za-z0-9+/=]+$/.test(base64)) throw bad('The photo could not be read. Try another one.');
     const rows = await db.many('SELECT id, name, parent_id FROM categories WHERE business_id = $1 ORDER BY name', [req.biz.id]);
     const tops = rows.filter((c) => !c.parent_id);
-    const categories = tops.map((c) => ({ id: c.id, name: c.name, subs: rows.filter((x) => x.parent_id === c.id).map((x) => x.name) }));
+    const categories = tops.map((c) => ({ id: c.id, name: c.name })); // sub categories are not used any more
     let out;
     try {
       const agent = require('../services/agent');
@@ -476,14 +476,13 @@ module.exports = function itemRoutes(cfg = {}) {
     const f = out.fields;
     const low = (x) => String(x || '').toLowerCase().trim();
     const cat = tops.find((c) => low(c.name) === low(f.category));
-    const sub = cat && rows.find((x) => x.parent_id === cat.id && low(x.name) === low(f.subcategory));
     const pick = (list, val) => { const c = numis.canon(list, val); return list.includes(c) ? c : ''; };
     await activity.log(req, 'item.ai_listing', f.name, out.by, null);
     return {
       by: out.by,
       confidence: ['high', 'medium', 'low'].includes(low(f.confidence)) ? low(f.confidence) : 'medium',
       fields: {
-        name: f.name, categoryId: cat ? cat.id : '', subcategoryId: sub ? sub.id : '', categoryName: cat ? '' : f.category,
+        name: f.name, categoryId: cat ? cat.id : '', categoryName: cat ? '' : f.category,
         region: pick(numis.REGIONS, f.region), country: f.country, denomination: f.denomination, yearSeries: f.yearSeries,
         governor: pick(numis.GOVERNORS, f.governor), serialNo: f.serialNo, grade: pick(numis.GRADES, f.grade),
         description: [f.description, f.metal && !low(f.description).includes(low(f.metal)) ? `Metal: ${f.metal}.` : ''].filter(Boolean).join(' ')

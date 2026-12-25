@@ -356,6 +356,7 @@ const D = {
   'Thank you. We will email you new arrivals and offers. You can ask us to stop at any time.': ['धन्यवाद। हम आपको नए सामान और ऑफ़र ईमेल करेंगे। आप कभी भी बंद करवा सकते हैं।', 'Dhanyavaad. Hum aapko naya maal aur offers email karenge. Aap kabhi bhi band karwa sakte hain.'],
   'UPI and bank transfer accepted': ['UPI और बैंक ट्रांसफ़र से भुगतान', 'UPI aur bank transfer se payment'],
   'Secure site (HTTPS)': ['सुरक्षित साइट (HTTPS)', 'Surakshit site (HTTPS)'],
+  'All categories': ['सभी श्रेणियाँ', 'Saari categories'],
   'Your account': ['आपका खाता', 'Aapka account'],
   'We will email you about new stock, price drops on your wishlist and offers. Turn this off any time in My account.': ['हम आपको नए सामान, आपकी विशलिस्ट पर कम दाम और ऑफ़र के बारे में ईमेल करेंगे। इसे My account में कभी भी बंद करें।', 'Hum aapko naye maal, wishlist par kam daam aur offers ke baare mein email karenge. Ise My account mein kabhi bhi band karein.'],
   'Secure': ['सुरक्षित', 'Surakshit'],

@@ -33,7 +33,7 @@ export const NAV_ITEMS = [
   // catalog
   { to: '/items', label: 'Products', group: 'catalog', icon: Package, desc: 'All products: filter, edit, photos, bulk actions', keys: 'items stock inventory notes coins' },
   { to: '/items/new', label: 'Add product', group: 'catalog', icon: Package2, desc: 'New note, coin or collectible', keys: 'new item create', action: true, show: ({ can }) => can('staff') },
-  { to: '/categories', label: 'Categories', group: 'catalog', icon: Tags, desc: 'Categories and sub-categories', keys: 'category subcategory' },
+  { to: '/categories', label: 'Categories', group: 'catalog', icon: Tags, desc: 'Product categories', keys: 'category' },
   { to: '/items/review', label: 'AI review', group: 'catalog', icon: Sparkles, desc: 'Approve AI corrections to product details', keys: 'ai suggestions scan', show: ai },
   { to: '/items/library', label: 'Reference library', group: 'catalog', icon: Library, desc: 'Approved facts and the grading guide', keys: 'reference grading guide' },
   { to: '/items/alerts', label: 'Stock alerts', group: 'catalog', icon: AlarmClock, desc: 'Low stock, ageing, unlisted, holds', keys: 'low stock ageing' },

@@ -62,18 +62,15 @@ export function AddCategorySheet({ parentId, parentName, onClose, onDone }) {
 
 const NEW = '__new';
 
-/** Category + sub category selects, each with "+ New…". value = { categoryId, subcategoryId }. */
-export function CategoryPicker({ categoryId, subcategoryId, onChange, labels = true, compact, allowNone = true }) {
+/** Category select with "+ New…" (sub categories are not used any more; a change clears an old one). */
+export function CategoryPicker({ categoryId, onChange, labels = true, compact, allowNone = true }) {
   const cats = useCategories();
-  const [adding, setAdding] = useState(null); // 'cat' | 'sub'
-  const subsList = cats.subsOf(categoryId);
+  const [adding, setAdding] = useState(null); // 'cat' (sub categories are not used any more)
   const catOpts = [...(allowNone ? [{ value: '', label: '— None —' }] : []), ...cats.tops.map((c) => ({ value: c.id, label: c.name })), { value: NEW, label: '+ New category…' }];
-  const subOpts = [{ value: '', label: categoryId ? '— None —' : 'Choose a category first' }, ...subsList.map((c) => ({ value: c.id, label: c.name })), ...(categoryId ? [{ value: NEW, label: '+ New sub category…' }] : [])];
   const pickCat = (v) => { if (v === NEW) setAdding('cat'); else onChange({ categoryId: v ? Number(v) : null, subcategoryId: null }); };
-  const pickSub = (v) => { if (v === NEW) setAdding('sub'); else onChange({ categoryId: categoryId ? Number(categoryId) : null, subcategoryId: v ? Number(v) : null }); };
   const sheet = adding && (
-    <AddCategorySheet parentId={adding === 'sub' ? categoryId : null} parentName={cats.name(categoryId)} onClose={() => setAdding(null)}
-      onDone={(c) => { setAdding(null); if (adding === 'sub') onChange({ categoryId: Number(categoryId), subcategoryId: c.id }); else onChange({ categoryId: c.id, subcategoryId: null }); }} />
+    <AddCategorySheet parentId={null} onClose={() => setAdding(null)}
+      onDone={(c) => { setAdding(null); onChange({ categoryId: c.id, subcategoryId: null }); }} />
   );
   if (compact) {
     return (
@@ -85,29 +82,9 @@ export function CategoryPicker({ categoryId, subcategoryId, onChange, labels = t
   }
   return (
     <>
-      <div className="grid two-sm">
-        <Select label={labels ? 'Category' : undefined} aria-label="Category" value={categoryId || ''} onChange={(e) => pickCat(e.target.value)} options={catOpts} />
-        <Select label={labels ? 'Sub category' : undefined} aria-label="Sub category" value={subcategoryId || ''} onChange={(e) => pickSub(e.target.value)} options={subOpts} disabled={!categoryId} />
-      </div>
+      <Select label={labels ? 'Category' : undefined} aria-label="Category" value={categoryId || ''} onChange={(e) => pickCat(e.target.value)} options={catOpts} />
       {sheet}
     </>
   );
 }
 
-/** Sub category select alone (for a table cell). */
-export function SubcategorySelect({ categoryId, value, onChange }) {
-  const cats = useCategories();
-  const [adding, setAdding] = useState(false);
-  const list = cats.subsOf(categoryId);
-  return (
-    <>
-      <select className="input cell-input" aria-label="Sub category" value={value || ''} disabled={!categoryId}
-        onChange={(e) => (e.target.value === NEW ? setAdding(true) : onChange(e.target.value ? Number(e.target.value) : null))}>
-        <option value="">{categoryId ? '—' : '·'}</option>
-        {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        {categoryId && <option value={NEW}>+ New sub category…</option>}
-      </select>
-      {adding && <AddCategorySheet parentId={categoryId} parentName={cats.name(categoryId)} onClose={() => setAdding(false)} onDone={(c) => { setAdding(false); onChange(c.id); }} />}
-    </>
-  );
-}

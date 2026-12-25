@@ -1,4 +1,4 @@
-/* Browser test of the product manager: filter menu, editable table (price, category, sub category with "+ New", photos),
+/* Browser test of the product manager: filter menu, editable table (price, category with "+ New", no sub category anywhere, photos),
    change many at once, and delete in one step. Run: node test/e2e/items.js (needs a local PostgreSQL). Screenshots go to $SHOTS. */
 const path = require('path');
 const os = require('os');
@@ -53,7 +53,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   await page.waitForSelector('.cell-wrap.ok');
   if (Number((await item(b.id)).sale_price) !== 149) errors.push('price not saved from the table');
 
-  // 3. "+ New category…" and "+ New sub category…" right in the row
+  // 3. "+ New category…" right in the row
   await page.getByLabel('Category').nth(0).selectOption({ label: '+ New category…' });
   await page.getByLabel('Category name').fill('Banknote');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -62,12 +62,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   const firstId = Number((await page.locator('.itable tbody tr').first().locator('.tcode').textContent()).split(' ')[0].replace(/\D/g, '')) || null;
   const first = (await owner.get('/api/items?sort=name')).data[0];
   if (first.category !== 'Banknote') errors.push('new category not set on the row: ' + JSON.stringify(first.category) + ' ' + firstId);
-  await page.getByLabel('Sub category').nth(0).selectOption({ label: '+ New sub category…' });
-  await page.getByLabel('Sub category name').fill('Republic India');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector('.sheet'));
-  await page.waitForTimeout(400);
-  if ((await item(first.id)).subcategory !== 'Republic India') errors.push('new sub category not set');
+  // sub categories are not used any more: no column, no filter, no field
+  if (await page.getByLabel('Sub category').count()) errors.push('a sub category control is still shown in the table');
+  if (await page.locator('th', { hasText: /Sub category/i }).count()) errors.push('sub category column still shown');
   await shot(page, '02-table-category');
 
   // 4. photos from the table
@@ -90,6 +87,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   await page.getByRole('button', { name: '₹100–500' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.itable tbody tr').length === 2); // a 350, b 149
   await page.getByRole('button', { name: 'Today' }).click();
+  if (await page.locator('.sheet').getByLabel('Sub category').count()) errors.push('sub category still in the filter menu');
   await shot(page, '04-filter-menu');
   await page.getByRole('button', { name: /^Show 2 items/ }).click();
   await page.waitForSelector('.fchip');
@@ -102,7 +100,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   await page.getByLabel(`Select ${c.code}`).check();
   await page.getByLabel(`Select ${d.code}`).check();
   await page.getByRole('button', { name: /Edit/ }).click();
-  await page.getByText('Change category / sub category').click();
+  await page.getByText('Change category', { exact: true }).click();
   await page.locator('.sheet').getByLabel('Category', { exact: true }).selectOption({ label: '+ New category…' });
   await page.getByLabel('Category name').fill('Coin');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -129,9 +127,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAiG0lEQVR
   await page.waitForTimeout(5600); // deleted on the server once the Undo time is over
   if ((await owner.get('/api/items/' + e.id)).status !== 404) errors.push('detail delete');
 
-  // 9. categories page with sub categories; phone: cards + filter menu
+  // 9. categories page: categories only (no sub categories, no "+ Sub"); phone: cards + filter menu
   await page.goto(srv.base + '/categories');
-  await page.waitForSelector('text=Republic India');
+  await page.waitForSelector('text=Banknote');
+  if (await page.getByRole('button', { name: /^Sub$/ }).count()) errors.push('"+ Sub" still on the categories page');
   await shot(page, '07-categories');
   const phone = await browser.newContext({ viewport: { width: 400, height: 860 }, deviceScaleFactor: 2 });
   await phone.addCookies([{ name: 'sh_session', value: owner.cookie.split('=')[1], url: srv.base }]);

@@ -61,7 +61,7 @@ const shopInfo = (b, cfg, m, user) => ({ slug: b.shop_slug, name: b.name, logo: 
 // price = what the customer pays (after an offer), mrp = the price before it
 // a piece held for another customer's order shows as "Reserved" (no order number or customer – nothing private)
 const shopItem = ({ _floor, list_mrp: listMrp, ...i }, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b, _floor, listMrp), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held,
-  stock: Number(i.stock), rating: offers.ratingOf(i.rating), gift: !!i.gift, held: undefined, sale_price: undefined, discount_pct: undefined });
+  stock: Number(i.stock), rating: offers.ratingOf(i.rating), gift: !!i.gift, held: undefined, sale_price: undefined, discount_pct: undefined, subcategory: undefined });
 
 const ORDER_COLS = `o.id, o.number, o.status, o.name, o.phone, o.email, o.address, o.note, o.total, o.items_total, o.created_at, o.updated_at, o.txn_id, o.party_id,
   o.invoiced_at, o.published_at, o.cancel_reason, o.cancelled_at, o.courier, o.tracking_no, o.tracking_url, o.shipped_at, o.delivered_at, t.number AS invoice_number, t.paid, t.credited, t.total - t.paid - t.credited AS due`;
@@ -108,9 +108,7 @@ function marketRoutes(cfg) {
     if (!shops.length) return { enabled: true, shops: [], items: [], categories: [], subcategories: {} };
     const items = await plans.marketItems(shops, m.order);
     const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort();
-    const subcategories = {};
-    for (const i of items) if (i.category && i.subcategory) { const l = (subcategories[i.category] = subcategories[i.category] || []); if (!l.includes(i.subcategory)) l.push(i.subcategory); }
-    for (const k of Object.keys(subcategories)) subcategories[k].sort();
+    const subcategories = {}; // sub categories are not used any more (kept empty for older app versions)
     const s = await settings.all();
     // the curated sections (fair mix across sellers); a failure here never breaks the home page
     const cur = await require('../services/curation').sections(items, shops).catch((e) => { console.error('[curation]', e.message); return { sections: [] }; });
@@ -199,11 +197,7 @@ module.exports = function shopRoutes(cfg) {
     const items = await db.many(`SELECT ${SHOP_ITEM} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE ${where.join(' AND ')}
       ORDER BY (i.stock > 0) DESC, i.id DESC LIMIT 2000`, p);
     const categories = (await db.many(`SELECT DISTINCT c.name FROM items i JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 AND i.active AND i.in_shop ORDER BY c.name`, [b.id])).map((x) => x.name);
-    // sub categories per category, only those that have published items
-    const subRows = await db.many(`SELECT DISTINCT c.name AS cat, sc.name AS sub FROM items i JOIN categories c ON c.id = i.category_id JOIN categories sc ON sc.id = i.subcategory_id
-      WHERE i.business_id = $1 AND i.active AND i.in_shop ORDER BY 1, 2`, [b.id]);
-    const subcategories = {};
-    for (const x of subRows) (subcategories[x.cat] = subcategories[x.cat] || []).push(x.sub);
+    const subcategories = {}; // sub categories are not used any more
     return { shop: shopInfo(b, cfg, await settings.get('market'), req.user), categories, subcategories, items: items.map((i) => shopItem(i, b)) };
   }));
 

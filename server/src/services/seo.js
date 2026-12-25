@@ -107,7 +107,7 @@ function productLd(i, base, host) {
     description: String(i.description || '').trim() || productDescription(i, host),
     image: (i.photos || []).slice(0, 10).map((f, k) => base + imagePath(i.shop, f, i.name, k)),
     ...(i.code ? { sku: String(i.code) } : {}),
-    ...(i.category ? { category: [i.category, i.subcategory].filter(Boolean).join(' > ') } : {}),
+    ...(i.category ? { category: i.category } : {}),
     ...(props.length ? { additionalProperty: props } : {}),
     // only real reviews shown on the page (approved ones); none → no rating at all
     ...(i.rating && i.rating.n > 0 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: String(i.rating.avg), reviewCount: i.rating.n, bestRating: '5', worstRating: '1' } } : {}),
@@ -141,7 +141,7 @@ function collectionsNav(cat) {
 }
 function productHtml(i, host) {
   const specs = [['Country', i.country], ['Denomination', i.denomination], ['Year', i.year_series], ['Signature / governor', i.governor], ['Mint mark', i.mint_mark],
-    ['Grade', i.grade], ['Serial number', i.serial_no], ['Fancy number', i.fancy_type], ['Category', [i.category, i.subcategory].filter(Boolean).join(' › ')],
+    ['Grade', i.grade], ['Serial number', i.serial_no], ['Fancy number', i.fancy_type], ['Category', i.category],
     ['Price', money(i.currency, i.price) + (i.mrp && i.mrp > i.price ? ` (was ${money(i.currency, i.mrp)})` : '')], ['Availability', i.inStock ? 'In stock' : 'Sold out'],
     ['Seller', i.platform ? host : i.seller]].filter(([, x]) => x);
   return navHtml([['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, productPath(i.shop, i.id, i.name)]])
@@ -350,7 +350,7 @@ async function merchantFeed(cfg) {
         ? `<g:price>${Number(i.mrp).toFixed(2)} ${isoCur(i.currency)}</g:price><g:sale_price>${Number(i.price).toFixed(2)} ${isoCur(i.currency)}</g:sale_price>`
         : `<g:price>${Number(i.price).toFixed(2)} ${isoCur(i.currency)}</g:price>`)
       + `<g:condition>used</g:condition><g:identifier_exists>no</g:identifier_exists>${i.code ? `<g:mpn>${xml(i.code)}</g:mpn>` : ''}`
-      + `${i.category ? `<g:product_type>${xml([i.category, i.subcategory].filter(Boolean).join(' > '))}</g:product_type>` : ''}<g:custom_label_0>${xml(i.platform ? host : i.seller)}</g:custom_label_0></item>`;
+      + `${i.category ? `<g:product_type>${xml(i.category)}</g:product_type>` : ''}<g:custom_label_0>${xml(i.platform ? host : i.seller)}</g:custom_label_0></item>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>${xml(s.branding.appName)}</title><link>${xml(base + '/')}</link><description>${xml(`Products on ${s.branding.appName}`)}</description>\n${rows.join('\n')}\n</channel></rss>\n`;
 }

@@ -257,7 +257,7 @@ async function marketItems(shops, order, max = 3000) {
   return rows.map((i) => {
     const b = bySlug.get(Number(i.business_id));
     return { id: i.id, code: i.code, name: i.name, ...offers.priced(i.sale_price, i.discount_pct, b, i._floor, i.list_mrp), rating: offers.ratingOf(i.rating), gift: !!i.gift, stock: Number(i.stock), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held, unit: i.unit, created_at: i.created_at,
-      category: i.category, subcategory: i.subcategory, country: i.country, denomination: i.denomination, year_series: i.year_series, governor: i.governor,
+      category: i.category, country: i.country, denomination: i.denomination, year_series: i.year_series, governor: i.governor,
       serial_no: i.serial_no, fancy_type: i.fancy_type, grade: i.grade, region: i.region, photos: i.photos, shop: b.shop_slug,
       item_type: i.item_type, ruler: i.ruler, metal: i.metal, mint_mark: i.mint_mark, catalog_ref: i.catalog_ref, genuine: !!i.genuine, one_of_a_kind: !!i.one_of_a_kind, offers_ok: !!i.offers_ok, listed_at: i.listed_at,
       _biz: Number(i.business_id), _featured: !!i.featured, _descLen: Number(i.desc_len) || 0 };

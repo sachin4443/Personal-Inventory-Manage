@@ -37,7 +37,7 @@ const ShopChat = lazy(() => import('./ShopChat'));
    whole (nothing cropped, no swiping needed).
    ====================================================================== */
 
-const SPECS = [['Code', 'code'], ['Category', 'category'], ['Type', 'subcategory'], ['Country', 'country'], ['Denomination', 'denomination'], ['Year / series', 'year_series'],
+const SPECS = [['Code', 'code'], ['Category', 'category'], ['Country', 'country'], ['Denomination', 'denomination'], ['Year / series', 'year_series'],
   ['Governor', 'governor'], ['Serial no.', 'serial_no'], ['Fancy number', 'fancy_type'], ['Grade', 'grade']];
 const PAGE = 40;
 const NEW_DAYS = 7;
@@ -208,7 +208,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const [cat, setCat] = useState(() => sp0.get('cat') || '');
   const [sort, setSort] = useState(() => (['new', 'latest', 'low', 'high'].includes(sp0.get('sort')) ? sp0.get('sort') : 'new'));
   const [inStock, setInStock] = useState(() => sp0.get('stock') === '1');
-  const [sub, setSub] = useState(() => sp0.get('sub') || '');
+  const [sub, setSub] = useState(''); // sub categories are not used any more (old ?sub= links are ignored)
   const [shopSel, setShopSel] = useState(() => focusShop || sp0.get('shop') || '');
   const [price, setPrice] = useState(() => { const m = /^(\d*)-(\d*)$/.exec(sp0.get('p') || ''); return m ? [m[1], m[2]] : ['', '']; });
   const [nf, setNf] = useState(() => filtersFromParams(sp0)); // grade, country, denomination, signatory, fancy, years
@@ -282,7 +282,6 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   }, [filtered, q, sort, shopNameOf, bkPos]);
   const suggestions = useMemo(() => (q.trim() && !list.length ? closeMatches(items, q, shopNameOf) : []), [q, list.length, items, shopNameOf]);
   const cats = useMemo(() => (shopSel ? [...new Set(items.filter((i) => i.shop === shopSel).map((i) => i.category).filter(Boolean))].sort() : raw?.categories || []), [items, shopSel, raw]);
-  const subs = useMemo(() => (cat ? [...new Set(items.filter((i) => i.category === cat && (!shopSel || i.shop === shopSel)).map((i) => i.subcategory).filter(Boolean))].sort() : []), [items, cat, shopSel]);
   const filtersOn = [shopSel && !focusShop, cat, inStock, price[0] !== '' || price[1] !== ''].filter(Boolean).length + filterCount(nf);
   const clearAll = () => { setQ(''); if (!collection) setColl(''); setCat(''); setSub(''); setInStock(false); setPrice(['', '']); setNf(noFilters()); if (!focusShop) setShopSel(''); };
   const firstList = useRef(true);
@@ -559,11 +558,6 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           {catCards.length === 0 && !coll && <div className="cat-row">
             {[''].concat(cats).map((c) => <button key={c || 'all'} className={'cat-chip' + (cat === c ? ' on' : '')} onClick={() => { setCat(c); setSub(''); }}>{c || 'All'}</button>)}
           </div>}
-          {cat && subs.length > 0 && (
-            <div className="cat-row sub-row">
-              {[''].concat(subs).map((c) => <button key={c || 'all'} className={'cat-chip sm' + (sub === c ? ' on' : '')} onClick={() => setSub(c)}>{c || `All ${cat}`}</button>)}
-            </div>
-          )}
           <div className="tool-row">
             <span className="small t-muted">{tx(list.length === 1 ? '{n} product' : '{n} products', { n: list.length })}</span>
             <button className={'filter-btn' + (filtersOn ? ' on' : '')} onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters}><Filter size={15} />Filters{filtersOn ? ` · ${filtersOn}` : ''}</button>
@@ -576,6 +570,14 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           {!wishPage && <div className="save-search-row"><SaveSearchButton query={{ q: q.trim(), category: sub || cat, country: nf.country[0], denomination: nf.denom[0], governor: nf.sign[0], ruler: nf.ruler[0], metal: nf.metal[0], itemType: nf.type[0], grade: nf.grade, yearFrom: nf.yMin, yearTo: nf.yMax, minPrice: price[0], maxPrice: price[1] }} /></div>}
           {showFilters && (
             <FilterSheet onClose={() => setShowFilters(false)} count={list.length} onClear={clearAll} items={facetBase} nf={nf} setNf={setNf}>
+              {cats.length > 1 && (
+                <label className="sf-field"><span>{tx('Category')}</span>
+                  <select value={cat} onChange={(e) => { setCat(e.target.value); setSub(''); }}>
+                    <option value="">{tx('All categories')}</option>
+                    {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+              )}
               {many && (
                 <label className="sf-field"><span>{tx('Partner')}</span>
                   <select value={shopSel} onChange={(e) => pickShop(e.target.value)}>
@@ -762,7 +764,6 @@ function ActiveChips({ nf, setNf, cat, sub, setCat, setSub, inStock, setInStock,
   const chips = [];
   if (shop) chips.push([`shop`, shop, clearShop]);
   if (cat) chips.push(['cat', cat, () => { setCat(''); setSub(''); }]);
-  if (sub) chips.push(['sub', sub, () => setSub('')]);
   for (const fc of FACETS) for (const v of nf[fc.key]) chips.push([`${fc.key}:${v}`, `${fc.label === 'Fancy number' ? 'Fancy: ' : ''}${fc.name ? fc.name(v) : v}`, () => setNf((f) => ({ ...f, [fc.key]: f[fc.key].filter((x) => x !== v) }))]);
   if (nf.yMin !== '' || nf.yMax !== '') chips.push(['year', `Year ${nf.yMin || '…'}–${nf.yMax || '…'}`, () => setNf((f) => ({ ...f, yMin: '', yMax: '' }))]);
   if (price[0] !== '' || price[1] !== '') chips.push(['price', price[1] === '' ? `Above ₹${Number(price[0]).toLocaleString('en-IN')}` : `₹${Number(price[0] || 0).toLocaleString('en-IN')}–${Number(price[1]).toLocaleString('en-IN')}`, () => setPrice(['', ''])]);
@@ -1073,7 +1074,7 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop, first }) {
       <WishButton i={i} />
       <div className="p-body">
         {showShop && <button type="button" className="p-shop" onClick={() => onShop(i.shop)} title={`More from ${shop.name}`}><ShopLogo shop={shop} size={20} /><span>{shop.name}</span></button>}
-        {i.category && <span className="p-cat">{i.subcategory ? `${i.category} › ${i.subcategory}` : i.category}</span>}
+        {i.category && <span className="p-cat">{i.category}</span>}
         <a className="p-name" data-pkey={`${i.shop}:${i.id}`} href={productHref(i.shop, i.id, i.name)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(i); }} title={t.title !== i.name ? i.name : undefined}>{t.title}</a>
         {t.second && <span className="p-meta p-serial">{t.second}</span>}
         {meta && <span className="p-meta p-meta-full">{meta}</span>}
@@ -1218,7 +1219,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
         <div className="pv-body">
           <div className="pv-media"><PhotoBoard slug={slug} photos={i.photos} name={[i.name, i.country, i.year_series].filter((x, n) => n === 0 || (x && !String(i.name).toLowerCase().includes(String(x).toLowerCase()))).join(', ')} onZoom={setZoom} /></div>
           <div className="pv-info" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-            <div className="pv-crumbs">{[i.category, i.subcategory, i.code].filter(Boolean).join(' · ')}</div>
+            <div className="pv-crumbs">{[i.category, i.code].filter(Boolean).join(' · ')}</div>
             <h1 className="pv-name">{i.name}</h1>
             {market && shop.name && (shop.platform
               ? <div className="pv-seller"><ShopLogo shop={shop} size={26} /><span>{tx('Sold by')} <b>{location.host}</b></span></div>

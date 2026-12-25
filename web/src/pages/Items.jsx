@@ -172,7 +172,7 @@ export function ItemsPage() {
                     <div className="thumb">{i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" loading="lazy" /> : <Package size={22} />}</div>
                     <div className="grow">
                       <div className="title">{i.name} {!i.active && <span className="badge">Inactive</span>}{i.active && !i.in_shop && <span className="badge private"><Lock size={10} /> Private</span>}</div>
-                      <div className="sub">{i.code}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.grade ? ' · ' + i.grade : ''}{i.serial_no ? ' · #' + i.serial_no : ''}</div>
+                      <div className="sub">{i.code}{i.category ? ' · ' + i.category : ''}{i.grade ? ' · ' + i.grade : ''}{i.serial_no ? ' · #' + i.serial_no : ''}</div>
                       <div className="small"><span className={i.stock <= 0 ? 't-red bold' : i.min_stock > 0 && i.stock <= i.min_stock ? 't-orange bold' : 't-muted'}>Stock {qty(i.stock)} {i.unit}</span> · {Number(i.sale_price) > 0 ? <b className="t-green">{money(i.sale_price)}</b> : <b className="t-orange">No price</b>}{i.photo_count > 1 ? <span className="t-muted"> · {i.photo_count} photos</span> : ''}</div>
                     </div>
                     {!i.thumb_id && !sel && can('staff') && (
@@ -391,7 +391,7 @@ export function ItemForm() {
             <Input label="Item code" value={f.code} onChange={set('code')} maxLength={40} placeholder={isNew ? (prefix ? `Auto: ${prefix}-000…` : 'Auto') : ''} />
             <Select label="Unit" value={f.unit} onChange={set('unit')} options={UNITS.concat(f.unit && !UNITS.includes(f.unit) ? [f.unit] : [])} />
           </div>
-          <CategoryPicker categoryId={f.categoryId} subcategoryId={f.subcategoryId} onChange={(x) => setF((p) => ({ ...p, categoryId: x.categoryId || '', subcategoryId: x.subcategoryId || '' }))} />
+          <CategoryPicker categoryId={f.categoryId} onChange={(x) => setF((p) => ({ ...p, categoryId: x.categoryId || '', subcategoryId: '' }))} />
           {meta && cats.ready && !meta.categories.every((n) => cats.tops.find((c) => c.name.toLowerCase() === n.toLowerCase())) && (
             <button type="button" className="mini-btn mb" onClick={addTemplateCategories}><Plus size={14} />Add categories Banknote, Coin, Set, Other</button>
           )}
@@ -579,7 +579,7 @@ export function ItemDetail() {
       await share({ text: shareText, blob, name: `${i.code || 'item'}.jpg`, target: 'whatsapp' });
     } catch (e) { toast(e, 'err'); } finally { setSharing(false); }
   }
-  const details = i ? [['Status', STATUS_LABEL[i.status_now] || ''], ['Category', i.category], ['Sub category', i.subcategory], ['Region', i.region], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
+  const details = i ? [['Status', STATUS_LABEL[i.status_now] || ''], ['Category', i.category], ['Region', i.region], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
     ['Serial no.', i.serial_no], ['Fancy', i.fancy_type], ['Grade', i.grade], ...catalogRows(i),
     ['Highlights', (i.highlights || []).map((h) => HIGHLIGHT_LABEL[h] || h).join(', ')], ['Expert check', i.expert_flag ? `${EXPERT_LABEL[i.expert_flag]}${i.expert_note ? ' – ' + i.expert_note : ''}` : ''],
     ['Summary', i.summary], ['Catalogue no.', i.catalog_ref], ['Condition notes', i.condition_note], ['Provenance', i.provenance],
@@ -599,7 +599,7 @@ export function ItemDetail() {
             <div className="card pad">
               <FileGallery files={photoFiles} ownerType="item" ownerId={i.id} kind="photo" onChange={it.reload} canEdit={can('staff')} />
               <h2 className="mt" style={{ fontSize: 20 }}>{i.name} {!i.active && <span className="badge">Inactive</span>}</h2>
-              <div className="small t-muted">{i.code}{i.legacy_code ? ` (old ID ${i.legacy_code})` : ''}{i.category ? ' · ' + i.category : ''}{i.subcategory ? ' › ' + i.subcategory : ''}{i.place ? ' · ' + i.place : i.location ? ' · ' + i.location : ''}</div>
+              <div className="small t-muted">{i.code}{i.legacy_code ? ` (old ID ${i.legacy_code})` : ''}{i.category ? ' · ' + i.category : ''}{i.place ? ' · ' + i.place : i.location ? ' · ' + i.location : ''}</div>
               {i.description && <p className="small" style={{ whiteSpace: 'pre-line' }}>{i.description}</p>}
               {details.length > 0 && <dl className="details mt">{details.map(([k, x]) => <React.Fragment key={k}><dt>{k}</dt><dd>{x}</dd></React.Fragment>)}</dl>}
               <div className="grid three mt">

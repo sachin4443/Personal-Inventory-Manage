@@ -6,10 +6,10 @@ import { get, post, put, del, fileUrl } from '../api';
 import { FileGallery } from '../components';
 import { Sheet, Btn, Input, Select, Chips, Spinner, useToast, useLoad } from '../ui';
 import { money, qty } from '../format';
-import { useCategories, CategoryPicker, SubcategorySelect } from '../catalog';
+import { useCategories, CategoryPicker } from '../catalog';
 
 /* ---------------- filters ---------------- */
-export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'subcategory', 'region', 'country', 'grade', 'year', 'stock', 'place', 'alert', 'from', 'to', 'sort'];
+export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'region', 'country', 'grade', 'year', 'stock', 'place', 'alert', 'from', 'to', 'sort'];
 const DEFAULTS = { show: 'active', sort: 'name' };
 export const fval = (sp, k) => sp.get(k) || DEFAULTS[k] || '';
 
@@ -50,8 +50,7 @@ export function activeFilters(sp, cats, places) {
     const a = sp.get('minPrice'); const b = sp.get('maxPrice');
     out.push({ keys: ['minPrice', 'maxPrice'], label: a && b ? `₹${a}–${b}` : a ? `From ₹${a}` : `Up to ₹${b}` });
   }
-  if (sp.get('category')) out.push({ keys: ['category', 'subcategory'], label: sp.get('category') === 'none' ? 'No category' : cats.name(sp.get('category')) || 'Category' });
-  if (sp.get('subcategory')) out.push({ keys: ['subcategory'], label: sp.get('subcategory') === 'none' ? 'No sub category' : cats.name(sp.get('subcategory')) || 'Sub category' });
+  if (sp.get('category')) out.push({ keys: ['category'], label: sp.get('category') === 'none' ? 'No category' : cats.name(sp.get('category')) || 'Category' });
   for (const [k, t] of [['region', 'Region'], ['country', 'Country'], ['grade', 'Grade'], ['year', 'Year']]) if (sp.get(k)) out.push({ keys: [k], label: sp.get(k) === 'none' ? `No ${t.toLowerCase()}` : `${t}: ${sp.get(k)}` });
   if (sp.get('place')) out.push({ keys: ['place'], label: sp.get('place') === 'none' ? 'No place' : `Place: ${((places || []).find((x) => String(x.id) === sp.get('place')) || {}).path || '…'}` });
   if (sp.get('stock')) out.push({ keys: ['stock'], label: STOCK[sp.get('stock')] || 'Stock' });
@@ -77,7 +76,6 @@ export function FilterSheet({ sp, setParams, count, onClose }) {
   const applyRange = () => set({ minPrice: min, maxPrice: max });
   const dateMode = !v('from') && !v('to') ? '' : v('to') ? 'custom' : v('from') === ymd(new Date()) ? 'today' : v('from') === daysAgo(7) ? '7' : v('from') === daysAgo(30) ? '30' : v('from') === `${new Date().getFullYear()}-01-01` ? 'year' : 'custom';
   const facetOpts = (list, label) => [{ value: '', label: `Any ${label}` }, ...(list || []).map((x) => ({ value: x.v, label: `${x.v} (${x.n})` })), { value: 'none', label: `— No ${label} —` }];
-  const subs = cats.subsOf(v('category') !== 'none' ? v('category') : null);
   return (
     <Sheet title="Filter & sort" wide onClose={onClose} footer={<>
       <button className="btn secondary" onClick={() => setParams(Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])))}><RotateCcw size={16} />Clear all</button>
@@ -102,10 +100,8 @@ export function FilterSheet({ sp, setParams, count, onClose }) {
         </Section>
         <Section title="Category">
           <div className="grid two-sm">
-            <Select label="Category" value={v('category')} onChange={(e) => set({ category: e.target.value, subcategory: '' })}
+            <Select label="Category" value={v('category')} onChange={(e) => set({ category: e.target.value })}
               options={[{ value: '', label: 'All categories' }, ...cats.tops.map((c) => ({ value: c.id, label: `${c.name} (${c.items})` })), { value: 'none', label: `— No category —${n(fc?.no_category)}` }]} />
-            <Select label="Sub category" value={v('subcategory')} onChange={(e) => set({ subcategory: e.target.value })} disabled={!subs.length && v('subcategory') !== 'none'}
-              options={[{ value: '', label: subs.length ? 'All sub categories' : 'No sub categories' }, ...subs.map((c) => ({ value: c.id, label: `${c.name} (${c.items})` })), { value: 'none', label: '— No sub category —' }]} />
           </div>
         </Section>
         <Section title="Details">
@@ -198,7 +194,6 @@ const ITABLE_COLS = [
   { k: 'photo', label: 'Photo', cls: 'c-photo', sort: (i) => i.photo_count || 0 },
   { k: 'name', label: 'Item', cls: 'c-name', sort: (i) => lc(i.name) },
   { k: 'category', label: 'Category', sort: (i) => lc(i.category) },
-  { k: 'subcategory', label: 'Sub category', sort: (i) => lc(i.subcategory) },
   { k: 'price', label: 'Sale price', cls: 'num', sort: (i) => Number(i.sale_price) || 0 },
   { k: 'cost', label: 'Cost', cls: 'num', sort: (i) => Number(i.cost_price) || 0 },
   { k: 'stock', label: 'Stock', cls: 'num', sort: (i) => Number(i.stock) || 0 },
@@ -259,12 +254,7 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
               )}
               {show('category') && (
               <td>
-                {canEdit ? <CategoryPicker compact categoryId={i.category_id} subcategoryId={i.subcategory_id} onChange={(x) => save(i, x)} /> : (i.category || '—')}
-              </td>
-              )}
-              {show('subcategory') && (
-              <td>
-                {canEdit ? <SubcategorySelect categoryId={i.category_id} value={i.subcategory_id} onChange={(x) => save(i, { subcategoryId: x })} /> : (i.subcategory || '—')}
+                {canEdit ? <CategoryPicker compact categoryId={i.category_id} onChange={(x) => save(i, x)} /> : (i.category || '—')}
               </td>
               )}
               {show('price') && <td className="num">{canEdit ? <EditCell label={`Sale price of ${i.code}`} type="number" align="right" width={92} value={Number(i.sale_price)} onSave={(x) => save(i, { salePrice: x })} /> : money(i.sale_price)}</td>}
@@ -345,11 +335,11 @@ export async function deleteItem(item, { toast, onUndo }) {
 /* ---------------- change many items at once ---------------- */
 export function BulkEditSheet({ ids, grades, onClose, onDone }) {
   const toast = useToast();
-  const [f, setF] = useState({ cat: false, categoryId: null, subcategoryId: null, salePrice: '', pricePercent: '', discountPct: '', costPrice: '', grade: '', region: '', country: '', shop: '', active: '' });
+  const [f, setF] = useState({ cat: false, categoryId: null, salePrice: '', pricePercent: '', discountPct: '', costPrice: '', grade: '', region: '', country: '', shop: '', active: '' });
   const [busy, setBusy] = useState(false);
   const set = useMemo(() => {
     const s = {};
-    if (f.cat) { s.categoryId = f.categoryId; s.subcategoryId = f.subcategoryId; }
+    if (f.cat) { s.categoryId = f.categoryId; s.subcategoryId = null; }
     if (f.salePrice !== '') s.salePrice = f.salePrice;
     if (f.pricePercent !== '') s.pricePercent = f.pricePercent;
     if (f.costPrice !== '') s.costPrice = f.costPrice;
@@ -369,9 +359,9 @@ export function BulkEditSheet({ ids, grades, onClose, onDone }) {
     <Sheet title={`Change ${ids.length} item(s)`} onClose={onClose} footer={<Btn className="block" busy={busy} disabled={!n} onClick={apply}>Apply to {ids.length} item(s)</Btn>}>
       <p className="small t-muted" style={{ marginTop: 0 }}>Only what you fill in is changed. Empty = no change.</p>
       <label className="flex gap" style={{ alignItems: 'center', margin: '4px 0 8px', fontWeight: 600 }}>
-        <input type="checkbox" checked={f.cat} onChange={(e) => setF((p) => ({ ...p, cat: e.target.checked }))} style={{ width: 18, height: 18 }} /> Change category / sub category
+        <input type="checkbox" checked={f.cat} onChange={(e) => setF((p) => ({ ...p, cat: e.target.checked }))} style={{ width: 18, height: 18 }} /> Change category
       </label>
-      {f.cat && <CategoryPicker categoryId={f.categoryId} subcategoryId={f.subcategoryId} onChange={(x) => setF((p) => ({ ...p, ...x }))} />}
+      {f.cat && <CategoryPicker categoryId={f.categoryId} onChange={(x) => setF((p) => ({ ...p, ...x }))} />}
       <div className="grid two-sm">
         <Input label="Set sale price ₹" type="number" inputMode="decimal" min="0" value={f.salePrice} onChange={(e) => setF((p) => ({ ...p, salePrice: e.target.value, pricePercent: '' }))} />
         <Input label="or change price by %" type="number" inputMode="decimal" value={f.pricePercent} onChange={(e) => setF((p) => ({ ...p, pricePercent: e.target.value, salePrice: '' }))} placeholder="+10 or -5" />

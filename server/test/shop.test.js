@@ -335,7 +335,7 @@ test('checkout sign-up with address + PIN; customer asks to become a partner, ad
   assert.equal(qm.business, null);
 });
 
-test('sub categories, product filters, bulk update, delete in one step', async () => {
+test('sub categories (API kept, hidden in the shop), product filters, bulk update, delete in one step', async () => {
   const cats = (await owner.get('/api/categories')).data;
   const coin = cats.find((c) => !c.parent_id && /coin/i.test(c.name)) || (await owner.post('/api/categories', { name: 'Coin' })).data;
   const sub = await owner.post('/api/categories', { name: 'Republic', parentId: coin.id });
@@ -385,10 +385,11 @@ test('sub categories, product filters, bulk update, delete in one step', async (
   assert.equal(Number((await owner.get(`/api/items/${c.id}`)).data.sale_price), 990);
   assert.equal((await owner.post('/api/items/bulk-update', { ids: [c.id], set: {} })).status, 400);
 
-  // shop shows sub categories
+  // the shop no longer shows sub categories (old ones stay saved, hidden)
   const slug = (await owner.get('/api/business')).data.shop_slug;
   const shop = (await new Client2(srv.base).get(`/api/shop/${slug}`)).data;
-  assert.ok((shop.subcategories[coin.name] || []).includes('Republic'));
+  assert.deepEqual(shop.subcategories, {});
+  assert.ok(shop.items.every((i) => i.subcategory === undefined), 'no sub category on public products');
 
   // deleting the category keeps the items (no category); a used item is deleted with ?force=1 in one request
   assert.equal((await owner.del(`/api/categories/${sub.data.id}`)).ok, true);
