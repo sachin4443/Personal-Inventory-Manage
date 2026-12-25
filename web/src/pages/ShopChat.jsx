@@ -1,15 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MessagesSquare, X, Send, UserRound } from 'lucide-react';
+import { X, Send, UserRound } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../store';
+import Monogram from '../lib/Monogram';
+import { t as tx } from '../lib/i18n';
 
 /* The shop chat button and panel. The thread key stays in this browser; a signed-in customer's chat is tied to their account. */
 const keyName = (slug, me) => `sh_chat_${slug}_${me ? me.id : 'guest'}`;
 const call = (method, path, key, body) => api(method, '/chat' + path, method === 'GET' ? undefined : body || {}, key ? { headers: { 'x-chat-key': key } } : undefined);
 
 export default function ShopChat({ shop }) {
-  const { me } = useApp();
+  const { me, settings } = useApp();
+  // the assistant carries the site's own mark: the 369 coin monogram (launcher, avatars) and the full name (header)
+  const brand = String(settings?.branding?.appName || '369numis');
+  const brandM = /^(\d+)\s*([A-Za-z].*)$/.exec(brand.trim());
+  const ask = `${brand.toUpperCase()} — ${tx('Ask anything')}`;
   const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get('chat') === '1');
   const [t, setT] = useState(null);
   const [text, setText] = useState('');
@@ -64,13 +70,16 @@ export default function ShopChat({ shop }) {
 
   return (
     <>
-      {!open && <button className={'shop-chat-btn' + (tuck ? ' tuck' : '')} onClick={() => setOpen(true)} aria-label={`Chat with ${shop.name}`} title="Questions? Chat with us"><MessagesSquare size={22} /></button>}
+      {!open && <button type="button" className={'shop-chat-btn' + (tuck ? ' tuck' : '')} onClick={() => setOpen(true)} aria-label={ask} title={ask}><Monogram size={54} className="mono-fab" /></button>}
       {open && (
-        <div className="shop-chat" role="dialog" aria-label={`Chat with ${shop.name}`}>
+        <div className="shop-chat" role="dialog" aria-label={ask}>
           <div className="shop-chat-head">
-            <b>{shop.name}</b>
-            <span className="tiny">{!t ? 'Ask us anything' : t.status === 'waiting' ? 'The team will reply here' : t.status === 'staff' ? 'Talking with the team' : 'Assistant'}</span>
-            <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close chat"><X size={18} /></button>
+            <Monogram size={36} word className="mono-head" />
+            <div className="shop-chat-id">
+              {brandM ? <span className="chat-word" aria-label={brand}><b>{brandM[1]}</b><i>{brandM[2].toUpperCase()}</i></span> : <b className="chat-word">{brand}</b>}
+              <span className="tiny">{!t ? tx('Ask anything') : t.status === 'waiting' ? tx('The team will reply here') : t.status === 'staff' ? tx('Talking with the team') : tx('Assistant')}{shop.name && shop.name.toLowerCase() !== brand.toLowerCase() ? ` · ${shop.name}` : ''}</span>
+            </div>
+            <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label={tx('Close chat')}><X size={18} /></button>
           </div>
           {!t ? (
             <div className="shop-chat-body">
@@ -92,10 +101,13 @@ export default function ShopChat({ shop }) {
             <>
               <div className="shop-chat-body" ref={list} aria-live="polite">
                 {t.messages.map((m) => (
-                  <div key={m.id} className={'chat-msg ' + m.sender}>
-                    {m.sender === 'staff' && <div className="tiny"><UserRound size={12} /> Team</div>}
-                    <div style={{ whiteSpace: 'pre-line' }}>{m.text}</div>
-                    {(m.links || []).map((l) => <Link key={l.href + l.label} className="chat-link" to={l.href} onClick={() => setOpen(false)}>{l.label}</Link>)}
+                  <div key={m.id} className={'chat-row ' + m.sender}>
+                    {m.sender === 'bot' && <Monogram size={28} className="mono-ava" title={brand} />}
+                    <div className={'chat-msg ' + m.sender}>
+                      {m.sender === 'staff' && <div className="tiny"><UserRound size={12} /> {tx('Team')}</div>}
+                      <div style={{ whiteSpace: 'pre-line' }}>{m.text}</div>
+                      {(m.links || []).map((l) => <Link key={l.href + l.label} className="chat-link" to={l.href} onClick={() => setOpen(false)}>{l.label}</Link>)}
+                    </div>
                   </div>))}
               </div>
               {err && <div className="danger-box small" role="alert">{err}</div>}

@@ -51,6 +51,16 @@ Targets: LCP < 2.5 s, CLS < 0.1, INP < 200 ms: all met after.
 - When an account is deleted, its feedback loses the name and contact, and its screenshots are deleted.
 - The "How's your experience?" card shows at most once in 30 days, only after the 3rd visit, after 40 seconds, never in the cart, checkout, sign-in or admin, and never over another open window.
 
+## Assistant branding (X9)
+
+- The chat button is the 369 coin monogram (inline SVG, 54 px; 48 px on phones), not a chat-bubble icon. Its label is "369NUMIS — Ask anything".
+- The chat header shows the monogram with NUMIS and the name "369 NUMIS". Each assistant reply has a 28 px monogram avatar; the shopper's own messages have none.
+- Light looks get a navy coin with gold figures; Royal Green, Luxury Black and dark mode get a gold coin with navy figures. The colours are theme tokens (`--mono-*` in `web/src/assistant.css`). The figures contrast at least 3:1 with the coin.
+- The chat window is now solid in every look, so the page no longer shows through the messages.
+- It is the same component on the website and in the Android app (the app shows the website), so no new APK is needed for this part.
+- Test: `server/test/e2e/assistant.js` covers web and app × 3 looks × 360 / 768 / 1366 px, labels, contrast, avatars and layout shift.
+- Screenshots: [launcher in 3 looks](assistant-launcher-3-looks.png), [chat in Pearl White and Luxury Black](assistant-chat-pearl-black.png), [chat in Royal Green at 1366 px](assistant-chat-green-1366.png).
+
 ## Checks run
 
 - Unit and API tests: 230 pass, 0 fail (including 5 new feedback tests and the shop privacy test).

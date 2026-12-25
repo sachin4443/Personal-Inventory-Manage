@@ -1,0 +1,39 @@
+/* The assistant wears the 369numis mark: the coin monogram on the launcher and on each assistant reply, the full name
+   in the chat header. Colours are theme tokens: a navy coin with gold figures on light looks, a gold coin with navy
+   figures on dark looks (Royal Green, Luxury Black, dark mode), so the mark reads on every background. */
+:root { --mono-face: #14243A; --mono-ink: #D9B869; --mono-ring: #C6A15B; --mono-glow: rgba(198, 161, 91, .35); }
+:root[data-look="green"], :root[data-look="black"], :root[data-theme="dark"] {
+  --mono-face: #D4AF62; --mono-ink: #14243A; --mono-ring: #F0D893; --mono-glow: rgba(240, 216, 147, .3);
+}
+.mono { display: block; flex: none; }
+
+/* launcher: the coin itself (not a chat bubble), same place and size as before, so nothing moves */
+.shop-chat-btn { padding: 0; overflow: hidden; background: var(--mono-ring); color: var(--mono-ink);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .22), 0 0 0 1px rgba(0, 0, 0, .06); }
+.shop-chat-btn .mono-fab { width: 100%; height: 100%; }
+.shop-chat-btn:hover { box-shadow: 0 10px 26px rgba(0, 0, 0, .26), 0 0 0 4px var(--mono-glow); }
+.shop-chat-btn:active { transform: scale(.95); }
+.shop-chat-btn.tuck:active { transform: translateX(calc(100% + 24px)); }
+
+/* header: monogram + the 369 NUMIS name + status, on the theme's own surface with a gold hairline */
+.shop-chat .shop-chat-head { gap: 10px; padding: 10px 6px 10px 12px; background: var(--g-glass-2, var(--surface, #fff)); color: var(--g-text, var(--text));
+  border-bottom: 1px solid color-mix(in srgb, var(--mono-ring) 55%, transparent); }
+.shop-chat-id { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.chat-word { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif; }
+.chat-word b { font-size: 21px; font-weight: 700; color: var(--g-gold-ink, var(--accent, #9E7A34)); }
+.chat-word i { font-style: normal; font-family: Inter, system-ui, sans-serif; font-size: 11.5px; font-weight: 700; letter-spacing: 3px; color: var(--g-text, var(--text)); }
+.shop-chat .shop-chat-head .tiny { opacity: 1; color: var(--g-muted, var(--muted)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* replies: the assistant's carry the monogram avatar; the shopper's stay on the right */
+.chat-row { display: flex; align-items: flex-end; gap: 8px; }
+.chat-row.customer { justify-content: flex-end; }
+.chat-row .chat-msg { align-self: auto; }
+.chat-row.bot .chat-msg { border-bottom-left-radius: 6px; }
+.chat-row.staff .chat-msg { margin-left: 36px; }
+.mono-ava { border-radius: 50%; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+
+@media (prefers-reduced-motion: reduce) { .shop-chat-btn:active { transform: none; } }
+
+/* the chat window is solid (the theme's glass colour over its page colour), so the page never shows through the messages */
+.shop-chat { background: linear-gradient(var(--g-glass-2, var(--surface, #fff)), var(--g-glass-2, var(--surface, #fff))), var(--g-bg, var(--surface, #fff)); }
+.shop-chat .shop-chat-head { background: linear-gradient(var(--g-glass-2, var(--surface, #fff)), var(--g-glass-2, var(--surface, #fff))), var(--g-bg, var(--surface, #fff)); }

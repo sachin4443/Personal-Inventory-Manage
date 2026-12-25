@@ -13,6 +13,12 @@ const KEY = 'sh_lang';
 
 /* [hindi, hinglish] for each English text */
 const D = {
+  'Ask anything': ['कुछ भी पूछें', 'Kuch bhi poochhein'],
+  'The team will reply here': ['टीम यहीं जवाब देगी', 'Team yahin jawab degi'],
+  'Talking with the team': ['टीम से बात हो रही है', 'Team se baat ho rahi hai'],
+  'Assistant': ['सहायक', 'Assistant'],
+  'Close chat': ['चैट बंद करें', 'Chat band karein'],
+  'Team': ['टीम', 'Team'],
   'Closed': ['बंद', 'Closed'],
   'Open problems': ['खुली समस्याएँ', 'Open problems'],
   'Experience (avg of 5)': ['अनुभव (5 में औसत)', 'Experience (5 mein average)'],
