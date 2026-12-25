@@ -1,17 +1,14 @@
-/* The assistant wears the 369numis mark: the coin monogram on the launcher and on each assistant reply, the full name
-   in the chat header. Colours are theme tokens: a navy coin with gold figures on light looks, a gold coin with navy
-   figures on dark looks (Royal Green, Luxury Black, dark mode), so the mark reads on every background. */
-:root { --mono-face: #14243A; --mono-ink: #D9B869; --mono-ring: #C6A15B; --mono-glow: rgba(198, 161, 91, .35); }
-:root[data-look="green"], :root[data-look="black"], :root[data-theme="dark"] {
-  --mono-face: #D4AF62; --mono-ink: #14243A; --mono-ring: #F0D893; --mono-glow: rgba(240, 216, 147, .3);
-}
-.mono { display: block; flex: none; }
+/* The assistant wears the 369numis coin logo (lib/Monogram.jsx): on the chat button, in the chat header and next to each
+   assistant reply. The coin has its own gold rim, so it reads on every look; --mono-* tokens tint the glow, rings and hairlines. */
+:root { --mono-ring: #C6A15B; --mono-glow: rgba(198, 161, 91, .35); }
+:root[data-look="green"], :root[data-look="black"], :root[data-theme="dark"] { --mono-ring: #F0D893; --mono-glow: rgba(240, 216, 147, .3); }
+.mono { display: block; flex: none; border-radius: 50%; object-fit: contain; user-select: none; }
 
 /* launcher: the coin itself (not a chat bubble), same place and size as before, so nothing moves */
-.shop-chat-btn { padding: 0; overflow: hidden; background: var(--mono-ring); color: var(--mono-ink);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .22), 0 0 0 1px rgba(0, 0, 0, .06); }
+.shop-chat-btn { padding: 0; overflow: hidden; background: transparent; border-radius: 50%;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .26), 0 0 0 1px rgba(0, 0, 0, .06); }
 .shop-chat-btn .mono-fab { width: 100%; height: 100%; }
-.shop-chat-btn:hover { box-shadow: 0 10px 26px rgba(0, 0, 0, .26), 0 0 0 4px var(--mono-glow); }
+.shop-chat-btn:hover { box-shadow: 0 10px 26px rgba(0, 0, 0, .3), 0 0 0 4px var(--mono-glow); }
 .shop-chat-btn:active { transform: scale(.95); }
 .shop-chat-btn.tuck:active { transform: translateX(calc(100% + 24px)); }
 

@@ -1,6 +1,6 @@
 # "369NUMIS — Ask anything": the shop assistant
 
-The chat button (the 369 coin) opens an assistant that answers two kinds of question:
+The chat button (the 369numis coin logo, also used in the chat header and beside each reply) opens an assistant that answers two kinds of question:
 
 | Kind | Where the answer comes from | Label on the reply |
 |---|---|---|

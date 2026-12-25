@@ -16,6 +16,8 @@ sealed class BridgeMessage {
     data class ShareText(val text: String, val target: String) : BridgeMessage()
     /** Colour of the web page's top bar, so the status bar matches (#RRGGBB only). */
     data class Theme(val color: Int, val dark: Boolean) : BridgeMessage()
+    /** Colours of the current look (background, gold, text, look name), for the next launch screen. */
+    data class Splash(val palette: SplashPalette) : BridgeMessage()
     /** Fingerprint sign-in: op = status | enroll | unlock | clear; replied to with the same id. */
     data class Bio(val id: Int, val op: String, val deviceId: Long = 0, val secret: String = "", val email: String = "") : BridgeMessage()
     /** Open the native camera screen; bizId = the business the drafts belong to. */
@@ -85,6 +87,7 @@ sealed class BridgeMessage {
                 "haptic" -> Haptic(o.optString("kind").let { if (it == "error" || it == "success") it else "tap" })
                 "back-result" -> BackResult(o.optInt("id", -1), o.optBoolean("handled", false))
                 "theme" -> theme(o.optString("color"))
+                "splash" -> SplashPalette.parse(o)?.let { Splash(it) }
                 "error" -> Error(o.optString("message").take(300))
                 "bio" -> bio(o)
                 "reminders" -> reminders(o.optJSONArray("list"))

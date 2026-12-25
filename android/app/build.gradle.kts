@@ -25,8 +25,8 @@ android {
         applicationId = "com.personalinventory.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "3.4.0"
+        versionCode = 18
+        versionName = "3.5.0"
         // phones only (ARM): leaves out the x86 copies of the QR reader, which only emulators use (saves about 12 MB)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
 

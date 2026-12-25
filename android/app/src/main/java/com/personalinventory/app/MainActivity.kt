@@ -111,15 +111,20 @@ class MainActivity : AppCompatActivity() {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val fileDispatcher = Dispatchers.Default.limitedParallelism(1)
 
-    private val hideOverlay = Runnable { binding.loadingOverlay.visibility = View.GONE }
+    /** Fallback if the web app never reports ready: take the launch screen away. */
+    private val hideOverlay = Runnable { splash?.dismissNow() }
+    /** Stage 2 of the launch screen; only on a cold start (null once gone). */
+    private var splash: SplashController? = null
     private lateinit var barBackground: BarBackground
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_PersonalInventory) // leave the launch theme (stage 1) now that our own screen is ready
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         applyInsets()
+        startSplash(coldStart = savedInstanceState == null)
         fileChooser.cleanUp()
         File(cacheDir, "pdf").deleteRecursively()
         File(cacheDir, "share").deleteRecursively()
@@ -213,10 +218,11 @@ class MainActivity : AppCompatActivity() {
         appReady = false
         appProxy = null
         binding.errorView.visibility = View.GONE
-        binding.loadingOverlay.visibility = View.VISIBLE
-        splashStatusBar()
-        handler.removeCallbacks(hideOverlay)
-        handler.postDelayed(hideOverlay, 25_000)
+        // later loads (a link from a notification, Retry) keep the page and show the thin progress bar instead
+        if (splash?.showing == true) {
+            handler.removeCallbacks(hideOverlay)
+            handler.postDelayed(hideOverlay, 25_000)
+        }
         wv.loadUrl(url)
     }
 
@@ -241,7 +247,7 @@ class MainActivity : AppCompatActivity() {
                 appProxy = proxy
                 appReady = true
                 handler.removeCallbacks(hideOverlay)
-                handler.postDelayed(hideOverlay, 150)
+                splash?.ready()
             }
             is BridgeMessage.Bio -> onBio(msg, proxy)
             is BridgeMessage.Reminders -> onReminders(msg.list)
@@ -251,7 +257,8 @@ class MainActivity : AppCompatActivity() {
             is BridgeMessage.Error -> snack(msg.message)
             is BridgeMessage.File -> onFileChunk(msg.chunk)
             is BridgeMessage.ShareText -> share(msg.text, null, null, msg.target)
-            is BridgeMessage.Theme -> applyTheme(msg)
+            is BridgeMessage.Theme -> if (splash?.showing != true) applyTheme(msg) else pendingTheme = msg
+            is BridgeMessage.Splash -> saveSplash(msg.palette)
             is BridgeMessage.Scan -> ScanActivity.open(this, msg.bizId)
             is BridgeMessage.Qr -> {
                 qrWaiting?.let { (p, i) -> reply(p, i, null, "CANCELLED") }
@@ -435,8 +442,10 @@ class MainActivity : AppCompatActivity() {
             appProxy = null
         }
 
+        override fun onPageCommitVisible(view: WebView, url: String?) { splash?.pageVisible() }
+
         override fun onPageFinished(view: WebView, url: String?) {
-            if (binding.errorView.visibility != View.VISIBLE && !appReady) {
+            if (binding.errorView.visibility != View.VISIBLE && !appReady && splash?.showing == true) {
                 handler.removeCallbacks(hideOverlay)
                 handler.postDelayed(hideOverlay, 8_000) // fallback if the app frame never reports ready
             }
@@ -540,7 +549,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showError(message: String, retry: Boolean) {
         handler.removeCallbacks(hideOverlay)
-        binding.loadingOverlay.visibility = View.GONE
+        splash?.dismissNow()
         binding.errorMessage.text = message
         binding.retryButton.visibility = if (retry) View.VISIBLE else View.GONE
         binding.errorView.visibility = View.VISIBLE
@@ -560,13 +569,47 @@ class MainActivity : AppCompatActivity() {
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             v.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = maxOf(bars.bottom, ime.bottom))
             barBackground.top = bars.top
+            barBackground.bottom = bars.bottom
             WindowInsetsCompat.CONSUMED
         }
-        splashStatusBar()
     }
 
-    /** Status bar during the splash: royal black with light icons, like the splash. */
-    private fun splashStatusBar() = applyTheme(BridgeMessage.Theme(ContextCompat.getColor(this, R.color.splash), dark = true))
+    /** The page's top-bar colour that arrived while the launch screen still showed; applied when it goes. */
+    private var pendingTheme: BridgeMessage.Theme? = null
+
+    /**
+     * Stage 2 of the launch screen, in the colours of the look used last time. Cold start: the animated reveal
+     * (still when the phone asks for less motion or saves battery). A recreated screen (rotation, dark mode
+     * switch) gets the still logo while the page reloads; a warm resume never shows it.
+     */
+    private fun startSplash(coldStart: Boolean) {
+        val palette = SplashPalette.load(getSharedPreferences(SplashPalette.PREFS, MODE_PRIVATE))
+        val s = SplashController(binding.loadingOverlay, palette, onColors = { bg, dark ->
+            applyTheme(BridgeMessage.Theme(bg, dark))
+            barBackground.bottomColor = bg
+        }, onGone = {
+            splash = null
+            barBackground.bottomColor = null
+            pendingTheme?.let { applyTheme(it) }; pendingTheme = null
+        })
+        splash = s
+        s.start(animate = coldStart && !SplashController.stillOnly(this))
+    }
+
+    /** The look changed (or was reported on start): remember its colours for the next launch screen. */
+    private fun saveSplash(p: SplashPalette) {
+        val prefs = getSharedPreferences(SplashPalette.PREFS, MODE_PRIVATE)
+        if (SplashPalette.load(prefs) == p) return
+        p.save(prefs)
+        if (Build.VERSION.SDK_INT >= 33) {
+            val style = when (p.nativeLook()) {
+                "green" -> R.style.Theme_PersonalInventory_Starting_Green
+                "black" -> R.style.Theme_PersonalInventory_Starting_Black
+                else -> R.style.Theme_PersonalInventory_Starting
+            }
+            try { splashScreen.setSplashScreenTheme(style) } catch (_: Exception) { /* older launcher builds: keep the default */ }
+        }
+    }
 
     /** v1.2: the phone layout reports its top-bar colour; the status bar follows it. */
     private fun applyTheme(t: BridgeMessage.Theme) {

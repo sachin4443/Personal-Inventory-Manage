@@ -8,7 +8,7 @@ Inventory, purchases, sales, khata (customer and vendor balances), expenses and 
 |---|---|---|
 | Server (API, PDFs, emails, backups) | `server/` | Node.js 20+, Express, PostgreSQL |
 | Web app (phone and desktop layout) | `web/` → built into `server/public/` | React 18, Vite |
-| Android app | `android/` → `dist/369numis-3.3.0.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
+| Android app | `android/` → `dist/369numis-3.5.0.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
 | Windows server setup | `install-server.bat`, `deploy/windows/install.ps1` | IIS (URL Rewrite + ARR), win-acme SSL |
 
 ## Install on the Windows server
@@ -120,7 +120,8 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - Add to cart, wishlist, removing a piece and Clear cart can be undone for a few seconds. Clear cart asks first. The cart number bumps when it grows.
   - Content-shaped loading placeholders instead of spinners, a warm empty cart, an offline banner ("Back online" when it returns), checkout steps (Cart → Delivery details → Order placed), and ticks on correctly filled boxes.
   - The chat button slides out of the way while you scroll.
-  - The assistant wears the 369numis mark: the "369" coin monogram is the chat button and sits next to every assistant reply, and the chat header shows the monogram with "369 NUMIS". It is a navy coin with gold figures on Pearl White and a gold coin with navy figures on Royal Green and Luxury Black. It is drawn as SVG, so it stays sharp. The button's label is "369NUMIS — Ask anything". The app shows the same thing. Screenshots: `docs/assistant-*.png`.
+  - The assistant wears the 369numis coin logo (the same picture as the sign-in screen and the app's launch screen): on the chat button, in the chat header next to "369 NUMIS", and beside every assistant reply. Small WebP files (64 and 128 px, 3–10 KB), sharp on every phone. The button's label is "369NUMIS — Ask anything". The app shows the same thing.
+- **Android launch screen** (app 3.5.0): the system shows the coin on the colour of the shopper's look the instant the app opens; then the coin reveal plays (a gold ring draws on, a light band sweeps across, "369 NUMIS" and the tagline settle beneath) while the shop loads underneath. It goes as soon as the shop is ready, never later than 1.9 s; on a slow network it turns into a skeleton of the home screen instead of keeping the logo. Only on a cold start; still (no motion) when the phone has animations off or battery saver on. Details: [docs/ANDROID.md](docs/ANDROID.md#launch-screen).
   - Seller email and UPI id are no longer in the shop data for visitors who are not signed in (only "UPI accepted").
 - **"369NUMIS — Ask anything" assistant** (details: [docs/ASSISTANT.md](docs/ASSISTANT.md))
   - Store answers come only from real data: the products in the shops (price, grade, stock, collections), the delivery, payment and return rules the cart uses, and, for a signed-in shopper, their own orders. It never shows a seller's email, UPI id or phone, or anyone else's orders.

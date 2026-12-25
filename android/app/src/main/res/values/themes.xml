@@ -8,4 +8,17 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Launch themes (stage 1 of the splash): shown by the system the moment the app starts, before any code runs.
+         Before Android 12 the window background is the coin on the look's colour; Android 12+ uses values-v31.
+         MainActivity switches to Theme.PersonalInventory in onCreate. Pearl White is the default look. -->
+    <style name="Theme.PersonalInventory.Starting" parent="Theme.PersonalInventory">
+        <item name="android:windowBackground">@drawable/splash_window_pearl</item>
+    </style>
+    <style name="Theme.PersonalInventory.Starting.Green">
+        <item name="android:windowBackground">@drawable/splash_window_green</item>
+    </style>
+    <style name="Theme.PersonalInventory.Starting.Black">
+        <item name="android:windowBackground">@drawable/splash_window_black</item>
+    </style>
 </resources>

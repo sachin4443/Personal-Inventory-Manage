@@ -5,6 +5,10 @@
     <color name="brand_light">#B9A8F5</color>
     <color name="splash">#080808</color>
     <color name="splash_gold">#D4AF62</color>
+    <!-- launch screen, one per look (same colours as web/src/glass.css) -->
+    <color name="splash_pearl">#F6F3EA</color>
+    <color name="splash_green">#0A3326</color>
+    <color name="splash_black">#070707</color>
     <color name="surface">#FFFFFF</color>
     <color name="on_surface">#1B1F24</color>
     <color name="muted">#5B6670</color>

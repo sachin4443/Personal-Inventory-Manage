@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ system splash icon: the coin, kept inside the middle circle of the 288 dp icon area (500/768 of it),
+     so it sits at the same size and place as the in-app splash. Reuses splash_coin (no second picture in the APK). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash_coin"
+    android:inset="17.45%" />

@@ -179,7 +179,7 @@ export default function ShopChat({ shop, market = false }) {
       {open && (
         <div className="shop-chat" role="dialog" aria-modal="false" aria-label={ask}>
           <div className="shop-chat-head">
-            <Monogram size={36} word className="mono-head" />
+            <Monogram size={40} className="mono-head" />
             <div className="shop-chat-id">
               <BrandWordmark name={brand} />
               <span className="tiny">{!t ? tx('Ask anything') : t.status === 'waiting' ? tx('The team will reply here') : t.status === 'staff' ? tx('Talking with the team') : tx('Assistant')}{shop.name && !market && shop.name.toLowerCase() !== brand.toLowerCase() ? ` · ${shop.name}` : ''}</span>

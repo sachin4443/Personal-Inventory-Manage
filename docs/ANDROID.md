@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| APK to install | **`dist/369numis-3.4.0.apk`**. It can also be downloaded at `https://369numis.shop/download/android`. |
+| APK to install | **`dist/369numis-3.5.0.apk`**. It can also be downloaded at `https://369numis.shop/download/android`. |
 | Package | `com.personalinventory.app`, version 3.4.0 (code 17), name **369numis**. It installs over the old app (same signing key), no uninstall needed. |
 | Android versions | 8.0 (API 26) to 16 (API 36). Fingerprint needs a phone with a fingerprint sensor. |
 | Server it opens | `APP_URL` in `android/gradle.properties` (`https://369numis.shop`) |
@@ -37,6 +37,28 @@ Security:
 - `bridge.js` is injected only into pages of the app's own domain (main frame, HTTPS).
 - Native code checks the origin of every message again.
 - Only HTTPS is allowed, only system certificate authorities are trusted, and certificate errors are never ignored.
+
+## Launch screen
+
+Two stages, both in the colours of the look the shopper used last (Pearl White, Royal Green or Luxury Black, or the nearest of them for other skins):
+
+1. **System splash** (instant, before any app code runs): the coin logo on the look's background. Android 12+ uses the system SplashScreen (theme `Theme.PersonalInventory.Starting`, values-v31); Android 8–11 use the same picture as the window background. On Android 13+ the app tells the system which look to use for the next start (`setSplashScreenTheme`). **Android 8–12 always start on Pearl White** (the default look) for that first instant, because the system reads the colour before the app can choose; stage 2 switches to the right colours straight after.
+2. **Coin reveal** (`SplashController.kt`), drawn natively over the WebView while the shop, its theme, language and first data load underneath: the coin stays exactly where stage 1 put it; a thin gold ring draws around it (0.7 s), a soft light band sweeps across (from 0.35 s), the "369 NUMIS" wordmark settles beneath (from 0.45 s), the tagline fades in (from 0.75 s), and the coin gives one gentle shine (1.1–1.5 s). Only alpha, transform and one canvas arc move.
+
+When it goes:
+- the moment the web app reports its first screen (bridge.js `app-ready`), with a 0.22 s fade. It never waits for the animation to finish;
+- at **1.9 s** at the latest: if the page has painted it fades out, otherwise it turns into a skeleton of the home screen (header, search, banner, tiles in the look's colours) until the page paints;
+- at once if the error screen is needed.
+
+Only on a cold start. Coming back to the app (warm resume) shows nothing; a screen rebuilt by the system (rotation, dark-mode switch) shows the still logo while the page reloads. Links opened later (from a notification, Retry) use the thin progress bar.
+
+With animations turned off in the phone's settings, or battery saver on, the same logo and colours show still, with no fade.
+
+How the colours reach the app: bridge.js reads the page's background, gold and text colours (`--g-bg`, `--g-gold`, `--g-text`, else the page's own colours) and the look name, once the shop is ready and whenever the look changes, and sends them to the app, which keeps them on the phone (`SplashPalette.kt`, unit-tested, colours must be `#RRGGBB`).
+
+Files: `res/drawable-nodpi/splash_coin.webp` (512 px, 79 KB, made by `branding/make_coin_sizes.py`), `splash_wordmark.png` / `splash_wordmark_light.png` (`branding/make_splash_wordmark.js`, the site's own font), `res/drawable/splash_icon.xml` and `splash_window_*.xml` reuse the coin. The APK grew by about 12 KB.
+
+Preview (drawn from the same pictures, sizes and timings; not a phone recording): `docs/splash-reveal-frames.png` (0, 0.35, 0.7, 1.0, 1.6 s, Luxury Black) and `docs/splash-3-looks.png`.
 
 ## Build
 

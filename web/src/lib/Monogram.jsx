@@ -1,22 +1,17 @@
-/* The 369numis coin monogram: "369" on a coin with a gold rim. Inline SVG, so it is sharp at every size, needs no
-   download and never shifts the layout. Colours come from theme tokens (--mono-*, in assistant.css):
-   light looks get a navy coin with gold figures, dark looks (Royal Green, Luxury Black, dark mode) a gold coin with navy
-   figures, so the mark always stands out from the page behind it.
-   word: also writes the small "NUMIS" under the figures (only where the mark is 40 px or larger, where it can be read). */
+/* The 369numis coin logo (the brand's own mark: "369 NUMIS" on an ivory coin with navy and gold rings), used by the
+   assistant: the chat button, the chat header and next to each assistant reply.
+   Small transparent WebP files (64 px, 128 px for sharp phones; 3–10 KB), made by branding/make_coin_sizes.py from the
+   same source as the sign-in logo. width/height are set, so nothing moves while it loads. The coin carries its own gold
+   rim, so the same picture reads on Pearl White, Royal Green and Luxury Black. */
 import React from 'react';
 
-export default function Monogram({ size = 32, word = false, className = '', title }) {
-  const label = title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true };
+const SRC = '/img/numis-coin-logo-64.webp';
+const SRCSET = '/img/numis-coin-logo-64.webp 64w, /img/numis-coin-logo-128.webp 128w, /img/numis-coin-logo-280.webp 280w';
+
+export default function Monogram({ size = 32, className = '', title }) {
+  const label = title ? { alt: title } : { alt: '', 'aria-hidden': true };
   return (
-    <svg className={'mono ' + className} width={size} height={size} viewBox="0 0 64 64" focusable="false" {...label}>
-      <circle cx="32" cy="32" r="31" fill="var(--mono-ring)" />
-      <circle cx="32" cy="32" r="27.5" fill="var(--mono-face)" />
-      <circle cx="32" cy="32" r="24.5" fill="none" stroke="var(--mono-ring)" strokeWidth="1" strokeDasharray="1.2 2.1" opacity=".8" />
-      <text x="32" y={word ? 35.5 : 39} textAnchor="middle" fill="var(--mono-ink)"
-        style={{ fontFamily: 'var(--font-display)' }} fontWeight="700"
-        fontSize={word ? 21 : 24} textLength={word ? 32 : 36} lengthAdjust="spacingAndGlyphs">369</text>
-      {word && <text x="32" y="46" textAnchor="middle" fill="var(--mono-ink)" style={{ fontFamily: 'var(--font-body)' }} fontWeight="700"
-        fontSize="6.4" letterSpacing="1.6" textLength="27" lengthAdjust="spacingAndGlyphs">NUMIS</text>}
-    </svg>
+    <img className={'mono ' + className} src={SRC} srcSet={SRCSET} sizes={size + 'px'} width={size} height={size}
+      decoding="async" draggable="false" {...label} />
   );
 }

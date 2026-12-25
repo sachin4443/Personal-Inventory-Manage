@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch window before Android 12: the pearl background and the coin, centred (same size and place as the in-app splash). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_pearl" />
+    <item android:width="188dp" android:height="188dp" android:gravity="center" android:drawable="@drawable/splash_coin" />
+</layer-list>

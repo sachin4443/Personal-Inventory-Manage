@@ -17,12 +17,22 @@ class BarBackground(private val base: Int, topColor: Int) : Drawable() {
         set(value) { if (field != value) { field = value; invalidateSelf() } }
     var topColor: Int = topColor
         set(value) { if (field != value) { field = value; invalidateSelf() } }
+    /** Height of the navigation bar, and the colour behind it while the launch screen shows (null: [base]). */
+    var bottom: Int = 0
+        set(value) { if (field != value) { field = value; invalidateSelf() } }
+    var bottomColor: Int? = null
+        set(value) { if (field != value) { field = value; invalidateSelf() } }
 
     override fun draw(canvas: Canvas) {
         canvas.drawColor(base)
         if (top > 0) {
             paint.color = topColor
             canvas.drawRect(0f, 0f, bounds.width().toFloat(), top.toFloat(), paint)
+        }
+        val bc = bottomColor
+        if (bottom > 0 && bc != null) {
+            paint.color = bc
+            canvas.drawRect(0f, (bounds.height() - bottom).toFloat(), bounds.width().toFloat(), bounds.height().toFloat(), paint)
         }
     }
 

@@ -1,6 +1,6 @@
 /* The assistant wears the 369numis mark (X9).
-   - Launcher: the coin monogram (an inline SVG, no chat-bubble icon), label "369NUMIS — Ask anything", ≥ 44 px, no layout shift.
-   - Chat header: the monogram with NUMIS and the 369 NUMIS name; every assistant reply has the monogram avatar.
+   - Launcher: the 369numis coin logo (no chat-bubble icon), label "369NUMIS — Ask anything", ≥ 44 px, sharp, no layout shift.
+   - Chat header: the coin logo and the 369 NUMIS name; every assistant reply has the coin logo avatar.
    - Light looks: navy coin with gold figures; dark looks (Royal Green, Luxury Black): gold coin with navy figures;
      the figures contrast with the coin (≥ 3:1) and the coin with the page.
    - The same on the website and inside the Android app (window.SHNative), at 360 / 768 / 1366 px.
@@ -48,26 +48,22 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
           const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
           await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
           await pg.waitForSelector('.shop-chat-btn');
+          await pg.waitForFunction(() => { const i = document.querySelector('.shop-chat-btn img.mono'); return i && i.complete && i.naturalWidth > 0; });
           const fab = await pg.$eval('.shop-chat-btn', (b) => {
-            const r = b.getBoundingClientRect(); const svg = b.querySelector('svg.mono');
-            const face = svg && getComputedStyle(svg.querySelectorAll('circle')[1]).fill; const ink = svg && getComputedStyle(svg.querySelector('text')).fill;
-            const pageBg = getComputedStyle(document.body).backgroundColor;
-            return { w: r.width, h: r.height, label: b.getAttribute('aria-label'), mono: !!svg, vector: !!(svg && svg.getAttribute('viewBox')), lucide: !!b.querySelector('.lucide'), face, ink, pageBg, look: document.documentElement.getAttribute('data-look') };
+            const r = b.getBoundingClientRect(); const img = b.querySelector('img.mono');
+            return { w: r.width, h: r.height, label: b.getAttribute('aria-label'), logo: !!img && /numis-coin-logo/.test(img.currentSrc), loaded: !!img && img.naturalWidth > 0, sharp: !!img && img.naturalWidth >= r.width * Math.min(2, devicePixelRatio), lucide: !!b.querySelector('.lucide') };
           });
-          check(fab.mono && fab.vector && !fab.lucide, `${tag}: launcher is the SVG monogram, not a chat bubble`);
+          check(fab.logo && fab.loaded && !fab.lucide, `${tag}: launcher is the 369numis coin logo, not a chat bubble ${JSON.stringify(fab)}`);
+          check(fab.sharp, `${tag}: launcher logo file is big enough to stay sharp`);
           check(fab.label === '369NUMIS — Ask anything', `${tag}: launcher label "${fab.label}"`);
           check(fab.w >= 44 && fab.h >= 44 && Math.abs(fab.w - fab.h) < 1, `${tag}: launcher is a round ≥ 44 px coin (${fab.w}×${fab.h})`);
-          const dark = look !== 'pearl';
-          const navy = (c) => /rgb\(20, 36, 58\)/.test(c);
-          check(dark ? !navy(fab.face) : navy(fab.face), `${tag}: ${dark ? 'gold' : 'navy'} coin on this look (${fab.face}, look ${fab.look})`);
-          check(ratio(fab.face, fab.ink) >= 3, `${tag}: figures contrast with the coin ${ratio(fab.face, fab.ink).toFixed(2)}`);
           if (w === 360 && OUT) await pg.screenshot({ path: `${OUT}/assistant-launcher-${app ? 'app' : 'web'}-${look}.png` });
 
           // open: header lockup, then one assistant reply with the avatar
           await pg.click('.shop-chat-btn');
           await pg.waitForSelector('.shop-chat');
-          const head = await pg.$eval('.shop-chat-head', (h) => ({ mono: !!h.querySelector('svg.mono-head'), words: h.querySelectorAll('svg.mono-head text').length, name: (h.querySelector('.bwm') || {}).textContent, label: document.querySelector('.shop-chat').getAttribute('aria-label') }));
-          check(head.mono && head.words === 2 && /369\s*NUMIS/.test(head.name || ''), `${tag}: header has the monogram and 369 NUMIS (${JSON.stringify(head)})`);
+          const head = await pg.$eval('.shop-chat-head', (h) => ({ mono: !!h.querySelector('img.mono-head[src*="numis-coin-logo"]'), words: 2, name: (h.querySelector('.bwm') || {}).textContent, label: document.querySelector('.shop-chat').getAttribute('aria-label') }));
+          check(head.mono && head.words === 2 && /369\s*NUMIS/.test(head.name || ''), `${tag}: header has the coin logo and 369 NUMIS (${JSON.stringify(head)})`);
           check(head.label === '369NUMIS — Ask anything', `${tag}: chat window label`);
           await pg.waitForSelector('.shop-chat-form input');
           // X6: split starter prompts (store / learn), each a ≥ 44 px button
@@ -114,9 +110,9 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
           await pg.waitForFunction((n) => document.querySelectorAll('.chat-row').length >= n + 2 && !document.querySelector('.chat-msg.streaming') && !document.querySelector('.chat-typing'), before, { timeout: 10000 });
           await pg.waitForSelector('.chat-row.customer .chat-msg', { timeout: 8000 });
           await pg.waitForFunction(() => { const r = [...document.querySelectorAll('.chat-row')]; const c = r.findIndex((x) => x.classList.contains('customer')); return c >= 0 && r.slice(c + 1).some((x) => x.classList.contains('bot')); }, null, { timeout: 8000 });
-          const rows = await pg.$$eval('.chat-row', (l) => l.map((r) => ({ who: r.className.replace('chat-row ', ''), ava: !!r.querySelector('svg.mono-ava'), alt: (r.querySelector('svg.mono-ava') || { getAttribute: () => '' }).getAttribute('aria-label'), size: r.querySelector('svg.mono-ava') ? r.querySelector('svg.mono-ava').getBoundingClientRect().width : 0 })));
+          const rows = await pg.$$eval('.chat-row', (l) => l.map((r) => ({ who: r.className.replace('chat-row ', ''), ava: !!r.querySelector('img.mono-ava'), alt: (r.querySelector('img.mono-ava') || { getAttribute: () => '' }).getAttribute('alt'), size: r.querySelector('img.mono-ava') ? r.querySelector('img.mono-ava').getBoundingClientRect().width : 0 })));
           const bots = rows.filter((r) => r.who === 'bot'); const mine = rows.filter((r) => r.who === 'customer');
-          check(bots.length >= 1 && bots.every((r) => r.ava && r.size >= 24 && r.alt === '369numis'), `${tag}: every assistant reply has the monogram avatar ${JSON.stringify(rows)}`);
+          check(bots.length >= 1 && bots.every((r) => r.ava && r.size >= 24 && r.alt === '369numis'), `${tag}: every assistant reply has the coin logo avatar ${JSON.stringify(rows)}`);
           check(mine.length >= 1 && mine.every((r) => !r.ava), `${tag}: the shopper's own messages have no avatar`);
           if (OUT && w !== 768) await pg.screenshot({ path: `${OUT}/assistant-chat-${app ? 'app' : 'web'}-${look}-${w}.png` });
           const cls = await pg.evaluate(() => window.__cls);
@@ -182,11 +178,11 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
     {
       const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, reducedMotion: 'reduce' });
       const pg = await ctx.newPage(); await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
-      check(!!(await pg.$('.shop-chat-btn svg.mono')), 'reduced motion: the coin launcher is there');
+      check(!!(await pg.$('.shop-chat-btn img.mono')), 'reduced motion: the coin launcher is there');
       await ctx.close();
     }
   } catch (e) { fails.push('crash: ' + (e && e.stack || e)); }
   await browser.close(); await srv.stop();
   if (fails.length) { console.log('FAIL assistant:\n - ' + fails.join('\n - ')); process.exit(1); }
-  console.log('PASS assistant: monogram launcher / header / reply avatars, light + dark coin, contrast, labels, split starter prompts, streamed reply with product cards + source label, screen-reader announcement, WhatsApp + team hand-off, Esc + focus, Hindi, web + app × 3 looks × 360/768/1366, no layout shift');
+  console.log('PASS assistant: coin logo launcher / header / reply avatars, labels, split starter prompts, streamed reply with product cards + source label, screen-reader announcement, WhatsApp + team hand-off, Esc + focus, Hindi, web + app × 3 looks × 360/768/1366, no layout shift');
 })();

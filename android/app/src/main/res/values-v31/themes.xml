@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ system splash: same royal black as the in-app splash, so there is no flash. -->
-    <style name="Theme.PersonalInventory" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand</item>
-        <item name="colorPrimaryDark">@color/brand_dark</item>
-        <item name="colorSecondary">@color/brand</item>
-        <item name="android:windowBackground">@color/splash</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowSplashScreenBackground">@color/splash</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash</item>
+    <!-- Android 12+ system splash (stage 1): the look's background and the 369NUMIS coin as a still icon.
+         On Android 13+ MainActivity picks the style of the look the shopper last used for the next start
+         (SplashScreen.setSplashScreenTheme); Android 12 always starts with Pearl White, the default look. -->
+    <style name="Theme.PersonalInventory.Starting" parent="Theme.PersonalInventory">
+        <item name="android:windowBackground">@color/splash_pearl</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_pearl</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_pearl</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+    <style name="Theme.PersonalInventory.Starting.Green">
+        <item name="android:windowBackground">@color/splash_green</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_green</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_green</item>
+    </style>
+    <style name="Theme.PersonalInventory.Starting.Black">
+        <item name="android:windowBackground">@color/splash_black</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_black</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_black</item>
     </style>
 </resources>
