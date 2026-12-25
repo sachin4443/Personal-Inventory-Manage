@@ -14,7 +14,7 @@ jobs:
       matrix:
         dir: [server, web]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -27,7 +27,7 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: No keys or config files committed
         run: |
           if git ls-files | grep -E '(^|/)config\.env$|\.keystore$|\.jks$|\.pem$'; then echo "A secret file is committed"; exit 1; fi
