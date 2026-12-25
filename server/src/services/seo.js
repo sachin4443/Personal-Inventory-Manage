@@ -153,7 +153,8 @@ async function pageMeta(p, cfg) {
   const logo = `${base}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`;
   const fill = (t) => t.replace(/\{site\}/g, site);
   const tagline = s.branding.tagline ? `${s.branding.tagline} – ` : '';
-  const out = { type: 'website', image: logo, ld: [], robots: 'index,follow' };
+  // pages without a picture of their own share the 1200×630 site cover (logo + products), not the small logo
+  const out = { type: 'website', image: `${base}/og/site.jpg?v=${s.branding.logoVersion || 0}`, imageSize: [1200, 630], imageAlt: `${site} – coins and banknotes`, ld: [], robots: 'index,follow' };
   if (!PUBLIC_PREFIX.test(p) || /\/cart\/?$/.test(p)) {
     const known = require('../lib/routes').isAppPath(p);  // an address the app does not have: "Page not found" with a real 404
     return { ...out, title: known ? site : `Page not found – ${site}`, ogTitle: site, description: `${tagline}old coins, banknotes & collectibles`, canonical: base + p, robots: 'noindex,follow', ...(known ? {} : { status: 404 }) };

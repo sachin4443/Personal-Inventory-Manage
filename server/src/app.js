@@ -251,7 +251,7 @@ function createApp(cfg) {
         : { title: s.branding.appName, ogTitle: s.branding.appName, description: '', canonical: cfg.publicUrl + req.path, robots: 'noindex,follow', ld: [],
           // a deleted product, a closed or unknown shop, or an address the app does not have: a real 404 (the app shows "Page not found")
           status: /^\/shop\/[^/]+(\/p\/[^/]+)?\/?$/.test(req.path) || !isAppPath(req.path) ? 404 : 200,
-          image: `${cfg.publicUrl}/brand/icon-512.png?v=${s.branding.logoVersion || 0}`, type: 'website' };
+          image: `${cfg.publicUrl}/og/site.jpg?v=${s.branding.logoVersion || 0}`, imageSize: [1200, 630], imageAlt: `${s.branding.appName} – coins and banknotes`, type: 'website' };
     }
     {
       const og = meta;

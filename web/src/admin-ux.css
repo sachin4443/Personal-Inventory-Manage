@@ -161,3 +161,11 @@
 .lang-seg button.on { background: var(--ui-gold, var(--primary)); border-color: transparent; color: var(--ui-on-gold, #111); }
 .lang-seg button:focus-visible, .lang-pick:focus-within { outline: 2px solid var(--ui-gold, var(--primary)); outline-offset: 2px; }
 @media (max-width: 600px) { .store-nav .lang-pick.hide-phone { display: none; } }
+
+/* ---- products table: sortable headers, column picker ---- */
+.th-sort { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; min-height: 32px; }
+.th-sort:focus-visible { outline: 2px solid var(--ui-gold, var(--primary)); outline-offset: 2px; border-radius: 4px; }
+.col-pick { margin: 0 0 8px; }
+.col-pick summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 36px; display: inline-flex; align-items: center; }
+.col-pick-in { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0; font-size: 14px; }
+.col-pick-in label { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; }

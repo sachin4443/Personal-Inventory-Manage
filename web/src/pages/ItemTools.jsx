@@ -193,6 +193,22 @@ export function PhotoSheet({ item, onClose, onChanged }) {
  * The editable product table. Every change is saved at once.
  * rows: items · onRow(item) after a save · sel/toggle for selecting · meta for the grade list.
  */
+const lc = (x) => String(x || '').toLowerCase();
+const ITABLE_COLS = [
+  { k: 'photo', label: 'Photo', cls: 'c-photo', sort: (i) => i.photo_count || 0 },
+  { k: 'name', label: 'Item', cls: 'c-name', sort: (i) => lc(i.name) },
+  { k: 'category', label: 'Category', sort: (i) => lc(i.category) },
+  { k: 'subcategory', label: 'Sub category', sort: (i) => lc(i.subcategory) },
+  { k: 'price', label: 'Sale price', cls: 'num', sort: (i) => Number(i.sale_price) || 0 },
+  { k: 'cost', label: 'Cost', cls: 'num', sort: (i) => Number(i.cost_price) || 0 },
+  { k: 'stock', label: 'Stock', cls: 'num', sort: (i) => Number(i.stock) || 0 },
+  { k: 'grade', label: 'Grade', sort: (i) => lc(i.grade) },
+  { k: 'country', label: 'Country', sort: (i) => lc(i.country) },
+  { k: 'year', label: 'Year', sort: (i) => lc(i.year_series) },
+  { k: 'web', label: 'Website', cls: 'c-sw', sort: (i) => (i.in_shop ? 1 : 0) },
+  { k: 'active', label: 'Active', cls: 'c-sw', sort: (i) => (i.active ? 1 : 0) }
+];
+
 export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, onRow, onOpen, onDelete, onPhotos, grades }) {
   const toast = useToast();
   const cats = useCategories();
@@ -201,50 +217,65 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
     catch (e) { toast(e, 'err'); throw e; }
   };
   const allOn = sel && rows.length > 0 && rows.every((r) => sel.has(r.id));
+  // sort by a column header; hide columns you don't need (remembered in this browser)
+  const [sort, setSort] = useState({ k: '', dir: 1 });
+  const [hidden, setHidden] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('sh_itable_hidden') || '[]')); } catch (e) { return new Set(); } });
+  const show = (k) => !hidden.has(k);
+  const flip = (k) => setHidden((h) => { const n = new Set(h); if (n.has(k)) n.delete(k); else n.add(k); try { localStorage.setItem('sh_itable_hidden', JSON.stringify([...n])); } catch (e) { /* private mode */ } return n; });
+  const col = ITABLE_COLS.find((c) => c.k === sort.k);
+  const sorted = col && col.sort ? [...rows].sort((a, b) => { const x = col.sort(a); const y = col.sort(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; }) : rows;
   return (
     <div className="itable-wrap">
+      <details className="col-pick">
+        <summary>Columns{hidden.size ? ` (${hidden.size} hidden)` : ''}</summary>
+        <div className="col-pick-in">
+          {ITABLE_COLS.filter((c) => c.k !== 'name').map((c) => <label key={c.k}><input type="checkbox" checked={show(c.k)} onChange={() => flip(c.k)} /> {c.label}</label>)}
+        </div>
+      </details>
       <table className="itable">
         <thead>
           <tr>
             <th className="c-sel"><input type="checkbox" aria-label="Select all" checked={!!allOn} onChange={() => toggleAll(!allOn)} /></th>
-            <th className="c-photo">Photo</th>
-            <th className="c-name">Item</th>
-            <th>Category</th>
-            <th>Sub category</th>
-            <th className="num">Sale price</th>
-            <th className="num">Cost</th>
-            <th className="num">Stock</th>
-            <th>Grade</th>
-            <th>Country</th>
-            <th>Year</th>
-            <th className="c-sw">Website</th>
-            <th className="c-sw">Active</th>
+            {ITABLE_COLS.filter((c) => show(c.k)).map((c) => (
+              <th key={c.k} className={c.cls || ''} aria-sort={sort.k === c.k ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>
+                {c.sort ? <button type="button" className="th-sort" onClick={() => setSort((x) => ({ k: c.k, dir: x.k === c.k ? -x.dir : 1 }))}>{c.label}{sort.k === c.k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button> : c.label}
+              </th>
+            ))}
             <th className="c-act" aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
-          {rows.map((i) => (
+          {sorted.map((i) => (
             <tr key={i.id} className={(sel?.has(i.id) ? 'on ' : '') + (i.active ? '' : 'inactive')}>
               <td className="c-sel"><input type="checkbox" aria-label={`Select ${i.code}`} checked={!!sel?.has(i.id)} onChange={() => toggle(i.id)} /></td>
+              {show('photo') && (
               <td className="c-photo">
                 <button className={'tphoto' + (i.thumb_id ? '' : ' none')} onClick={() => onPhotos(i)} aria-label={`Photos of ${i.code}`} title={canEdit ? 'Add / change photos' : 'Photos'}>
                   {i.thumb_id ? <img src={fileUrl(i.thumb_id, true)} alt="" loading="lazy" /> : <Camera size={16} />}
                   {i.photo_count > 0 && <span className="tphoto-n">{i.photo_count}</span>}
                 </button>
               </td>
+              )}
+              {show('name') && (
               <td className="c-name">
                 {canEdit ? <EditCell label={`Name of ${i.code}`} value={i.name} onSave={(x) => save(i, { name: x })} /> : <span>{i.name}</span>}
                 <button className="tcode" onClick={() => onOpen(i)}>{i.code}{!i.in_shop && ' · private'}</button>
               </td>
+              )}
+              {show('category') && (
               <td>
                 {canEdit ? <CategoryPicker compact categoryId={i.category_id} subcategoryId={i.subcategory_id} onChange={(x) => save(i, x)} /> : (i.category || '—')}
               </td>
+              )}
+              {show('subcategory') && (
               <td>
                 {canEdit ? <SubcategorySelect categoryId={i.category_id} value={i.subcategory_id} onChange={(x) => save(i, { subcategoryId: x })} /> : (i.subcategory || '—')}
               </td>
-              <td className="num">{canEdit ? <EditCell label={`Sale price of ${i.code}`} type="number" align="right" width={92} value={Number(i.sale_price)} onSave={(x) => save(i, { salePrice: x })} /> : money(i.sale_price)}</td>
-              <td className="num">{canEdit ? <EditCell label={`Cost of ${i.code}`} type="number" align="right" width={86} value={Number(i.cost_price)} onSave={(x) => save(i, { costPrice: x })} /> : money(i.cost_price)}</td>
-              <td className={'num ' + (i.stock <= 0 ? 't-red bold' : i.min_stock > 0 && i.stock <= i.min_stock ? 't-orange bold' : '')}>{qty(i.stock)}</td>
+              )}
+              {show('price') && <td className="num">{canEdit ? <EditCell label={`Sale price of ${i.code}`} type="number" align="right" width={92} value={Number(i.sale_price)} onSave={(x) => save(i, { salePrice: x })} /> : money(i.sale_price)}</td>}
+              {show('cost') && <td className="num">{canEdit ? <EditCell label={`Cost of ${i.code}`} type="number" align="right" width={86} value={Number(i.cost_price)} onSave={(x) => save(i, { costPrice: x })} /> : money(i.cost_price)}</td>}
+              {show('stock') && <td className={'num ' + (i.stock <= 0 ? 't-red bold' : i.min_stock > 0 && i.stock <= i.min_stock ? 't-orange bold' : '')}>{qty(i.stock)}</td>}
+              {show('grade') && (
               <td>
                 {canEdit ? (
                   <select className="input cell-input" aria-label={`Grade of ${i.code}`} value={i.grade || ''} onChange={(e) => save(i, { grade: e.target.value }).catch(() => {})}>
@@ -253,10 +284,11 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
                   </select>
                 ) : (i.grade || '—')}
               </td>
-              <td>{canEdit ? <EditCell label={`Country of ${i.code}`} width={110} value={i.country} onSave={(x) => save(i, { country: x })} /> : (i.country || '—')}</td>
-              <td>{canEdit ? <EditCell label={`Year of ${i.code}`} width={96} value={i.year_series} onSave={(x) => save(i, { yearSeries: x })} /> : (i.year_series || '—')}</td>
-              <td className="c-sw">{canEdit ? <SwitchCell label={`Published ${i.code}`} checked={i.in_shop} onChange={(x) => save(i, { inShop: x }).catch(() => {})} /> : (i.in_shop ? 'Yes' : 'No')}</td>
-              <td className="c-sw">{canEdit ? <SwitchCell label={`Active ${i.code}`} checked={i.active} onChange={(x) => save(i, { active: x }).catch(() => {})} /> : (i.active ? 'Yes' : 'No')}</td>
+              )}
+              {show('country') && <td>{canEdit ? <EditCell label={`Country of ${i.code}`} width={110} value={i.country} onSave={(x) => save(i, { country: x })} /> : (i.country || '—')}</td>}
+              {show('year') && <td>{canEdit ? <EditCell label={`Year of ${i.code}`} width={96} value={i.year_series} onSave={(x) => save(i, { yearSeries: x })} /> : (i.year_series || '—')}</td>}
+              {show('web') && <td className="c-sw">{canEdit ? <SwitchCell label={`Published ${i.code}`} checked={i.in_shop} onChange={(x) => save(i, { inShop: x }).catch(() => {})} /> : (i.in_shop ? 'Yes' : 'No')}</td>}
+              {show('active') && <td className="c-sw">{canEdit ? <SwitchCell label={`Active ${i.code}`} checked={i.active} onChange={(x) => save(i, { active: x }).catch(() => {})} /> : (i.active ? 'Yes' : 'No')}</td>}
               <td className="c-act">
                 <button className="icon-btn" onClick={() => onOpen(i)} aria-label={`Open ${i.code}`} title="Open"><ExternalLink size={16} /></button>
                 {canManage && <button className="icon-btn t-red" onClick={() => onDelete(i)} aria-label={`Delete ${i.code}`} title="Delete"><Trash2 size={16} /></button>}

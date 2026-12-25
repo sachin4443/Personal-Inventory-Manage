@@ -146,7 +146,7 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   const html = page.buf.toString();
   if (page.status === 200) {
     assert.match(html, /og:title" content="[^"]*10 Rupees/);
-    assert.match(html, new RegExp(`og:image" content="http://localhost/api/shop/sita-coins/photo/${ph.data.id}\\?full=1`));
+    assert.match(html, new RegExp(`og:image" content="http://localhost/og/p/sita-coins/${ids.note}\\.jpg\\?v=`)); // 1200×630 card with the product photo
     assert.match(html, /₹350/);
   }
 

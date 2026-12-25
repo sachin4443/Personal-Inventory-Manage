@@ -110,7 +110,7 @@ test('link previews: every page has the site name, tagline and logo, never the o
   for (const p of ['/login', '/', '/partner']) {
     const html = await (await fetch(srv.base + p)).text();
     assert.doesNotMatch(html, /Inventory, purchases/);
-    assert.match(html, /property="og:image" content="[^"]+icon-512\.png/);
+    assert.match(html, /property="og:image" content="[^"]+\/og\/site\.jpg\?v=/); // the 1200×630 cover (logo + products)
     assert.equal((html.match(/name="description"/g) || []).length, 1, p + ': one description');
   }
 });

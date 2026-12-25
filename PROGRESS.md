@@ -209,6 +209,24 @@ Read this first in a new session. Keep it short and current.
   mouse devices, and the zoom view has pinch, double-tap, wheel, +/−/0 keys; one `Btn` component (`web/src/ui.jsx`)
   with primary/secondary/small/icon, busy spinner and done tick, styles in `web/src/ui-motion.css` from theme tokens,
   all motion off under reduced motion. Tests: `test/e2e/storeui.js` (360/412/768/1366 × Pearl/Green/Black, CLS 0).
+- One-pass brief (25 Dec 2026, sections A–G), on top of the storefront UI above:
+  - SEO: page words (h1, photos, details, price, links) are in the HTML before the app runs (`seo.js` `body`, put in
+    `#root` and replaced on mount); 1200×630 share images (`services/ogimage.js`: `/og/site.jpg`, `/og/p/:shop/:id.jpg`,
+    cached in `data/cache/og`); home description says what we sell; "Real photos and clear condition details" only
+    when every listed product has a photo and a grade.
+  - Mobile: login images in WebP (165 → 82 KB), scroll hints on side-scrolling rows (`lib/ScrollRow.jsx`), Fancy Number
+    Finder text gone; app bar was already slim and dismissible. "Before you order" box (`lib/TrustBox.jsx`) on product
+    and cart: delivery charge/free-above/time, UPI accepted (a yes/no only, the UPI ID is not sent), returns, WhatsApp,
+    and an authenticity promise only if the admin writes one (Admin → Website home page; empty by default).
+  - Languages: English / हिंदी / Hinglish for the shop's own words (`lib/i18n.js`, keys = English text), switch in the
+    header (desktop) and footer, remembered (`sh_lang`), Hindi browsers start in Hindi; seller text never translated.
+    Self-hosted Noto Sans Devanagari (loads only for Devanagari text); shop body 16 px / 1.55.
+  - Admin: grouped menu from `lib/nav.js` (also More, breadcrumbs, Ctrl/Cmd-K palette, Site map at `/site-map`),
+    glance tiles on Home, products table sort + column picker, user guide at `/guide` in 3 languages.
+  - Home page mix (`services/curation.js`, Admin → Marketplace → Home page mix) and 4 plans with monthly/yearly
+    billing and a comparison table (`services/plans.js`, Become a seller). Standard plans are added by an admin button.
+  - Tests: `test/e2e/onepass.js` (languages, trust box, plans, palette, site map, guide, mix, tiles, CLS at
+    360/768/1366 × 3 looks × 3 languages), `test/curation.test.js`, `test/seo.test.js`.
 
 ## Next
 1. Real-world checks the code cannot do by itself: labelled AI test set (exit check of Phase 1), restore test on the live
@@ -217,6 +235,8 @@ Read this first in a new session. Keep it short and current.
 2. Owner settings: offer limits (Smart offers), lock-invoices yes/no, HSN codes on products, state of the business.
 3. Not built (no free service or no data yet): automatic market prices from other websites beyond the existing AI price
    check, WhatsApp Business API sending, more languages.
+4. Admin languages: only the user guide is in Hindi/Hinglish; the back office menus are English. Record tables: products
+   have sort, columns, bulk actions; orders, customers and invoices keep their lists (no column picker or side drawer yet).
 
 ## Decisions
 | Date | Decision |
@@ -228,6 +248,8 @@ Read this first in a new session. Keep it short and current.
 | 24 Dec 2026 | Owner: build all remaining phases in one task, one final report |
 | 24 Dec 2026 | Shop chat is rule-based (predictable, no AI cost, cannot leak data); AI can be added later behind the same checks |
 | 24 Dec 2026 | Offer limits are off until the owner sets them, so live prices don't change on install |
+| 25 Dec 2026 | Shop languages translate only the shop's words; product text stays as the seller wrote it |
+| 25 Dec 2026 | No authenticity promise is shown unless the admin writes one (legal wording is the owner's call) |
 
 ## Waiting on the owner
 - Labelled test set (200 + 50 items); real-phone tester; label sheet brand; product list + photos; licensed catalogs for
