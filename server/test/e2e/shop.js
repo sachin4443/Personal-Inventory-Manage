@@ -99,7 +99,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.goto(`${srv.base}/shop/${slug}/p/${note.id}`);
   await cp.waitForSelector('text=Buy now');
   const og = await cp.$eval('meta[property="og:image"]', (m) => m.content);
-  if (!/\/api\/shop\/.+\/photo\/\d+\?full=1/.test(og)) errors.push('og:image missing: ' + og);
+  if (!/\/og\/p\/.+\/\d+\.jpg\?v=/.test(og)) errors.push('og:image missing: ' + og);
+  else { const r = await fetch(og.replace(/^https?:\/\/[^/]+/, srv.base)); if (r.status !== 200 || r.headers.get('content-type') !== 'image/jpeg') errors.push('og:image not served: ' + r.status); }
   if (await cp.locator('.pb-slider .pb-slide').count() !== 2) errors.push('the note should have a 2-photo slider');
   { // the first photo fits whole in the screen
     const box = await cp.locator('.pb-slide img').first().boundingBox(); const vh = cp.viewportSize().height;

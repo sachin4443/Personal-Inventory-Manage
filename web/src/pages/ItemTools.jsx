@@ -225,13 +225,8 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
   const col = ITABLE_COLS.find((c) => c.k === sort.k);
   const sorted = col && col.sort ? [...rows].sort((a, b) => { const x = col.sort(a); const y = col.sort(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; }) : rows;
   return (
+    <div className="itable-box">
     <div className="itable-wrap">
-      <details className="col-pick">
-        <summary>Columns{hidden.size ? ` (${hidden.size} hidden)` : ''}</summary>
-        <div className="col-pick-in">
-          {ITABLE_COLS.filter((c) => c.k !== 'name').map((c) => <label key={c.k}><input type="checkbox" checked={show(c.k)} onChange={() => flip(c.k)} /> {c.label}</label>)}
-        </div>
-      </details>
       <table className="itable">
         <thead>
           <tr>
@@ -298,6 +293,14 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
         </tbody>
       </table>
       {!cats.ready && <Spinner />}
+    </div>
+    {/* after the table in reading order (so its checkboxes never come before the table's own fields), shown above it */}
+    <details className="col-pick">
+      <summary>Columns{hidden.size ? ` (${hidden.size} hidden)` : ''}</summary>
+      <div className="col-pick-in">
+        {ITABLE_COLS.filter((c) => c.k !== 'name').map((c) => <label key={c.k}><input type="checkbox" checked={show(c.k)} onChange={() => flip(c.k)} /> Show {c.label}</label>)}
+      </div>
+    </details>
     </div>
   );
 }

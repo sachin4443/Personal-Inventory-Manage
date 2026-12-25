@@ -233,8 +233,8 @@ function PlansTab() {
   if (!d.data) return <Spinner />;
   return (
     <div className="narrow-wide">
-      <div className="flex gap mb" style={{ alignItems: 'center' }}>
-        <p className="small t-muted grow" style={{ margin: 0 }}>Plans show on the website under “Become a partner”. A partner can add products up to the plan’s limit while it runs.</p>
+      <div className="flex gap mb wrap" style={{ alignItems: 'center' }}>
+        <p className="small t-muted grow" style={{ margin: 0, flexBasis: '240px' }}>Plans show on the website under “Become a partner”. A partner can add products up to the plan’s limit while it runs.</p>
         <Btn variant="secondary" onClick={async () => { const r = await run(() => post('/admin/plans/standard', {}), 'Done'); if (r) d.reload(); }}><Sparkles size={17} />Add the 4 standard plans</Btn>
         <Btn onClick={() => setEdit({})}><Plus size={17} />New plan</Btn>
       </div>

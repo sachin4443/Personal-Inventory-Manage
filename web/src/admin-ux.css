@@ -153,11 +153,11 @@
 :root[data-lang="hi"] .store h1, :root[data-lang="hi"] .store h2, :root[data-lang="hi"] .store h3 { line-height: 1.35; }
 
 /* ---- language switch ---- */
-.lang-pick { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--g-line, var(--border)); color: inherit; }
+.lang-pick { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--g-line, var(--border)); color: inherit; }
 .lang-pick select { border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; min-height: 36px; cursor: pointer; }
 .lang-pick select option { color: #111; }
 .lang-seg { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.lang-seg button { min-height: 40px; min-width: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--g-line, var(--border)); background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.lang-seg button { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--g-line, var(--border)); background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .lang-seg button.on { background: var(--ui-gold, var(--primary)); border-color: transparent; color: var(--ui-on-gold, #111); }
 .lang-seg button:focus-visible, .lang-pick:focus-within { outline: 2px solid var(--ui-gold, var(--primary)); outline-offset: 2px; }
 @media (max-width: 600px) { .store-nav .lang-pick.hide-phone { display: none; } }
@@ -169,3 +169,11 @@
 .col-pick summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 36px; display: inline-flex; align-items: center; }
 .col-pick-in { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0; font-size: 14px; }
 .col-pick-in label { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; }
+.itable-box { display: flex; flex-direction: column; }
+.itable-box > .col-pick { order: -1; }
+
+/* dark glass looks use a light red: "Sold out" text must be dark on it (was white, 2.3:1) */
+:root[data-brand="glass"]:is([data-look="black"], [data-look="green"]) .p-tag.red,
+:root[data-brand="glass"]:is([data-look="black"], [data-look="green"]) .sold-tag { color: #2a0d0a; }
+.trust-box li > a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
+.trust-box li span > a { display: inline-block; padding: 12px 4px; margin: -12px -4px; }

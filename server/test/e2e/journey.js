@@ -175,7 +175,7 @@ const CONTRAST = () => {
         await pg.waitForTimeout(600); // the product view slides in
         const trust = await pg.locator('.pv-assure').innerText();
         ok(/Grade: XF/.test(trust) && /Extremely Fine/.test(trust) && /Seller: Sita Coins/.test(trust) && /Returns/.test(trust), `${tag}: product page grade, seller and returns (${trust.replace(/\s+/g, ' ').slice(0, 120)})`);
-        await pg.locator('.pv-assure summary', { hasText: 'Returns' }).click();
+        // returns rule is written out in the "Before you order" box (no click needed)
         ok(/unboxing video/.test(await pg.locator('.pv-assure').innerText()), `${tag}: returns summary with the unboxing video rule`);
         ok(!/guarantee/i.test(await pg.locator('.pv-assure').innerText()), `${tag}: no guarantee text (none given)`);
         await shot('3-product');
