@@ -276,13 +276,15 @@ function createApp(cfg) {
       html = html.replace('</head>', `<link rel="preload" as="image" href="${u(720)}" imagesrcset="${[480, 720, 1080, 1600].map((w) => `${u(w)} ${w}w`).join(', ')}" imagesizes="(max-width: 900px) 92vw, 55vw" fetchpriority="high"></head>`);
     }
     // the home page's largest picture is the coins banner: start it with the page instead of after the app has run
-    if (req.path === '/' && ['glass', 'royalblack'].includes((s.site && s.site.homeSkin) || 'glass')) {
+    if (req.path === '/' && ['glass', 'royalblack', 'editorial'].includes((s.site && s.site.homeSkin) || 'glass')) {
       html = html.replace('</head>', '<link rel="preload" as="image" href="/img/numis-header-760.webp" media="(max-width: 760px)" fetchpriority="high">'
         + '<link rel="preload" as="image" href="/img/numis-header.webp" media="(min-width: 761px)" fetchpriority="high"></head>');
     }
     {
       const pr = settings.THEME_PRESETS[s.theme.preset];
-      html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''}${pr && pr.darkOnly ? ' data-theme="dark" data-dark-only="1"' : ''} data-glass="${s.theme.glass && !(pr && pr.looks) ? 1 : 0}">`);
+      // 369Numis Luxury Editorial (a home page style) dresses the whole site on the Glass engine; the saved theme stays as it is
+      if (s.site && s.site.homeSkin === 'editorial') html = html.replace('<html lang="en">', '<html lang="en" data-preset="numis-editorial" data-brand="glass" data-ed="editorial" data-glass="0">');
+      else html = html.replace('<html lang="en">', `<html lang="en" data-preset="${esc(s.theme.preset || 'custom')}"${pr && pr.brand ? ` data-brand="${esc(pr.brand)}"` : ''}${pr && pr.darkOnly ? ' data-theme="dark" data-dark-only="1"' : ''} data-glass="${s.theme.glass && !(pr && pr.looks) ? 1 : 0}">`);
     }
     // the public settings ride along with the page, so the app can draw at once instead of waiting for /api/settings/public
     // (type="application/json" is data, not a script: the Content Security Policy is not touched)

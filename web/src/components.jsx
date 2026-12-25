@@ -8,7 +8,7 @@ import {
   Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent, Sparkles, Star,
   TrendingUp
 } from 'lucide-react';
-import { useApp, applyTheme, isDarkOnly, hasLooks, currentLook, LOOKS } from './store';
+import { useApp, applyTheme, isDarkOnly, hasLooks, currentLook, LOOKS, lookName } from './store';
 import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
 import { initials, money, qty, dateTime } from './format';
@@ -195,7 +195,7 @@ export function LookPicker({ className = '' }) {
   return (
     <div className={'look-pick ' + className} role="radiogroup" aria-label="Colour theme">
       {Object.entries(LOOKS).map(([k, l]) => (
-        <button key={k} type="button" role="radio" aria-checked={look === k} aria-label={l.name} title={l.name} className={'look-dot lk-' + k + (look === k ? ' on' : '')} onClick={() => pick(k)} />
+        <button key={k} type="button" role="radio" aria-checked={look === k} aria-label={lookName(settings.theme, k)} title={lookName(settings.theme, k)} className={'look-dot lk-' + k + (look === k ? ' on' : '')} onClick={() => pick(k)} />
       ))}
     </div>
   );

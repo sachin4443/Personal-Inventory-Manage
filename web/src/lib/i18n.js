@@ -20,6 +20,8 @@ const D = {
   'My orders': ['मेरे ऑर्डर', 'Mere orders'],
   'Home': ['होम', 'Home'],
   'Back': ['वापस', 'Wapas'],
+  'Categories': ['श्रेणियाँ', 'Categories'],
+  'Account': ['खाता', 'Account'],
   'Cart': ['कार्ट', 'Cart'],
   'Wishlist': ['पसंदीदा', 'Wishlist'],
   'Search': ['खोजें', 'Search karein'],

@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp } from 'lucide-react';
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { ScrollRow } from '../lib/ScrollRow';
 import { TrustBox } from '../lib/TrustBox';
@@ -335,10 +335,15 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const collections = homeView ? COLLECTIONS.map(([k, t, Icon, f]) => ({ k, t, Icon, n: items.filter(f).length })).filter((c) => c.n > 0 && c.n < items.length) : [];
   const goProducts = () => setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 30);
   // home page style (Admin → Home page); ?skin=… tries one without saving
-  const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'glass';
+  let skinPick = new URLSearchParams(window.location.search).get('skin');
+  try { skinPick = skinPick || sessionStorage.getItem('sh_skin_preview'); } catch (e) { /* ignore */ }
+  skinPick = skinPick || settings?.site?.homeSkin || 'glass';
+  // 369Numis Luxury Editorial: the Glass shop layout and engine, dressed by editorial.css (+ a phone bottom bar)
+  const ed = skinPick === 'editorial';
+  const skin = ed ? 'glass' : skinPick;
 
   return (
-    <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '')}>
+    <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '') + (ed ? ' sk-editorial' : '')}>
       <Suspense fallback={null}><ShopChat shop={market ? siteShop : raw.shop} /></Suspense>
       <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count} />
       {heroShop && !wishPage && !home && <section className="store-hero">
@@ -439,7 +444,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {recentItems.length > 0 && <Rail title={tx('Recently viewed')} icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
+      {!ed && recentItems.length > 0 && <Rail title={tx('Recently viewed')} icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
       {newest.length > 0 && <Rail title={tx('Newly listed')} icon={Clock3} list={newest} shopBy={shopBy} onOpen={open} />}
       {curOf('editors') && <Rail title={tx(curOf('editors').title)} icon={Star} list={curOf('editors').list} shopBy={shopBy} onOpen={open} />}
       {curOf('fresh') && <Rail title={tx(curOf('fresh').title)} icon={Clock3} list={curOf('fresh').list} shopBy={shopBy} onOpen={open} />}
@@ -464,6 +469,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
       {curOf('trending') && <Rail title={tx(curOf('trending').title)} icon={TrendingUp} list={curOf('trending').list} shopBy={shopBy} onOpen={open} />}
       {curOf('verified') && <Rail title={tx(curOf('verified').title)} icon={BadgeCheck} list={curOf('verified').list} shopBy={shopBy} onOpen={open} />}
+      {ed && recentItems.length > 0 && <Rail title={tx('Recently viewed')} icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
 
       {collInfo && (
         <section className="coll-head" aria-labelledby="coll-h1">
@@ -599,6 +605,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       </footer>
 
       {!productId && <FastScroll />}
+      {ed && !productId && <EdBottomNav cats={catCards} collections={collections} cat={cat} me={me} wishCount={wish.count}
+        onCat={(name) => { setCat(name); setSub(''); setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 60); }}
+        onColl={(k) => { nav(`/collection/${COLL_SLUG[k]}`); window.scrollTo(0, 0); }} />}
 
       {!productId && <FestivalOffer />}
       {cart.count > 0 && !productId && <CartFloat cart={cart} cur={cur} link={cartLink} />}
@@ -762,6 +771,55 @@ function NoResults({ q, suggestions, cats, wa, shopBy, cart, many, onOpen, onCat
 
 /** Phones: a slim scrollbar on the right with a handle to drag (44 px to touch) – shown while scrolling, then it fades –
     and a "Back to top" button after two screens. Long product lists only. */
+/** Luxury Editorial on phones: Home · Categories · Search · Wishlist · Account. Cart stays in the header.
+    Categories opens a drawer with the shop's categories, collections and the partner page. */
+function EdBottomNav({ cats, collections, cat, me, wishCount, onCat, onColl }) {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const [open, setOpen] = useState(false);
+  const panel = useRef(null);
+  useDialogKeys(panel, { onClose: () => setOpen(false), escape: true, active: open });
+  const search = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => { const i = document.querySelector('.store-search-m input') || document.querySelector('.store-search input'); if (i) i.focus(); }, 250);
+  };
+  const here = loc.pathname === '/' && !open;
+  return (
+    <>
+      <nav className="ed-bnav" aria-label="Shop menu">
+        <button type="button" className={here ? 'on' : ''} aria-current={here ? 'page' : undefined} onClick={() => { if (loc.pathname !== '/') nav('/'); onCat(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Home size={21} aria-hidden="true" /><span>{tx('Home')}</span></button>
+        <button type="button" className={open ? 'on' : ''} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}><LayoutGrid size={21} aria-hidden="true" /><span>{tx('Categories')}</span></button>
+        <button type="button" onClick={search}><Search size={21} aria-hidden="true" /><span>{tx('Search')}</span></button>
+        <Link to="/wishlist" className={loc.pathname === '/wishlist' ? 'on' : ''}><span className="ed-bnav-ico"><Heart size={21} aria-hidden="true" />{wishCount > 0 && <b className="ed-bnav-n">{wishCount}</b>}</span><span>{tx('Wishlist')}</span></Link>
+        <Link to={me?.user ? (me.business ? '/' : '/account') : '/login'}><UserRound size={21} aria-hidden="true" /><span>{me?.user ? tx('Account') : tx('Login')}</span></Link>
+      </nav>
+      {open && createPortal(
+        <div className="ed-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+          <div className="ed-drawer" role="dialog" aria-modal="true" aria-label={tx('Categories')} ref={panel}>
+            <div className="ed-drawer-head"><h2>{tx('Categories')}</h2><button type="button" className="icon-btn" aria-label="Close" onClick={() => setOpen(false)}><X size={20} /></button></div>
+            <ul className="ed-drawer-list">
+              <li><button type="button" className={!cat ? 'on' : ''} onClick={() => { onCat(''); setOpen(false); }}><ALL_ICON size={18} aria-hidden="true" /><span>{tx('All')}</span></button></li>
+              {cats.map(({ name, count, Icon }) => (
+                <li key={name}><button type="button" className={cat === name ? 'on' : ''} onClick={() => { onCat(name); setOpen(false); }}><Icon size={18} aria-hidden="true" /><span>{name}</span><small>{count}</small></button></li>
+              ))}
+            </ul>
+            {collections.length > 0 && <>
+              <h3>{tx('Featured collections')}</h3>
+              <ul className="ed-drawer-list">
+                {collections.map((c) => <li key={c.k}><button type="button" onClick={() => { setOpen(false); onColl(c.k); }}><c.Icon size={18} aria-hidden="true" /><span>{c.t}</span><small>{c.n}</small></button></li>)}
+              </ul>
+            </>}
+            <ul className="ed-drawer-list ed-drawer-more">
+              <li><Link to="/partner" onClick={() => setOpen(false)}><Handshake size={18} aria-hidden="true" /><span>{tx('Become a seller')}</span></Link></li>
+              <li><Link to="/corner" onClick={() => setOpen(false)}><BookOpen size={18} aria-hidden="true" /><span>{tx("Collector's Corner")}</span></Link></li>
+              <li><Link to="/help" onClick={() => setOpen(false)}><HelpCircle size={18} aria-hidden="true" /><span>{tx('Help & FAQ')}</span></Link></li>
+            </ul>
+          </div>
+        </div>, document.body)}
+    </>
+  );
+}
+
 function FastScroll() {
   const [st, setSt] = useState({ show: false, top: 0, long: false, far: false });
   const drag = useRef(null);

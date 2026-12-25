@@ -17,7 +17,9 @@ const THEMES = [
   { key: 'noir', preset: 'numis-noir', skin: 'noir' },
   { key: 'signature', preset: 'numis-signature', skin: 'signature' },
   // 369Numis Glass: its "modes" are the three looks the visitor picks
-  { key: 'glass', preset: 'numis-glass', skin: 'glass', looks: ['pearl', 'green', 'black'] }
+  { key: 'glass', preset: 'numis-glass', skin: 'glass', looks: ['pearl', 'green', 'black'] },
+  // 369Numis Luxury Editorial: a home page style that dresses the whole site on the Glass engine (data-ed="editorial")
+  { key: 'editorial', brand: 'glass', ed: 'editorial', preset: 'numis-glass', skin: 'editorial', looks: ['pearl', 'green', 'black'] }
 ].filter((t) => !process.env.THEMES || process.env.THEMES.split(',').includes(t.key));
 const MODES = process.env.MODES ? process.env.MODES.split(',') : process.env.QUICK ? ['light'] : ['light', 'dark'];
 const DEVICES = process.env.QUICK ? [['phone', 360, 780]] : [['phone', 360, 780], ['desk', 1280, 800]];
@@ -143,8 +145,9 @@ async function inspect(page, phone) {
             errs.length = 0;
             await page.goto(srv.base + r, { waitUntil: 'networkidle' }).catch((e) => errs.push('load: ' + e.message.slice(0, 80)));
             await page.waitForTimeout(250);
-            const theme = await page.evaluate(() => [document.documentElement.getAttribute('data-brand'), document.documentElement.getAttribute('data-theme'), document.documentElement.getAttribute('data-look')]);
-            if (theme[0] !== T.key) errs.push(`theme not applied (data-brand=${theme[0]})`);
+            const theme = await page.evaluate(() => [document.documentElement.getAttribute('data-brand'), document.documentElement.getAttribute('data-theme'), document.documentElement.getAttribute('data-look'), document.documentElement.getAttribute('data-ed')]);
+            if (theme[0] !== (T.brand || T.key)) errs.push(`theme not applied (data-brand=${theme[0]})`);
+            if ((theme[3] || undefined) !== T.ed) errs.push(`editorial layer wrong (data-ed=${theme[3]})`);
             if (T.looks ? theme[2] !== mode : theme[1] !== mode) errs.push(`mode not applied (${T.looks ? theme[2] : theme[1]})`);
             errs.push(...await inspect(page, dev === 'phone'));
             const name = (who + r).replace(/[^a-z0-9]+/gi, '_');

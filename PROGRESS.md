@@ -228,6 +228,17 @@ Read this first in a new session. Keep it short and current.
   - Tests: `test/e2e/onepass.js` (languages, trust box, plans, palette, site map, guide, mix, tiles, CLS at
     360/768/1366 × 3 looks × 3 languages), `test/curation.test.js`, `test/seo.test.js`.
 
+### 369Numis LUXURY EDITORIAL theme (25 Dec 2026)
+- New choice in Admin → Website home page: "369Numis LUXURY EDITORIAL", with its description and swatch. "Preview this style ↗" opens `/?skin=editorial`; the preview stays in that tab only.
+- Three colours inside it: Pearl Heritage (default), Emerald Royal, Royal Obsidian. Visitors pick in the footer (and the back office theme button); the choice is remembered on the device and the account, as for Glass.
+- Styles the whole site and the Android app (it is the website inside the app, so no new APK): shop home, product page, cart, login, customer and back office pages.
+- Editorial look: serif headings with a short gold rule, split hero (photo right on computers, photo band on phones) with a gentle reveal, hairline cards, emerald or gold buttons, dark footer band.
+- Phones (under 900 px): bottom bar Home · Categories · Search · Wishlist · Account. Categories opens a drawer with categories, featured collections, Become a seller, Collector's Corner, Help. Cart stays in the header. The bar hides on product pages so it doesn't cover Buy now. Chat, back-to-top and the fast-scroll handle move above it.
+- Recently viewed moves below the partner picks on the editorial home page.
+- Built on the Glass engine (`data-brand="glass"` + `data-ed="editorial"`, `web/src/editorial.css`). The saved theme is never changed: picking another home page style brings the old look back exactly. Server writes the attributes into the page, so no colour flash.
+- Not built: auctions (the shop has none), "featured dealers" beyond the existing partner picks rail, "collector community" section (no real community content to show).
+- Tests: `test/e2e/editorial.js` (admin pick, preview, 360/412/768/1366 × 3 colours, bar, drawer, product, login, back office, switch back, contrast, CLS 0.000); themes checker with editorial: 396 pages OK; Glass still 396 OK; storeui, onepass, a11y, journey, pages OK; unit 206/206.
+
 ## Next
 1. Real-world checks the code cannot do by itself: labelled AI test set (exit check of Phase 1), restore test on the live
    server, app 3.4.0 on a real phone (camera, offline drafts, QR scan, sync), a label test print, the accountant's

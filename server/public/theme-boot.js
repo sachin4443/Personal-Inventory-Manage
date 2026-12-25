@@ -11,6 +11,8 @@
       if (lk !== 'pearl' && lk !== 'green' && lk !== 'black') lk = 'pearl';
       root.setAttribute('data-brand', 'glass'); root.setAttribute('data-look', lk); root.setAttribute('data-glass', '0');
       root.setAttribute('data-theme', lk === 'pearl' ? 'light' : 'dark');
+      // a tab previewing Luxury Editorial (?skin=editorial) keeps it from the first paint
+      try { var q = /[?&]skin=([a-z]+)/.exec(location.search); var pv = q ? q[1] : sessionStorage.getItem('sh_skin_preview'); if (pv === 'editorial') root.setAttribute('data-ed', 'editorial'); else if (pv) root.removeAttribute('data-ed'); } catch (e) { /* ignore */ }
       return;
     }
     var m = localStorage.getItem('sh_mode') || localStorage.getItem('sh_mode_last');

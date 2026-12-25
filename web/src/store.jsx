@@ -25,6 +25,8 @@ function shade(hex, f) {
 /* brand themes (brand.css): their own primary colour in dark mode, and the colour of the phone's status bar */
 const BRANDS = {
   'numis-glass': { brand: 'glass', looks: true, dark: { primary: '#E2C47E' } },
+  // 369Numis Luxury Editorial: chosen as the home page style; runs on the Glass engine with its own tokens (editorial.css)
+  'numis-editorial': { brand: 'glass', ed: 'editorial', looks: true, radius: 6, dark: { primary: '#D4AF62' } },
   'numis-luxe': { brand: 'luxe', bar: '#142B4A', dark: { primary: '#D9BE7E', bar: '#0B1B30' } },
   'numis-heritage': { brand: 'heritage', bar: '#102B49', dark: { primary: '#D8BD7B', bar: '#192635' } },
   'numis-signature': { brand: 'signature', bar: '#10243A', dark: { primary: '#D8C18A', bar: '#0B1726' } },
@@ -41,6 +43,20 @@ export const LOOKS = {
   black: { name: 'Luxury Black', mode: 'dark', bar: '#070707' }
 };
 export const hasLooks = (theme) => !!(BRANDS[theme?.preset] || {}).looks;
+/* the same three looks, named for the Luxury Editorial theme */
+const ED_LOOKS = { pearl: { name: 'Pearl Heritage', bar: '#F8F6F0' }, green: { name: 'Emerald Royal', bar: '#0B3A2C' }, black: { name: 'Royal Obsidian', bar: '#0B0B0C' } };
+export const lookName = (theme, k) => ((BRANDS[theme?.preset] || {}).ed ? ED_LOOKS[k].name : LOOKS[k].name);
+/** The theme the site shows: the admin's theme, or Luxury Editorial when it is the home page style (Admin → Website home
+    page). The admin's saved theme is never changed, so choosing another home page style brings it back as it was.
+    "?skin=editorial" previews it in this tab without saving. */
+export function withEditorial(s) {
+  if (!s || !s.theme) return s;
+  let skin = s.site && s.site.homeSkin;
+  try { const q = new URLSearchParams(window.location.search).get('skin'); if (q) { sessionStorage.setItem('sh_skin_preview', q); skin = q; } else if (sessionStorage.getItem('sh_skin_preview')) skin = sessionStorage.getItem('sh_skin_preview'); } catch (e) { /* ignore */ }
+  if (skin !== 'editorial') return s.theme.preset === 'numis-editorial' && s.theme.basePreset ? { ...s, theme: { ...s.theme, preset: s.theme.basePreset } } : s;
+  if (s.theme.preset === 'numis-editorial') return s;
+  return { ...s, theme: { ...s.theme, basePreset: s.theme.preset, preset: 'numis-editorial' }, site: { ...(s.site || {}), homeSkin: 'editorial' } };
+}
 /** The look to show: the one asked for, else this device's last pick, else the admin's first-visit look. */
 export function currentLook(theme, asked) {
   if (LOOKS[asked]) return asked;
@@ -63,17 +79,18 @@ export function applyTheme(theme, mode) {
   root.style.setProperty('--primary-rgb', hexToRgb(primary).join(', '));
   root.style.setProperty('--primary-dark', shade(primary, 0.78));
   root.style.setProperty('--accent', theme?.accent || '#F59E0B');
-  root.style.setProperty('--radius', (theme?.radius ?? 14) + 'px');
+  root.style.setProperty('--radius', (B.radius ?? theme?.radius ?? 14) + 'px');
   const m = mode === 'system' || !mode ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
   root.setAttribute('data-theme', m);
   root.setAttribute('data-glass', theme && theme.glass && !look ? '1' : '0'); // the Glass looks bring their own glass (glass.css)
   root.setAttribute('data-preset', (theme && theme.preset) || 'custom'); // a brand preset can set more tokens (styles.css)
   if (B.brand) root.setAttribute('data-brand', B.brand); else root.removeAttribute('data-brand');
   if (look) root.setAttribute('data-look', look); else root.removeAttribute('data-look');
+  if (B.ed) root.setAttribute('data-ed', B.ed); else root.removeAttribute('data-ed');
   try { localStorage.setItem('sh_mode_last', m0); localStorage.setItem('sh_brand_last', B.brand || ''); if (look) localStorage.setItem('sh_look_last', look); } catch (e) { /* ignore */ }
   root.style.setProperty('--accent-rgb', hexToRgb(theme?.accent || '#F59E0B').join(', '));
   const meta = document.querySelector('meta[name="theme-color"]');
-  const bar = look ? LOOKS[look].bar : m === 'dark' ? (B.dark?.bar || primary) : (B.bar || primary);
+  const bar = look ? (B.ed ? ED_LOOKS[look].bar : LOOKS[look].bar) : m === 'dark' ? (B.dark?.bar || primary) : (B.bar || primary);
   if (meta) meta.setAttribute('content', bar);
   setStatusBar(bar);
 }
@@ -96,7 +113,7 @@ export function AppProvider({ children }) {
   const [unread, setUnread] = useState(0);
 
   const loadSettings = useCallback(async () => {
-    const s = await get('/settings/public');
+    const s = withEditorial(await get('/settings/public'));
     setSettings(s);
     return s;
   }, []);
@@ -124,7 +141,7 @@ export function AppProvider({ children }) {
     // the server puts the public settings into the page: use them at once and ask who is signed in straight away
     // (before: settings, then /auth/me – two round trips one after the other)
     let inline = null;
-    try { const el = document.getElementById('sh-settings'); if (el) inline = JSON.parse(el.textContent); } catch (e) { /* old page */ }
+    try { const el = document.getElementById('sh-settings'); if (el) inline = withEditorial(JSON.parse(el.textContent)); } catch (e) { /* old page */ }
     if (inline) setSettings(inline);
     const s = inline ? Promise.resolve(inline) : loadSettings().catch(() => null); // offline: show login
     const m = refreshMe().catch(() => null); // signed out

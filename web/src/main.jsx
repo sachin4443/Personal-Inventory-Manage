@@ -19,6 +19,7 @@ import './glass.css';
 import './mobile.css';
 import './ui-motion.css';
 import './admin-ux.css';
+import './editorial.css';
 import '@fontsource/noto-sans-devanagari/devanagari-400.css';
 import '@fontsource/noto-sans-devanagari/devanagari-700.css';
 import { getLang, onLangChange, applyHtml } from './lib/i18n';
