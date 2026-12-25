@@ -35,6 +35,59 @@ function Card({ c, onGo }) {
   );
 }
 
+/* "Ask me 👋": a small bubble beside the launcher, a few seconds after the first visit. It stays until the visitor opens
+   the chat or closes the bubble; either is remembered for COOL_DAYS, so it never comes back on every page. Placed from the
+   launcher's own position (left of it, so it never covers the bottom menu or the launcher); hidden while the launcher
+   is tucked away during scrolling; static (no motion) under reduced motion. */
+const NUDGE_KEY = 'sh_ask_nudge';
+const COOL_DAYS = 14;
+const nudgeSeen = () => {
+  try {
+    if (sessionStorage.getItem(NUDGE_KEY)) return true;
+    const at = Number(localStorage.getItem(NUDGE_KEY) || 0);
+    return at > 0 && Date.now() - at < COOL_DAYS * 86400e3;
+  } catch (e) { return false; }
+};
+const markNudge = () => { try { localStorage.setItem(NUDGE_KEY, String(Date.now())); sessionStorage.setItem(NUDGE_KEY, '1'); } catch (e) { /* private mode */ } };
+
+function AskNudge({ launcher, tuck, onOpen, onDone }) {
+  const [show, setShow] = useState(false);
+  const [pos, setPos] = useState(null);
+  useEffect(() => { if (nudgeSeen()) return undefined; const id = setTimeout(() => setShow(true), 2500); return () => clearTimeout(id); }, []);
+  useEffect(() => {
+    if (!show) return undefined;
+    const place = () => {
+      const el = launcher.current; if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width) return;
+      setPos({ right: Math.max(8, window.innerWidth - r.left + 10), top: r.top + r.height / 2 });
+    };
+    place();
+    window.addEventListener('resize', place);
+    const id = setTimeout(place, 400); // after the launcher has settled (bottom menu, safe area)
+    return () => { window.removeEventListener('resize', place); clearTimeout(id); };
+  }, [show, tuck, launcher]);
+  const close = () => { markNudge(); setShow(false); onDone && onDone(); };
+  useEffect(() => {
+    if (!show) return undefined;
+    const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [show]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="ask-live" aria-live="polite">
+      {show && pos && (
+        <div className={'ask-nudge' + (tuck ? ' tuck' : '')} style={{ right: pos.right, top: pos.top }} role="note" aria-label={tx('Ask me about notes, coins or your order')}>
+          <button type="button" className="ask-go" onClick={() => { markNudge(); setShow(false); onOpen(); }} aria-label={tx('Open the assistant')}>
+            <span className="ask-txt">{tx('Ask me')}</span> <span aria-hidden="true" className="ask-wave">👋</span>
+          </button>
+          <button type="button" className="ask-x" onClick={close} aria-label={tx('Hide this tip')}><X size={14} aria-hidden="true" /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ShopChat({ shop, market = false }) {
   const { me, settings } = useApp();
   // the assistant carries the site's own mark: the 369 coin monogram (launcher, avatars) and the full name (header)
@@ -63,7 +116,7 @@ export default function ShopChat({ shop, market = false }) {
     else if (me) call('GET', `/${slug}/mine`).then((r) => { if (r && r.key) { localStorage.setItem(keyName(slug, me), r.key); setT(r); } }).catch(() => {});
   }, [open, slug, me]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [t, live, thinking, err]);
-  useEffect(() => { if (open) setTimeout(() => input.current && input.current.focus(), 30); }, [open]);
+  useEffect(() => { if (open) { markNudge(); setTimeout(() => input.current && input.current.focus(), 30); } }, [open]);
   // Esc closes the chat wherever focus is; focus then goes back to the launcher
   const refocus = useRef(false);
   useEffect(() => {
@@ -175,6 +228,7 @@ export default function ShopChat({ shop, market = false }) {
 
   return (
     <>
+      {!open && <AskNudge launcher={launcher} tuck={tuck} onOpen={() => setOpen(true)} />}
       {!open && <button ref={launcher} type="button" className={'shop-chat-btn' + (tuck ? ' tuck' : '')} onClick={() => setOpen(true)} aria-label={ask} title={ask}><Monogram size={54} className="mono-fab" /></button>}
       {open && (
         <div className="shop-chat" role="dialog" aria-modal="false" aria-label={ask}>

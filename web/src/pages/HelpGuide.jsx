@@ -50,7 +50,7 @@ export function SiteMap() {
   const { me, can, sees } = useApp();
   const items = useMemo(() => visibleNav({ me, can, sees, isApp: isApp() }), [me]); // eslint-disable-line react-hooks/exhaustive-deps
   const publicPages = [
-    { to: '/', label: 'Shop home (public)' }, { to: '/partner', label: 'Become a seller & plans' }, { to: '/help', label: 'Help & FAQ' }, { to: '/contact', label: 'Contact us' },
+    { to: '/', label: 'Shop home (public)' }, { to: '/partner', label: 'Sell with us & plans' }, { to: '/help', label: 'Help & FAQ' }, { to: '/contact', label: 'Contact us' },
     { to: '/terms', label: 'Terms, returns, shipping & privacy' }, { to: '/learn', label: 'Learn (articles)' }, { to: '/app', label: 'Android app' }
   ];
   return (

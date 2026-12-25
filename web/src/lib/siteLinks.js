@@ -34,7 +34,7 @@ export function siteGroups(settings, { market = true, full = false } = {}) {
       { to: '/contact', label: 'Contact us' },
       { to: '/help', label: 'Help & FAQ' },
       { to: '/terms#delivery', label: 'Shipping & delivery' },
-      market ? { to: '/partner', label: 'Become a seller' } : {},
+      market ? { to: '/partner', label: 'Sell with us' } : {},
       { to: '#feedback', label: 'Give feedback' },
       { to: '/terms#returns', label: 'Returns & refunds', more: true },
       full ? {} : { to: '/account', label: 'Your account' }

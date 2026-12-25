@@ -156,8 +156,8 @@ const READ = () => {
   await bad({ mode: 'promo', image: id, start: '2030-02-01', end: '2030-01-01' }, /end/i, 'end before start refused');
   await bad({ mode: 'promo', image: 'ffffffffffffffff' }, /missing/i, 'unknown picture refused');
   const day = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
-  // starts tomorrow: the brand banner stays
-  let r = await owner.put('/api/admin/hero', { mode: 'promo', image: id, imageMobile: phonePic.data.id, start: day(1), end: day(10), title: { en: 'Festival sale', hi: 'त्योहार सेल', hl: 'Festival sale' }, cta: { en: 'Shop the sale' }, link: '/deals/grab-the-deal' });
+  // starts the day after tomorrow (not "tomorrow": late evening UTC is already the next day in India): the brand banner stays
+  let r = await owner.put('/api/admin/hero', { mode: 'promo', image: id, imageMobile: phonePic.data.id, start: day(2), end: day(10), title: { en: 'Festival sale', hi: 'त्योहार सेल', hl: 'Festival sale' }, cta: { en: 'Shop the sale' }, link: '/deals/grab-the-deal' });
   check(r.ok && r.data.live.promo === false, 'future start saved, not live yet');
   await new Promise((ok) => setTimeout(ok, 5200)); // settings cache
   {

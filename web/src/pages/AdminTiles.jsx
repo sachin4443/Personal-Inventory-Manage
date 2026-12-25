@@ -19,7 +19,7 @@ import { photoUrl, money } from './Shop';
 
 const VARIANTS = [['offer', 'Offer'], ['bucket', 'Deal group'], ['collection', 'Collection'], ['spotlight', 'Product'], ['info', 'Info']];
 const SIZES = [['s', 'Small 1×1'], ['w', 'Wide 2×1'], ['t', 'Tall 1×2'], ['xl', 'Big 2×2']];
-const TARGETS = [['bucket', 'A deal group'], ['collection', 'A collection'], ['category', 'A category'], ['search', 'A search'], ['product', 'One product'], ['all', 'Full catalogue'], ['app', 'App page'], ['partner', 'Become a seller'], ['link', 'A page of this site']];
+const TARGETS = [['bucket', 'A deal group'], ['collection', 'A collection'], ['category', 'A category'], ['search', 'A search'], ['product', 'One product'], ['all', 'Full catalogue'], ['app', 'App page'], ['partner', 'Sell with us'], ['link', 'A page of this site']];
 const blank = () => ({ id: 't' + Date.now().toString(36), on: true, variant: 'bucket', size: 's', title: '', sub: '', icon: '', badge: '', target: { type: 'bucket', value: 'deal' }, start: '', end: '', visual: 'auto', art: [], interval: 4, rotate: true, animate: true });
 
 export default function AdminTiles() {

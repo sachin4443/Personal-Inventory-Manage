@@ -52,7 +52,7 @@ export function MenuPage() {
               {c.email && <li><a href={`mailto:${c.email}`}><Mail size={20} aria-hidden="true" /><span>{c.email}</span><ChevronRight size={18} aria-hidden="true" /></a></li>}
               {c.address && <li><span className="menu-row"><MapPin size={20} aria-hidden="true" /><span>{c.address}</span></span></li>}
             </ul>
-            {c.social.length > 0 && <ul className="menu-social" aria-label={t('Follow us')}>{c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noreferrer me" aria-label={SOCIAL[s.k].name}>{SOCIAL[s.k].icon}<span>{SOCIAL[s.k].name}</span></a></li>)}</ul>}
+            {c.social.length > 0 && <ul className="menu-social" aria-label={t('Follow us')}>{c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noopener noreferrer me" aria-label={`${SOCIAL[s.k].name} (${t('opens in a new tab')})`}>{SOCIAL[s.k].icon}<span>{SOCIAL[s.k].name}</span></a></li>)}</ul>}
           </section>
         )}
         <section className="menu-group" aria-labelledby="mg-settings">

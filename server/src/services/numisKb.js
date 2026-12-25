@@ -146,9 +146,9 @@ const KB = [
     id: 'sell', topic: 'store', link: '/partner',
     q: 'How can I sell here?',
     keywords: ['sell', 'sell my', 'become a seller', 'seller', 'dealer', 'partner', 'open a shop', 'list my', 'bechna', 'bechna hai', 'kaise beche', 'बेचना', 'विक्रेता'],
-    en: 'Dealers and collectors can open their own shop here: tap "Become a seller", pick a plan and send your details. Once approved you can list pieces with photos, take orders and send invoices. If you only want to sell one piece, the team can advise you.',
-    hi: 'डीलर और संग्राहक यहाँ अपनी दुकान खोल सकते हैं: "Become a seller" दबाएँ, प्लान चुनें और अपना विवरण भेजें। मंज़ूरी के बाद आप फ़ोटो के साथ टुकड़े लिस्ट कर सकते हैं, ऑर्डर ले सकते हैं और इनवॉइस भेज सकते हैं। सिर्फ़ एक टुकड़ा बेचना हो तो टीम सलाह दे सकती है।',
-    hl: 'Dealers aur collectors yahan apni shop khol sakte hain: "Become a seller" dabaiye, plan chuniye aur apne details bhejiye. Approval ke baad aap photo ke saath pieces list kar sakte hain, orders le sakte hain aur invoice bhej sakte hain. Sirf ek piece bechna ho to team salaah de sakti hai.'
+    en: 'Dealers and collectors can open their own shop here: tap "Sell with us", pick a plan and send your details. Once approved you can list pieces with photos, take orders and send invoices. If you only want to sell one piece, the team can advise you.',
+    hi: 'डीलर और संग्राहक यहाँ अपनी दुकान खोल सकते हैं: "Sell with us" दबाएँ, प्लान चुनें और अपना विवरण भेजें। मंज़ूरी के बाद आप फ़ोटो के साथ टुकड़े लिस्ट कर सकते हैं, ऑर्डर ले सकते हैं और इनवॉइस भेज सकते हैं। सिर्फ़ एक टुकड़ा बेचना हो तो टीम सलाह दे सकती है।',
+    hl: 'Dealers aur collectors yahan apni shop khol sakte hain: "Sell with us" dabaiye, plan chuniye aur apne details bhejiye. Approval ke baad aap photo ke saath pieces list kar sakte hain, orders le sakte hain aur invoice bhej sakte hain. Sirf ek piece bechna ho to team salaah de sakti hai.'
   },
   {
     id: 'wishlist', topic: 'store', link: '/wishlist',

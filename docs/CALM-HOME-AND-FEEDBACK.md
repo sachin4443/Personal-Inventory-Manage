@@ -86,3 +86,17 @@ Four existing tests were changed because the product changed on purpose:
 - Safari and Firefox (tests ran in Chromium only).
 - The Hindi and Hinglish wording: please have a native speaker read it.
 - Real shopper data: all tests used made-up test products.
+
+## One entry per action, social links and the "Ask me" bubble (Dec 2026)
+
+| Before | After | Why |
+|---|---|---|
+| Theme and language switches in the footer **and** the top bar | Top bar only on computers and tablets (768 px and up). On phones, where the top strip is hidden, one small button next to the search box opens Language + Theme. The app keeps them on its Menu screen. | Same control twice; the footer is shorter. |
+| No official social links | Facebook, Instagram and YouTube (369numis) set by default. Computers: small icons in the top strip. Phones: footer brand block. App: Menu screen. Admin → Home tiles & deals → Footer & contact can change or clear each one (an empty link shows no icon). Links open in a new tab with `noopener noreferrer`. | Brief item 1. |
+| "Sell with us" in the header, "Become a seller" in the footer, a seller tile, and a second button on the old hero | One label, **Sell with us**, everywhere. The header shows it from 640 px. The footer shows it only where the header doesn't (phones, the app). The seller tile and the old hero's second button are gone. | Same action shown up to four times. |
+| "Explore collection" as the hero button **and** a tile **and** a footer link on the home page | Only the hero button on the home page. The tile and the footer link appear only where the hero isn't (for example, an admin promo banner that links elsewhere). | Same page three times. |
+| Two search boxes and two Login buttons in the page (one hidden by CSS) | Only the one for the current screen size is in the page: desktop search at 860 px and up, phone search below. With the phone bottom menu (Luxury Editorial look) the header has no Login or Wishlist, because the bottom menu has them. The bottom menu's "Search" button is gone too (the search box is always at the top). | No hidden duplicates for keyboards or screen readers. |
+| Footer text 14 px, roomy rows | Links 13.5 px, bottom line 12 px, tighter rows. Touch screens keep 44 px tap targets through padding. Footer height: 239 px at 1366, 331 px at 768 (no switches row). | Brief item 2. |
+| — | **"Ask me 👋" bubble** beside the chat launcher, 2.5 s after the first visit. It stays until the visitor taps it (opens the chat), closes it (✕ or Esc), or opens the chat any other way. Then it doesn't come back for 14 days (localStorage `sh_ask_nudge`). No motion under reduced motion. Hidden while the launcher is tucked during scrolling. It sits left of the launcher and never over the bottom menu. EN "Ask me" / HI "पूछिए" / Hinglish "Poocho". | Brief item 4. |
+
+Test: `server/test/e2e/dedup.js` checks all of the above at 360, 412, 768 and 1366 px in Pearl White, Royal Green and Luxury Black, plus Hindi and reduced motion. Migration `053_social_links.sql` fills the three social links only where the saved footer setting is empty; a link the admin typed is kept.

@@ -53,7 +53,7 @@ const CONTRAST = () => {
   check((await owner.put('/api/admin/footer', { instagram: 'http://insecure.example' })).status === 400, 'footer: http link refused');
   check((await owner.put('/api/admin/footer', { email: 'not-an-email' })).status === 400, 'footer: bad email refused');
   check((await owner.put('/api/admin/footer', { phone: 'abc' })).status === 400, 'footer: bad phone refused');
-  const fs = await owner.put('/api/admin/footer', { phone: '7775811068', email: 'hello@369numis.example', address: 'Sita Coins, Jaipur, Rajasthan', instagram: 'https://instagram.com/369numis', youtube: 'https://youtube.com/@369numis', newsletter: true });
+  const fs = await owner.put('/api/admin/footer', { phone: '7775811068', email: 'hello@369numis.example', address: 'Sita Coins, Jaipur, Rajasthan', instagram: 'https://instagram.com/369numis', facebook: '', youtube: 'https://youtube.com/@369numis', newsletter: true });
   check(fs.ok && fs.data.instagram && fs.data.whatsapp === '', 'footer saved ' + JSON.stringify(fs.data));
   const pj = await (await fetch(srv.base + '/api/settings/public')).json(); const pub = (pj.data || pj).footer || {};
   check(pub.email === 'hello@369numis.example' && pub.youtube && !pub.facebook, 'public footer ' + JSON.stringify(pub));
@@ -119,9 +119,11 @@ const CONTRAST = () => {
         check(w >= 768 ? f.open.every(Boolean) : f.open.every((x) => !x), `${tag}: columns ${w >= 768 ? 'open' : 'folded'} ${f.open}`);
         check(f.copy.includes('© ' + new Date().getFullYear()), `${tag}: © year`);
         check(['/terms', '/terms#privacy', '/sitemap'].every((x) => f.legal.includes(x)), `${tag}: legal links ${f.legal}`);
-        check(f.lang && f.theme, `${tag}: language and theme switches`);
+        check(!f.lang && !f.theme, `${tag}: no language / theme switch in the footer (they are in the top bar)`);
         check(f.wa && f.waN === 1 && /WhatsApp \+91 77758 11068/.test(f.waText) && f.mail, `${tag}: one WhatsApp line + email (${f.waN} WhatsApp links, "${f.waText}")`);
-        check(f.social.join() === 'Instagram,YouTube', `${tag}: social ${f.social}`);
+        // social icons: the top strip on computers (860 px and up), the footer brand block on phones and tablets
+        const soc = f.social.map((x) => String(x).split(' (')[0]).join();
+        check(w >= 860 ? soc === '' : /Instagram/.test(soc) && /YouTube/.test(soc), `${tag}: social ${f.social}`);
         check(f.words.length === 2 && f.words.every((x) => x === '369NUMIS'), `${tag}: full wordmark in brand block and © line ${f.words}`);
         check(!f.account, `${tag}: account pages are not in the footer (${f.account})`);
         check(f.height < (w >= 1366 ? 380 : w >= 768 ? 560 : 760), `${tag}: footer height ${f.height}px`);
@@ -196,7 +198,7 @@ const CONTRAST = () => {
     const { ctx, pg, errs } = await open(412, { app: true, look });
     const r = await pg.evaluate(() => ({ foot: document.querySelectorAll('.site-foot').length, tabs: [...document.querySelectorAll('.ed-bnav > *')].map((e) => e.textContent.trim()), byline: document.querySelector('.brand-byline')?.textContent }));
     check(r.foot === 0, `app ${look}: no web footer`);
-    check(r.tabs.join('|') === 'Home|Categories|Search|Wishlist|Menu', `app ${look}: bottom bar ${r.tabs}`);
+    check(r.tabs.join('|') === 'Home|Categories|Wishlist|Menu', `app ${look}: bottom bar ${r.tabs}`);
     check(r.byline === 'By Deepak Sharma', `app ${look}: byline`);
     await pg.locator('.ed-bnav a', { hasText: 'Menu' }).click();
     await pg.waitForSelector('.menu-page');

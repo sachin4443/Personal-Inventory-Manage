@@ -74,7 +74,9 @@ async function picture(browser, kind, hue) {
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
     ok(await pg.locator('.cat-icons-title').innerText() === 'Shop by category', 'English first');
-    await pg.locator('.foot-lang button', { hasText: 'हिंदी' }).click();
+    // phones: language and theme sit behind the one button next to the search box (not in the footer any more)
+    await pg.locator('.disp-btn').click();
+    await pg.locator('.disp-pop button', { hasText: 'हिंदी' }).click();
     await pg.waitForFunction(() => document.documentElement.dataset.lang === 'hi');
     ok((await pg.locator('.cat-icons-title').innerText()).includes('श्रेणी से खरीदें'), 'Hindi heading');
     ok(await pg.evaluate(() => document.documentElement.lang) === 'hi', 'html lang=hi');
@@ -87,13 +89,15 @@ async function picture(browser, kind, hue) {
     await pg.reload({ waitUntil: 'networkidle' });
     ok(await pg.evaluate(() => document.documentElement.dataset.lang) === 'hi', 'Hindi is remembered after reload');
     ok((await pg.locator('.p-price, .rb-tile-price').first().innerText()).includes('₹1,500'), 'prices keep ₹ Indian grouping in Hindi');
-    await pg.locator('.foot-lang button', { hasText: 'Hinglish' }).click();
+    await pg.locator('.disp-btn').click();
+    await pg.locator('.disp-pop button', { hasText: 'Hinglish' }).click();
     await pg.waitForFunction(() => document.documentElement.dataset.lang === 'hl');
     ok((await pg.locator('.cat-icons-title').innerText()).includes('Category se khareedein'), 'Hinglish heading');
     await pg.screenshot({ path: path.join(OUT, 'lang-hl-360.png'), fullPage: false });
     // seller text is never translated
     ok(await pg.locator('text=1 Rupee 1940 King George VI').count() > 0, 'product titles stay as stored');
-    await pg.locator('.foot-lang button', { hasText: 'English' }).click();
+    await pg.locator('.disp-btn').click();
+    await pg.locator('.disp-pop button', { hasText: 'English' }).click();
     await pg.waitForFunction(() => document.documentElement.dataset.lang === 'en');
     // fair sections and scroll hints
     const rails = await pg.locator('.rb-rail .rb-sec-title').allInnerTexts();

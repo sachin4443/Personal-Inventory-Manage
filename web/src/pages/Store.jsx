@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Menu, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag } from 'lucide-react';
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag, Languages } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { ScrollRow } from '../lib/ScrollRow';
 import { TrustBox } from '../lib/TrustBox';
@@ -20,7 +20,8 @@ import { share, isApp, copyText } from '../native';
 import { buildRails, loadForYou, noteView } from '../lib/forYou';
 import { AppBar } from './AppBar';
 import BrandWordmark from '../lib/BrandWordmark';
-import { SiteFooter } from '../lib/SiteFooter';
+import { SiteFooter, SocialIcons } from '../lib/SiteFooter';
+import { useMedia, DESKTOP } from '../lib/useMedia';
 import { CompactHero, TrustStrip } from '../lib/Hero';
 import SearchSuggest, { rememberSearch } from '../lib/SearchSuggest';
 import { TileGrid } from '../lib/Tiles';
@@ -397,12 +398,14 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   // 369Numis Luxury Editorial: the Glass shop layout and engine, dressed by editorial.css (+ a phone bottom bar)
   const ed = skinPick === 'editorial';
   const skin = ed ? 'glass' : skinPick;
+  // the home hero's button already opens the full catalogue: no second "Explore collection" tile under it
+  const heroAll = RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && !(settings?.hero?.promo && settings?.hero?.link && settings.hero.link !== '/?view=all');
   const bnav = (ed || isApp()) && !productId; // phone bottom bar: Luxury Editorial, and always in the Android app
 
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '') + (ed ? ' sk-editorial' : '') + (bnav ? ' has-bnav' : '')}>
       <Suspense fallback={null}><ShopChat shop={market ? siteShop : raw.shop} market={!!market} /></Suspense>
-      <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count}
+      <StoreHeader bnav={bnav} market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count}
         items={items} cats={cats} onOpen={open} onCat={(c) => { setQ(''); setColl(''); setCat(c); setSub(''); setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 60); }} />
       {heroShop && !wishPage && !home && <section className="store-hero">
         <div className="store-hero-in">
@@ -427,7 +430,6 @@ export function Storefront({ slug, productId, productShop, home, market, initial
             <div className="hero-actions">
               {heroShop?.whatsapp && <a className="btn wa" href={`https://wa.me/${heroShop.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer"><MessageCircle size={17} />{tx('WhatsApp')}</a>}
               {heroShop?.phone && <a className="btn hero-ghost" href={`tel:${heroShop.phone}`}><Phone size={17} />{tx('Call')}</a>}
-              {market && !heroShop && <Link className="btn hero-ghost" to="/partner"><Handshake size={17} />{tx('Sell with us')}</Link>}
               {market && heroShop && many && <button className="btn hero-ghost" onClick={() => pickShop('')}><Store size={17} />{tx('All partners')}</button>}
             </div>
           </div>
@@ -483,7 +485,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       {tilesOn && (
         <TileGrid tiles={settings?.tiles || []} items={items} ctx={bkCtx} me={me?.user || null} inApp={isApp()} pool={tilePool}
           collections={COLLECTIONS.map(([k, t, Icon, f]) => ({ k, t, n: items.filter((i) => i.inStock && f(i)).length })).filter((c) => c.n > 0)}
-          photoUrl={photoUrl} money={(v) => money(v, cur)} onGo={goTile} />
+          photoUrl={photoUrl} money={(v) => money(v, cur)} onGo={goTile}
+          skip={[heroAll && 'all', market && 'partner'].filter(Boolean)} />
       )}
       {!tilesOn && (
         <>
@@ -643,7 +646,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       )}
 
       <HashScroll ready={!!list.length || !items.length} />
-      {!isApp() && <SiteFooter shop={heroShop || siteShop} name={heroShop ? heroShop.name : siteName} tagline={heroShop ? '' : settings?.branding?.tagline} market={market} slim={!!productId} />}
+      {!isApp() && <SiteFooter shop={heroShop || siteShop} name={heroShop ? heroShop.name : siteName} tagline={heroShop ? '' : settings?.branding?.tagline} market={market} slim={!!productId} home={heroAll && !productId} />}
 
       {!productId && <FastScroll />}
       {bnav && <EdBottomNav app={isApp()} cats={catCards} collections={collections} cat={cat} me={me} wishCount={wish.count}
@@ -819,10 +822,7 @@ function EdBottomNav({ app, cats, collections, cat, me, wishCount, onCat, onColl
   const [open, setOpen] = useState(false);
   const panel = useRef(null);
   useDialogKeys(panel, { onClose: () => setOpen(false), escape: true, active: open });
-  const search = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => { const i = document.querySelector('.store-search-m input') || document.querySelector('.store-search input'); if (i) i.focus(); }, 250);
-  };
+  // no Search button here: the search box is always at the top of the screen (one entry, not two)
   const siteHome = me?.business ? '/store' : '/';
   const here = loc.pathname === siteHome && !open;
   useEffect(() => { const r = document.documentElement; r.setAttribute('data-bnav', ''); return () => r.removeAttribute('data-bnav'); }, []); // the chat button and "to top" move above the bar
@@ -831,7 +831,6 @@ function EdBottomNav({ app, cats, collections, cat, me, wishCount, onCat, onColl
       <nav className="ed-bnav" aria-label="Shop menu">
         <button type="button" className={here ? 'on' : ''} aria-current={here ? 'page' : undefined} onClick={() => { if (loc.pathname !== siteHome) nav(siteHome); onCat(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Home size={21} aria-hidden="true" /><span>{tx('Home')}</span></button>
         <button type="button" className={open ? 'on' : ''} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}><LayoutGrid size={21} aria-hidden="true" /><span>{tx('Categories')}</span></button>
-        <button type="button" onClick={search}><Search size={21} aria-hidden="true" /><span>{tx('Search')}</span></button>
         <Link to="/wishlist" className={loc.pathname === '/wishlist' ? 'on' : ''}><span className="ed-bnav-ico"><Heart size={21} aria-hidden="true" />{wishCount > 0 && <b className="ed-bnav-n">{wishCount}</b>}</span><span>{tx('Wishlist')}</span></Link>
         {app
           ? <Link to="/menu" className={loc.pathname === '/menu' ? 'on' : ''}><Menu size={21} aria-hidden="true" /><span>{tx('Menu')}</span></Link>
@@ -854,7 +853,7 @@ function EdBottomNav({ app, cats, collections, cat, me, wishCount, onCat, onColl
               </ul>
             </>}
             <ul className="ed-drawer-list ed-drawer-more">
-              <li><Link to="/partner" onClick={() => setOpen(false)}><Handshake size={18} aria-hidden="true" /><span>{tx('Become a seller')}</span></Link></li>
+              <li><Link to="/partner" onClick={() => setOpen(false)}><Handshake size={18} aria-hidden="true" /><span>{tx('Sell with us')}</span></Link></li>
               <li><Link to="/corner" onClick={() => setOpen(false)}><BookOpen size={18} aria-hidden="true" /><span>{tx("Collector's Corner")}</span></Link></li>
               <li><Link to="/help" onClick={() => setOpen(false)}><HelpCircle size={18} aria-hidden="true" /><span>{tx('Help & FAQ')}</span></Link></li>
             </ul>
@@ -978,7 +977,41 @@ function Count({ n }) {
   return <span key={bump} className={'cart-count' + (bump ? ' bump' : '')}>{n}</span>;
 }
 
-function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCount = 0, items = [], cats = [], onOpen, onCat }) {
+/* phones (the website): language and theme behind one small button in the header, since the top strip is hidden there
+   (the app has them on its Menu screen). A plain disclosure: Esc or a tap outside closes it, focus goes back. */
+function DisplayMenu() {
+  const [open, setOpen] = useState(false);
+  const btn = useRef(null);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const key = (e) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
+    const down = (e) => { if (box.current && !box.current.contains(e.target) && !btn.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('keydown', key); document.addEventListener('pointerdown', down);
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', down); };
+  }, [open]);
+  return (
+    <div className="disp-menu">
+      <button ref={btn} type="button" className="store-cart disp-btn" aria-expanded={open} aria-controls="disp-pop" aria-label={tx('Language and theme')} title={tx('Language and theme')} onClick={() => setOpen((x) => !x)}><Languages size={20} aria-hidden="true" /></button>
+      {open && (
+        <div id="disp-pop" className="disp-pop" ref={box} role="group" aria-label={tx('Language and theme')}>
+          <span className="disp-h">{tx('Language')}</span>
+          <LangSwitch />
+          <span className="disp-h">{tx('Theme')}</span>
+          <LookPicker className="disp-look" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCount = 0, items = [], cats = [], onOpen, onCat, bnav = false }) {
+  // one search box and one Login per screen: the desktop and phone versions are never both in the page
+  const desktop = useMedia(DESKTOP, true);
+  const narrow = useMedia('(max-width: 899px)', false);
+  const phone = useMedia('(max-width: 767px)', false); // the top strip is hidden: language and theme sit behind one button
+  const phoneBar = bnav && narrow; // the phone bottom menu is showing
+
   // the suggestions panel under the search box ('d' computer box, 'm' phone box, '' closed)
   const [sugg, setSugg] = useState('');
   const toList = () => { const g = document.getElementById('products'); if (g) g.scrollIntoView({ behavior: 'smooth' }); };
@@ -1020,6 +1053,8 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
       <div className="store-util">
         <div className="store-util-in">
           <span className="store-util-msg">{market ? `Discover rare collectibles · Join the ${settings?.branding?.appName || ''} collector community` : settings?.branding?.tagline || ''}</span>
+          {desktop && !isApp() && market && <SocialIcons settings={settings} className="store-util-social" />}
+          <LangSwitch compact className="store-util-lang" />
           <LookPicker />
         </div>
       </div>
@@ -1030,17 +1065,18 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
             ? <div className="brand-lock"><BrandWord name={settings?.branding?.appName || ''} /><small className="brand-byline">{settings.site.byline}</small></div>
             : <BrandWord name={market ? settings?.branding?.appName || '' : shop?.name} site={market} />}
         </Link>
-        {setQ && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} {...sgProps('d')} onChange={(e) => { setQ(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { rememberSearch(q); setSugg(''); e.currentTarget.blur(); toList(); } }} placeholder={tx('Search notes, coins, year, serial…')} aria-label={tx('Search')} />{panel('d')}</div>}
+        {setQ && desktop && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} {...sgProps('d')} onChange={(e) => { setQ(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { rememberSearch(q); setSugg(''); e.currentTarget.blur(); toList(); } }} placeholder={tx('Search notes, coins, year, serial…')} aria-label={tx('Search')} />{panel('d')}</div>}
         <nav className="store-nav">
           {market && !me?.business && <Link to="/partner" className="store-login sell hide-phone" title="Sell your notes & coins on this site" aria-label={tx('Sell with us')}><Handshake size={17} /><span className="sell-long">{tx('Sell with us')}</span><span className="sell-short">Sell</span></Link>}
-          <LangSwitch compact className="hide-phone" />
-          {account}
-          <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title={tx('Wishlist')}><Heart size={20} /><Count n={wishCount} /></Link>
+          {/* phones with the bottom menu: Login / Account and Wishlist are there, so not here as well (the app keeps
+              the account here: its bottom menu has Menu instead) */}
+          {!(phoneBar && !isApp()) && account}
+          {!phoneBar && <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title={tx('Wishlist')}><Heart size={20} /><Count n={wishCount} /></Link>}
           <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} /><Count n={count} /></Link>
           {wa && <a className="store-wa" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer" title="Chat with us on WhatsApp" aria-label="Chat with us on WhatsApp"><WhatsAppIcon /></a>}
         </nav>
       </div>
-      {setQ && (
+      {setQ && !desktop && (
         <div className="store-search-m">
           <div className="store-search"><Search size={18} aria-hidden="true" />
             <input type="search" enterKeyHint="search" value={q} aria-label={tx('Search')} placeholder={tx('Search notes, coins, year, serial…')} {...sgProps('m')}
@@ -1049,6 +1085,7 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
             {q && <button type="button" className="ss-clear" aria-label={tx('Clear search')} onMouseDown={(e) => e.preventDefault()} onClick={() => setQ('')}><X size={16} /></button>}
             {panel('m')}
           </div>
+          {phone && !isApp() && <DisplayMenu />}
         </div>
       )}
     </header>

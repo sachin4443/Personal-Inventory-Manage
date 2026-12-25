@@ -87,3 +87,27 @@
 /* stock words on dark looks: lighter green / amber so they keep ≥ 4.5:1 on the dark cards */
 :root[data-look="green"] .chat-card-state.in, :root[data-look="black"] .chat-card-state.in, :root[data-theme="dark"] .chat-card-state.in { color: #8FE0B5; }
 :root[data-look="green"] .chat-card-state.reserved, :root[data-look="black"] .chat-card-state.reserved, :root[data-theme="dark"] .chat-card-state.reserved { color: #F2C46B; }
+
+/* ---------- "Ask me 👋": the bubble beside the launcher ---------- */
+.ask-live { position: fixed; width: 0; height: 0; overflow: visible; z-index: 46; }
+.ask-nudge { position: fixed; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; z-index: 46;
+  padding: 2px 2px 2px 4px; border-radius: 999px; background: var(--mono-navy, #14243A); color: #F3E8CF;
+  border: 1px solid var(--mono-gold, #C6A15B); box-shadow: 0 8px 22px rgba(0, 0, 0, .22);
+  animation: ask-in .45s cubic-bezier(.2, .8, .2, 1) both, ask-cue 2.4s ease-in-out 1.2s 2; }
+.ask-nudge::after { content: ''; position: absolute; right: -6px; top: 50%; width: 10px; height: 10px; transform: translateY(-50%) rotate(45deg);
+  background: inherit; border-right: 1px solid var(--mono-gold, #C6A15B); border-top: 1px solid var(--mono-gold, #C6A15B); }
+.ask-nudge.tuck { opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+.ask-go { min-height: 44px; padding: 0 6px 0 12px; border: 0; background: none; color: inherit; font: 600 14px/1 var(--font-body, Inter, system-ui, sans-serif);
+  cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; }
+.ask-txt { color: var(--mono-gold-ink, #F3D48A); }
+.ask-x { width: 44px; height: 44px; border: 0; background: none; color: inherit; opacity: .75; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+.ask-x:hover, .ask-go:hover { background: rgba(255, 255, 255, .08); opacity: 1; }
+.ask-go:focus-visible, .ask-x:focus-visible { outline: 2px solid var(--mono-gold, #C6A15B); outline-offset: 1px; }
+:root[data-look="pearl"] .ask-nudge, :root[data-look="green"] .ask-nudge { background: #14243A; }
+:root[data-look="green"] .ask-nudge { background: #0E3B2E; }
+@keyframes ask-in { from { opacity: 0; transform: translate(8px, -50%) scale(.94); } to { opacity: 1; transform: translate(0, -50%) scale(1); } }
+@keyframes ask-cue { 0%, 100% { transform: translateY(-50%); } 50% { transform: translate(-3px, -50%); } }
+.ask-wave { display: inline-block; transform-origin: 70% 70%; animation: ask-wave 1.6s ease-in-out .6s 2; }
+@keyframes ask-wave { 0%, 60%, 100% { transform: rotate(0); } 15%, 45% { transform: rotate(14deg); } 30% { transform: rotate(-8deg); } }
+@media (prefers-reduced-motion: reduce) { .ask-nudge, .ask-wave { animation: none; } .ask-nudge.tuck { transition: none; } }
+@media (max-width: 360px) { .ask-go { font-size: 13px; padding-left: 10px; } }

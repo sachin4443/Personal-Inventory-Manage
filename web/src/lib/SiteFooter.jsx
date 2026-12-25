@@ -1,18 +1,21 @@
 /* The website footer, kept short: a brand block (wordmark, tagline, one WhatsApp line, a small app badge), three
    tight link columns (Shop, Collectors, Company & help — account pages live in the profile menu) and ONE slim bottom
-   bar (customers get email updates through their account, not a footer box): © year, policies, site map, how paying works, language, theme.
+   bar (customers get email updates through their account, not a footer box): © year, policies, site map, how paying works.
+   Theme and language live only in the top bar (and the app's Menu screen), not here. Social icons: the top strip on
+   computers, the brand block on phones and in the app. An entry the header or the hero already shows on this screen
+   ("Sell with us", "Explore collection" on the home page) is left out here, so each shows once.
    On phones the columns fold (closed). Deep pages (a product) pass slim: only the bottom bar and a few links.
    Contact and social links come from Admin → Home tiles & deals → Footer & contact (empty fields are hidden). */
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, Mail, ShieldCheck, Smartphone, Receipt, Lock } from 'lucide-react';
 import { t } from './i18n';
 import { siteGroups, LEGAL, contactOf, prettyPhone } from './siteLinks';
 import { openFeedback } from './Feedback';
-import { LangSwitch } from './LangSwitch';
 import BrandWordmark from './BrandWordmark';
-import { LookPicker } from '../components';
-import { useApp, hasLooks } from '../store';
+import { useApp } from '../store';
+import { useMedia, DESKTOP, SELL_IN_HEADER } from './useMedia';
+import { isApp } from '../native';
 
 /* small brand marks (lucide has none); aria-hidden, the link carries the name */
 const SVG = { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': true, focusable: 'false', fill: 'currentColor' };
@@ -24,20 +27,21 @@ export const SOCIAL = {
   x: { name: 'X', icon: <svg {...SVG}><path d="M17.8 2.5h3.1l-6.8 7.8 8 10.6h-6.3l-4.9-6.4-5.6 6.4H2.2l7.3-8.3L1.8 2.5h6.4l4.4 5.9 5.2-5.9Zm-1.1 16.5h1.7L7.4 4.3H5.6L16.7 19Z" /></svg> }
 };
 
-/* wide screens: the four columns are always open; phones: they fold */
-function useWide() {
-  const q = '(min-width: 768px)';
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : true);
-  useEffect(() => {
-    if (!window.matchMedia) return undefined;
-    const m = window.matchMedia(q); const on = () => setWide(m.matches);
-    m.addEventListener ? m.addEventListener('change', on) : m.addListener(on);
-    return () => (m.removeEventListener ? m.removeEventListener('change', on) : m.removeListener(on));
-  }, []);
-  return wide;
+/* wide screens: the columns are always open; phones: they fold */
+const useWide = () => useMedia('(min-width: 768px)', true);
+
+/** The official social links (Admin → Home tiles & deals → Footer & contact); an icon only for a link that is set. */
+export function SocialIcons({ settings, shop, className = '' }) {
+  const c = contactOf(settings, shop);
+  if (!c.social.length) return null;
+  return (
+    <ul className={'sf-social ' + className} aria-label={t('Follow us')}>
+      {c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noopener noreferrer me" aria-label={`${SOCIAL[s.k].name} (${t('opens in a new tab')})`} title={SOCIAL[s.k].name}>{SOCIAL[s.k].icon}</a></li>)}
+    </ul>
+  );
 }
 
-/* the slim bottom bar: © year · policies · site map · how paying works · language · theme (one line on wide screens) */
+/* the slim bottom bar: © year · policies · site map · how paying works (one line on wide screens) */
 function BottomBar({ name, market, settings }) {
   const year = new Date().getFullYear();
   const auth = settings?.site?.authenticity;
@@ -53,19 +57,19 @@ function BottomBar({ name, market, settings }) {
         <li title={t('Secure site (HTTPS)')}><Lock size={15} aria-hidden="true" />{t('Secure')}</li>
         {auth && <li><ShieldCheck size={15} aria-hidden="true" />{auth}</li>}
       </ul>
-      <div className="sf-switches">
-        <div className="foot-look foot-lang"><span className="sr-only">{t('Language')}</span><LangSwitch /></div>
-        {hasLooks(settings?.theme) && <div className="foot-look"><span className="sr-only">{t('Theme')}</span><LookPicker /></div>}
-      </div>
     </div>
   );
 }
 
-export function SiteFooter({ shop, name, tagline, market = true, app = false, slim = false }) {
+export function SiteFooter({ shop, name, tagline, market = true, app = false, slim = false, home = false }) {
   const { settings } = useApp();
   const wide = useWide();
+  const desktop = useMedia(DESKTOP, true);
+  const sellInHeader = useMedia(SELL_IN_HEADER, true) && !isApp();
   const c = contactOf(settings, shop);
-  const groups = siteGroups(settings, { market });
+  // once per screen: the header has "Sell with us" from 640 px, the home hero has "Explore collection"
+  const skip = new Set([sellInHeader && '/partner', home && '/?view=all'].filter(Boolean));
+  const groups = siteGroups(settings, { market }).map((g) => ({ ...g, links: g.links.filter((l) => !skip.has(l.to)) }));
   const wa = c.whatsapp && `https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`;
   if (slim) {
     // product and other task pages: a few links and the bottom bar only
@@ -89,11 +93,7 @@ export function SiteFooter({ shop, name, tagline, market = true, app = false, sl
             {c.email && <a href={`mailto:${c.email}`}><Mail size={16} aria-hidden="true" /><span>{c.email}</span></a>}
           </address>
           <div className="sf-brand-row">
-            {c.social.length > 0 && (
-              <ul className="sf-social" aria-label={t('Follow us')}>
-                {c.social.map((s) => <li key={s.k}><a href={s.url} target="_blank" rel="noreferrer me" aria-label={SOCIAL[s.k].name} title={SOCIAL[s.k].name}>{SOCIAL[s.k].icon}</a></li>)}
-              </ul>
-            )}
+            {(!desktop || app || isApp()) && <SocialIcons settings={settings} shop={shop} />}
             {!app && settings?.androidApp && (
               <Link to="/app" className="sf-app"><Smartphone size={16} aria-hidden="true" /><span>{t('Get the Android app')}</span></Link>
             )}

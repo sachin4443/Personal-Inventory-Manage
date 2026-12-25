@@ -466,7 +466,7 @@ function DeleteTab() {
 
 function SiteMapTab() {
   const groups = [
-    [t('Shop'), [['/', t('Home')], ['/cart', t('Cart')], ['/wishlist', t('Wishlist')], ['/learn', t('Learn')], ['/partner', t('Become a seller')], ['/app', t('Android app')]]],
+    [t('Shop'), [['/', t('Home')], ['/cart', t('Cart')], ['/wishlist', t('Wishlist')], ['/learn', t('Learn')], ['/partner', t('Sell with us')], ['/app', t('Android app')]]],
     [t('My account'), MENU.flatMap(([, rows]) => rows).filter(([k]) => !/^[/#]/.test(k)).map(([k, l]) => [hrefOf(k), t(l)])],
     [t('Collector'), [['/collector/collection', t('My Collection')], ['/collector/watches', t('Saved searches & wantlist')], ['/collector/offers', t('My offers')], ['/glossary', t('Glossary')]]],
     [t('Support'), [['/corner', t("Collector's Corner")], ['/help', t('Help')], ['/contact', t('Contact us')], ['/terms', t('Terms & Conditions')]]]
@@ -510,7 +510,7 @@ function PartnerBanner({ invite }) {
           ? <><b>Partner request not approved</b><div className="small">{p.reason || 'Please contact the admin.'} You can ask again.</div></>
           : <><b>Sell with us</b><div className="small">Want your own stock, bills and khata? Ask to become a partner – the admin approves it.</div></>}
       </div>
-      <button className="btn small" onClick={() => setOpen(true)}>{p?.status === 'rejected' ? 'Ask again' : 'Become a partner'}</button>
+      <button className="btn small" onClick={() => setOpen(true)}>{p?.status === 'rejected' ? 'Ask again' : t('Sell with us')}</button>
       {open && <PartnerSheet onClose={() => setOpen(false)} />}
     </div>
   );

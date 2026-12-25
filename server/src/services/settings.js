@@ -46,7 +46,7 @@ const DEFAULTS = {
   // footer and contact (Admin → Home tiles & deals → Footer & contact); empty fields are hidden.
   // home banner (Admin → Home tiles & deals → Home banner): "brand" = the compact brand hero; "promo" = an offer banner with its own picture and dates
   hero: { mode: 'brand', kicker: { en: '', hi: '', hl: '' }, title: { en: '', hi: '', hl: '' }, text: { en: '', hi: '', hl: '' }, cta: { en: '', hi: '', hl: '' }, link: '', image: '', imageMobile: '', posX: 50, posY: 55, start: '', end: '' },
-  footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: '', facebook: '', youtube: '', x: '' },
+  footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: 'https://www.instagram.com/369numis/', facebook: 'https://www.facebook.com/369numis/', youtube: 'https://www.youtube.com/@369numis', x: '' },
   // home page tiles (lib/tiles.js); empty = the standard tiles
   tiles: { list: [] },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },

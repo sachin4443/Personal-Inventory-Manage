@@ -129,7 +129,7 @@ const CONTRAST = () => {
     if (mobile) {
       ok(await pg.locator('.ed-bnav').isVisible(), `${tag}: bottom bar`);
       const labels = (await pg.locator('.ed-bnav > *').allInnerTexts()).map((x) => x.trim());
-      ok(labels.join('|') === 'Home|Categories|Search|Wishlist|Login', `${tag}: bar items ${labels.join('|')}`);
+      ok(labels.join('|') === 'Home|Categories|Wishlist|Login', `${tag}: bar items ${labels.join('|')}`);
       const heights = await pg.locator('.ed-bnav > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
       ok(heights.every((h) => h >= 44), `${tag}: bar tap targets ${heights.join(',')}`);
       // nothing important hidden behind the bar at the very bottom of the page
@@ -141,15 +141,16 @@ const CONTRAST = () => {
         await pg.locator('.ed-bnav button', { hasText: 'Categories' }).click();
         await pg.waitForSelector('.ed-drawer'); await pg.waitForTimeout(450); // slides in
         const d = await pg.locator('.ed-drawer').innerText();
-        ok(/British India Notes/.test(d) && /Featured collections/i.test(d) && /Become a seller/.test(d), `${tag}: drawer lists categories, collections, seller page`);
+        ok(/British India Notes/.test(d) && /Featured collections/i.test(d) && /Sell with us/.test(d), `${tag}: drawer lists categories, collections, seller page`);
         const badD = await pg.evaluate(CONTRAST); if (badD.length) fails.push(`${tag} drawer: low contrast ${badD.join(' · ')}`);
         await pg.screenshot({ path: path.join(OUT, `drawer-${tag}.png`) });
         await pg.locator('.ed-drawer button', { hasText: 'Foreign Notes' }).click();
         await pg.waitForTimeout(400);
         ok(await pg.locator('.ed-drawer').count() === 0, `${tag}: drawer closes after a pick`);
         ok((await pg.locator('.p-card').count()) === 1, `${tag}: picking a category filters the products`);
-        await pg.locator('.ed-bnav button', { hasText: 'Search' }).click(); await pg.waitForTimeout(500);
-        ok(await pg.evaluate(() => document.activeElement && document.activeElement.type === 'search'), `${tag}: Search focuses the search box`);
+        // no Search button in the bottom bar any more: the one search box is always on screen at the top
+        ok(await pg.locator('.ed-bnav button', { hasText: 'Search' }).count() === 0, `${tag}: no second Search entry in the bottom bar`);
+        ok(await pg.locator('input[type="search"]').count() === 1, `${tag}: exactly one search box`);
         // product page: swipe gallery, Add to cart, no bottom bar over its buy bar
         await pg.goto(srv.base + `/shop/numis-main/p/${items[0].id}`, { waitUntil: 'networkidle' }); await pg.waitForTimeout(700);
         ok(await pg.locator('.ed-bnav').count() === 0, `${tag}: no bottom bar on the product page`);
@@ -170,12 +171,13 @@ const CONTRAST = () => {
   }
   console.log('CLS:', cls.join(', '));
 
-  // ---- 4. switching the colour in the footer
+  // ---- 4. switching the colour (phones: the language / theme button by the search box; not the footer any more)
   {
     const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true });
     const pg = await ctx.newPage();
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
-    await pg.locator('.foot-look [aria-label="Royal Obsidian"]').click();
+    await pg.locator('.disp-btn').click();
+    await pg.locator('.disp-pop [aria-label="Royal Obsidian"]').click();
     ok(await pg.evaluate(() => document.documentElement.dataset.look) === 'black', 'footer switch: Royal Obsidian');
     await pg.reload({ waitUntil: 'networkidle' });
     ok(await pg.evaluate(() => document.documentElement.dataset.look) === 'black', 'footer switch remembered');
@@ -192,7 +194,8 @@ const CONTRAST = () => {
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
     ok(!(await pg.evaluate(() => document.documentElement.dataset.ed)), 'old theme: no editorial attribute');
     ok(await pg.locator('.store.sk-glass:not(.sk-editorial)').count() === 1 && await pg.locator('.ed-bnav').count() === 0, 'old theme: old home page, no bottom bar');
-    ok(await pg.locator('.foot-look [aria-label="Pearl White"]').count() > 0, 'old theme: old colour names');
+    await pg.locator('.disp-btn').click();
+    ok(await pg.locator('.disp-pop [aria-label="Pearl White"]').count() > 0, 'old theme: old colour names');
     await ctx.close();
   }
 

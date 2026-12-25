@@ -136,3 +136,52 @@
 .menu-trust > span { display: inline-flex; align-items: center; gap: 4px; }
 .menu-trust svg { color: var(--accent, #C6A15B); }
 .menu-copy { margin-top: 8px !important; }
+
+/* ---------- compact footer (no theme / language here: they are in the top bar; text a notch smaller, rows tighter;
+   tap targets stay 44 px through padding, not font size) ---------- */
+.site-foot { font-size: 13px; line-height: 1.45; }
+.sf-in { padding: 16px 20px 8px; gap: 8px 28px; }
+.sf-small { font-size: 12.5px; }
+.sf-h { font-size: 11px; }
+.sf-contact { margin-top: 4px; }
+.sf-contact a { font-size: 13px; }
+.sf-col li a, .sf-col li .sf-linkbtn { font-size: 13.5px; min-height: 32px; }
+.sf-col ul { padding-bottom: 4px; }
+@media (min-width: 768px) { .sf-col summary { margin-bottom: 4px; } }
+.sf-bar { font-size: 12px; padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+.sf-trust li { min-height: 32px; }
+.sf-app { font-size: 12.5px; }
+.sf-slim-links { font-size: 12.5px; }
+@media (max-width: 767px) { .sf-col summary { min-height: 44px; } .sf-col li a, .sf-col li .sf-linkbtn { min-height: 44px; font-size: 13.5px; } }
+@media (pointer: coarse) { .sf-col li a, .sf-col li .sf-linkbtn, .sf-trust li { min-height: 44px; } }
+
+/* ---------- social icons in the top strip (computers) ---------- */
+.store-util-social { margin-left: auto; gap: 0; }
+.store-util-social + .store-util-lang { margin-left: 0; }
+.store-util .store-util-social a { width: 32px; height: 32px; color: inherit; opacity: .8; }
+.store-util .store-util-social a:hover { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }
+.store-util .store-util-social svg { width: 18px; height: 18px; }
+@media (pointer: coarse) { .store-util .store-util-social a { width: 44px; height: 44px; } }
+.store-util-in .store-util-lang { margin-left: auto; }
+.store-util-in .store-util-social ~ .store-util-lang, .store-util-in .store-util-lang ~ .look-pick { margin-left: 0; }
+.store-util .lang-pick { display: inline-flex; align-items: center; gap: 4px; color: inherit; }
+.store-util .lang-pick select { background: transparent; color: inherit; border: 0; font: inherit; min-height: 32px; cursor: pointer; }
+.store-util .lang-pick select option { color: #1E293B; }
+
+/* ---------- phones: language + theme behind one button ---------- */
+.disp-menu { position: relative; }
+.disp-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 70; display: grid; gap: 8px; min-width: 220px; padding: 12px;
+  border-radius: 14px; background: var(--g-hdr, var(--card, #fff)); color: var(--g-ink, var(--text)); border: 1px solid var(--g-edge, var(--border, rgba(0, 0, 0, .12)));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .18); }
+.disp-h { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--g-muted, var(--muted)); }
+.disp-pop .lang-seg { display: flex; gap: 4px; }
+.disp-pop .lang-seg button { flex: 1; min-height: 44px; }
+.disp-pop .look-pick { margin: 0; justify-content: flex-start; }
+/* the phone search row holds the search box and the language/theme button side by side */
+@media (max-width: 859px) {
+  .store .store-search-m:has(.disp-menu) { display: flex; align-items: center; gap: 8px; }
+  .store .store-search-m:has(.disp-menu) > .store-search { flex: 1; min-width: 0; }
+}
+.disp-btn { width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
+.disp-pop { position: fixed; left: 12px; right: 12px; top: auto; min-width: 0; margin-top: 8px; background: var(--g-bg, var(--bg, #fff)); color: var(--g-text, var(--text)); }
+.disp-pop .lang-seg button { white-space: nowrap; padding: 0 8px; }

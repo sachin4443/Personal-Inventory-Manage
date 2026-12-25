@@ -186,7 +186,7 @@ export function defaultTiles({ ctx, items, me, inApp, collections }) {
   (collections || []).forEach((c) => out.push({ id: 'c-' + c.k, variant: 'collection', size: 's', title: c.t, icon: '', target: { type: 'collection', value: c.k } }));
   out.push({ id: 'd-all', variant: 'info', size: 'w', title: 'Explore collection', sub: 'Every coin and note, with filters', icon: 'LayoutGrid', target: { type: 'all', value: '' } });
   if (!inApp) out.push({ id: 'd-app', variant: 'info', size: 's', title: 'Get the app', sub: 'Android', icon: 'Smartphone', target: { type: 'app', value: '' } });
-  out.push({ id: 'd-sell', variant: 'info', size: 's', title: 'Become a seller', sub: 'Open your shop', icon: 'Handshake', target: { type: 'partner', value: '' } });
+  out.push({ id: 'd-sell', variant: 'info', size: 's', title: 'Sell with us', sub: 'Open your shop', icon: 'Handshake', target: { type: 'partner', value: '' } });
   return out;
 }
 
@@ -310,7 +310,7 @@ const FILLERS = [
 ];
 
 /** The grid. tiles: from the admin (settings.tiles) or [] for the standard ones; pool: products for the hole-filling tiles. */
-export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, photoUrl, money, onGo }) {
+export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, photoUrl, money, onGo, skip = [] }) {
   const ref = useRef(null);
   const cols = useCols(ref);
   const shown = useMemo(() => {
@@ -322,6 +322,8 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
       // a tile whose products are gone (or a personal tile when signed out) hides, and the grid packs again
       if (list && !list.length) continue;
       if (t.target?.type === 'app' && inApp) continue;
+      // shown elsewhere on this screen (the hero's "Explore collection", the header / footer "Sell with us"): once only
+      if (skip.includes(t.target?.type)) continue;
       out.push({ t, count: list && t.target?.type !== 'product' ? list.length : null, pics: list && t.target?.type !== 'product' ? tilePictures(list, t.id) : [],
         item: t.variant === 'spotlight' && t.target?.type === 'product' ? list[0] : null });
       }
@@ -330,7 +332,7 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
     const own = tiles && tiles.length ? pick(tiles) : [];
     // the admin's own tiles; if none of them has anything to show today, the standard tiles (never a blank home page)
     return own.length ? own : pick(std());
-  }, [tiles, items, ctx, me, inApp, collections]);
+  }, [tiles, items, ctx, me, inApp, collections, skip.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   // calm home: the first few tiles (two rows of cells on a phone, three on a computer), the rest behind "See more"
   const [more, setMore] = useState(false);
   const firstN = cols >= 4 ? 8 : cols === 3 ? 7 : 6;

@@ -115,7 +115,9 @@ const LANGS = ['en', 'hi', 'hl'];
     check((await pg.title()).includes('Deals'), 'deal page title');
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
     if (await pg.locator('.tiles-more button').count()) await pg.locator('.tiles-more button').click(); // the rest of the tiles
-    await pg.locator('.tile', { hasText: 'Explore collection' }).click();
+    // one "Explore collection" on the home page: the hero button (no second tile for the same page)
+    check(await pg.locator('.tile', { hasText: 'Explore collection' }).count() === 0, 'no Explore collection tile under the hero button');
+    await pg.locator('a[href="/?view=all"]', { hasText: 'Explore collection' }).first().click();
     await pg.waitForSelector('#product-grid .p-card');
     check(await pg.locator('#product-grid .p-card').count() === rows.length, 'Explore collection shows every product');
     check(/view=all/.test(pg.url()), 'catalogue address');
