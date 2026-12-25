@@ -288,7 +288,6 @@ module.exports = function adminRoutes(cfg) {
     if (b.email !== undefined) { const x = v.str(b.email, { field: 'Email', max: 120 }); if (x && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) throw bad('Check the email address.'); out.email = x; }
     if (b.address !== undefined) out.address = v.str(b.address, { field: 'Address', max: 240 });
     for (const k of ['instagram', 'facebook', 'youtube', 'x']) if (b[k] !== undefined) { const x = v.str(b[k], { field: k, max: 200 }); if (x && !/^https:\/\/[^\s"'<>]+$/.test(x)) throw bad(`The ${k === 'x' ? 'X' : k[0].toUpperCase() + k.slice(1)} link must start with https://`); out[k] = x; }
-    if (b.newsletter !== undefined) out.newsletter = v.bool(b.newsletter, true);
     return settings.footerView(await settings.set('footer', out));
   }));
 

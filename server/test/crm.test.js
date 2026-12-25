@@ -19,7 +19,17 @@ test.before(async () => {
   cust = new Client2(srv.base);
   assert.equal((await cust.post('/api/auth/customer/register', { email: 'yes@example.com', name: 'Yamini Rao', phone: '9876500041', marketingConsent: true })).ok, true);
   noConsent = new Client2(srv.base);
-  assert.equal((await noConsent.post('/api/auth/customer/register', { email: 'no@example.com', name: 'Naveen', phone: '9876500042' })).ok, true);
+  assert.equal((await noConsent.post('/api/auth/customer/register', { email: 'no@example.com', name: 'Naveen', phone: '9876500042', marketingConsent: false })).ok, true);
+});
+
+test('a new customer account gets email updates by default and can turn them off', async () => {
+  const c = new Client2(srv.base);
+  assert.equal((await c.post('/api/auth/customer/register', { email: 'default@example.com', name: 'Deepa', phone: '9876500043' })).ok, true);
+  const p = (await c.get('/api/shop/my/prefs')).data;
+  assert.equal(p.marketingConsent, true);
+  assert.ok(p.since, 'the start time of the updates is kept');
+  assert.equal((await c.put('/api/shop/my/prefs', { marketingConsent: false })).data.marketingConsent, false);
+  assert.equal((await c.get('/api/shop/my/prefs')).data.marketingConsent, false);
 });
 test.after(() => srv.stop());
 

@@ -1,7 +1,7 @@
 'use strict';
 /* Header and footer system, in a real browser:
    - footer (condensed): three labelled columns (Shop / Collectors / Company & help; no Account column), ONE WhatsApp
-     line, social row, a one-line offers-by-email row with its terms as helper text, ONE slim bottom bar (© year,
+     line, social row, no offers-by-email box (updates come with the customer account), ONE slim bottom bar (© year,
      Terms, Privacy, Sitemap, how paying works, language, theme); the full "369 NUMIS" wordmark; short; no empty band;
    - product pages: the slim footer (a few links + the bottom bar);
      every link opens a real page (and the right part of it); contrast; 360 / 768 / 1366 px × 3 looks × 3 languages;
@@ -103,11 +103,10 @@ const CONTRAST = () => {
             lang: !!ft.querySelector('.foot-lang .lang-seg, .foot-lang button'), theme: !!ft.querySelector('.foot-look .look-pick'),
             wa: !!ft.querySelector('.sf-contact a[href^="https://wa.me/917775811068"]'), waN: ft.querySelectorAll('a[href^="https://wa.me/"]').length, waText: ft.querySelector('.sf-contact a[href^="https://wa.me/"]')?.textContent.trim(), mail: !!ft.querySelector('a[href="mailto:hello@369numis.example"]'),
             words: [...ft.querySelectorAll('.bwm')].map((b) => b.textContent.trim()), account: [...ft.querySelectorAll('a')].filter((a) => /^\/account\/|^\/wishlist/.test(a.getAttribute('href') || '')).length,
-            consentBox: !!ft.querySelector('.sf-news input[type="checkbox"]'), note: !!ft.querySelector('.sf-news .sf-note'), height: Math.round(fr.height),
-            newsRow: (() => { const l = ft.querySelector('.sf-news > label'); const i = ft.querySelector('#sf-news-email'); const b = ft.querySelector('.sf-news button'); if (!l || !i || !b) return null; const [a, c, d] = [l, i, b].map((e) => e.getBoundingClientRect()); return Math.max(a.top, c.top, d.top) - Math.min(a.top, c.top, d.top) < 30 && Math.abs(c.top - d.top) < 4; })(),
+            height: Math.round(fr.height),
             coarse: matchMedia('(pointer: coarse)').matches,
             social: [...ft.querySelectorAll('.sf-social a')].map((a) => a.getAttribute('aria-label')),
-            trust: ft.querySelectorAll('.sf-trust li').length, news: !!ft.querySelector('.sf-news'),
+            trust: ft.querySelectorAll('.sf-trust li').length,
             small: visibleLinks.filter((a) => a.getBoundingClientRect().height < (matchMedia('(pointer: coarse)').matches ? 43.5 : 31.5)).map((a) => a.textContent.trim().slice(0, 20)),
             tail: fr.bottom - last.bottom, legalPad: parseFloat(getComputedStyle(ft.querySelector('.sf-bar')).paddingBottom), gap: Math.round(fr.height),
             wide: document.documentElement.scrollWidth - innerWidth,
@@ -125,9 +124,8 @@ const CONTRAST = () => {
         check(f.social.join() === 'Instagram,YouTube', `${tag}: social ${f.social}`);
         check(f.words.length === 2 && f.words.every((x) => x === '369NUMIS'), `${tag}: full wordmark in brand block and © line ${f.words}`);
         check(!f.account, `${tag}: account pages are not in the footer (${f.account})`);
-        check(!f.consentBox && f.note && f.newsRow, `${tag}: one-line offers row with helper text (row ${f.newsRow}, box ${f.consentBox})`);
-        check(f.height < (w >= 1366 ? 470 : w >= 768 ? 620 : 900), `${tag}: footer height ${f.height}px`);
-        check(f.trust >= 3 && f.news, `${tag}: trust row and offers box`);
+        check(f.height < (w >= 1366 ? 380 : w >= 768 ? 560 : 760), `${tag}: footer height ${f.height}px`);
+        check(f.trust >= 3, `${tag}: trust row`);
         check(!f.small.length, `${tag}: small tap targets ${f.small}`);
         check(f.tail >= 0 && f.tail < 4 && f.legalPad < 60, `${tag}: no empty band under the bottom bar (${f.tail}px)`);
         check(f.wide <= 1, `${tag}: sideways scroll ${f.wide}px`);
@@ -168,18 +166,10 @@ const CONTRAST = () => {
       check(!r.nf, `${href}: page not found`);
       check(r.found && r.inView, `${href}: part "${r.hash}" ${r.found ? 'not in view' : 'missing'}`);
     }
-    // offers by email: pressing Sign up next to the stated terms is the consent; saved as a lead
+    // no "offers by email" box: customers get email updates through their account
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
-    await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    check(await pg.locator('.sf-news button[type="submit"]').isDisabled(), 'offers: Sign up waits for an email');
-    await pg.fill('#sf-news-email', 'collector@example.com');
-    check(/OTP/.test(await pg.locator('#sf-news-note').innerText()) && (await pg.locator('.sf-news').getAttribute('aria-describedby')) === 'sf-news-note', 'offers: terms as helper text, linked to the form');
-    await pg.locator('.sf-news button[type="submit"]').click();
-    await pg.waitForSelector('.sf-news-done', { timeout: 5000 }).catch(() => fails.push('offers: no thank-you'));
-    const leads = await owner.get('/api/parties/crm/leads');
-    const rows = leads.data?.rows || leads.data?.list || leads.data || [];
-    check(Array.isArray(rows) && rows.some((l) => l.email === 'collector@example.com' && /consent given/.test(l.reason)), 'offers: saved as a lead with consent ' + JSON.stringify(leads.data).slice(0, 200));
-    const anon = new Client2(srv.base); const nc = await anon.post('/api/newsletter', { email: 'x@example.com' }); check(nc.status === 400, 'offers: API refuses without consent ' + nc.status);
+    check(!(await pg.locator('.site-foot input[type="email"], .sf-news').count()), 'footer: no offers-by-email box');
+    { const anon = new Client2(srv.base); const r = await anon.post('/api/newsletter', { email: 'x@example.com', consent: true }); check(r.status === 404, 'footer: the old sign-up endpoint is gone ' + r.status); }
     await ctx.close();
   }
 
@@ -248,5 +238,5 @@ const CONTRAST = () => {
   await browser.close();
   await srv.stop();
   if (fails.length) { console.log('FAIL footer:\n - ' + fails.slice(0, 60).join('\n - ') + (fails.length > 60 ? `\n … ${fails.length - 60} more` : '')); process.exit(1); }
-  console.log('PASS footer: 27 width × look × language views (3 columns, one WhatsApp line, full wordmark, one-line offers, one bottom bar, height, contrast, no empty band, CLS), header order + condense, every link opens its page/part, offers consent text, slim product footer, editorial phone bar clearance, app Menu mirrors the footer in 3 looks, full site map, admin');
+  console.log('PASS footer: 27 width × look × language views (3 columns, one WhatsApp line, full wordmark, no email box, one bottom bar, height, contrast, no empty band, CLS), header order + condense, every link opens its page/part, slim product footer, editorial phone bar clearance, app Menu mirrors the footer in 3 looks, full site map, admin');
 })().catch((e) => { console.error(e); process.exit(1); });

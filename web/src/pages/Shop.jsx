@@ -155,7 +155,7 @@ function CustomerFields({ f, setF, withAddress, addressRequired }) {
       <Input label="Email *" type="email" inputMode="email" value={f.email} onChange={set('email')} required autoComplete="email" placeholder="you@gmail.com" hint="Your account is made with this email. Order updates and invoices come here." />
       {withAddress && <Input label={`Full address with PIN code${addressRequired ? ' *' : ''}`} as="textarea" value={f.address} onChange={set('address')} maxLength={500} required={addressRequired} autoComplete="street-address" />}
       <Input label="Create a PIN (optional)" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} hint="6 digits, to sign in again on any phone. You can also set it later." />
-      <label className="flex gap small mt" style={{ cursor: "pointer", alignItems: "flex-start" }}><input type="checkbox" checked={!!f.marketingConsent} onChange={(e) => setF({ ...f, marketingConsent: e.target.checked })} /><span>Tell me about new stock, price drops on my wishlist and offers (email or WhatsApp). You can turn this off any time in My account.</span></label>
+      <p className="tiny t-muted mt">{tx('We will email you about new stock, price drops on your wishlist and offers. Turn this off any time in My account.')}</p>
     </>
   );
 }
@@ -500,7 +500,7 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery })
     const address = joinAddress(a);
     try {
       try { localStorage.setItem('sh_ship', JSON.stringify({ name: f.name, phone: f.phone, address, addr: a })); } catch (e) { /* ignore */ }
-      const m = await post('/auth/customer/register', { name: f.name, phone: f.phone, email: f.email, address, pin: f.pin, marketingConsent: !!f.marketingConsent });
+      const m = await post('/auth/customer/register', { name: f.name, phone: f.phone, email: f.email, address, pin: f.pin, });
       rememberEmail(f.email);
       acceptMe(m);
       await onOrder({ name: f.name, phone: f.phone, address, note: f.note });
@@ -527,7 +527,7 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery })
           </div>
           <Input label="Note for the seller (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
           <Input label="Create a PIN to sign in later (optional)" id="co-pin" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} onBlur={blur('pinCode')} error={show.pinCode && errs.pinCode} hint="6 digits. You can also set it later." />
-          <label className="flex gap small mt" style={{ cursor: "pointer", alignItems: "flex-start" }}><input type="checkbox" checked={!!f.marketingConsent} onChange={(e) => setF({ ...f, marketingConsent: e.target.checked })} /><span>Tell me about new stock, price drops on my wishlist and offers (email or WhatsApp). You can turn this off any time in My account.</span></label>
+          <p className="tiny t-muted mt">{tx('We will email you about new stock, price drops on your wishlist and offers. Turn this off any time in My account.')}</p>
           <KeepSignedIn />
           {Object.keys(errs).length > 0 && Object.keys(show).length > 3 && <div className="danger-box small mb" role="alert">Please check the boxes marked in red.</div>}
           <Btn className="block" type="submit" busy={working || busy} disabled={blocked}>{placeLabel(total, shop.currency, unknownDelivery)}</Btn>

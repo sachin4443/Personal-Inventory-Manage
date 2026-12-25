@@ -227,7 +227,7 @@ function FooterCard() {
   const f0 = settings?.footer || {};
   const [f, setF] = useState(null);
   const [busy, run] = useAction();
-  const v = f ?? { phone: f0.phone || '', whatsapp: f0.whatsapp || '', email: f0.email || '', address: f0.address || '', instagram: f0.instagram || '', facebook: f0.facebook || '', youtube: f0.youtube || '', x: f0.x || '', newsletter: f0.newsletter !== false };
+  const v = f ?? { phone: f0.phone || '', whatsapp: f0.whatsapp || '', email: f0.email || '', address: f0.address || '', instagram: f0.instagram || '', facebook: f0.facebook || '', youtube: f0.youtube || '', x: f0.x || '' };
   const upd = (patch) => setF({ ...v, ...patch });
   const save = () => run(async () => { await put('/admin/footer', v); setF(null); reloadSettings && reloadSettings(); }, 'Footer saved');
   return (
@@ -244,7 +244,6 @@ function FooterCard() {
         <Input label="YouTube channel" type="url" placeholder="https://youtube.com/@…" value={v.youtube} onChange={(e) => upd({ youtube: e.target.value })} />
         <Input label="X (Twitter)" type="url" placeholder="https://x.com/…" value={v.x} onChange={(e) => upd({ x: e.target.value })} />
       </div>
-      <Switch checked={v.newsletter} onChange={(x) => upd({ newsletter: x })} label="“Offers by email” box in the footer" hint="Visitors tick a consent box; each sign-up is saved as a lead (Khata → Leads) with the time of consent. Nothing is emailed automatically." />
       <Btn busy={busy} disabled={f === null} onClick={save}><Save size={16} />Save footer</Btn>
     </section>
   );

@@ -357,6 +357,7 @@ const D = {
   'UPI and bank transfer accepted': ['UPI और बैंक ट्रांसफ़र से भुगतान', 'UPI aur bank transfer se payment'],
   'Secure site (HTTPS)': ['सुरक्षित साइट (HTTPS)', 'Surakshit site (HTTPS)'],
   'Your account': ['आपका खाता', 'Aapka account'],
+  'We will email you about new stock, price drops on your wishlist and offers. Turn this off any time in My account.': ['हम आपको नए सामान, आपकी विशलिस्ट पर कम दाम और ऑफ़र के बारे में ईमेल करेंगे। इसे My account में कभी भी बंद करें।', 'Hum aapko naye maal, wishlist par kam daam aur offers ke baare mein email karenge. Ise My account mein kabhi bhi band karein.'],
   'Secure': ['सुरक्षित', 'Surakshit'],
   'Get the Android app': ['एंड्रॉइड ऐप पाएँ', 'Android app lein'],
   'Signing up means you agree to offers by email. We never ask for OTPs or passwords by email. Unsubscribe any time.': ['जुड़ने का मतलब है कि आप ईमेल पर ऑफ़र पाने के लिए सहमत हैं। हम ईमेल पर कभी OTP या पासवर्ड नहीं माँगते। कभी भी बंद करवा सकते हैं।', 'Judne ka matlab hai aap email par offers ke liye sehmat hain. Hum email par kabhi OTP ya password nahi maangte. Kabhi bhi band karwa sakte hain.'],

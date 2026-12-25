@@ -41,10 +41,10 @@ const DEFAULTS = {
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
   // catClick: what a "Shop by category" chip does – 'scroll' (filter and bring the first product into view) or 'open' (open the first product)
   site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '', catClick: 'scroll', homeLayout: 'tiles', byline: 'By Deepak Sharma', underPrice: 500, bigOff: 50, giftNote: true },
-  // footer and contact (Admin → Home tiles & deals → Footer & contact); empty fields are hidden. newsletter = "offers by email" box (with consent)
+  // footer and contact (Admin → Home tiles & deals → Footer & contact); empty fields are hidden.
   // home banner (Admin → Home tiles & deals → Home banner): "brand" = the compact brand hero; "promo" = an offer banner with its own picture and dates
   hero: { mode: 'brand', kicker: { en: '', hi: '', hl: '' }, title: { en: '', hi: '', hl: '' }, text: { en: '', hi: '', hl: '' }, cta: { en: '', hi: '', hl: '' }, link: '', image: '', imageMobile: '', posX: 50, posY: 55, start: '', end: '' },
-  footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: '', facebook: '', youtube: '', x: '', newsletter: true },
+  footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: '', facebook: '', youtube: '', x: '' },
   // home page tiles (lib/tiles.js); empty = the standard tiles
   tiles: { list: [] },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
@@ -105,7 +105,7 @@ function footerView(f = {}) {
   const url = (x) => (/^https:\/\/[^\s"'<>]+$/.test(String(x || '').trim()) ? String(x).trim() : '');
   const digits = (x) => String(x || '').replace(/[^\d+]/g, '').slice(0, 16);
   return { phone: digits(f.phone), whatsapp: digits(f.whatsapp).replace(/^\+/, ''), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(f.email || '').trim()) ? String(f.email).trim() : '',
-    address: String(f.address || '').slice(0, 240), instagram: url(f.instagram), facebook: url(f.facebook), youtube: url(f.youtube), x: url(f.x), newsletter: f.newsletter !== false };
+    address: String(f.address || '').slice(0, 240), instagram: url(f.instagram), facebook: url(f.facebook), youtube: url(f.youtube), x: url(f.x) };
 }
 
 /** The home banner for everyone: a promo only while it is on, has a picture and is inside its dates; else the brand hero. */

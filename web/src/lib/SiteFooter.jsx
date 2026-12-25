@@ -1,11 +1,11 @@
 /* The website footer, kept short: a brand block (wordmark, tagline, one WhatsApp line, a small app badge), three
-   tight link columns (Shop, Collectors, Company & help — account pages live in the profile menu), a one-line
-   "offers by email" row, and ONE slim bottom bar: © year, policies, site map, how paying works, language, theme.
+   tight link columns (Shop, Collectors, Company & help — account pages live in the profile menu) and ONE slim bottom
+   bar (customers get email updates through their account, not a footer box): © year, policies, site map, how paying works, language, theme.
    On phones the columns fold (closed). Deep pages (a product) pass slim: only the bottom bar and a few links.
    Contact and social links come from Admin → Home tiles & deals → Footer & contact (empty fields are hidden). */
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Mail, ShieldCheck, Smartphone, Receipt, Lock, BadgeCheck } from 'lucide-react';
+import { ChevronDown, Mail, ShieldCheck, Smartphone, Receipt, Lock } from 'lucide-react';
 import { t } from './i18n';
 import { siteGroups, LEGAL, contactOf, prettyPhone } from './siteLinks';
 import { openFeedback } from './Feedback';
@@ -13,8 +13,6 @@ import { LangSwitch } from './LangSwitch';
 import BrandWordmark from './BrandWordmark';
 import { LookPicker } from '../components';
 import { useApp, hasLooks } from '../store';
-import { post } from '../api';
-import { useToast, Btn } from '../ui';
 
 /* small brand marks (lucide has none); aria-hidden, the link carries the name */
 const SVG = { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': true, focusable: 'false', fill: 'currentColor' };
@@ -37,34 +35,6 @@ function useWide() {
     return () => (m.removeEventListener ? m.removeEventListener('change', on) : m.removeListener(on));
   }, []);
   return wide;
-}
-
-function Newsletter() {
-  const toast = useToast();
-  const [email, setEmail] = useState('');
-  const [ok, setOk] = useState(false);
-  const [done, setDone] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const send = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    // pressing "Sign up" next to the stated terms is the consent (helper text under the row)
-    try { await post('/newsletter', { email, consent: true, website: e.currentTarget.website.value }); setDone(true); }
-    catch (err) { toast.error(err.message); }
-    finally { setBusy(false); }
-  };
-  if (done) return <p className="sf-news-done" role="status"><BadgeCheck size={18} aria-hidden="true" /> {t('Thank you. We will email you new arrivals and offers. You can ask us to stop at any time.')}</p>;
-  return (
-    <form className="sf-news" onSubmit={send} aria-describedby="sf-news-note">
-      <label htmlFor="sf-news-email" className="sf-h">{t('Offers by email')}</label>
-      <div className="sf-news-row">
-        <input id="sf-news-email" type="email" required autoComplete="email" inputMode="email" placeholder={t('Your email')} value={email} onChange={(e) => { setEmail(e.target.value); setOk(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.target.value.trim())); }} />
-        <Btn type="submit" busy={busy} disabled={!ok}>{t('Sign up')}</Btn>
-      </div>
-      <input name="website" tabIndex={-1} autoComplete="off" className="hp" aria-hidden="true" />
-      <p id="sf-news-note" className="sf-note">{t('Signing up means you agree to offers by email. We never ask for OTPs or passwords by email. Unsubscribe any time.')}</p>
-    </form>
-  );
 }
 
 /* the slim bottom bar: © year · policies · site map · how paying works · language · theme (one line on wide screens) */
@@ -141,7 +111,6 @@ export function SiteFooter({ shop, name, tagline, market = true, app = false, sl
           ))}
         </nav>
 
-        {c.newsletter && !app && <div className="sf-newsbox"><Newsletter /></div>}
       </div>
       <BottomBar name={name} market={market} settings={settings} />
     </footer>

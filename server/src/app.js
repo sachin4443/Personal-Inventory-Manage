@@ -146,25 +146,6 @@ function createApp(cfg) {
   // Contact Us form (website and app): the message goes to the site admins as a notification and, if email is set up, by email
   // for the "Get the app" page: is there an app to download, which version, how big
   api.get('/app-info', h(async (req, res) => { res.setHeader('Cache-Control', 'no-cache'); return apkInfo(cfg) || { available: false }; }));
-  // footer "Offers by email": kept as a lead (with the consent and its time) for the home page's business; nothing is sent from here
-  api.post('/newsletter', h(async (req) => {
-    const { limit } = require('./middleware');
-    const { bad: badRequest } = require('./lib/errors');
-    const b = req.body || {};
-    if (b.website) return { ok: true }; // hidden field: bots only
-    const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Please enter a valid email address.');
-    if (b.consent !== true) throw badRequest('Please tick the box to agree to receive offers by email.');
-    limit(req, 'news-ip:' + req.ip, 5, 60 * 60e3, 'Too many sign-ups from here. Please try again in an hour.');
-    const s = await settings.all();
-    if (s.footer && s.footer.newsletter === false) throw badRequest('Sign-up is closed.');
-    const biz = await db.one(`SELECT id FROM businesses WHERE ($1 <> '' AND shop_slug = $1) OR ($1 = '' AND shop_enabled) ORDER BY ($1 <> '' AND shop_slug = $1) DESC, id LIMIT 1`, [s.site.homeShop || '']);
-    if (!biz) return { ok: true };
-    await db.q(`INSERT INTO leads(business_id, email, source, score, reason, dedupe_key)
-                VALUES ($1, $2, 'enquiry', 20, $3, $4) ON CONFLICT DO NOTHING`,
-      [biz.id, email, `Asked for offers by email (footer), consent given ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, 'newsletter:' + email]);
-    return { ok: true };
-  }));
   api.post('/contact', h(async (req) => {
     const { limit } = require('./middleware');
     const { bad: badRequest } = require('./lib/errors');

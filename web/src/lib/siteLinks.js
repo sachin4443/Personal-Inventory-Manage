@@ -67,8 +67,7 @@ export function contactOf(settings, shop) {
     phone,
     email: f.email || s.email || '',
     address: f.address || s.address || '',
-    social: ['instagram', 'facebook', 'youtube', 'x'].filter((k) => f[k]).map((k) => ({ k, url: f[k] })),
-    newsletter: f.newsletter !== false
+    social: ['instagram', 'facebook', 'youtube', 'x'].filter((k) => f[k]).map((k) => ({ k, url: f[k] }))
   };
 }
 

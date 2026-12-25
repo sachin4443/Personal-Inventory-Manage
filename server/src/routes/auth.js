@@ -154,8 +154,9 @@ module.exports = function authRoutes(cfg) {
         if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email is already registered. Please sign in.');
         const first = Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0;
         const customer = !first && otp.payload.accountType === 'customer';
-        const u = await c.one(`INSERT INTO users(email, name, phone, is_admin, account_type) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-          [email, otp.payload.name || '', otp.payload.phone || '', first, customer ? 'customer' : 'business']);
+        // customer accounts get email updates (new stock, wishlist price drops, offers) from the start; off in My account
+        const u = await c.one(`INSERT INTO users(email, name, phone, is_admin, account_type, marketing_consent, marketing_consent_at) VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() END) RETURNING *`,
+          [email, otp.payload.name || '', otp.payload.phone || '', first, customer ? 'customer' : 'business', customer]);
         const accepted = await biz.acceptInvites(c, u);
         const wantsBusiness = !customer && (otp.payload.businessName || !accepted);
         // the very first account (site admin) gets its business at once; every other new business waits for the admin's approval
@@ -178,6 +179,8 @@ module.exports = function authRoutes(cfg) {
   }));
 
   /* ---------------- Shop customers: quick sign-up without an email code ----------------
+     Email updates (new stock, wishlist price drops, offers) start on with the account; the form says so and
+     My account → Messages from shops turns them off. Order updates and invoices always come.
      Only for customer accounts (no business, they see only their own orders). Signing in again later needs a PIN
      (set under Sign-in & security) or an email code, so typing someone's email never opens their account. */
   r.post('/customer/register', h(async (req, res) => {
@@ -193,7 +196,7 @@ module.exports = function authRoutes(cfg) {
       if (Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw forbidden('The site is not set up yet.');
       return c.one(`INSERT INTO users(email, name, phone, address, pin_hash, pin_len, is_admin, account_type, marketing_consent, marketing_consent_at)
         VALUES ($1,$2,$3,$4,$5,CASE WHEN $5::text IS NULL THEN NULL ELSE 6 END,false,'customer',$6,CASE WHEN $6 THEN now() END) RETURNING *`,
-        [email, name, phone, address, pin ? hashPin(pin) : null, v.bool(req.body.marketingConsent, false)]);
+        [email, name, phone, address, pin ? hashPin(pin) : null, req.body.marketingConsent === false ? false : true]);
     });
     await activity.log({ ...req, user }, 'auth.register', email, 'shop customer, no email code', null);
     return startSession(req, res, user, 'signup');
