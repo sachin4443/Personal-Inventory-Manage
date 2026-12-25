@@ -74,7 +74,7 @@ export function SiteMap() {
           })}
           <li role="treeitem" aria-expanded="true" aria-selected="false">
             <span className="tree-group">Public website</span>
-            <ul role="group">{publicPages.map((p) => <li key={p.to} role="treeitem" aria-selected="false"><a href={p.to}><b>{p.label}</b><small>{p.to}</small></a></li>)}</ul>
+            <ul role="group">{publicPages.map((p) => <li key={p.to} role="treeitem" aria-selected="false"><a className="plain" href={p.to}><b>{p.label}</b><small>{p.to}</small></a></li>)}</ul>
           </li>
         </ul>
       </div>

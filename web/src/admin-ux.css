@@ -177,3 +177,4 @@
 :root[data-brand="glass"]:is([data-look="black"], [data-look="green"]) .sold-tag { color: #2a0d0a; }
 .trust-box li > a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
 .trust-box li span > a { display: inline-block; padding: 12px 4px; margin: -12px -4px; }
+.tree ul a.plain { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
