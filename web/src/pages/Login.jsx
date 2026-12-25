@@ -185,7 +185,7 @@ export default function Login() {
     if (p === 'login') { setPurpose(p); setView('otp'); setCode(''); setTimer(30); setSentTo(email); setSending(true); }
     try {
       const r = await post('/auth/otp/send', p === 'register'
-        ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined, consent: isPartner && !setup ? !!f.agree : undefined }
+        ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined, billing: planId ? (qs.get('billing') === 'yearly' ? 'yearly' : 'monthly') : undefined, consent: isPartner && !setup ? !!f.agree : undefined }
         : { email, purpose: 'login' });
       setPurpose(p); setView('otp'); setTimer(r.resendAfter || 30); setSentTo(r.to || email);
       if (p !== 'login') setCode('');

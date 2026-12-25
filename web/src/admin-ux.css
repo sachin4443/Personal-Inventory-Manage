@@ -1,0 +1,110 @@
+/* =====================================================================================
+   Admin / app frame: grouped left menu, search palette (Ctrl/Cmd-K), breadcrumbs, site map, user guide,
+   data tables and the home page mix screen. Theme tokens only.
+   ===================================================================================== */
+
+/* ---- left menu: search button and collapsible groups ---- */
+.sidebar .side-search {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 0 0 8px; padding: 0 10px;
+  border: 1px solid var(--ui-edge, var(--border)); border-radius: 10px; background: var(--surface-2); color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
+}
+.sidebar .side-search:hover { color: var(--text); border-color: var(--ui-gold, var(--primary)); }
+.sidebar .side-search kbd, .cmdk-foot kbd { font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 5px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
+.sidebar .side-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: none; cursor: pointer; min-height: 32px; margin-top: 4px; font-family: inherit; }
+.sidebar .side-toggle:hover { color: var(--text); }
+.sidebar .side-toggle .chev { font-size: 15px; transition: transform .15s; transform: rotate(0deg); }
+.sidebar .side-toggle .chev.open { transform: rotate(90deg); }
+.sidebar .side-group a { padding: 8px 12px; min-height: 40px; }
+
+/* ---- top bar: breadcrumbs (larger screens) and the search button ---- */
+.topbar .tb-title { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.topbar .tb-title h1 { flex: none; }
+.crumbs { display: none; }
+.crumbs ol { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 12px; opacity: .78; white-space: nowrap; overflow: hidden; }
+.crumbs li + li::before { content: '›'; margin-right: 6px; opacity: .7; }
+.crumbs a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+@media (min-width: 900px) { .crumbs { display: block; } .topbar .tb-search { display: none; } }
+
+/* ---- command palette ---- */
+.cmdk-back { position: fixed; inset: 0; z-index: 1000; background: rgba(8, 10, 20, .45); backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: flex-start; padding: max(8vh, env(safe-area-inset-top)) 12px 12px; }
+.cmdk { width: min(640px, 100%); max-height: min(72vh, 640px); display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, .3); overflow: hidden; animation: cmdk-in .16s ease-out; }
+.cmdk-in { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); }
+.cmdk-in input { flex: 1; min-width: 0; min-height: 54px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; }
+.cmdk-x { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); border-radius: 10px; cursor: pointer; display: grid; place-items: center; }
+.cmdk-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; }
+.cmdk-group { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 10px 10px 4px; }
+.cmdk-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 10px; border-radius: 10px; cursor: pointer; }
+.cmdk-item b { display: block; font-weight: 600; font-size: 15px; }
+.cmdk-item small { display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-item .grow { min-width: 0; }
+.cmdk-item.on { background: var(--blue-bg); color: var(--primary); }
+.cmdk-item.on small { color: inherit; opacity: .8; }
+.cmdk-empty { padding: 22px 12px; color: var(--muted); text-align: center; }
+.cmdk-foot { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+@keyframes cmdk-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* ---- site map ---- */
+.tree { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.tree > li { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+.tree-group { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; margin-bottom: 6px; }
+.tree-group small { margin-left: auto; color: var(--muted); font-weight: 600; }
+.tree ul { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 2px solid var(--border); }
+.tree ul a { display: grid; grid-template-columns: 20px 1fr; column-gap: 8px; align-items: center; padding: 7px 8px; min-height: 44px; border-radius: 8px; color: var(--text); }
+.tree ul a:hover { background: var(--surface-2); }
+.tree ul a small { grid-column: 2; color: var(--muted); font-size: 12px; }
+
+/* ---- user guide ---- */
+.guide-toc { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.guide-toc a { min-height: 32px; display: inline-flex; align-items: center; }
+.guide-topic h2 { font-size: 18px; margin: 0 0 8px; }
+.guide-topic ol { margin: 0 0 12px; padding-left: 22px; line-height: 1.6; font-size: 16px; }
+.guide-topic li + li { margin-top: 6px; }
+.guide[lang="hi"] { font-family: var(--font-hi, inherit); }
+
+/* ---- search box with icon ---- */
+.input-icon { position: relative; }
+.input-icon > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.input-icon > .input { padding-left: 36px; }
+
+/* ---- data tables ---- */
+.table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); }
+.table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 700; padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.table td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.table .nowrap { white-space: nowrap; }
+.table tr.off td { opacity: .62; }
+.table tbody tr:hover td { background: var(--surface-2); }
+.table-wrap { border: 1px solid var(--border); border-radius: 12px; overflow: auto; max-height: 70vh; }
+.mix-table td .btn + .btn { margin-left: 6px; }
+.mix input[type="range"] { width: 100%; }
+
+/* ---- verified badge, partner picks ---- */
+.verified-badge { display: inline-flex; align-items: center; gap: 3px; color: var(--green, #267A5A); font-weight: 700; font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) { .cmdk { animation: none; } .sidebar .side-toggle .chev { transition: none; } }
+
+/* ---- dashboard glance tiles (each opens the filtered list) ---- */
+.kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 1100px) { .kpi-row { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 64px; padding: 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+.kpi:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0, 0, 0, .08); }
+.kpi:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.kpi-v { font-size: 20px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi-l { font-size: 12px; color: var(--muted); line-height: 1.25; }
+@media (max-width: 380px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .kpi { transition: none; } .kpi:hover { transform: none; } }
+
+/* ---- plans: billing switch, yearly saving, comparison table ---- */
+.bill-toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); margin: 0 auto 14px; }
+.shop-body .bill-toggle, .page .bill-toggle { display: flex; width: fit-content; }
+.bill-toggle button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.bill-toggle button.on { background: var(--primary); color: var(--on-primary, #fff); }
+.bill-toggle button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.plan-save { display: inline-block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--green); }
+.plan-compare th[scope="row"] { font-weight: 600; color: var(--text); white-space: nowrap; }
+.plan-compare thead th { font-size: 14px; color: var(--text); text-align: center; }
+.plan-compare td { text-align: center; }
+.plan-compare .hot { background: rgba(var(--primary-rgb), .06); }
+.plan-compare-wrap { max-height: none; }
+.plan-perks { display: flex; flex-wrap: wrap; gap: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

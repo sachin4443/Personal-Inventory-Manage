@@ -10,12 +10,25 @@ const activity = require('../services/activity');
 const plans = require('../services/plans');
 
 const ORDERS = ['partner', 'newest', 'mixed'];
+const curation = require('../services/curation');
+const ids = (x, max = 200) => (Array.isArray(x) ? [...new Set(x.map((y) => v.id(y)))].slice(0, max) : []);
 
 function planInput(b) {
   const features = (Array.isArray(b.features) ? b.features : String(b.features || '').split('\n'))
     .map((x) => String(x).trim()).filter(Boolean).slice(0, 20).map((x) => x.slice(0, 120));
   return {
     name: v.str(b.name, { field: 'Plan name', max: 60, required: true }),
+    price_year: b.priceYear === undefined && b.price_year === undefined ? null : (b.priceYear ?? b.price_year) === '' || (b.priceYear ?? b.price_year) === null ? null : v.round2(v.num(b.priceYear ?? b.price_year, { field: 'Yearly price', min: 0, max: 1e8 })),
+    tier: v.num(b.tier, { field: 'Tier', min: 0, max: 10, int: true }) || 0,
+    photos_per_item: v.num(b.photosPerItem ?? b.photos_per_item, { field: 'Photos per item', min: 0, max: 50, int: true }) || 0,
+    boost: v.num(b.boost, { field: 'Home page boost', min: 0, max: 100, int: true }) || 0,
+    featured_slots: v.num(b.featuredSlots ?? b.featured_slots, { field: 'Featured slots', min: 0, max: 100, int: true }) || 0,
+    commission_pct: v.num(b.commissionPct ?? b.commission_pct, { field: 'Commission %', min: 0, max: 100 }) || 0,
+    analytics: v.oneOf(b.analytics, ['basic', 'standard', 'advanced', 'full'], { field: 'Analytics', def: 'basic' }),
+    verified_badge: v.bool(b.verifiedBadge ?? b.verified_badge, false),
+    customization: v.bool(b.customization, false),
+    support: v.oneOf(b.support, ['email', 'chat', 'phone', 'dedicated'], { field: 'Support', def: 'email' }),
+    trial_days: v.num(b.trialDays ?? b.trial_days, { field: 'Free trial days', min: 0, max: 90, int: true }) || 0,
     description: v.str(b.description, { field: 'Description', max: 300 }),
     price: v.round2(v.num(b.price, { field: 'Price', min: 0, max: 1e8 })),
     days: v.num(b.days, { field: 'Days', min: 1, max: 3660, int: true, required: true }),
@@ -102,8 +115,55 @@ function mount(r, cfg) {
     return { shops: shops.map(plans.shopCard).filter((s) => s.products > 0), items };
   }));
 
+  /* ---- home page curation: weights, caps, picks, exclusions, and why each product ranks ---- */
+  r.get('/curation', h(async () => {
+    const shops = await plans.marketShops();
+    const items = await plans.marketItems(shops, 'newest', 3000);
+    const res = await curation.sections(items, shops, { seed: 12345, explain: true });
+    const sellers = shops.map((b) => ({ id: Number(b.id), name: b.name, verified: curation.shopCardVerified(b), plan_boost: b.perks ? Number(b.perks.boost) || 0 : 0 }));
+    return { config: res.config, defaults: curation.DEFAULTS, sections: res.sections, explain: res.explain || [], sellers };
+  }));
+  r.put('/curation', h(async (req) => {
+    const b = req.body || {};
+    const cur = await curation.config();
+    const w = b.weights || {};
+    const W = (k) => (w[k] === undefined ? cur.weights[k] : v.num(w[k], { field: 'Weight ' + k, min: 0, max: 100, int: true }));
+    const sec = b.sections || {};
+    const out = {
+      enabled: b.enabled === undefined ? cur.enabled : v.bool(b.enabled),
+      weights: { quality: W('quality'), trust: W('trust'), freshness: W('freshness'), engagement: W('engagement'), plan: W('plan') },
+      planCap: b.planCap === undefined ? cur.planCap : v.num(b.planCap, { field: 'Plan cap', min: 0, max: 0.5 }),
+      perSeller: b.perSeller === undefined ? cur.perSeller : v.num(b.perSeller, { field: 'Products per seller', min: 1, max: 6, int: true }),
+      newSellerDays: b.newSellerDays === undefined ? cur.newSellerDays : v.num(b.newSellerDays, { field: 'New seller days', min: 0, max: 365, int: true }),
+      freshDays: b.freshDays === undefined ? cur.freshDays : v.num(b.freshDays, { field: 'Freshness half-life', min: 1, max: 365, int: true }),
+      sectionSize: b.sectionSize === undefined ? cur.sectionSize : v.num(b.sectionSize, { field: 'Products per section', min: 4, max: 24, int: true }),
+      rotationMinutes: b.rotationMinutes === undefined ? cur.rotationMinutes : v.num(b.rotationMinutes, { field: 'Rotation', min: 5, max: 1440, int: true }),
+      sections: Object.fromEntries(['fresh', 'trending', 'verified', 'editors'].map((k) => [k, sec[k] === undefined ? cur.sections[k] : v.bool(sec[k])])),
+      pins: b.pins === undefined ? cur.pins : ids(b.pins, 24),
+      editors: b.editors === undefined ? cur.editors : ids(b.editors, 48),
+      excludeItems: b.excludeItems === undefined ? cur.excludeItems : ids(b.excludeItems, 1000),
+      excludeSellers: b.excludeSellers === undefined ? cur.excludeSellers : ids(b.excludeSellers, 500)
+    };
+    await settings.set('curation', out);
+    await activity.log(req, 'admin.curation', '', JSON.stringify(out.weights), null);
+    return out;
+  }));
+  r.put('/businesses/:id/verified', h(async (req) => {
+    const row = await db.one('UPDATE businesses SET verified = $2 WHERE id = $1 RETURNING id, name, verified', [v.id(req.params.id), v.bool((req.body || {}).verified)]);
+    if (!row) throw notFound('Business not found.');
+    await activity.log(req, 'admin.verified', row.name, String(row.verified), null);
+    return row;
+  }));
+
   /* ---- plans ---- */
   r.get('/plans', h(() => plans.listPlans({ all: true })));
+  // the four standard plans (Fine, Very Fine, Uncirculated, Proof – or the metal names), only those not there yet
+  r.post('/plans/standard', h(async (req) => {
+    const names = (req.body || {}).set === 'metals' ? ['Copper', 'Silver', 'Gold', 'Platinum'] : null;
+    const added = await db.tx((c) => plans.addStandard(c, names));
+    await activity.log(req, 'admin.plan.standard', String(added.length), '', null);
+    return { added: added.length, plans: await plans.listPlans({ all: true }) };
+  }));
   r.post('/plans', h(async (req) => {
     const o = planInput(req.body || {});
     const k = Object.keys(o);
@@ -145,7 +205,8 @@ function mount(r, cfg) {
       days: opt(b.days, (x) => v.num(x, { field: 'Days', min: 1, max: 3660, int: true })),
       maxProducts: opt(b.maxProducts, (x) => v.num(x, { field: 'Product limit', min: 0, max: 1e6, int: true })),
       price: opt(b.price, (x) => v.round2(v.num(x, { field: 'Price', min: 0, max: 1e8 }))),
-      paid: v.bool(b.paid, false), note: v.str(b.note, { field: 'Note', max: 300 }), extend: v.bool(b.extend, false)
+      paid: v.bool(b.paid, false), note: v.str(b.note, { field: 'Note', max: 300 }), extend: v.bool(b.extend, false),
+      billing: v.oneOf(b.billing, plans.BILLING, { field: 'Billing', def: 'custom' })
     }));
     await plans.tellOwner(bizId, row, cfg.publicUrl);
     await activity.log(req, 'admin.subscription.add', row.plan_name, String(bizId), null);

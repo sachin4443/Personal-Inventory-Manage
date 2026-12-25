@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { GROUPS, visibleNav, navFor, groupOf } from './lib/nav';
+import { CommandPalette, openPalette } from './CommandPalette';
 import {
   ArrowLeft, Bell, Home, Package, ReceiptText, BookUser, MoreHorizontal, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2,
   Plus, Camera, Image as ImageIcon, FileText, Trash2, Download, Share2, Eye, Search, X, Wallet, History, Crown, LogOut, MessageCircle, Bot, Sun, Moon, UserRound, Store, Percent, Sparkles, Star,
@@ -25,32 +27,28 @@ export function Layout({ children }) {
   const { settings, me, can, sees } = useApp();
   const v = settings?.branding?.logoVersion || 0;
   const nav = NAV.filter((n) => sees(n.to));
-  const S = ({ to, children, ...p }) => (sees(to) ? <NavLink to={to} {...p}>{children}</NavLink> : null);
+  const items = visibleNav({ me, can, sees, isApp: isApp() }).filter((n) => !n.sub && !n.action);
+  const [closed, setClosed] = useState(() => { try { return JSON.parse(localStorage.getItem('sh_nav_closed') || '[]'); } catch (e) { return []; } });
+  const flip = (g) => { const x = closed.includes(g) ? closed.filter((y) => y !== g) : [...closed, g]; setClosed(x); try { localStorage.setItem('sh_nav_closed', JSON.stringify(x)); } catch (e) { /* */ } };
   return (
     <div className="shell with-nav">
       <aside className="sidebar">
         <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
+        <button type="button" className="side-search" onClick={openPalette} aria-keyshortcuts="Control+K Meta+K"><Search size={16} /><span className="grow">Search…</span><kbd>Ctrl K</kbd></button>
         <div className="side-scroll">
-        {nav.filter((n) => n.to !== '/more').map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={19} />{n.label}</NavLink>)}
-        {can('manager', 'agent') && me?.user?.ai && <NavLink to="/agent" className="nav-agent"><Bot size={19} />AI Agent<span className="nav-new">NEW</span></NavLink>}
-        {can('manager', 'agent') && me?.user?.ai && <NavLink to="/prices"><TrendingUp size={19} />Market prices</NavLink>}
-        <S to="/reminders"><AlarmClock size={19} />Reminders</S>
-        <S to="/reports"><BarChart3 size={19} />Reports</S>
-        <S to="/expenses"><Wallet size={19} />Expenses</S>
-        <div className="sep" />
-        <div className="side-label">Settings</div>
-        <S to="/settings/business"><Settings size={19} />Business</S>
-        <NavLink to="/settings/security"><Shield size={19} />Sign-in & security</NavLink>
-        <S to="/settings/team"><Users size={19} />Team</S>
-        <S to="/categories"><Tags size={19} />Categories</S>
-        <S to="/links"><Link2 size={19} />Public links</S>
-        <S to="/settings/data"><Database size={19} />Backup & data</S>
-        <S to="/activity"><History size={19} />Activity</S>
-        {me?.user?.is_admin && <NavLink to="/admin" end><Crown size={19} />Admin</NavLink>}
-        {me?.user?.is_admin && <NavLink to="/admin/market"><Store size={19} />Partners & plans</NavLink>}
-        <S to="/settings/offers"><Percent size={19} />Offers</S>
-        {me?.user && !me.user.is_admin && sees('/settings/plan') && <NavLink to="/settings/plan"><Crown size={19} />My plan</NavLink>}
-        <NavLink to="/more"><MoreHorizontal size={19} />More</NavLink>
+          {GROUPS.map((g) => {
+            const list = items.filter((n) => n.group === g.id);
+            if (!list.length) return null;
+            const isClosed = closed.includes(g.id);
+            return (
+              <div key={g.id} className="side-group">
+                <button type="button" className="side-label side-toggle" aria-expanded={!isClosed} onClick={() => flip(g.id)}>{g.label}<span className={'chev' + (isClosed ? '' : ' open')} aria-hidden="true">›</span></button>
+                {!isClosed && list.map((n) => (n.external
+                  ? <a key={n.to} href={n.to}><n.icon size={19} />{n.label}</a>
+                  : <NavLink key={n.to} to={n.to} end={n.end || n.to === '/admin/market'}><n.icon size={19} />{n.label}{n.to === '/agent' && <span className="nav-new">AI</span>}</NavLink>))}
+              </div>
+            );
+          })}
         </div>
         <SideUser />
       </aside>
@@ -58,7 +56,26 @@ export function Layout({ children }) {
       <nav className="bottomnav">
         {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={22} />{n.label}</NavLink>)}
       </nav>
+      <CommandPalette />
     </div>
+  );
+}
+
+/** "Catalog › Products" above the page title (larger screens), from the same list as the menu. */
+function Crumbs({ title }) {
+  const loc = useLocation();
+  const n = navFor(loc.pathname, loc.search);
+  if (!n) return null;
+  const g = groupOf(n.group);
+  const leaf = n.to.split('?')[0] === loc.pathname && !loc.search ? null : title;
+  return (
+    <nav className="crumbs" aria-label="Breadcrumb">
+      <ol>
+        <li>{g?.label}</li>
+        <li>{leaf && leaf !== n.label ? <NavLink to={n.to}>{n.label}</NavLink> : <span aria-current="page">{n.label}</span>}</li>
+        {leaf && leaf !== n.label && <li><span aria-current="page">{leaf}</span></li>}
+      </ol>
+    </nav>
   );
 }
 
@@ -73,8 +90,9 @@ export function TopBar({ title, back, right, home }) {
       ) : home ? (
         <button className="tb-btn" aria-label="Profile" onClick={() => nav('/settings/profile')}><UserAvatar user={me?.user} size={34} className="tb-avatar" /></button>
       ) : null}
-      <h1>{title}</h1>
+      <div className="tb-title"><Crumbs title={title} /><h1>{title}</h1></div>
       {right}
+      <button className="tb-btn tb-search" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" onClick={openPalette}><Search size={21} /></button>
       {home && <ThemeToggle className="tb-btn" size={21} />}
       {home && (
         <button className="tb-btn" aria-label="Notifications" onClick={() => nav('/notifications')}>

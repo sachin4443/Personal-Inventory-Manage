@@ -57,6 +57,20 @@ export default function Dashboard() {
               <button className="stat orange" onClick={() => nav('/bills?tab=purchase')}><div className="icon-circle c-orange" style={{ background: 'transparent' }}><ShoppingCart size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Purchases <span className="tiny">(month)</span></div><div className="val">{val((x) => moneyShort(x.monthPurchases))}</div></div></button>
               <button className="stat purple" onClick={() => nav('/bills?tab=sale')}><div className="icon-circle c-purple" style={{ background: 'transparent' }}><Tag size={24} /></div><div style={{ minWidth: 0 }}><div className="lbl">Sales <span className="tiny">(month)</span></div><div className="val">{val((x) => moneyShort(x.monthSales))}</div></div></button>
             </div>
+            <div className="kpi-row mt" role="group" aria-label="Stock and orders at a glance">
+              {[
+                { l: 'In stock', v: (x) => x.inStock, to: '/items?stock=in', c: 't-green' },
+                { l: 'Low stock', v: (x) => x.alerts?.low ?? (x.lowStock || []).length, to: '/items?alert=low', c: 't-orange' },
+                { l: 'Out of stock', v: (x) => x.outOfStock, to: '/items?stock=out', c: 't-red' },
+                { l: 'To confirm', v: (x) => x.orderCounts?.new ?? x.newOrders, to: '/orders?status=new', c: 't-primary' },
+                { l: 'Confirmed', v: (x) => x.orderCounts?.confirmed ?? 0, to: '/orders?status=confirmed' },
+                { l: 'Shipped', v: (x) => x.orderCounts?.shipped ?? 0, to: '/orders?status=shipped' },
+                { l: 'Delivered (month)', v: (x) => x.orderCounts?.delivered ?? 0, to: '/orders?status=delivered' },
+                { l: 'Buyers (30 days)', v: (x) => x.buyers30 ?? 0, to: '/orders' }
+              ].map((k) => (
+                <button key={k.l} type="button" className="kpi" onClick={() => nav(k.to)}><span className={'kpi-v ' + (k.c || '')}>{val(k.v)}</span><span className="kpi-l">{k.l}</span></button>
+              ))}
+            </div>
             <div className="profit-bar"><span>Profit this month {d ? <b className={d.monthProfit >= 0 ? 't-green' : 't-red'}>{money(d.monthProfit)}</b> : sk}</span><span className="t-muted small">Expenses {val((x) => money(x.monthExpenses))}</span></div>
             <div className="grid two mt">
               <button className="stat teal" onClick={() => nav('/khata?f=receive')}><div className="icon-circle c-teal" style={{ background: 'transparent' }}><ArrowDownLeft size={22} /></div><div style={{ minWidth: 0 }}><div className="lbl">To receive</div><div className="val">{val((x) => moneyShort(x.receivable))}</div></div></button>

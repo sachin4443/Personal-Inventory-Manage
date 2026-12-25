@@ -109,17 +109,20 @@ function marketRoutes(cfg) {
     for (const i of items) if (i.category && i.subcategory) { const l = (subcategories[i.category] = subcategories[i.category] || []); if (!l.includes(i.subcategory)) l.push(i.subcategory); }
     for (const k of Object.keys(subcategories)) subcategories[k].sort();
     const s = await settings.all();
+    // the curated sections (fair mix across sellers); a failure here never breaks the home page
+    const cur = await require('../services/curation').sections(items, shops).catch((e) => { console.error('[curation]', e.message); return { sections: [] }; });
     return {
       enabled: true, order: m.order, name: s.branding.appName, tagline: s.branding.tagline,
       shops: shops.map((b) => ({ ...plans.shopCard(b), chat: b.chat_enabled !== false, whatsapp: b.whatsapp, phone: b.phone, address: b.address })).filter((b) => b.products > 0),
-      categories, subcategories, items
+      categories, subcategories, sections: cur.sections,
+      items: items.map(({ _biz, _featured, _descLen, ...i }) => i)
     };
   }));
   // plans shown under "Become a partner" (anyone)
   r.get('/plans', h(async () => {
     const m = await settings.get('market');
     if (m.showPlans === false) return { plans: [] };
-    return { plans: (await plans.listPlans()).map(({ partners, created_at, ...p }) => p) };
+    return { plans: (await plans.listPlans()).map(({ partners, created_at, commission_pct, ...p }) => ({ ...p, ...(m.showCommission ? { commission_pct } : {}) })) };
   }));
   return r;
 }
@@ -359,8 +362,10 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
   r.get('/', requireBiz('viewer'), h((req) => {
     const where = ['o.business_id = $1']; const p = [req.biz.id];
     if (req.query.status) { p.push(v.oneOf(req.query.status, Object.keys(STATUS_TEXT))); where.push(`o.status = $${p.length}`); }
+    if (req.query.q) { p.push('%' + String(req.query.q).trim().toLowerCase().slice(0, 80) + '%'); where.push(`(lower(o.number) LIKE $${p.length} OR lower(o.name) LIKE $${p.length} OR o.phone LIKE $${p.length})`); }
+    const lim = Math.max(1, Math.min(Number(req.query.limit) || 1000, 1000));
     return db.many(`SELECT ${ORDER_COLS}, ${ITEMS_TEXT} AS items
-      FROM orders o LEFT JOIN txns t ON t.id = o.txn_id WHERE ${where.join(' AND ')} ORDER BY o.id DESC LIMIT 1000`, p);
+      FROM orders o LEFT JOIN txns t ON t.id = o.txn_id WHERE ${where.join(' AND ')} ORDER BY o.id DESC LIMIT ${lim}`, p);
   }));
 
   r.get('/stats', requireBiz('viewer'), h(async (req) => {

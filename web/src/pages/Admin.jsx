@@ -475,13 +475,15 @@ function PartnerDecision({ p, kind, onClose, onDone }) {
   const [reason, setReason] = useState('');
   const [planId, setPlanId] = useState(String(p.plan_id || ''));
   const [paid, setPaid] = useState(false);
+  const [billing, setBilling] = useState(p.billing && p.billing !== 'custom' ? p.billing : 'monthly');
   const plans = useLoad(() => get('/admin/plans'), []);
   const [busy, run] = useAction();
   const approve = kind === 'approve';
+  const chosen = (plans.data || []).find((x) => String(x.id) === planId);
   return (
     <Sheet title={approve ? 'Approve partner' : 'Reject request'} onClose={onClose} footer={
       <Btn className={'block' + (approve ? ' green' : ' danger')} busy={busy} disabled={approve && !name.trim()} onClick={async () => {
-        if (await run(() => post(`/admin/partners/${p.id}/${kind}`, approve ? { businessName: name, planId: planId ? Number(planId) : undefined, paid } : { reason }), approve ? 'Approved – the business is open' : 'Rejected')) onDone();
+        if (await run(() => post(`/admin/partners/${p.id}/${kind}`, approve ? { businessName: name, planId: planId ? Number(planId) : undefined, paid, billing } : { reason }), approve ? 'Approved – the business is open' : 'Rejected')) onDone();
       }}>{approve ? 'Approve & open the business' : 'Reject'}</Btn>}>
       <p className="small" style={{ marginTop: 0 }}><b>{p.name}</b> ({p.email})</p>
       {approve
@@ -492,7 +494,12 @@ function PartnerDecision({ p, kind, onClose, onDone }) {
               {(plans.data || []).filter((x) => x.active || String(x.id) === planId).map((x) => <option key={x.id} value={x.id}>{x.name} · ₹{Number(x.price).toLocaleString('en-IN')} · {x.days} days · {x.max_products || 'no'} limit{String(x.id) === String(p.plan_id) ? ' (asked for)' : ''}</option>)}
             </select>
           </div>
-          {planId && <Switch checked={paid} onChange={setPaid} label="Payment received" />}
+          {planId && (
+            <div className="field"><label>Billing{p.billing && p.billing !== 'custom' && <span className="t-muted"> · they asked for {p.billing === 'trial' ? 'the free trial' : p.billing}</span>}</label>
+              <Seg value={billing} onChange={setBilling} options={[{ value: 'monthly', label: 'Monthly' }, ...(chosen?.price_year > 0 ? [{ value: 'yearly', label: 'Yearly' }] : []), ...(chosen?.trial_days > 0 ? [{ value: 'trial', label: `${chosen.trial_days}-day trial` }] : []), { value: 'custom', label: `${chosen?.days || ''} days` }]} />
+            </div>
+          )}
+          {planId && billing !== 'trial' && <Switch checked={paid} onChange={setPaid} label="Payment received" />}
           <p className="small t-muted">They become the owner of this business and get an email. They can add their own staff later.</p></>
         : <Input label="Reason (sent to them, optional)" as="textarea" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />}
     </Sheet>

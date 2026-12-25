@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp } from 'lucide-react';
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get, put } from '../api';
 import { useApp, hasLooks } from '../store';
@@ -323,7 +323,11 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const homeView = !wishPage && !heroShop && !q && !cat && !coll;
   const byKey = new Map(items.map((i) => [wishKey(i), i]));
   const recentItems = homeView ? recent.map((k) => byKey.get(k)).filter(Boolean).slice(0, 12) : [];
-  const newest = homeView && items.length > 8 ? [...items].sort((a, b) => Number(b.id) - Number(a.id)).filter((i) => i.inStock).slice(0, 12) : [];
+  // the marketplace sends fairly mixed sections (quality-checked, a cap per seller, a fresh draw each visit); a single shop keeps "Newly listed"
+  const byId = new Map(items.map((i) => [String(i.id), i]));
+  const curated = homeView && Array.isArray(d.data?.sections) ? d.data.sections.map((x) => ({ ...x, list: x.items.map((id) => byId.get(String(id))).filter(Boolean) })).filter((x) => x.list.length >= 2) : [];
+  const curOf = (k) => curated.find((x) => x.key === k);
+  const newest = curated.length ? [] : homeView && items.length > 8 ? [...items].sort((a, b) => Number(b.id) - Number(a.id)).filter((i) => i.inStock).slice(0, 12) : [];
   const collections = homeView ? COLLECTIONS.map(([k, t, Icon, f]) => ({ k, t, Icon, n: items.filter(f).length })).filter((c) => c.n > 0 && c.n < items.length) : [];
   const goProducts = () => setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 30);
   // home page style (Admin → Home page); ?skin=… tries one without saving
@@ -433,6 +437,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
       {recentItems.length > 0 && <Rail title="Recently viewed" icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
       {newest.length > 0 && <Rail title="Newly listed" icon={Clock3} list={newest} shopBy={shopBy} onOpen={open} />}
+      {curOf('editors') && <Rail title={curOf('editors').title} icon={Star} list={curOf('editors').list} shopBy={shopBy} onOpen={open} />}
+      {curOf('fresh') && <Rail title={curOf('fresh').title} icon={Clock3} list={curOf('fresh').list} shopBy={shopBy} onOpen={open} />}
 
       {collections.length > 0 && (
         <section className="rb-coll" aria-label="Featured collections">
@@ -451,6 +457,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           </div>
         </section>
       )}
+
+      {curOf('trending') && <Rail title={curOf('trending').title} icon={TrendingUp} list={curOf('trending').list} shopBy={shopBy} onOpen={open} />}
+      {curOf('verified') && <Rail title={curOf('verified').title} icon={BadgeCheck} list={curOf('verified').list} shopBy={shopBy} onOpen={open} />}
 
       {collInfo && (
         <section className="coll-head" aria-labelledby="coll-h1">

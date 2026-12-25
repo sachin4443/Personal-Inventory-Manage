@@ -66,6 +66,7 @@ module.exports = function fileRoutes() {
     if (o && !/^image\//.test(mime)) throw bad('Only a photo can have an original.');
     const count = await db.one(`SELECT count(*)::int AS n FROM files WHERE business_id = $1 AND owner_type = $2 AND owner_id = $3 AND kind NOT IN ('original', 'replaced')`, [req.biz.id, ownerType, ownerId]);
     if (count.n >= 30) throw bad('This record already has 30 files.');
+    if (ownerType === 'item' && kind === 'photo') await require('../services/plans').checkPhotos(null, req.biz.id, ownerId); // the plan's photos per product
     let meta = null;
     try { meta = req.body.meta ? JSON.parse(String(req.body.meta).slice(0, 4000)) : null; } catch (e) { meta = null; }
     if (meta && typeof meta !== 'object') meta = null;

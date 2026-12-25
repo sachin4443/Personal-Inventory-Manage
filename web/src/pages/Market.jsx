@@ -81,21 +81,72 @@ const PERKS = [
   [Megaphone, 'AI posts', 'Facebook & Instagram posts made for you']
 ];
 
-export function PlanCard({ p, action, current }) {
+/** Price shown for a plan in the chosen billing: yearly falls back to monthly when the plan has no yearly price. */
+export function planPrice(p, billing) {
+  if (billing === 'yearly' && Number(p.price_year) > 0) return { amount: Number(p.price_year), per: 'year', save: Math.max(0, Math.round(Number(p.price) * 12 - Number(p.price_year))) };
+  return { amount: Number(p.price), per: p.days === 365 ? 'year' : p.days === 30 ? 'month' : `${p.days} days`, save: 0 };
+}
+const SUPPORT = { email: 'Email', chat: 'Chat', phone: 'Phone', dedicated: 'Dedicated manager' };
+const ANALYTICS = { basic: 'Basic', standard: 'Standard', advanced: 'Advanced', full: 'Full' };
+
+export function PlanCard({ p, action, current, billing = 'monthly' }) {
+  const pr = planPrice(p, billing);
   return (
     <article className={'plan-card' + (p.highlight ? ' hot' : '') + (current ? ' current' : '')}>
       {p.highlight && <span className="plan-ribbon"><Star size={13} />Popular</span>}
       {current && <span className="plan-ribbon now"><Check size={13} />Your plan</span>}
       <h3>{p.name}</h3>
-      <div className="plan-price"><b>{inr(p.price)}</b><span>/ {p.days === 365 ? 'year' : p.days === 30 ? 'month' : `${p.days} days`}</span></div>
+      <div className="plan-price"><b>{inr(pr.amount)}</b><span>/ {pr.per}</span></div>
+      {pr.save > 0 && <div className="plan-save">Save {inr(pr.save)} a year</div>}
+      {p.trial_days > 0 && <div className="tiny t-muted">{p.trial_days}-day free trial</div>}
       {p.description && <p className="small t-muted">{p.description}</p>}
       <ul>
         <li><Boxes size={15} />{p.max_products ? <>Up to <b>{p.max_products}</b> products</> : <b>Unlimited products</b>}</li>
-        <li><CalendarDays size={15} />{p.days} days</li>
-        {(p.features || []).map((f) => <li key={f}><Check size={15} />{f}</li>)}
+        {(p.features || []).filter((f) => !/listings$/i.test(f)).map((f) => <li key={f}><Check size={15} />{f}</li>)}
       </ul>
       {action}
     </article>
+  );
+}
+
+/** Side-by-side comparison of every plan (rows = what you get). Only shows rows where the plans differ or say something. */
+export function PlanCompare({ plans, billing }) {
+  if (plans.length < 2) return null;
+  const yes = (x) => (x ? <Check size={16} className="t-green" aria-label="Yes" /> : <span className="t-muted" aria-label="No">—</span>);
+  const rows = [
+    ['Price', (p) => { const pr = planPrice(p, billing); return <b>{inr(pr.amount)}<span className="tiny t-muted"> / {pr.per}</span></b>; }],
+    ['Active listings', (p) => (p.max_products ? p.max_products : 'Unlimited')],
+    ['Photos per product', (p) => (p.photos_per_item ? p.photos_per_item : 'No limit')],
+    ['Home page visibility', (p) => (p.boost ? `Boost ${p.boost}/100` : 'Standard')],
+    ['Featured products', (p) => p.featured_slots || '—'],
+    ...(plans.some((p) => p.commission_pct !== undefined) ? [['Commission', (p) => `${Number(p.commission_pct || 0)}%`]] : []),
+    ['Shop report', (p) => ANALYTICS[p.analytics] || p.analytics || '—'],
+    ['Verified badge', (p) => yes(p.verified_badge)],
+    ['Shop customisation', (p) => yes(p.customization)],
+    ['Support', (p) => SUPPORT[p.support] || p.support || '—'],
+    ['Free trial', (p) => (p.trial_days ? `${p.trial_days} days` : '—')]
+  ];
+  return (
+    <div className="table-wrap plan-compare-wrap mt">
+      <table className="table plan-compare">
+        <caption className="sr-only">Compare plans</caption>
+        <thead><tr><th scope="col">What you get</th>{plans.map((p) => <th key={p.id} scope="col" className={p.highlight ? 'hot' : ''}>{p.name}</th>)}</tr></thead>
+        <tbody>{rows.map(([label, f]) => <tr key={label}><th scope="row">{label}</th>{plans.map((p) => <td key={p.id} className={p.highlight ? 'hot' : ''}>{f(p)}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Monthly / Yearly switch (only when at least one plan has a yearly price). */
+export function BillingToggle({ plans, value, onChange }) {
+  if (!plans.some((p) => Number(p.price_year) > 0)) return null;
+  const save = Math.max(0, ...plans.filter((p) => Number(p.price_year) > 0).map((p) => Math.round(100 - (100 * Number(p.price_year)) / (Number(p.price) * 12))));
+  return (
+    <div className="bill-toggle" role="radiogroup" aria-label="Billing">
+      {[['monthly', 'Monthly'], ['yearly', save > 0 ? `Yearly · save up to ${save}%` : 'Yearly']].map(([k, t]) => (
+        <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{t}</button>
+      ))}
+    </div>
   );
 }
 
@@ -105,13 +156,15 @@ export function BecomePartnerPage() {
   const nav = useNavigate();
   const d = useLoad(() => get('/market/plans'), []);
   const [sheet, setSheet] = useState(null);
+  const [billing, setBilling] = useState('monthly');
   const plans = d.data?.plans || [];
   const name = settings?.branding?.appName || '';
   const pending = me?.partner?.status === 'pending' && !me?.business;
   function choose(p) {
-    if (!me?.user) return nav(`/login?partner=1${p ? `&plan=${p.id}` : ''}`);
+    const bill = p && billing === 'yearly' && Number(p.price_year) > 0 ? 'yearly' : 'monthly';
+    if (!me?.user) return nav(`/login?partner=1${p ? `&plan=${p.id}&billing=${bill}` : ''}`);
     if (me.business) return nav('/settings/plan');
-    setSheet({ planId: p ? p.id : '' });
+    setSheet({ planId: p ? p.id : '', billing: bill });
     return null;
   }
   return (
@@ -132,11 +185,16 @@ export function BecomePartnerPage() {
         <h2 className="section-title">Plans</h2>
         <ErrorBox error={d.error} onRetry={d.reload} />
         {!d.data ? <Spinner /> : plans.length ? (
-          <div className="plan-grid">
-            {plans.map((p) => (
-              <PlanCard key={p.id} p={p} action={<button className={'btn block' + (p.highlight ? '' : ' secondary')} onClick={() => choose(p)}>{me?.business ? 'See my plan' : 'Choose ' + p.name}</button>} />
-            ))}
-          </div>
+          <>
+            <BillingToggle plans={plans} value={billing} onChange={setBilling} />
+            <div className="plan-grid">
+              {plans.map((p) => (
+                <PlanCard key={p.id} p={p} billing={billing} action={<button className={'btn block' + (p.highlight ? '' : ' secondary')} onClick={() => choose(p)}>{me?.business ? 'See my plan' : 'Choose ' + p.name}</button>} />
+              ))}
+            </div>
+            <PlanCompare plans={plans} billing={billing} />
+            {plans.some((p) => p.trial_days > 0) && <p className="small t-muted center mt">Free trial: the admin starts it when your shop is approved, once per partner. No payment details are asked for.</p>}
+          </>
         ) : (
           <div className="card pad center"><p className="t-muted">Plans will be shared by the admin after you register.</p></div>
         )}
@@ -146,7 +204,7 @@ export function BecomePartnerPage() {
         </div>
         <p className="tiny t-muted center mt"><ShieldCheck size={13} /> Your shop opens after the admin approves it. You pay for the plan to the admin directly.</p>
       </div>
-      {sheet && <PartnerSheet planId={sheet.planId} onClose={() => setSheet(null)} />}
+      {sheet && <PartnerSheet planId={sheet.planId} billing={sheet.billing} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -157,6 +215,7 @@ export function MyPlanPage() {
   const d = useLoad(() => get('/plan'), []);
   const [busy, run] = useAction();
   const owner = me?.role === 'owner';
+  const [billing, setBilling] = useState('monthly');
   if (!d.data) return <Layout><TopBar title="My plan" back="/more" /><div className="page narrow"><ErrorBox error={d.error} onRetry={d.reload} />{!d.error && <Spinner />}</div></Layout>;
   const x = d.data;
   const s = x.subscription;
@@ -170,7 +229,7 @@ export function MyPlanPage() {
             <span className="icon-circle c-orange"><Crown size={20} /></span>
             <div className="grow">
               {x.unlimited ? <><b>Admin business</b><div className="small t-muted">No plan needed, no product limit.</div></>
-                : s ? <><b>{s.plan_name}</b><div className="small t-muted">{fmtDate(s.starts_on)} – {fmtDate(s.ends_on)}</div></>
+                : s ? <><b>{s.plan_name}</b>{s.billing && s.billing !== 'custom' && <span className="pill gray" style={{ marginLeft: 6 }}>{s.billing === 'trial' ? 'Free trial' : s.billing === 'yearly' ? 'Yearly' : 'Monthly'}</span>}<div className="small t-muted">{fmtDate(s.starts_on)} – {fmtDate(s.ends_on)}</div></>
                   : <><b>No plan yet</b><div className="small t-muted">Choose a plan below; the admin starts it.</div></>}
             </div>
             {s && !x.unlimited && <span className={'pill ' + (s.expired ? 'red' : s.days_left <= 7 ? 'orange' : 'green')}>{s.expired ? 'Ended' : `${s.days_left + 1} day${s.days_left ? 's' : ''} left`}</span>}
@@ -184,16 +243,25 @@ export function MyPlanPage() {
           )}
           {s?.expired && x.hiddenWhenExpired && <div className="warn-box small mt">Your plan has ended, so your products are not shown on the home page. Ask the admin to renew it.</div>}
           {s && !s.paid && !s.expired && <div className="muted-box small mt"><BadgeIndianRupee size={14} /> Payment of {inr(s.price)} is pending with the admin.</div>}
+          {s && s.perks && Object.keys(s.perks).length > 0 && !x.unlimited && (
+            <div className="plan-perks mt">
+              {s.perks.photos_per_item > 0 && <span className="pill gray">{s.perks.photos_per_item} photos per product</span>}
+              {s.perks.featured_slots > 0 && <span className="pill gray">{s.perks.featured_slots} featured product{s.perks.featured_slots > 1 ? 's' : ''}</span>}
+              {s.perks.verified_badge && <span className="pill green">Verified badge</span>}
+              {s.perks.boost > 0 && <span className="pill gray">Home page boost {s.perks.boost}/100</span>}
+            </div>
+          )}
           {s && (s.features || []).length > 0 && <ul className="plan-feats">{s.features.map((f) => <li key={f}><Check size={14} />{f}</li>)}</ul>}
         </div>
         {x.request && <div className="muted-box mb"><Clock size={15} /> You asked for <b>{x.request.plan_name}</b> on {fmtDate(x.request.created_at)}. The admin will start it after payment.</div>}
         {!x.unlimited && (x.plans || []).length > 0 && (
           <>
             <h3 className="section-title">Plans</h3>
+            <BillingToggle plans={x.plans} value={billing} onChange={setBilling} />
             <div className="plan-grid">
               {x.plans.map((p) => (
-                <PlanCard key={p.id} p={p} current={s && !s.expired && s.plan_id === p.id} action={owner
-                  ? <Btn className={'block' + (p.highlight ? '' : ' secondary')} busy={busy} disabled={x.request?.plan_id === p.id} onClick={async () => { const r = await run(() => post('/plan/request', { planId: p.id }), 'Request sent to the admin'); if (r) d.setData({ ...x, ...r }); }}>
+                <PlanCard key={p.id} p={p} billing={billing} current={s && !s.expired && s.plan_id === p.id} action={owner
+                  ? <Btn className={'block' + (p.highlight ? '' : ' secondary')} busy={busy} disabled={x.request?.plan_id === p.id} onClick={async () => { const r = await run(() => post('/plan/request', { planId: p.id, billing: billing === 'yearly' && Number(p.price_year) > 0 ? 'yearly' : 'monthly' }), 'Request sent to the admin'); if (r) d.setData({ ...x, ...r }); }}>
                       {x.request?.plan_id === p.id ? 'Asked' : s && !s.expired && s.plan_id === p.id ? 'Renew' : 'Ask for this plan'}</Btn>
                   : null} />
               ))}

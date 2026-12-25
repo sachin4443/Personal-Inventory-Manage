@@ -19,7 +19,7 @@ const labels = require('../services/labels');
 
 const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS category, i.subcategory_id,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.unit, i.description, i.cost_price, i.sale_price, i.discount_pct,
-  i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop,
+  i.stock, i.min_stock, i.location, i.notes, i.created_at, i.updated_at, i.active, i.in_shop, i.featured,
   i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.image_ref,
   i.item_type, i.status, COALESCE(i.status, CASE WHEN i.stock <= 0 THEN 'sold'
     WHEN EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) THEN 'reserved'
@@ -363,7 +363,7 @@ module.exports = function itemRoutes(cfg = {}) {
       if (!alerts.KINDS.includes(req.query.alert)) throw bad('Unknown alert.');
       where.push(alerts.where(req.query.alert, await alerts.bizRow(req.biz.id)));
     }
-    return db.many(`SELECT ${ITEM_COLS} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE ${where.join(' AND ')} ORDER BY ${order}, i.id LIMIT 5000`, p);
+    return db.many(`SELECT ${ITEM_COLS} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE ${where.join(' AND ')} ORDER BY ${order}, i.id LIMIT ${Math.max(1, Math.min(Number(req.query.limit) || 5000, 5000))}`, p);
   }));
 
   // inventory CSV: every field, with the filters of the Items list (cost and supplier only for roles that see cost)
@@ -509,6 +509,20 @@ module.exports = function itemRoutes(cfg = {}) {
       throw e;
     }
     await activity.log(req, 'item.create', String(id), req.body.name);
+    return getItem(req.biz.id, id);
+  }));
+
+  // a partner's pick for the home page ("Partner picks"): limited by the plan's featured slots
+  r.put('/:id/featured', requireBiz('manager'), h(async (req) => {
+    const id = v.id(req.params.id);
+    const on = v.bool((req.body || {}).featured);
+    await db.tx(async (c) => {
+      const it = await c.one('SELECT featured FROM items WHERE business_id = $1 AND id = $2 FOR UPDATE', [req.biz.id, id]);
+      if (!it) throw notFound();
+      if (on && !it.featured) await require('../services/plans').checkFeatured(c, req.biz.id);
+      await c.q('UPDATE items SET featured = $3 WHERE business_id = $1 AND id = $2', [req.biz.id, id, on]);
+    });
+    await activity.log(req, on ? 'item.feature' : 'item.unfeature', String(id), '');
     return getItem(req.biz.id, id);
   }));
 

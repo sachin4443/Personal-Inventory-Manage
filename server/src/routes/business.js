@@ -41,14 +41,17 @@ module.exports = function businessRoutes(cfg) {
                  COALESCE((SELECT sum(total) FROM txns WHERE business_id = $1 AND type='purchase' AND date_trunc('month', date) = m),0) AS purchases
                FROM generate_series(date_trunc('month', CURRENT_DATE) - interval '5 months', date_trunc('month', CURRENT_DATE), interval '1 month') m ORDER BY m`, [B]),
       db.one(`SELECT COALESCE(sum(amount),0) AS total FROM expenses WHERE business_id = $1 AND date >= date_trunc('month', CURRENT_DATE)`, [B]),
-      db.one(`SELECT count(*)::int AS n FROM orders WHERE business_id = $1 AND status = 'new'`, [B])
+      db.one(`SELECT count(*) FILTER (WHERE status = 'new')::int AS n, count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed,
+                count(*) FILTER (WHERE status = 'shipped')::int AS shipped, count(*) FILTER (WHERE status = 'delivered' AND created_at >= date_trunc('month', now()))::int AS delivered,
+                count(DISTINCT user_id) FILTER (WHERE created_at >= now() - interval '30 days')::int AS buyers30
+              FROM orders WHERE business_id = $1`, [B])
     ]);
     const profit = v.round2(prevMonth.profit - prevMonth.discount - exp.total);
     return {
       items: stock.items, stockValue: stock.value, saleValue: stock.sale_value, outOfStock: stock.out_of_stock,
       monthSales: month.sales, monthPurchases: month.purchases, saleCount: month.sale_count, purchaseCount: month.purchase_count,
       monthExpenses: exp.total, monthProfit: profit, receivable: dues.receivable, payable: dues.payable,
-      lowStock: low, alerts: (await require('../services/alerts').counts(B)).counts, reminders, recent, chart, newOrders: orders.n, shopUrl: `${cfg.publicUrl}/shop/${req.biz.shop_slug}`
+      lowStock: low, alerts: (await require('../services/alerts').counts(B)).counts, reminders, recent, chart, newOrders: orders.n, orderCounts: { new: orders.n, confirmed: orders.confirmed, shipped: orders.shipped, delivered: orders.delivered }, buyers30: orders.buyers30, inStock: stock.items - stock.out_of_stock, shopUrl: `${cfg.publicUrl}/shop/${req.biz.shop_slug}`
     };
   }));
 
@@ -156,11 +159,12 @@ module.exports = function businessRoutes(cfg) {
     const plan = await db.one('SELECT id, name, price, days FROM plans WHERE id = $1 AND active', [planId]);
     if (!plan) throw bad('This plan is not available.');
     const note = v.str((req.body || {}).note, { field: 'Note', max: 300 });
-    await db.q(`INSERT INTO plan_requests(business_id, plan_id, user_id, note) VALUES ($1,$2,$3,$4)
-      ON CONFLICT (business_id) WHERE status = 'pending' DO UPDATE SET plan_id = EXCLUDED.plan_id, note = EXCLUDED.note, user_id = EXCLUDED.user_id, created_at = now()`, [req.biz.id, planId, req.user.id, note]);
+    const billing = v.oneOf((req.body || {}).billing, ['monthly', 'yearly', 'trial'], { field: 'Billing', def: 'monthly' });
+    await db.q(`INSERT INTO plan_requests(business_id, plan_id, user_id, note, billing) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (business_id) WHERE status = 'pending' DO UPDATE SET plan_id = EXCLUDED.plan_id, note = EXCLUDED.note, user_id = EXCLUDED.user_id, billing = EXCLUDED.billing, created_at = now()`, [req.biz.id, planId, req.user.id, note, billing]);
     const admins = await db.many(`SELECT id, email FROM users WHERE is_admin AND status = 'active'`);
     const title = `⭐ ${req.biz.name} wants the plan "${plan.name}"`;
-    const body = `${req.user.name || req.user.email} asked for ${plan.name} (${req.biz.currency || '₹'}${Number(plan.price).toLocaleString('en-IN')}, ${plan.days} days).${note ? ' Note: ' + note : ''} Give it in Admin → Partners & plans.`;
+    const body = `${req.user.name || req.user.email} asked for ${plan.name} (${billing === 'yearly' ? 'yearly' : billing === 'trial' ? 'free trial' : 'monthly'}).${note ? ' Note: ' + note : ''} Give it in Admin → Partners & plans.`;
     for (const a of admins) await db.q('INSERT INTO notifications(user_id, title, body, link) VALUES ($1,$2,$3,$4)', [a.id, title, body, '/admin/market']);
     try {
       const mailer = require('../services/mailer');

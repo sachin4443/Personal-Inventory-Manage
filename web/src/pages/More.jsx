@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TrendingUp, ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent, LifeBuoy } from 'lucide-react';
+import { TrendingUp, ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent, LifeBuoy, Search } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { useApp } from '../store';
 import { useCategories } from '../catalog';
@@ -8,6 +8,8 @@ import { Layout, TopBar, Fab, Avatar, SignOutRow, UserAvatar } from '../componen
 import { Spinner, Empty, ErrorBox, useLoad, useConfirm, useToast, Sheet, Btn, Input, useAction } from '../ui';
 import { dateTime, relTime } from '../format';
 import { isApp, copyText, share, viewPdf } from '../native';
+import { GROUPS, visibleNav } from '../lib/nav';
+import { openPalette } from '../CommandPalette';
 
 function Row({ icon: Icon, c = 'c-blue', title, sub, to, onClick, right }) {
   const nav = useNavigate();
@@ -20,8 +22,11 @@ function Row({ icon: Icon, c = 'c-blue', title, sub, to, onClick, right }) {
   );
 }
 
+const COLORS = ['c-blue', 'c-green', 'c-orange', 'c-purple', 'c-teal', 'c-red'];
+
 export default function MorePage() {
-  const { me, settings, can, switchBusiness, biz } = useApp();
+  const { me, settings, can, sees, switchBusiness, biz } = useApp();
+  const nav = visibleNav({ me, can, sees, isApp: isApp() });
   const toast = useToast();
   const [pickBiz, setPickBiz] = useState(false);
   const u = me?.user || {};
@@ -38,39 +43,26 @@ export default function MorePage() {
           </div>
         </button>
 
-        <div className="section-title"><h2>Online shop</h2></div>
-        <div className="list">
-          <Row icon={ShoppingBag} c="c-green" title="Online orders" sub="Orders from your shop, shop visitors" to="/orders" />
-          {biz?.shop_url && <Row icon={Store} c="c-blue" title="Share my shop" sub={biz.shop_url} onClick={() => share({ text: `${biz.name} – shop online:\n${biz.shop_url}`, target: 'whatsapp' })} right={<Share2 size={18} className="t-muted" />} />}
-          {can('manager') && me?.user?.ai && <Row icon={Bot} c="c-purple" title="AI Agent" sub="Facebook & Instagram posts – made by AI, scheduled, with your approval" to="/agent" />}
-          {can('manager') && me?.user?.ai && <Row icon={TrendingUp} c="c-green" title="Market prices" sub="AI compares your prices with other portals (eBay, Mintage World…)" to="/prices" />}
-          <Row icon={Package} c="c-orange" title="My purchases" sub="Orders I placed in shops" to="/my-orders" />
-        </div>
-
-        <div className="section-title"><h2>Business</h2></div>
-        <div className="list">
-          <Row icon={AlarmClock} c="c-red" title="Reminders" sub="Payments to collect, bills to pay, stock to order" to="/reminders" />
-          <Row icon={BarChart3} c="c-teal" title="Reports" sub="Stock, sales, profit, khata, day book" to="/reports" />
-          <Row icon={Wallet} c="c-orange" title="Expenses" sub="Rent, salary, transport…" to="/expenses" />
-          <Row icon={Tags} c="c-purple" title="Categories" to="/categories" />
-          <Row icon={Link2} c="c-green" title="Public catalogue links" sub="Share selected items with customers" to="/links" />
-        </div>
-
-        <div className="section-title"><h2>Settings</h2></div>
-        <div className="list">
-          <Row icon={UserCircle} title="Profile & appearance" sub="Name, light / dark mode, email reminders" to="/settings/profile" />
-          <Row icon={Shield} c="c-green" title="Sign-in & security" sub="PIN, fingerprint, devices" to="/settings/security" />
-          {can('owner') && <Row icon={Settings} c="c-blue" title="Business details" sub="Name, address, GSTIN, invoice settings" to="/settings/business" />}
-          <Row icon={Users} c="c-purple" title="Team" sub="Invite staff, set roles" to="/settings/team" />
-          {can('manager') && <Row icon={Percent} c="c-red" title="Offers" sub="% off on products, sale on the whole shop" to="/settings/offers" />}
-          {!u.is_admin && <Row icon={Crown} c="c-orange" title="My plan" sub="Plan, days left, product limit" to="/settings/plan" />}
-          {can('owner') && <Row icon={Database} c="c-orange" title="Backup & data" sub="Backup, restore, import / export, clear" to="/settings/data" />}
-          {can('manager') && <Row icon={History} c="c-teal" title="Activity log" to="/activity" />}
-          {u.is_admin && <Row icon={Crown} c="c-red" title="Admin" sub="Logo, name, theme, email (SMTP), users" to="/admin" />}
-          {u.is_admin && <Row icon={Store} c="c-orange" title="Partners & plans" sub="Home page order, plans, product limits, report" to="/admin/market" />}
-          <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="How to use everything, step by step" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), '369numis-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />
-          <Row icon={LifeBuoy} c="c-teal" title="Help & contact us" sub="Questions, support, terms" to="/contact" />
-          <Row icon={Download} c="c-green" title={isApp() ? 'Update the app' : 'Download Android app (APK)'} sub={isApp() ? 'Get the newest version of this app' : 'Install 369numis on your phone'} to="/app" />
+        <button type="button" className="card pad flex gap mt more-search" onClick={openPalette}><Search size={18} /><span className="grow t-muted">Search pages, products, orders…</span></button>
+        {biz?.shop_url && (
+          <div className="list mt"><Row icon={Store} c="c-blue" title="Share my shop" sub={biz.shop_url} onClick={() => share({ text: `${biz.name} – shop online:\n${biz.shop_url}`, target: 'whatsapp' })} right={<Share2 size={18} className="t-muted" />} /></div>
+        )}
+        {GROUPS.map((g, gi) => {
+          // the bottom bar already has Home, Products, Bills and Khata; the rest of the menu, grouped like the left menu
+          const list = nav.filter((n) => n.group === g.id && !n.sub && !['/', '/items', '/bills', '/khata'].includes(n.to));
+          if (!list.length) return null;
+          return (
+            <React.Fragment key={g.id}>
+              <div className="section-title"><h2>{g.label}</h2></div>
+              <div className="list">
+                {list.map((n, k) => <Row key={n.to} icon={n.icon} c={COLORS[(gi + k) % COLORS.length]} title={n.to === '/app' && isApp() ? 'Update the app' : n.label} sub={n.desc}
+                  onClick={n.external ? () => window.location.assign(n.to) : undefined} to={n.to} />)}
+                {g.id === 'help' && <Row icon={BookOpen} c="c-blue" title="User guide (PDF)" sub="The same guide as a PDF to print" onClick={async () => { if (!isApp()) { window.open('/docs/user-guide.pdf', '_blank', 'noopener'); return; } try { const r = await fetch('/docs/user-guide.pdf'); await viewPdf(await r.blob(), '369numis-User-Guide.pdf'); } catch (e) { toast(e, 'err'); } }} />}
+              </div>
+            </React.Fragment>
+          );
+        })}
+        <div className="list mt">
           <SignOutRow />
         </div>
         <p className="center tiny t-muted mt2">{settings?.branding?.appName}</p>

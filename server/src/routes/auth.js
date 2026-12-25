@@ -116,6 +116,7 @@ module.exports = function authRoutes(cfg) {
       payload.city = customer ? '' : v.str(req.body.city, { field: 'City', max: 80 });
       payload.note = customer ? '' : v.str(req.body.note, { field: 'Note', max: 300 });
       payload.planId = customer || !req.body.planId ? null : v.id(req.body.planId, 'plan');
+      payload.billing = v.oneOf(req.body.billing, ['monthly', 'yearly', 'trial', 'custom'], { field: 'Billing', def: 'custom' });
       // a new partner (not the first account, not invited staff) must accept the partner consent letter
       if (count > 0 && !customer && !invited) {
         if (req.body.consent !== true) throw bad('Please read and accept the partner consent letter.');
@@ -161,7 +162,7 @@ module.exports = function authRoutes(cfg) {
         if (wantsBusiness && first) await biz.createBusiness(c, u.id, otp.payload.businessName || otp.payload.name || 'My Business', { email });
         else if (wantsBusiness) {
           if (!accepted) await c.q(`UPDATE users SET account_type = 'customer' WHERE id = $1`, [u.id]);
-          u.partnerRequest = await partners.create(c, u.id, { businessName: otp.payload.businessName || otp.payload.name || 'My Business', phone: otp.payload.phone, city: otp.payload.city, note: otp.payload.note, planId: otp.payload.planId || null,
+          u.partnerRequest = await partners.create(c, u.id, { businessName: otp.payload.businessName || otp.payload.name || 'My Business', phone: otp.payload.phone, city: otp.payload.city, note: otp.payload.note, planId: otp.payload.planId || null, billing: otp.payload.billing || 'custom',
             consent: otp.payload.consent ? await partners.signedConsent(settings, { name: otp.payload.name, business: otp.payload.businessName || otp.payload.name }) : '' });
         }
         return u;
@@ -413,7 +414,7 @@ module.exports = function authRoutes(cfg) {
 
   r.post('/businesses', requireAuth, h(async (req) => {
     const name = v.str(req.body.name, { field: 'Business name', max: 120, required: true });
-    const extra = { businessName: name, phone: v.str(req.body.phone, { field: 'Phone', max: 20 }), city: v.str(req.body.city, { field: 'City', max: 80 }), note: v.str(req.body.note, { field: 'Note', max: 300 }), planId: req.body.planId ? v.id(req.body.planId, 'plan') : null };
+    const extra = { businessName: name, phone: v.str(req.body.phone, { field: 'Phone', max: 20 }), city: v.str(req.body.city, { field: 'City', max: 80 }), note: v.str(req.body.note, { field: 'Note', max: 300 }), planId: req.body.planId ? v.id(req.body.planId, 'plan') : null, billing: v.oneOf(req.body.billing, ['monthly', 'yearly', 'trial', 'custom'], { field: 'Billing', def: 'custom' }) };
     const pending = await db.tx(async (c) => {
       // a new partner waits for the site admin; admins and existing owners can open more businesses at once
       if (await partners.needsApproval(c, req.user)) {

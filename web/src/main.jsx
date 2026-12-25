@@ -18,6 +18,7 @@ import './brand.css';
 import './glass.css';
 import './mobile.css';
 import './ui-motion.css';
+import './admin-ux.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

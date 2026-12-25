@@ -14,8 +14,38 @@ const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const ymd = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
 
-const PLAN_COLS = 'id, name, description, price, days, max_products, features, highlight, active, sort, created_at';
-const planOut = (p) => p && ({ ...p, price: Number(p.price), features: p.features || [] });
+const PLAN_COLS = 'id, name, description, price, price_year, days, max_products, features, highlight, active, sort, created_at, tier, photos_per_item, boost, featured_slots, commission_pct, analytics, verified_badge, customization, support, trial_days';
+const planOut = (p) => p && ({ ...p, price: Number(p.price), price_year: p.price_year === null || p.price_year === undefined ? null : Number(p.price_year),
+  commission_pct: Number(p.commission_pct || 0), features: p.features || [] });
+/** The perks a subscription keeps (a later edit of the plan does not change a running subscription). */
+const PERK_KEYS = ['tier', 'photos_per_item', 'boost', 'featured_slots', 'commission_pct', 'analytics', 'verified_badge', 'customization', 'support'];
+const perksOf = (plan) => Object.fromEntries(PERK_KEYS.map((k) => [k, plan[k] ?? null]));
+const BILLING = ['monthly', 'yearly', 'trial', 'custom'];
+
+/** Perks in force for a business today ({} without a plan; site admin's own shops: no limits). */
+async function perksFor(c, bizId) {
+  if (await ownerIsAdmin(c, bizId)) return { admin: true };
+  const sub = await current(c, bizId);
+  return sub ? { ...(sub.perks || {}), billing: sub.billing } : {};
+}
+
+/** Throws when an item already has as many photos as the plan allows. */
+async function checkPhotos(c, bizId, itemId) {
+  const p = await perksFor(c, bizId);
+  const max = Number(p.photos_per_item) || 0;
+  if (!max) return;
+  const n = Number((await (c || db).one(`SELECT count(*)::int AS n FROM files WHERE business_id = $1 AND owner_type = 'item' AND owner_id = $2 AND kind = 'photo'`, [bizId, itemId])).n);
+  if (n >= max) throw bad(`Your plan allows ${max} photos per product. Remove a photo first or ask the admin for a bigger plan (More → My plan).`, { code: 'PLAN_PHOTOS', limit: max, used: n });
+}
+
+/** Throws when a partner features more products than the plan allows. */
+async function checkFeatured(c, bizId) {
+  const p = await perksFor(c, bizId);
+  if (p.admin) return;
+  const max = Number(p.featured_slots) || 0;
+  const n = Number((await (c || db).one('SELECT count(*)::int AS n FROM items WHERE business_id = $1 AND featured', [bizId])).n);
+  if (n >= max) throw bad(max ? `Your plan has ${max} featured ${max === 1 ? 'slot' : 'slots'} and all are used. Un-feature a product first.` : 'Your plan has no featured slots. A bigger plan adds them (More → My plan).', { code: 'PLAN_FEATURED', limit: max, used: n });
+}
 
 async function listPlans({ all = false } = {}) {
   const rows = await db.many(`SELECT ${PLAN_COLS}, (SELECT count(*)::int FROM subscriptions s WHERE s.plan_id = p.id AND s.status = 'active' AND s.ends_on >= $1::date) AS partners
@@ -69,23 +99,28 @@ async function statusFor(bizId) {
   const daysLeft = s ? Math.round((new Date(ymd(s.ends_on) + 'T00:00:00Z') - new Date(istToday() + 'T00:00:00Z')) / 864e5) : null;
   return {
     unlimited: admin, limit, used: Number(used.n),
-    subscription: s ? { id: s.id, plan_id: s.plan_id, plan_name: s.plan_name, price: Number(s.price), max_products: s.max_products, features: s.features || [],
+    subscription: s ? { id: s.id, plan_id: s.plan_id, plan_name: s.plan_name, price: Number(s.price), max_products: s.max_products, features: s.features || [], billing: s.billing, perks: s.perks || {},
       starts_on: ymd(s.starts_on), ends_on: ymd(s.ends_on), paid: s.paid, days_left: daysLeft, expired: !sub } : null,
     hiddenWhenExpired: !!m.hideExpired, request: req
   };
 }
 
 /** Gives a plan to a business (admin). Starts today, or the day after the plan in force ends when `extend` is set. */
-async function assign(c, adminId, bizId, planId, { startsOn, days, maxProducts, price, paid = false, note = '', extend = false } = {}) {
+async function assign(c, adminId, bizId, planId, { startsOn, days, maxProducts, price, paid = false, note = '', extend = false, billing = 'custom' } = {}) {
   const plan = planOut(await c.one(`SELECT ${PLAN_COLS} FROM plans WHERE id = $1`, [planId]));
   if (!plan) throw bad('Choose a plan.');
+  if (!BILLING.includes(billing)) billing = 'custom';
+  if (billing === 'yearly' && plan.price_year === null) throw bad(`"${plan.name}" has no yearly price. Set one in the plan first.`);
+  if (billing === 'trial' && !plan.trial_days) throw bad(`"${plan.name}" has no free trial.`);
+  if (billing === 'trial' && await c.one(`SELECT 1 FROM subscriptions WHERE business_id = $1 AND billing = 'trial'`, [bizId])) throw bad('This partner has already had a free trial.');
   let start = startsOn || istToday();
   if (extend && !startsOn) { const cur = await latest(c, bizId); if (cur && ymd(cur.ends_on) >= istToday()) start = addDays(ymd(cur.ends_on), 1); }
-  const n = days || plan.days;
-  const row = await c.one(`INSERT INTO subscriptions(business_id, plan_id, plan_name, price, max_products, features, starts_on, ends_on, paid, note, created_by)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-  [bizId, plan.id, plan.name, price === undefined || price === null ? plan.price : price, maxProducts === undefined || maxProducts === null ? plan.max_products : maxProducts,
-    JSON.stringify(plan.features), start, addDays(start, n - 1), !!paid, note, adminId]);
+  const n = days || ({ monthly: 30, yearly: 365, trial: plan.trial_days }[billing]) || plan.days;
+  const listPrice = billing === 'yearly' ? plan.price_year : billing === 'trial' ? 0 : plan.price;
+  const row = await c.one(`INSERT INTO subscriptions(business_id, plan_id, plan_name, price, max_products, features, starts_on, ends_on, paid, note, created_by, billing, perks)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+  [bizId, plan.id, plan.name, price === undefined || price === null ? listPrice : price, maxProducts === undefined || maxProducts === null ? plan.max_products : maxProducts,
+    JSON.stringify(plan.features), start, addDays(start, n - 1), !!paid || billing === 'trial', note, adminId, billing, JSON.stringify(perksOf(plan))]);
   await c.q(`UPDATE plan_requests SET status = 'done' WHERE business_id = $1 AND status = 'pending'`, [bizId]);
   return row;
 }
@@ -114,7 +149,9 @@ async function marketShops({ ranks, hidden } = {}) {
   const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.delivery_charge, b.free_delivery_above, b.delivery_time, b.gst_percent, b.gst_included, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency, b.offer_pct, b.offer_label, b.offer_until,
       u.is_admin AS owner_admin,
       EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on >= $1::date) AS has_plan,
-      (SELECT count(*)::int FROM items i WHERE i.business_id = b.id AND i.active AND i.in_shop) AS products
+      (SELECT count(*)::int FROM items i WHERE i.business_id = b.id AND i.active AND i.in_shop) AS products,
+      b.verified, (SELECT s.perks FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on >= $1::date ORDER BY s.ends_on DESC, s.id DESC LIMIT 1) AS perks,
+      (SELECT min(i.created_at) FROM items i WHERE i.business_id = b.id AND i.in_shop) AS first_listed
     FROM businesses b JOIN users u ON u.id = b.owner_user_id
     WHERE b.shop_enabled AND b.shop_slug IS NOT NULL ORDER BY b.market_rank, b.id`, [today]);
   const rankOf = new Map((ranks || []).map((id, k) => [Number(id), k]));
@@ -129,7 +166,7 @@ async function marketShops({ ranks, hidden } = {}) {
 const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, ${offers.FLOOR_SQL}, i.stock, i.unit, i.created_at, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
-  EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held`;
+  EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held, i.featured, length(COALESCE(i.description, '')) AS desc_len`;
 
 /** Products of the given shops, in the chosen order. */
 async function marketItems(shops, order, max = 3000) {
@@ -149,12 +186,40 @@ async function marketItems(shops, order, max = 3000) {
     const b = bySlug.get(Number(i.business_id));
     return { id: i.id, code: i.code, name: i.name, ...offers.priced(i.sale_price, i.discount_pct, b, i._floor), stock: Number(i.stock), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held, unit: i.unit, created_at: i.created_at,
       category: i.category, subcategory: i.subcategory, country: i.country, denomination: i.denomination, year_series: i.year_series, governor: i.governor,
-      serial_no: i.serial_no, fancy_type: i.fancy_type, grade: i.grade, region: i.region, photos: i.photos, shop: b.shop_slug };
+      serial_no: i.serial_no, fancy_type: i.fancy_type, grade: i.grade, region: i.region, photos: i.photos, shop: b.shop_slug,
+      _biz: Number(i.business_id), _featured: !!i.featured, _descLen: Number(i.desc_len) || 0 };
   });
 }
 
 const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, platform: !!b.owner_admin, note: b.shop_note, products: b.products, currency: b.currency, offer: offers.shopOffer(b),
+  verified: !!(b.verified || b.owner_admin || (b.perks && b.perks.verified_badge)),
   logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null,
   delivery: terms.deliveryOf(b, b.delivery_default), gst: terms.gstOf(b) });
 
-module.exports = { istToday, addDays, ymd, listPlans, planOut, PLAN_COLS, current, latest, limitFor, checkLimit, statusFor, assign, tellOwner, marketShops, marketItems, shopCard };
+module.exports = { BILLING, PERK_KEYS, perksOf, perksFor, checkPhotos, checkFeatured, istToday, addDays, ymd, listPlans, planOut, PLAN_COLS, current, latest, limitFor, checkLimit, statusFor, assign, tellOwner, marketShops, marketItems, shopCard };
+
+/* The four standard plans (Admin → Partners & plans → "Add the 4 standard plans"). Prices and limits are starting
+   values the admin edits; commission is 0 until the admin sets it. Added only when no plan of that name exists. */
+const STANDARD = [
+  { name: 'Fine', description: 'For new sellers starting with a small collection.', price: 199, price_year: 1990, max_products: 25, tier: 1, photos_per_item: 4, boost: 0, featured_slots: 0, analytics: 'basic', verified_badge: false, customization: false, support: 'email',
+    features: ['25 active listings', '4 photos per item', 'Basic shop report', 'Email support'] },
+  { name: 'Very Fine', description: 'For regular sellers who list every week.', price: 499, price_year: 4990, max_products: 100, tier: 2, photos_per_item: 6, boost: 25, featured_slots: 1, analytics: 'standard', verified_badge: true, customization: false, support: 'chat',
+    features: ['100 active listings', '6 photos per item', 'Small home page boost', '1 featured item', 'Verified seller badge', 'Chat support'] },
+  { name: 'Uncirculated', description: 'For busy dealers with a large stock.', price: 999, price_year: 9990, max_products: 500, tier: 3, photos_per_item: 10, boost: 50, featured_slots: 4, analytics: 'advanced', verified_badge: true, customization: true, support: 'phone', highlight: true,
+    features: ['500 active listings', '10 photos per item', 'Higher home page boost', '4 featured items', 'Verified seller badge', 'Shop page customisation', 'Phone support'] },
+  { name: 'Proof', description: 'For the largest dealers: no listing limit.', price: 1999, price_year: 19990, max_products: 0, tier: 4, photos_per_item: 12, boost: 75, featured_slots: 10, analytics: 'full', verified_badge: true, customization: true, support: 'dedicated',
+    features: ['Unlimited listings', '12 photos per item', 'Highest home page boost (still capped)', '10 featured items', 'Verified seller badge', 'Shop page customisation', 'Dedicated support'] }
+];
+async function addStandard(c, names = null) {
+  const added = [];
+  for (const [k, p0] of STANDARD.entries()) {
+    const p = names && names[k] ? { ...p0, name: names[k] } : p0;
+    if (await c.one('SELECT 1 FROM plans WHERE lower(name) = lower($1)', [p.name])) continue;
+    added.push(await c.one(`INSERT INTO plans(name, description, price, price_year, days, max_products, features, highlight, active, sort, tier, photos_per_item, boost, featured_slots, commission_pct, analytics, verified_badge, customization, support, trial_days)
+      VALUES ($1,$2,$3,$4,30,$5,$6,$7,true,$8,$9,$10,$11,$12,0,$13,$14,$15,$16,14) RETURNING ${PLAN_COLS}`,
+    [p.name, p.description, p.price, p.price_year, p.max_products, JSON.stringify(p.features), !!p.highlight, p.tier, p.tier, p.photos_per_item, p.boost, p.featured_slots, p.analytics, p.verified_badge, p.customization, p.support]));
+  }
+  return added.map(planOut);
+}
+module.exports.STANDARD = STANDARD;
+module.exports.addStandard = addStandard;

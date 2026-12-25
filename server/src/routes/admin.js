@@ -370,7 +370,7 @@ module.exports = function adminRoutes(cfg) {
   r.post('/partners/:id/approve', h(async (req) => {
     const b = req.body || {};
     const name = v.str(b.businessName, { field: 'Business name', max: 120 });
-    const plan = b.planId ? { planId: v.id(b.planId, 'plan'), paid: v.bool(b.paid, false) } : null;
+    const plan = b.planId ? { planId: v.id(b.planId, 'plan'), paid: v.bool(b.paid, false), billing: v.oneOf(b.billing, ['monthly', 'yearly', 'trial', 'custom'], { field: 'Billing', def: 'custom' }) } : null;
     const row = await require('../services/partners').approve(req.user.id, v.id(req.params.id), name, plan);
     if (!row) throw notFound();
     if (row.already) throw bad(`This request is already ${row.status}.`);

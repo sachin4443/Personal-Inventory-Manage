@@ -50,6 +50,8 @@ const MorePage = L(more); const NotificationsPage = L(more, 'NotificationsPage')
 const ProfilePage = L(sett, 'ProfilePage'); const SecurityPage = L(sett, 'SecurityPage'); const BusinessPage = L(sett, 'BusinessPage'); const TeamPage = L(sett, 'TeamPage'); const DataPage = L(sett, 'DataPage');
 const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const AdminBusinesses = L(admin, 'AdminBusinesses'); const AdminAnalytics = L(admin, 'AdminAnalytics'); const AdminPartners = L(admin, 'AdminPartners');
 const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
+const HelpGuide = L(() => import('./pages/HelpGuide'), 'HelpGuide');
+const SiteMap = L(() => import('./pages/HelpGuide'), 'SiteMap');
 const AdminSeo = L(() => import('./pages/Seo'), 'AdminSeo');
 const DataCheck = L(() => import('./pages/DataCheck'), 'DataCheck');
 const AiUsage = L(() => import('./pages/AiUsage'), 'AiUsage');
@@ -259,6 +261,8 @@ export default function App() {
       <Route path="/categories" element={<CategoriesPage />} />
       <Route path="/links" element={<LinksPage />} />
       <Route path="/activity" element={<ActivityPage />} />
+      <Route path="/guide" element={<HelpGuide />} />
+      <Route path="/site-map" element={<SiteMap />} />
       <Route path="/settings/profile" element={<ProfilePage />} />
       <Route path="/settings/security" element={<SecurityPage />} />
       <Route path="/settings/business" element={<BusinessPage />} />

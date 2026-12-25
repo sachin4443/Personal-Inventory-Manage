@@ -8,7 +8,7 @@ const biz = require('./business');
 let publicUrl = '';
 function init(cfg) { publicUrl = cfg.publicUrl || ''; }
 
-const COLS = 'id, business_name, phone, city, note, status, reason, business_id, plan_id, created_at, decided_at, consent_at';
+const COLS = 'id, business_name, phone, city, note, status, reason, business_id, plan_id, created_at, decided_at, consent_at, billing';
 
 /** Built-in partner consent letter (Admin → Help & T&C → Partner consent can replace it). {name}, {business}, {date}, {site} are filled in. */
 const DEFAULT_CONSENT = `# Partner Consent Letter
@@ -52,12 +52,14 @@ async function needsApproval(c, user) {
 }
 
 /** Creates (or updates the pending) request inside transaction c. */
-async function create(c, userId, { businessName, phone = '', city = '', note = '', planId = null, consent = '' }) {
+async function create(c, userId, { businessName, phone = '', city = '', note = '', planId = null, consent = '', billing = 'custom' }) {
   if (planId && !await c.one('SELECT 1 FROM plans WHERE id = $1 AND active', [planId])) planId = null;
+  if (!['monthly', 'yearly', 'trial', 'custom'].includes(billing)) billing = 'custom';
   const open = await c.one(`SELECT id FROM partner_requests WHERE user_id = $1 AND status = 'pending'`, [userId]);
   if (open) return c.one(`UPDATE partner_requests SET business_name = $2, phone = $3, city = $4, note = $5, plan_id = COALESCE($6, plan_id),
-      consent_text = CASE WHEN $7 <> '' THEN $7 ELSE consent_text END, consent_at = CASE WHEN $7 <> '' THEN now() ELSE consent_at END WHERE id = $1 RETURNING ${COLS}`, [open.id, businessName, phone, city, note, planId, consent]);
-  return c.one(`INSERT INTO partner_requests(user_id, business_name, phone, city, note, plan_id, consent_text, consent_at) VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 <> '' THEN now() END) RETURNING ${COLS}`, [userId, businessName, phone, city, note, planId, consent]);
+      consent_text = CASE WHEN $7 <> '' THEN $7 ELSE consent_text END, consent_at = CASE WHEN $7 <> '' THEN now() ELSE consent_at END,
+      billing = CASE WHEN $6::bigint IS NOT NULL THEN $8 ELSE billing END WHERE id = $1 RETURNING ${COLS}`, [open.id, businessName, phone, city, note, planId, consent, billing]);
+  return c.one(`INSERT INTO partner_requests(user_id, business_name, phone, city, note, plan_id, consent_text, consent_at, billing) VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 <> '' THEN now() END, $8) RETURNING ${COLS}`, [userId, businessName, phone, city, note, planId, consent, billing]);
 }
 
 /** The signed letter for a partner request, filled in with the text the admin has set now. */
@@ -105,7 +107,7 @@ async function approve(adminId, id, name, plan = null) {
     const u = await c.one('SELECT * FROM users WHERE id = $1', [r.user_id]);
     const b = await biz.createBusiness(c, u.id, name || r.business_name, { email: u.email, phone: r.phone || u.phone });
     await c.q(`UPDATE users SET account_type = 'business' WHERE id = $1`, [u.id]);
-    if (plan) await require('./plans').assign(c, adminId, b.id, plan.planId, { paid: plan.paid });
+    if (plan) await require('./plans').assign(c, adminId, b.id, plan.planId, { paid: plan.paid, billing: plan.billing || 'custom' });
     return c.one(`UPDATE partner_requests SET status = 'approved', business_name = $2, business_id = $3, decided_by = $4, decided_at = now() WHERE id = $1 RETURNING ${COLS}, user_id`,
       [id, name || r.business_name, b.id, adminId]);
   });

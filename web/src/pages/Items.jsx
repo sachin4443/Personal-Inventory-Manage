@@ -616,6 +616,8 @@ export function ItemDetail() {
                 <div className="mt">
                   <Switch label="Active" hint={i.active ? 'Shown in lists, bills and the shop' : 'Hidden everywhere (not deleted)'} checked={i.active} onChange={(x) => patch({ active: x }, x ? 'Item activated' : 'Item deactivated')} />
                   <Switch label="Published on website" hint={i.in_shop ? 'Everyone can see and order it.' : 'Private – only you see it.'} checked={i.in_shop} onChange={(x) => patch({ inShop: x }, x ? 'Published on the website' : 'Now private')} />
+                  {can('manager') && <Switch label="Featured" hint={i.featured ? 'Shown first in "Verified partner picks" on the home page (your plan sets how many).' : 'Feature it to show it first in your picks on the home page.'} checked={!!i.featured}
+                    onChange={async (x) => { try { await put(`/items/${id}/featured`, { featured: x }); it.setData((d) => ({ ...d, featured: x })); toast(x ? 'Featured' : 'No longer featured', 'ok'); } catch (e) { toast(e, 'err'); } }} />}
                 </div>
               )}
             </div>
