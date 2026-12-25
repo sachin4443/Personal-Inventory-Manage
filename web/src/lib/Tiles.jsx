@@ -18,7 +18,8 @@ import {
   Sparkles, BadgePercent, Percent, IndianRupee, Truck, Gift, History, Clock3, Star, Crown, Hash, Gem, Globe, Award, Coins, Banknote,
   LayoutGrid, Smartphone, ShieldCheck, Handshake, Tag, Flame, Heart, BookOpen, Search, ArrowRight
 } from 'lucide-react';
-import { t as tx } from './i18n';
+import { t as tx, getLang } from './i18n';
+import { tileSubs } from './tileCopy';
 import { BUCKETS, bucketByKey, bucketItems, bucketWords } from './buckets';
 import { COLLECTIONS as CATALOG_COLLECTIONS } from './catalog';
 import { COLLECTION_ICONS, categoryIcon } from './icons';
@@ -233,7 +234,8 @@ export function Tile({ t, n, count, pics, item, photoUrl, money, onGo, ctx }) {
   const Icon = TILE_ICONS[t.icon] || TILE_ICONS[autoName] || (t.variant === 'collection' || t.target?.type === 'collection' ? COLLECTION_ICONS[t.target?.value] : null) || (t.target?.type === 'category' ? categoryIcon(t.target.value) : null) || Sparkles;
   const href = item ? `/shop/${item.shop}/p/${item.id}` : tileHref(t);
   const title = bucketWords(t.title || '', ctx);
-  const sub = t.sub ? bucketWords(t.sub, ctx) : '';
+  const subs = tileSubs(t, getLang(), tx).map((x) => bucketWords(x, ctx));
+  const sub = subs[0] || '';
   const go = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; e.preventDefault(); onGo(href, item); };
   const big = t.size === 'xl' || t.size === 't';
   const iconName = TILE_ICONS[t.icon] ? t.icon : autoName;
@@ -259,11 +261,39 @@ export function Tile({ t, n, count, pics, item, photoUrl, money, onGo, ctx }) {
       {t.badge && <span className="tile-badge">{bucketWords(t.badge, ctx)}</span>}
       <span className="tile-txt">
         <b className="tile-title">{tx(title) === title ? title : tx(title)}</b>
-        {sub && <small className="tile-sub">{tx(sub) === sub ? sub : tx(sub)}</small>}
+        {subs.length > 0 && <TileSub id={t.id} lines={subs} still={t.animate === false} />}
         {count != null && count > 0 && <small className="tile-n">{tx(count === 1 ? '{n} piece' : '{n} pieces', { n: count })}</small>}
       </span>
       <ArrowRight className="tile-go" size={18} aria-hidden="true" />
     </a>
+  );
+}
+
+/* The small line under a tile's title. 2–3 lines take turns slowly (cross-fade, ~8 s, each tile at its own time); all lines
+   share one grid cell, so the tile never changes size. Paused off-screen / hidden tab; one still line under reduced motion. */
+function TileSub({ id, lines, still }) {
+  const [k, setK] = useState(0);
+  const ref = useRef(null);
+  const key = lines.join('|');
+  useEffect(() => {
+    setK(0);
+    if (lines.length < 2 || still || reduceMotion()) return undefined;
+    let timer = 0;
+    const ms = 8000 + (hash(String(id) + 'sub') % 2600);
+    const tick = () => {
+      const tile = ref.current && ref.current.closest('.tile');
+      const paused = document.documentElement.hasAttribute('data-tab-hidden') || (tile && tile.getAttribute('data-play') === '0');
+      if (!paused) setK((x) => (x + 1) % lines.length);
+      timer = setTimeout(tick, paused ? 1500 : ms);
+    };
+    timer = setTimeout(tick, ms + (hash(String(id)) % 3000));
+    return () => clearTimeout(timer);
+  }, [key, still, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (lines.length === 1) return <small className="tile-sub">{lines[0]}</small>;
+  return (
+    <small className="tile-sub tile-subs" ref={ref}>
+      {lines.map((l, n) => <span key={n} className={n === k ? 'on' : ''} aria-hidden={n === k ? undefined : true}>{l}</span>)}
+    </small>
   );
 }
 

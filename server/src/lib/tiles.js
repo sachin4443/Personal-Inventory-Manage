@@ -3,7 +3,7 @@
    Stored in settings key "tiles" as { list: [...] }. An empty list means "use the standard tiles" (built in the browser
    from the shop's own data), so a new site never shows an empty home page.
 
-   A tile: { id, on, variant, size, title, sub, icon, badge, target: { type, value }, start, end }
+   A tile: { id, on, variant, size, title, sub, subs: [{ en, hi, hl }] (≤ 3, take turns), icon, badge, target: { type, value }, start, end }
      variant  offer | bucket | collection | spotlight | info
      size     s (1×1) | w (2×1, wide) | t (1×2, tall) | xl (2×2, feature)
      target   bucket (deal, off50, under, free, gifts, continue, newest, toprated) | collection (catalog key) |
@@ -56,6 +56,10 @@ function clean(list) {
       id, on: t.on !== false, variant, size,
       title: v.str(t.title, { field: 'Tile title', max: 60, required: true }),
       sub: v.str(t.sub, { field: 'Tile text', max: 120 }),
+      // up to 3 subtitle lines that take turns, each in English, Hindi and Hinglish (empty = the standard line for this tile)
+      subs: (Array.isArray(t.subs) ? t.subs : []).slice(0, 3).map((x) => ({
+        en: v.str(x && x.en, { field: 'Subtitle (English)', max: 60 }), hi: v.str(x && x.hi, { field: 'Subtitle (Hindi)', max: 60 }), hl: v.str(x && x.hl, { field: 'Subtitle (Hinglish)', max: 60 })
+      })).filter((x) => x.en || x.hi || x.hl),
       icon: ICONS.includes(t.icon) ? t.icon : '',
       badge: v.str(t.badge, { field: 'Badge', max: 24 }),
       target: { type, value }, start, end,

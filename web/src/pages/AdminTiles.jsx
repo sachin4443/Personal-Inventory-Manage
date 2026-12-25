@@ -10,6 +10,7 @@ import { get, put, post } from '../api';
 import { useApp } from '../store';
 import { Btn, Input, Sheet, Seg, Switch, Spinner, ErrorBox, useLoad, useAction, useConfirm, useToast } from '../ui';
 import { Layout, TopBar } from '../components';
+import { standardCopy } from '../lib/tileCopy';
 import { TileGrid, TILE_ICONS, defaultTiles } from '../lib/Tiles';
 import { BUCKETS, bucketCtx } from '../lib/buckets';
 import { COLLECTIONS } from '../lib/catalog';
@@ -130,7 +131,7 @@ function TileSheet({ t: t0, colls, onClose, onSave }) {
     <Sheet title={t0.title ? 'Edit tile' : 'New tile'} onClose={onClose} footer={<Btn disabled={!t.title.trim()} onClick={() => onSave({ ...t, title: t.title.trim() })}>Done</Btn>}>
       <div className="at-form">
         <Input label="Title" maxLength={60} value={t.title} onChange={(e) => set({ title: e.target.value })} hint="{off} and {under} become the amounts set above." />
-        <Input label="Short text (optional)" maxLength={120} value={t.sub} onChange={(e) => set({ sub: e.target.value })} />
+        <SubtitleEditor t={t} set={set} />
         <div className="at-grid2">
           <label className="field"><span className="field-label">Style</span><select value={t.variant} onChange={(e) => set({ variant: e.target.value })}>{VARIANTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label className="field"><span className="field-label">Size</span><select value={t.size} onChange={(e) => set({ size: e.target.value })}>{SIZES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -242,5 +243,29 @@ function FooterCard() {
       <Switch checked={v.newsletter} onChange={(x) => upd({ newsletter: x })} label="“Offers by email” box in the footer" hint="Visitors tick a consent box; each sign-up is saved as a lead (Khata → Leads) with the time of consent. Nothing is emailed automatically." />
       <Btn busy={busy} disabled={f === null} onClick={save}><Save size={16} />Save footer</Btn>
     </section>
+  );
+}
+
+/* Subtitle: the small line under the title (titles stay plain). Up to 3 lines take turns slowly; each in English, Hindi
+   and Hinglish. Empty = the standard line for this tile (shown greyed in the boxes). */
+function SubtitleEditor({ t, set }) {
+  const std = standardCopy(t);
+  const own = t.subs && t.subs.length ? t.subs : (t.sub ? [{ en: t.sub, hi: '', hl: '' }] : []);
+  const rows = own.length ? own : [{ en: '', hi: '', hl: '' }];
+  const put1 = (k, f, val) => set({ sub: '', subs: rows.map((r, n) => (n === k ? { ...r, [f]: val } : r)) });
+  return (
+    <fieldset className="at-subs">
+      <legend>Subtitle</legend>
+      <p className="tiny t-muted">A short, inviting line under the title (2–6 words). Add up to 3; they take turns slowly. Empty = the standard line{std.length ? `: “${std.map((x) => x.en).join('” / “')}”` : ''}.</p>
+      {rows.map((r, k) => (
+        <div key={k} className="at-sub-row">
+          <Input label={`Line ${k + 1} · English`} maxLength={60} value={r.en} placeholder={std[k]?.en || ''} onChange={(e) => put1(k, 'en', e.target.value)} />
+          <Input label="हिंदी" lang="hi" maxLength={60} value={r.hi} placeholder={std[k]?.hi || ''} onChange={(e) => put1(k, 'hi', e.target.value)} />
+          <Input label="Hinglish" maxLength={60} value={r.hl} placeholder={std[k]?.hl || ''} onChange={(e) => put1(k, 'hl', e.target.value)} />
+          {(rows.length > 1 || r.en || r.hi || r.hl) && <button type="button" className="btn ghost small icon" aria-label={`Remove line ${k + 1}`} onClick={() => set({ sub: '', subs: rows.filter((_, n) => n !== k) })}><X size={16} /></button>}
+        </div>
+      ))}
+      {rows.length < 3 && <button type="button" className="btn secondary small" onClick={() => set({ sub: '', subs: [...rows, { en: '', hi: '', hl: '' }] })}><Plus size={15} />Add a line</button>}
+    </fieldset>
   );
 }
