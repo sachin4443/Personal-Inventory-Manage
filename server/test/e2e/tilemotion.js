@@ -66,7 +66,8 @@ const art = (hue, round) => sharp({ create: { width: 600, height: round ? 600 : 
 
   // 1. pictures change, at different times; text has a scrim; no layout shift
   {
-    const { ctx, pg, errs } = await open(1366, { h: 1400 });
+    // a normal device (8 cores, 8 GB): the first 3 tiles on screen may move (this test machine reports few cores, which counts as low-end)
+    const { ctx, pg, errs } = await open(1366, { h: 1400 }, () => { Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 }); Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 }); });
     const info = await pg.evaluate(() => [...document.querySelectorAll('.tile:not(.tile-spot)')].map((t) => ({ l: t.getAttribute('aria-label'), vis: t.querySelectorAll('.tile-vis img').length, scrim: getComputedStyle(t, '::after').backgroundImage, acc: (t.querySelector('.tile-ico').className.match(/acc-(\w+)/) || [])[1] || '', anim: getComputedStyle(t.querySelector('.tile-ico svg')).animationName })));
     const withPics = info.filter((x) => x.vis > 0);
     check(withPics.length >= 6, `tiles with pictures: ${withPics.map((x) => x.l).join(' | ')}`);

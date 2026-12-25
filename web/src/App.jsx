@@ -53,6 +53,7 @@ const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
 const coll = () => import('./pages/Collector'); const CollectorPage = L(coll, 'CollectorPage'); const SeriesPage = L(coll, 'SeriesPage'); const ShowcasePage = L(coll, 'ShowcasePage'); const GlossaryPage = L(coll, 'GlossaryPage'); const BidsPage = L(coll, 'BidsPage');
 const ReviewsAdmin = L(() => import('./pages/ReviewsAdmin'), 'default');
 const AdminTiles = L(() => import('./pages/AdminTiles'), 'default');
+const AdminFeedback = L(() => import('./pages/AdminFeedback'), 'default');
 const HelpGuide = L(() => import('./pages/HelpGuide'), 'HelpGuide');
 const SiteMap = L(() => import('./pages/HelpGuide'), 'SiteMap');
 const AdminSeo = L(() => import('./pages/Seo'), 'AdminSeo');
@@ -290,6 +291,7 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin" element={<AdminPage />} />}
       {me.user.is_admin && <Route path="/admin/users" element={<AdminUsers />} />}
       {me.user.is_admin && <Route path="/admin/tiles" element={<AdminTiles />} />}
+      {me.user.is_admin && <Route path="/admin/feedback" element={<AdminFeedback />} />}
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
       {me.user.is_admin && <Route path="/admin/seo" element={<AdminSeo />} />}
       {me.user.is_admin && <Route path="/admin/data-check" element={<DataCheck />} />}

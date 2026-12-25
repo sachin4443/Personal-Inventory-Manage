@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Mail, MapPin, Phone, Smartphone, UserRound, Info, FileText } from 'lucide-react';
 import { t } from '../lib/i18n';
 import { siteGroups, LEGAL, contactOf, prettyPhone } from '../lib/siteLinks';
+import { openFeedback } from '../lib/Feedback';
 import { SOCIAL } from '../lib/SiteFooter';
 import { LangSwitch } from '../lib/LangSwitch';
 import { LookPicker } from '../components';
@@ -38,7 +39,7 @@ export function MenuPage() {
         {groups.map((g) => (
           <section key={g.key} className="menu-group" aria-labelledby={'mg-' + g.key}>
             <h2 id={'mg-' + g.key}>{t(g.title)}</h2>
-            <ul>{g.links.map((l) => <li key={l.to}><Link to={l.to}><span>{t(l.label, l.vars)}</span><ChevronRight size={18} aria-hidden="true" /></Link></li>)}</ul>
+            <ul>{g.links.map((l) => <li key={l.to}>{l.to === '#feedback' ? <button type="button" onClick={() => openFeedback('bug')}><span>{t(l.label)}</span><ChevronRight size={18} aria-hidden="true" /></button> : <Link to={l.to}><span>{t(l.label, l.vars)}</span><ChevronRight size={18} aria-hidden="true" /></Link>}</li>)}</ul>
           </section>
         ))}
         {(c.whatsapp || c.phone || c.email || c.address) && (

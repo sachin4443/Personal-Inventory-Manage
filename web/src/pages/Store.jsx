@@ -1,6 +1,6 @@
 import { t as tx } from '../lib/i18n';
 import { catalogRows, HIGHLIGHT_LABEL } from '../lib/catalogFields';
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -14,13 +14,14 @@ import { LangSwitch } from '../lib/LangSwitch';
 import { get, put } from '../api';
 import { useApp, hasLooks } from '../store';
 import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, cardTitle } from '../lib/catalog';
-import { Spinner, useLoad, useToast, useDialogKeys, Btn, useDone } from '../ui';
+import { Spinner, useLoad, useToast, useDialogKeys, Btn, useDone, SkelGrid, SkelProduct } from '../ui';
 import { categoryIcon, collectionIcon, ALL_ICON } from '../lib/icons';
 import { share, isApp, copyText } from '../native';
 import { buildRails, loadForYou, noteView } from '../lib/forYou';
 import { AppBar } from './AppBar';
 import { SiteFooter } from '../lib/SiteFooter';
 import { CompactHero, TrustStrip } from '../lib/Hero';
+import SearchSuggest, { rememberSearch } from '../lib/SearchSuggest';
 import { TileGrid } from '../lib/Tiles';
 import { ProductReviews } from '../lib/Reviews';
 import { CollectorFacts, CollectorActions, ProductQuestions, SaveSearchButton } from '../lib/Collector';
@@ -97,7 +98,7 @@ function WishButton({ i, className = 'p-wish', size = 18, label }) {
   const on = wish.has(i);
   return (
     <button type="button" className={className + (on ? ' on' : '')} aria-pressed={on} aria-label={on ? `Remove ${i.name} from wishlist` : `Save ${i.name} to wishlist`} title={on ? 'In your wishlist' : 'Save to wishlist'}
-      onClick={(e) => { e.stopPropagation(); const added = wish.toggle(i); toast(added ? 'Saved to your wishlist' : 'Removed from wishlist', 'ok'); }}>
+      onClick={(e) => { e.stopPropagation(); const added = wish.toggle(i); toast(tx(added ? 'Saved to your wishlist' : 'Removed from wishlist'), added ? 'ok' : 'info', { label: tx('Undo'), onClick: () => wish.toggle(i) }); }}>
       <Heart size={size} fill={on ? 'currentColor' : 'none'} />{label && <span>{on ? 'Saved' : 'Wishlist'}</span>}
     </button>
   );
@@ -169,7 +170,7 @@ export function StoreHome({ fallback, collection, bucket }) {
   const m = useMarket();
   const h0 = useLoad(() => get('/shop').then((r) => { homeShop = r; return r; }), []);
   const h = { loading: h0.loading, data: h0.data || homeShop };
-  if ((m.loading && !m.data) || (h.loading && !h.data)) return <div className="boot"><Spinner /></div>;
+  if ((m.loading && !m.data) || (h.loading && !h.data)) return <div className="boot-skel"><div className="skel" style={{ height: 168, borderRadius: 0 }} aria-hidden="true" /><SkelGrid n={6} /></div>;
   if (marketOn(m.data)) return <Storefront market initial={m.data} collection={collection} bucket={bucket} />;
   if (m.data && m.data.enabled !== false && (m.data.shops || []).length === 0 && !h.data?.slug) return fallback;
   if (!h.data || !h.data.slug) return fallback;
@@ -179,7 +180,7 @@ export function StoreHome({ fallback, collection, bucket }) {
 /** /shop/:slug and /shop/:slug/p/:id — the partner's products on the home page (or their own shop when they are not on it). */
 export function ShopOrMarket({ slug, productId }) {
   const m = useMarket();
-  if (m.loading && !m.data) return <div className="boot"><Spinner /></div>;
+  if (m.loading && !m.data) return <SkelGrid n={8} />;
   if (marketOn(m.data) && m.data.shops.some((s) => s.slug === slug)) {
     return <Storefront market initial={m.data} focusShop={productId ? '' : slug} productId={productId} productShop={slug} />;
   }
@@ -212,7 +213,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const [nf, setNf] = useState(() => filtersFromParams(sp0)); // grade, country, denomination, signatory, fancy, years
   const [showFilters, setShowFilters] = useState(false);
   const latest = useRef(null); // set below, before the grid is drawn
-  const cardActs = useMemo(() => ({ cart: { add: (i, n) => latest.current.cart.add(i, n) }, open: (i) => latest.current.open(i), shop: (x) => latest.current.pickShop(x) }), []);
+  const cardActs = useMemo(() => ({ cart: { add: (i, n) => latest.current.cart.add(i, n), snapshot: () => latest.current.cart.snapshot(), restore: (x) => latest.current.cart.restore(x) }, open: (i) => latest.current.open(i), shop: (x) => latest.current.pickShop(x) }), []);
   const [shown, setShown] = useState(PAGE);
   const wish = useWish();
   const wishPage = loc.pathname === '/wishlist';
@@ -250,7 +251,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const base = market ? '/' : homeSlug.data?.slug === slug && !me?.business ? '/' : `/shop/${slug}`;
 
   // one cart per shop: each shop gets its own order
-  const cart = market ? all : { count: one.count, cart: one.cart.map((l) => ({ ...l, shop: slug })), carts: one.cart.length ? [{ slug, lines: one.cart }] : [], add: (i, n) => one.add(i, n), has: (i) => one.cart.some((l) => l.id === i.id) };
+  const cart = market ? all : { count: one.count, cart: one.cart.map((l) => ({ ...l, shop: slug })), carts: one.cart.length ? [{ slug, lines: one.cart }] : [], add: (i, n) => one.add(i, n), has: (i) => one.cart.some((l) => l.id === i.id), snapshot: () => one.snapshot(), restore: (x) => one.restore(x) };
   const cartLink = market ? (cart.carts.length === 1 ? `/shop/${cart.carts[0].slug}/cart` : '/cart') : `/shop/${slug}/cart`;
 
   const [pMin, pMax] = price.map((x) => (x === '' ? null : Number(x)));
@@ -331,7 +332,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   }, [raw, productId, market, focus, siteName, collInfo, collTotal, bk, bkCtx]);
 
   if (d.error && !d.data) return <Closed error={d.error} />;
-  if (!d.data) return <div className="boot"><Spinner /></div>;
+  if (!d.data) return <SkelGrid n={8} />;
   const pShop = productShop || slug;
   /** A "Shop by category" chip: filter and bring the first product into view, or (Admin setting) open the first product. */
   const pickCat = (name) => {
@@ -352,13 +353,13 @@ export function Storefront({ slug, productId, productShop, home, market, initial
     if (item) { open(item); return; }
     const u = new URL(href, window.location.origin);
     if (u.pathname === loc.pathname && u.searchParams.get('view') === 'all') {
-      setQ(u.searchParams.get('q') || ''); setCat(u.searchParams.get('cat') || ''); setSub('');
-      nav(u.pathname + u.search);
+      // the list renders in a transition: the tap paints at once (INP), the products follow a moment later
+      startTransition(() => { setQ(u.searchParams.get('q') || ''); setCat(u.searchParams.get('cat') || ''); setSub(''); nav(u.pathname + u.search); });
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('products')?.scrollIntoView({ block: 'start' })));
       return;
     }
-    nav(u.pathname + u.search);
     window.scrollTo(0, 0);
+    startTransition(() => nav(u.pathname + u.search));
   };
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   // the grid's cards get the same actions on every draw (they call the latest ones), so opening Filters or typing does not redraw every card
@@ -399,7 +400,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '') + (ed ? ' sk-editorial' : '') + (bnav ? ' has-bnav' : '')}>
       <Suspense fallback={null}><ShopChat shop={market ? siteShop : raw.shop} /></Suspense>
-      <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count} />
+      <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count}
+        items={items} cats={cats} onOpen={open} onCat={(c) => { setQ(''); setColl(''); setCat(c); setSub(''); setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 60); }} />
       {heroShop && !wishPage && !home && <section className="store-hero">
         <div className="store-hero-in">
           <div className="hero-text">
@@ -623,7 +625,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
-      {RB_SKINS.has(skin) && homeView && (
+      {RB_SKINS.has(skin) && homeView && !tilesOn && (
         <section className="rb-corner" aria-label="Collector's corner">
           <div className="rb-sec-in">
             <Link to="/corner" className="rb-corner-card">
@@ -681,7 +683,7 @@ function ProductTrust({ i, shop, slug, market }) {
       {i.grade && !g && <div className="pv-t-item pv-t-flat"><BadgeCheck size={17} aria-hidden="true" /><span>Grade: <b>{i.grade}</b> <span className="t-muted">(given by the seller)</span></span></div>}
       <details className="pv-t-item">
         <summary><Store size={17} aria-hidden="true" /><span>Seller: <b>{shop.name}</b></span></summary>
-        <p>{shop.name} confirms your order and sends its own invoice; you pay after that{shop.upi ? ' (UPI accepted)' : ''}. {market && slug ? <Link to={`/shop/${slug}`} replace>{tx('See all items from this seller')}</Link> : null}</p>
+        <p>{shop.name} confirms your order and sends its own invoice; you pay after that{shop.upiOk || shop.upi ? ' (UPI accepted)' : ''}. {market && slug ? <Link to={`/shop/${slug}`} replace>{tx('See all items from this seller')}</Link> : null}</p>
       </details>
       <TrustBox shop={shop} />
     </div>
@@ -964,7 +966,29 @@ function Rail({ title, icon: Icon, list, shopBy, onOpen }) {
   );
 }
 
-function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCount = 0 }) {
+/** The small number on the cart / wishlist: a short bump when it goes up (still under reduced motion). */
+function Count({ n }) {
+  const prev = useRef(n); const [bump, setBump] = useState(0);
+  useEffect(() => { if (n > prev.current) setBump((b) => b + 1); prev.current = n; }, [n]);
+  if (!(n > 0)) return null;
+  return <span key={bump} className={'cart-count' + (bump ? ' bump' : '')}>{n}</span>;
+}
+
+function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCount = 0, items = [], cats = [], onOpen, onCat }) {
+  // the suggestions panel under the search box ('d' computer box, 'm' phone box, '' closed)
+  const [sugg, setSugg] = useState('');
+  const toList = () => { const g = document.getElementById('products'); if (g) g.scrollIntoView({ behavior: 'smooth' }); };
+  const sgProps = (where) => ({
+    'aria-controls': 'ssg-' + where, 'aria-expanded': sugg === where, 'aria-autocomplete': 'list', autoComplete: 'off',
+    onFocus: () => setSugg(where),
+    onBlur: () => { rememberSearch(q); setTimeout(() => setSugg((x) => (x === where ? '' : x)), 120); }
+  });
+  const panel = (where) => sugg === where && onOpen ? (
+    <SearchSuggest id={'ssg-' + where} q={q} items={items} cats={cats} photoUrl={photoUrl} money={money}
+      onTerm={(v) => { setQ(v); rememberSearch(v); setSugg(''); document.activeElement?.blur?.(); setTimeout(toList, 60); }}
+      onCat={(c) => { setSugg(''); document.activeElement?.blur?.(); onCat(c); }}
+      onOpen={(i) => { rememberSearch(q); setSugg(''); onOpen(i); }} onClose={() => { setSugg(''); document.activeElement?.blur?.(); }} />
+  ) : null;
   const { me, settings } = useApp();
   const account = !me?.user ? <Link to="/login" className="store-login" aria-label={tx('Login')}><UserRound size={17} /><span>{tx('Login')}</span></Link>
     : me.business ? <Link to="/" className="store-login" aria-label={tx('Dashboard')}><LayoutDashboard size={17} /><span>{tx('Dashboard')}</span></Link>
@@ -1002,23 +1026,24 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
             ? <div className="brand-lock"><BrandWord name={settings?.branding?.appName || ''} /><small className="brand-byline">{settings.site.byline}</small></div>
             : <BrandWord name={market ? settings?.branding?.appName || '' : shop?.name} />}
         </Link>
-        {setQ && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} onChange={(e) => { setQ(e.target.value); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }} placeholder={tx('Search notes, coins, year, serial…')} aria-label={tx('Search')} /></div>}
+        {setQ && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} {...sgProps('d')} onChange={(e) => { setQ(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { rememberSearch(q); setSugg(''); e.currentTarget.blur(); toList(); } }} placeholder={tx('Search notes, coins, year, serial…')} aria-label={tx('Search')} />{panel('d')}</div>}
         <nav className="store-nav">
           {market && !me?.business && <Link to="/partner" className="store-login sell hide-phone" title="Sell your notes & coins on this site" aria-label={tx('Sell with us')}><Handshake size={17} /><span className="sell-long">{tx('Sell with us')}</span><span className="sell-short">Sell</span></Link>}
           <LangSwitch compact className="hide-phone" />
           {account}
-          <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title={tx('Wishlist')}><Heart size={20} />{wishCount > 0 && <span className="cart-count">{wishCount}</span>}</Link>
-          <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} />{count > 0 && <span className="cart-count">{count}</span>}</Link>
+          <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title={tx('Wishlist')}><Heart size={20} /><Count n={wishCount} /></Link>
+          <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} /><Count n={count} /></Link>
           {wa && <a className="store-wa" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer" title="Chat with us on WhatsApp" aria-label="Chat with us on WhatsApp"><WhatsAppIcon /></a>}
         </nav>
       </div>
       {setQ && (
         <div className="store-search-m">
           <div className="store-search"><Search size={18} aria-hidden="true" />
-            <input type="search" enterKeyHint="search" value={q} aria-label={tx('Search')} placeholder={tx('Search notes, coins, year, serial…')}
-              onChange={(e) => { setQ(e.target.value); const g = document.getElementById('products'); if (g && g.getBoundingClientRect().top > window.innerHeight * 0.6) g.scrollIntoView({ behavior: 'smooth' }); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); } }} />
-            {q && <button type="button" className="ss-clear" aria-label="Clear search" onClick={() => setQ('')}><X size={16} /></button>}
+            <input type="search" enterKeyHint="search" value={q} aria-label={tx('Search')} placeholder={tx('Search notes, coins, year, serial…')} {...sgProps('m')}
+              onChange={(e) => { setQ(e.target.value); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { rememberSearch(q); setSugg(''); e.currentTarget.blur(); toList(); } }} />
+            {q && <button type="button" className="ss-clear" aria-label={tx('Clear search')} onMouseDown={(e) => e.preventDefault()} onClick={() => setQ('')}><X size={16} /></button>}
+            {panel('m')}
           </div>
         </div>
       )}
@@ -1070,7 +1095,7 @@ export const loaded = (e) => e.currentTarget.classList.add('ok');
 function AddButton({ i, cart, toast }) {
   const [done, flash] = useDone();
   return (
-    <button type="button" className={'p-add' + (done ? ' is-done' : '')} aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); flash(); toast('Added to cart', 'ok'); }}>
+    <button type="button" className={'p-add' + (done ? ' is-done' : '')} aria-label={`Add ${i.name} to cart`} onClick={() => { const snap = cart.snapshot ? cart.snapshot() : null; cart.add(i); flash(); toast(tx('Added to cart'), 'ok', snap ? { label: tx('Undo'), onClick: () => { cart.restore(snap); toast(tx('Removed from cart'), 'info'); } } : undefined); }}>
       <span className="btn-in"><ShoppingCart size={16} aria-hidden="true" /><span className="add-short">{tx('Add')}</span><span className="add-long">{tx('Add to cart')}</span></span>
       {done && <span className="btn-state" aria-hidden="true"><Check size={17} strokeWidth={3} /></span>}
     </button>
@@ -1143,7 +1168,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
               </>}
               <button className="btn" onClick={onClose}>{tx('See all products')}</button>
             </div>
-          ) : <Spinner />}
+          ) : <SkelProduct />}
         </div>
       </div>
     );
@@ -1175,7 +1200,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
     if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 1.8) go(dx < 0 ? next : prev);
   };
   const [added, flashAdded] = useDone();
-  const add = () => { cart.add(i, qty); flashAdded(); toast(inCart ? 'Cart updated' : 'Added to cart', 'ok'); };
+  const add = () => { const snap = cart.snapshot ? cart.snapshot() : null; cart.add(i, qty); flashAdded(); toast(tx(inCart ? 'Cart updated' : 'Added to cart'), 'ok', snap ? { label: tx('Undo'), onClick: () => { cart.restore(snap); toast(tx('Cart restored'), 'info'); } } : undefined); };
   const buy = () => { if (!inCart) cart.add(i, qty); nav(`/shop/${slug}/cart`); };
 
   return (

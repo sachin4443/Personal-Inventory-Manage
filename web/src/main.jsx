@@ -23,9 +23,15 @@ import './editorial.css';
 import './footer.css';
 import './hero.css';
 import './collector.css';
+import './luxe.css';
 import '@fontsource/noto-sans-devanagari/devanagari-400.css';
 import '@fontsource/noto-sans-devanagari/devanagari-700.css';
 import { getLang, onLangChange, applyHtml } from './lib/i18n';
+import OfflineBar from './lib/Offline';
+import { FeedbackHost } from './lib/Feedback';
+import { installPressHaptics } from './native';
+
+installPressHaptics();
 
 /* the chosen shop language: changing it redraws the app in that language (the address and the cart stay) */
 function LangRoot({ children }) {
@@ -45,6 +51,8 @@ createRoot(document.getElementById('root')).render(
             </React.Suspense>
             <StepUpHost />
             <UpdateNotice />
+            <OfflineBar />
+            <FeedbackHost />
           </AppProvider>
         </ConfirmProvider>
       </ToastProvider>

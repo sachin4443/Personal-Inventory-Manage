@@ -7,6 +7,8 @@ import org.json.JSONObject
 sealed class BridgeMessage {
     object AppReady : BridgeMessage()
     data class Copy(val text: String) : BridgeMessage()
+    /** A light vibration after an action: success, error or tap (no permission needed). */
+    data class Haptic(val kind: String) : BridgeMessage()
     data class BackResult(val id: Int, val handled: Boolean) : BridgeMessage()
     data class Error(val message: String) : BridgeMessage()
     data class File(val chunk: ChunkAssembler.FileChunk) : BridgeMessage()
@@ -80,6 +82,7 @@ sealed class BridgeMessage {
             return when (o.optString("t")) {
                 "app-ready" -> AppReady
                 "copy" -> Copy(o.optString("text").take(5000))
+                "haptic" -> Haptic(o.optString("kind").let { if (it == "error" || it == "success") it else "tap" })
                 "back-result" -> BackResult(o.optInt("id", -1), o.optBoolean("handled", false))
                 "theme" -> theme(o.optString("color"))
                 "error" -> Error(o.optString("message").take(300))

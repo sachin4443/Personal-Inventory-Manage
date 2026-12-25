@@ -53,9 +53,18 @@ export default function ShopChat({ shop }) {
     try { setT(await call('POST', '/thread/human', localStorage.getItem(keyName(slug, me)))); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
 
+  // tucked aside while the visitor scrolls, so it never sits on what they are reading; back 700 ms after scrolling stops
+  const [tuck, setTuck] = useState(false);
+  useEffect(() => {
+    let t0 = 0; let last = window.scrollY;
+    const on = () => { const y = window.scrollY; if (Math.abs(y - last) < 4) return; last = y; setTuck(true); clearTimeout(t0); t0 = setTimeout(() => setTuck(false), 700); };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => { window.removeEventListener('scroll', on); clearTimeout(t0); };
+  }, []);
+
   return (
     <>
-      {!open && <button className="shop-chat-btn" onClick={() => setOpen(true)} aria-label={`Chat with ${shop.name}`} title="Questions? Chat with us"><MessagesSquare size={22} /></button>}
+      {!open && <button className={'shop-chat-btn' + (tuck ? ' tuck' : '')} onClick={() => setOpen(true)} aria-label={`Chat with ${shop.name}`} title="Questions? Chat with us"><MessagesSquare size={22} /></button>}
       {open && (
         <div className="shop-chat" role="dialog" aria-label={`Chat with ${shop.name}`}>
           <div className="shop-chat-head">

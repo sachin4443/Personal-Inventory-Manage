@@ -2129,7 +2129,8 @@ details.card > summary { cursor: pointer; min-height: 32px; display: flex; align
 
 /* shop chat */
 .shop-chat-btn { position: fixed; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 46; width: 54px; height: 54px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
-  background: var(--primary); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+  background: var(--primary); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); transition: transform .22s ease, opacity .22s ease; }
+.shop-chat-btn.tuck { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
 .shop-chat-btn:focus-visible { outline: 3px solid var(--accent, #c6a15b); outline-offset: 2px; }
 .shop-chat { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 120; width: min(370px, calc(100vw - 24px)); height: min(560px, calc(100vh - 90px));
   display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
@@ -2146,8 +2147,10 @@ details.card > summary { cursor: pointer; min-height: 32px; display: flex; align
 .shop-chat-form .input { flex: 1; min-height: 44px; }
 .shop-chat-form .btn { min-width: 48px; min-height: 44px; }
 @media (max-width: 640px) {
-  .shop-chat-btn { bottom: calc(84px + env(safe-area-inset-bottom)); right: 14px; width: 50px; height: 50px; }
+  .shop-chat-btn { bottom: calc(84px + env(safe-area-inset-bottom)); right: 12px; width: 48px; height: 48px; }
+  /* room at the end of the page, so the last links are never under the chat button or the bottom bar */
+  .store { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   .shop-chat { right: 8px; left: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom)); height: min(78vh, calc(100vh - 70px)); }
 }
-@media (prefers-reduced-motion: reduce) { .shop-chat-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .shop-chat-btn { transition: none; } .shop-chat-btn.tuck { transform: none; opacity: .0; } }
 .gift-box { margin: 4px 0 12px; padding: 6px 12px 8px; border: 1px dashed var(--border); border-radius: 12px; }

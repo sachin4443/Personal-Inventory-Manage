@@ -1,7 +1,7 @@
 /* Product page: star ratings and reviews (GET/POST /api/reviews/item/:slug/:id, DELETE /api/reviews/mine/:id).
    One review per shopper per piece; they can change or delete it. A buyer's review shows at once with "Verified
    purchase"; anyone else's waits for the seller to approve it. Signed-out visitors can read, and are asked to sign in. */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Star, BadgeCheck, Pencil, Trash2, MessageSquare, Store } from 'lucide-react';
 import { get, post, del } from '../api';
@@ -49,8 +49,11 @@ export function ProductReviews({ slug, id }) {
     return r;
   }, tx('Thank you! Your review is saved.'));
   const remove = () => run(async () => { await del(`/reviews/mine/${mine.id}`); setEdit(false); d.reload(); }, tx('Review deleted'));
+  // opened from "Review the pieces" in My orders (…#reviews): bring the reviews into view once they are drawn
+  const secRef = useRef(null);
+  useEffect(() => { if (window.location.hash === '#reviews' && secRef.current) setTimeout(() => secRef.current && secRef.current.scrollIntoView({ block: 'start', behavior: 'smooth' }), 350); }, [d.data]);
   return (
-    <section className="pv-reviews" aria-labelledby={`rv-h-${id}`}>
+    <section className="pv-reviews" id="reviews" ref={secRef} aria-labelledby={`rv-h-${id}`}>
       <div className="rv-head">
         <h2 id={`rv-h-${id}`}><MessageSquare size={18} aria-hidden="true" /> {tx('Ratings & reviews')}</h2>
         {s.n > 0 && <span className="rv-avg"><b>{Number(s.avg).toFixed(1)}</b><StarRow value={s.avg} /><small>{tx(s.n === 1 ? '{n} review' : '{n} reviews', { n: s.n })}</small></span>}

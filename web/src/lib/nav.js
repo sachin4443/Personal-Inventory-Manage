@@ -6,7 +6,7 @@ import {
   Home, Package, ReceiptText, BookUser, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2, History, Crown, Store, Percent,
   Bot, TrendingUp, Wallet, ShoppingBag, HandCoins, FileText, ClipboardCheck, MapPin, ScanLine, Truck, Bell, Library, Sparkles, MessageCircle, Target,
   UserCircle, Globe, Search, Gauge, Handshake, Building2, UserX, Image as ImageIcon, Smartphone, Palette, Gift, HelpCircle, Mail, ShieldCheck,
-  Sliders, Server, Download, BookOpen, Network, LayoutDashboard, LifeBuoy, Package2, Boxes, Star, LayoutGrid
+  Sliders, Server, Download, BookOpen, Network, LayoutDashboard, LifeBuoy, Package2, Boxes, Star, LayoutGrid, MessageSquare
 } from 'lucide-react';
 
 const admin = ({ me }) => !!me?.user?.is_admin;
@@ -79,6 +79,7 @@ export const NAV_ITEMS = [
   { to: '/admin', end: true, label: 'Admin home', group: 'platform', icon: Crown, desc: 'Logo, theme, website, email, system', keys: 'admin settings', show: admin },
   { to: '/admin/market', label: 'Partners', group: 'platform', icon: Store, desc: 'Partner order, show/hide, plans given', keys: 'sellers partners marketplace', show: admin },
   { to: '/admin/tiles', label: 'Home tiles & deals', group: 'platform', icon: LayoutGrid, desc: 'Home page tiles, deal amounts, byline, gift note', keys: 'bento tiles homepage deals under gift byline layout', show: admin },
+  { to: '/admin/feedback', label: 'Feedback', group: 'platform', icon: MessageSquare, desc: 'Problem reports, suggestions and ratings from shoppers', keys: 'feedback bug report suggestion rating complaints experience', show: admin },
   { to: '/admin/market/mix', label: 'Home page mix', group: 'platform', icon: Sparkles, desc: 'Fair curation: weights, caps, editor’s picks, why it ranks', keys: 'curation ranking homepage featured pins editors', show: admin },
   { to: '/admin/market/plans', label: 'Plans', group: 'platform', icon: Crown, desc: 'Subscription plans, monthly & yearly prices, limits', keys: 'subscription pricing tiers', show: admin },
   { to: '/admin/market/report', label: 'Partner report', group: 'platform', icon: BarChart3, desc: 'Products, orders and plans per partner', keys: 'report partners', show: admin },

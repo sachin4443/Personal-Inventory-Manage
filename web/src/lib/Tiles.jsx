@@ -16,7 +16,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles, BadgePercent, Percent, IndianRupee, Truck, Gift, History, Clock3, Star, Crown, Hash, Gem, Globe, Award, Coins, Banknote,
-  LayoutGrid, Smartphone, ShieldCheck, Handshake, Tag, Flame, Heart, BookOpen, Search, ArrowRight
+  LayoutGrid, ChevronDown, Smartphone, ShieldCheck, Handshake, Tag, Flame, Heart, BookOpen, Search, ArrowRight
 } from 'lucide-react';
 import { t as tx, getLang } from './i18n';
 import { tileSubs } from './tileCopy';
@@ -32,7 +32,7 @@ const lowEnd = () => {
   return !!(c.saveData || (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
 };
 /** How many tiles may change pictures at the same time (the first ones on screen get the turn). */
-export const rotateCap = () => (lowEnd() ? 3 : 8);
+export const rotateCap = () => (lowEnd() ? 2 : 3);
 const onScreen = new Map(); // tile id -> its place in the grid, while visible
 const mayRotate = (id) => {
   const n = onScreen.get(id);
@@ -86,14 +86,17 @@ function TileVisual({ id, n, srcs, interval = 4, rotate = true, animate = true }
     const tile = ref.current && ref.current.closest('.tile');
     if (!tile) return undefined;
     let visible = false; let timer = 0; let alive = true; let at = 0;
+    // only the first few tiles on screen move at all (pictures and the small icon accent): calm, and light on the phone
     const play = (on) => { tile.setAttribute('data-play', on ? '1' : '0'); };
+    const sync = () => play(visible && mayRotate(id));
+    const syncer = setInterval(sync, 1500);
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => {
       visible = e.isIntersecting;
       if (visible) onScreen.set(id, n); else onScreen.delete(id);
-      play(visible);
+      sync();
     }, { rootMargin: '60px' }) : null;
-    if (io) io.observe(tile); else { visible = true; onScreen.set(id, n); play(true); }
-    if (still) return () => { alive = false; if (io) io.disconnect(); onScreen.delete(id); };
+    if (io) io.observe(tile); else { visible = true; onScreen.set(id, n); sync(); }
+    if (still) return () => { alive = false; clearInterval(syncer); if (io) io.disconnect(); onScreen.delete(id); };
     const ms = Math.max(2, Math.min(15, Number(interval) || 4)) * 1000;
     const tick = () => {
       if (!alive) return;
@@ -109,7 +112,7 @@ function TileVisual({ id, n, srcs, interval = 4, rotate = true, animate = true }
     const tick2 = () => { timer = setTimeout(tick, Math.max(1200, ms - 800 + jitter())); };
     // staggered start: tiles do not change together
     timer = setTimeout(tick, ms + Math.round(((n * 0.383 + (hash(String(id)) % 1000) / 1000) % 1) * ms));
-    return () => { alive = false; clearTimeout(timer); if (io) io.disconnect(); onScreen.delete(id); };
+    return () => { alive = false; clearTimeout(timer); clearInterval(syncer); if (io) io.disconnect(); onScreen.delete(id); };
   }, [id, n, srcs.join('|'), interval, still]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!srcs.length) return null;
   const shown = still ? [0] : [prev, cur].filter((k, x, a) => k >= 0 && a.indexOf(k) === x);
@@ -328,10 +331,29 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
     // the admin's own tiles; if none of them has anything to show today, the standard tiles (never a blank home page)
     return own.length ? own : pick(std());
   }, [tiles, items, ctx, me, inApp, collections]);
+  // calm home: the first few tiles (two rows of cells on a phone, three on a computer), the rest behind "See more"
+  const [more, setMore] = useState(false);
+  const firstN = cols >= 4 ? 8 : cols === 3 ? 7 : 6;
+  const cut = useMemo(() => {
+    if (more) return shown;
+    let cells = 0; const out = [];
+    const limit = firstN + (cols >= 4 ? 4 : 2);
+    for (const x of shown) {
+      const [w, h] = SPAN[x.t.size] || [1, 1];
+      if (out.length >= firstN || cells + Math.min(w, cols) * h > limit) break;
+      cells += Math.min(w, cols) * h; out.push(x);
+    }
+    if (out.length >= shown.length - 1) return shown;
+    // gaps left by the packing: filled with the next tiles, shown small, so the first screen has no holes
+    let holes = holesAfterPacking(out.map((x) => x.t), cols);
+    for (const x of shown.slice(out.length)) { if (holes <= 0) break; out.push({ ...x, t: { ...x.t, size: 's' } }); holes -= 1; }
+    return out;
+  }, [shown, more, cols, firstN]);
+  const hidden = more ? 0 : shown.length - cut.length;
   // fill the holes the packing leaves with product tiles (fair: at most 2 per seller, not already on a tile)
   const filled = useMemo(() => {
-    const holes = holesAfterPacking(shown.map((x) => x.t), cols);
-    if (!holes) return shown;
+    const holes = holesAfterPacking(cut.map((x) => x.t), cols);
+    if (!holes || hidden > 0) return cut;
     const used = new Set(shown.filter((x) => x.item).map((x) => `${x.item.shop}:${x.item.id}`));
     const per = new Map(); const extra = [];
     const ok = (i) => i.inStock && Number(i.price) > 0 && i.photos && i.photos[0];
@@ -353,13 +375,18 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
       if (shown.some((x) => x.t.target?.value === f.target.value)) continue;
       extra.push({ t: f, count: null });
     }
-    return shown.concat(extra);
-  }, [shown, cols, pool]);
+    return cut.concat(extra);
+  }, [cut, shown, cols, pool, hidden]);
   return (
     <section className="tiles-wrap" aria-label={tx('Shop')}>
       <div className="tiles" ref={ref}>
         {filled.map((x, n) => <Tile key={x.t.id} t={x.t} n={n} count={x.count} pics={x.pics} item={x.item} ctx={ctx} photoUrl={photoUrl} money={money} onGo={onGo} />)}
       </div>
+      {hidden > 0 && (
+        <div className="tiles-more">
+          <button type="button" className="btn secondary" aria-expanded="false" onClick={() => setMore(true)}>{tx('See more')} <span className="t-muted">({hidden})</span><ChevronDown size={17} aria-hidden="true" /></button>
+        </div>
+      )}
     </section>
   );
 }

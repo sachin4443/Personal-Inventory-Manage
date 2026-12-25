@@ -165,6 +165,7 @@ module.exports = function meRoutes(cfg) {
         await c.q(`DELETE FROM ${t} WHERE user_id = $1`, [uid]).catch(() => {});
       }
       await c.q('DELETE FROM otp_codes WHERE email = $1', [req.user.email]).catch(() => {});
+      await require('./feedback').forgetUser(c, cfg, uid);
       // orders stay with each seller (their sales and tax records) but no longer point to this account
       await c.q('UPDATE orders SET user_id = NULL WHERE user_id = $1', [uid]);
       // the login itself: removed; if another record still needs the row, it is emptied and closed instead

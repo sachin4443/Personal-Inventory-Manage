@@ -4,6 +4,18 @@
  */
 const N = () => (typeof window !== 'undefined' ? window.SHNative : null);
 export const isApp = () => !!(N() && N().isApp);
+/** A light vibration in the app ('tap' | 'success' | 'error'); nothing in a browser. Follows the phone's touch-feedback setting. */
+export function haptic(kind = 'tap') { try { if (isApp() && typeof N().haptic === 'function') N().haptic(kind); } catch (e) { /* older app */ } }
+let pressOn = false;
+/** In the app: a light tap on the main actions (primary buttons, add to cart, wishlist), once per press. */
+export function installPressHaptics() {
+  if (pressOn || typeof document === 'undefined') return;
+  pressOn = true;
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('.btn:not(.secondary):not(.ghost):not(:disabled), .p-add, .wish-btn, .p-wish, .hero2-cta');
+    if (b) haptic('tap');
+  }, { capture: true, passive: true });
+}
 
 export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {

@@ -285,7 +285,7 @@ function HeroCard() {
   const toast = useToast();
   if (st.loading || !st.data) return <section className="card at-site at-hero"><h2>Home banner</h2><Spinner /></section>;
   const h0 = st.data.hero || {};
-  const v = hv ?? { mode: h0.mode || 'brand', title: { ...L3, ...h0.title }, text: { ...L3, ...h0.text }, cta: { ...L3, ...h0.cta }, link: h0.link || '', image: h0.image || '', imageMobile: h0.imageMobile || '', posX: h0.posX ?? 50, posY: h0.posY ?? 55, start: h0.start || '', end: h0.end || '' };
+  const v = hv ?? { mode: h0.mode || 'brand', kicker: { ...L3, ...h0.kicker }, title: { ...L3, ...h0.title }, text: { ...L3, ...h0.text }, cta: { ...L3, ...h0.cta }, link: h0.link || '', image: h0.image || '', imageMobile: h0.imageMobile || '', posX: h0.posX ?? 50, posY: h0.posY ?? 55, start: h0.start || '', end: h0.end || '' };
   const upd = (patch) => setH({ ...v, ...patch });
   const lang = (k, l, val) => upd({ [k]: { ...v[k], [l]: val } });
   const pick = async (k, file) => {
@@ -295,7 +295,7 @@ function HeroCard() {
   };
   const save = () => run(async () => { await put('/admin/hero', v); setH(null); st.reload && st.reload(); reloadSettings && reloadSettings(); }, 'Home banner saved');
   const promo = v.mode === 'promo';
-  const preview = { promo: promo && !!v.image, title: v.title, text: v.text, cta: v.cta, link: '', image: v.image, imageMobile: v.imageMobile || v.image, posX: v.posX, posY: v.posY };
+  const preview = { promo: promo && !!v.image, kicker: v.kicker, title: v.title, text: v.text, cta: v.cta, link: '', image: v.image, imageMobile: v.imageMobile || v.image, posX: v.posX, posY: v.posY };
   const row = (k, label, max) => (
     <div className="at-sub-row at-hero-row">
       <Input label={`${label} · English`} maxLength={max} value={v[k].en} onChange={(e) => lang(k, 'en', e.target.value)} />
@@ -308,6 +308,7 @@ function HeroCard() {
       <h2>Home banner</h2>
       <p className="small t-muted">The short band at the top of the home page: a headline and one button. Empty boxes use the standard words (“Every note and coin holds a memory.” · “Explore collection”). Phones show the headline and button only.</p>
       <Seg value={v.mode} onChange={(m) => upd({ mode: m })} options={[{ value: 'brand', label: 'Brand banner' }, { value: 'promo', label: 'Offer banner' }]} />
+      {row('kicker', 'Small line above', 60)}
       {row('title', 'Headline', 70)}
       {row('text', 'Short text (computer only)', 140)}
       {row('cta', 'Button', 28)}

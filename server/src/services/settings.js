@@ -43,7 +43,7 @@ const DEFAULTS = {
   site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '', catClick: 'scroll', homeLayout: 'tiles', byline: 'By Deepak Sharma', underPrice: 500, bigOff: 50, giftNote: true },
   // footer and contact (Admin → Home tiles & deals → Footer & contact); empty fields are hidden. newsletter = "offers by email" box (with consent)
   // home banner (Admin → Home tiles & deals → Home banner): "brand" = the compact brand hero; "promo" = an offer banner with its own picture and dates
-  hero: { mode: 'brand', title: { en: '', hi: '', hl: '' }, text: { en: '', hi: '', hl: '' }, cta: { en: '', hi: '', hl: '' }, link: '', image: '', imageMobile: '', posX: 50, posY: 55, start: '', end: '' },
+  hero: { mode: 'brand', kicker: { en: '', hi: '', hl: '' }, title: { en: '', hi: '', hl: '' }, text: { en: '', hi: '', hl: '' }, cta: { en: '', hi: '', hl: '' }, link: '', image: '', imageMobile: '', posX: 50, posY: 55, start: '', end: '' },
   footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: '', facebook: '', youtube: '', x: '', newsletter: true },
   // home page tiles (lib/tiles.js); empty = the standard tiles
   tiles: { list: [] },
@@ -115,7 +115,7 @@ function heroView(hb = {}, now = Date.now()) {
   const live = hb.mode === 'promo' && id(hb.image) && (!hb.start || hb.start <= d) && (!hb.end || hb.end >= d);
   const pct = (x, f) => (Number.isFinite(Number(x)) ? Math.min(100, Math.max(0, Math.round(Number(x)))) : f);
   return {
-    promo: !!live,
+    promo: !!live, kicker: hb.mode === 'brand' || live ? lang(hb.kicker) : lang(),
     title: live ? lang(hb.title) : (hb.mode === 'brand' ? lang(hb.title) : lang()), text: live ? lang(hb.text) : (hb.mode === 'brand' ? lang(hb.text) : lang()),
     cta: lang(hb.cta), link: /^(\/[^\s"'<>]*|https:\/\/[^\s"'<>]+)$/.test(String(hb.link || '')) ? hb.link : '',
     image: live ? id(hb.image) : '', imageMobile: live ? id(hb.imageMobile) || id(hb.image) : '', posX: pct(hb.posX, 50), posY: pct(hb.posY, 55)

@@ -134,6 +134,7 @@ function createApp(cfg) {
   api.use('/market', require('./routes/shop').marketRoutes(cfg));
   api.use('/me', require('./routes/me')(cfg));
   api.use('/reviews', require('./routes/reviews')());
+  api.use('/feedback', require('./routes/feedback')(cfg));
   // Help / Terms & Conditions text (Admin → Help & T&C); empty = the website's built-in text
   api.get('/pages/:key', h(async (req) => {
     if (!['help', 'terms', 'consent', 'corner'].includes(req.params.key)) throw require('./lib/errors').notFound('Page not found.');

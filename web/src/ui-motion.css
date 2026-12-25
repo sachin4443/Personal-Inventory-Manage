@@ -192,8 +192,9 @@
   --cols: 2; --gap: 10px;
   display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-flow: row dense; gap: var(--gap);
   /* square-ish cells from the grid's own width: the tiles have their size on the first paint (no layout shift) */
-  grid-auto-rows: calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols) * .82);
+  grid-auto-rows: calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols) * 1);
 }
+@container (min-width: 600px) { .tiles { grid-auto-rows: calc((100cqw - 2 * var(--gap)) / 3 * .82); } }
 @container (min-width: 600px) { .tiles { --cols: 3; --gap: 12px; } }
 @container (min-width: 900px) { .tiles { --cols: 4; --gap: 14px; grid-auto-rows: calc((100cqw - 3 * var(--gap)) / 4 * .7); } }
 .tile {
@@ -288,7 +289,8 @@
 @keyframes acc-wave { 0%, 72%, 100% { transform: skewX(0) translateY(0); } 82% { transform: skewX(-8deg) translateY(-1px); } 90% { transform: skewX(4deg); } }
 
 /* paused: off-screen (data-play set by the tile), a hidden tab, or the admin switched the movement off */
-.tile[data-play="0"] .tile-ico svg, .tile[data-play="0"] .tile-vis img, .tile[data-play="0"]::before,
+/* only tiles chosen to move (the first few on screen, see TileVisual) move; every other tile stays still */
+.tile:not([data-play="1"]) .tile-ico svg, .tile:not([data-play="1"]) .tile-vis img, .tile:not([data-play="1"])::before,
 html[data-tab-hidden] .tile .tile-ico svg, html[data-tab-hidden] .tile .tile-vis img, html[data-tab-hidden] .tile::before { animation-play-state: paused; }
 .tile.no-anim .tile-ico svg, .tile.no-anim .tile-vis img, .tile.no-anim::before { animation: none; }
 
@@ -370,3 +372,7 @@ html[data-tab-hidden] .tile .tile-ico svg, html[data-tab-hidden] .tile .tile-vis
 }
 /* very narrow (320 px): the wishlist heart moves out of the header (it is in the footer and the account menu) */
 @media (max-width: 340px) { .store-top .store-nav .store-wish { display: none; } }
+
+/* the home shows a few tiles; the rest wait behind a calm "See more" */
+.tiles-more { display: flex; justify-content: center; margin: 18px 0 4px; }
+.tiles-more .btn { min-height: 44px; padding: 0 22px; gap: 8px; border-radius: 999px; }

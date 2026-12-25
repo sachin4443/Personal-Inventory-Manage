@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { ChevronDown, Mail, MapPin, Phone, ShieldCheck, Smartphone, Receipt, Lock, BadgeCheck } from 'lucide-react';
 import { t } from './i18n';
 import { siteGroups, LEGAL, contactOf, prettyPhone } from './siteLinks';
+import { openFeedback } from './Feedback';
 import { LangSwitch } from './LangSwitch';
 import { LookPicker } from '../components';
 import { useApp, hasLooks } from '../store';
@@ -102,7 +103,7 @@ export function SiteFooter({ shop, name, tagline, market = true, app = false }) 
               <summary onClick={(e) => { if (wide) e.preventDefault(); }} tabIndex={wide ? -1 : 0}>
                 <h2 className="sf-h">{t(g.title)}</h2><ChevronDown size={18} aria-hidden="true" className="sf-chev" />
               </summary>
-              <ul>{g.links.map((l) => <li key={l.to}><Link to={l.to}>{t(l.label, l.vars)}</Link></li>)}</ul>
+              <ul>{g.links.map((l) => <li key={l.to}>{l.to === '#feedback' ? <button type="button" className="sf-linkbtn" onClick={() => openFeedback('bug')}>{t(l.label)}</button> : <Link to={l.to}>{t(l.label, l.vars)}</Link>}</li>)}</ul>
             </details>
           ))}
         </nav>

@@ -70,6 +70,7 @@
       else if (text) send({ t: 'shareText', text: text, target: target });
     },
     copy: function (text) { send({ t: 'copy', text: String(text || '').slice(0, 5000) }); },
+    haptic: function (kind) { send({ t: 'haptic', kind: kind === 'error' || kind === 'success' ? kind : 'tap' }); },
     theme: function (color) { if (typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color)) send({ t: 'theme', color: color }); },
     bio: Object.freeze({
       status: function () { return call('status'); },

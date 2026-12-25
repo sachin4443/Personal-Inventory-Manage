@@ -299,7 +299,7 @@ module.exports = function adminRoutes(cfg) {
     const mode = b.mode === 'promo' ? 'promo' : 'brand';
     const lang = (o, field, max) => ({ en: v.str(o && o.en, { field: field + ' (English)', max }), hi: v.str(o && o.hi, { field: field + ' (Hindi)', max }), hl: v.str(o && o.hl, { field: field + ' (Hinglish)', max }) });
     const day = (x, f) => { const s2 = v.str(x, { field: f, max: 10 }); if (s2 && !/^\d{4}-\d{2}-\d{2}$/.test(s2)) throw bad(`${f}: use a date.`); return s2; };
-    const out = { mode, title: lang(b.title, 'Headline', 70), text: lang(b.text, 'Short text', 140), cta: lang(b.cta, 'Button', 28) };
+    const out = { mode, kicker: lang(b.kicker, 'Small line above', 60), title: lang(b.title, 'Headline', 70), text: lang(b.text, 'Short text', 140), cta: lang(b.cta, 'Button', 28) };
     out.link = v.str(b.link, { field: 'Button link', max: 300 });
     if (out.link && !/^(\/[^\s"'<>]*|https:\/\/[^\s"'<>]+)$/.test(out.link)) throw bad('The button link must be a page of this shop (starting with /) or an https:// address.');
     const dir = path.join(cfg.dataDir, 'tile-art');

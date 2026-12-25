@@ -5,10 +5,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Package, ShoppingCart, Plus, Minus, Trash2, MessageCircle, Phone, MapPin, Share2, ArrowLeft, Search, CheckCircle2, FileText, IndianRupee, Store, LogOut, User, Check, X, ChevronLeft, ChevronRight, Clock, KeyRound, Download, Truck, Mail } from 'lucide-react';
 import { get, post, put, getBlob } from '../api';
 import { useApp } from '../store';
-import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedIn } from '../ui';
+import { Spinner, Btn, Input, OtpInput, useToast, ErrorBox, useLoad, KeepSignedIn, SkelList, useConfirm } from '../ui';
 import { share, saveFile, viewPdf, isApp } from '../native';
 const PinSheet = React.lazy(() => import('./Settings').then((m) => ({ default: m.PinSheet })));
 import { gaEvent } from '../ga';
+import { OrderRating } from '../lib/Feedback';
 import { cartTotals, orderStepsOf, STATES, emptyAddress, okPin, okMobile, joinAddress, splitAddress, addressErrors } from '../lib/catalog';
 
 /* ---------------- cart (kept on this phone / browser, per shop) ---------------- */
@@ -36,6 +37,9 @@ export function useCart(slug) {
     },
     setQty(id, qty) { save(latest.current.map((l) => (l.id === id ? { ...l, qty: Math.max(1, Math.min(Math.floor(l.stock || qty), qty)) } : l))); },
     remove(id) { save(latest.current.filter((l) => l.id !== id)); },
+    /** the cart as it is now, and putting it back (Undo after add / remove / clear) */
+    snapshot() { return latest.current.map((l) => ({ ...l })); },
+    restore(lines) { save((lines || []).map((l) => ({ ...l }))); },
     clear() { save([]); },
     replace: save
   };
@@ -64,7 +68,10 @@ export function useAllCarts() {
       write(item.shop, c);
     },
     remove(slug, id) { write(slug, readCart(slug).filter((l) => l.id !== id)); },
-    setQty(slug, id, qty) { write(slug, readCart(slug).map((l) => (l.id === id ? { ...l, qty: Math.max(1, Math.min(Math.floor(l.stock || qty), qty)) } : l))); }
+    setQty(slug, id, qty) { write(slug, readCart(slug).map((l) => (l.id === id ? { ...l, qty: Math.max(1, Math.min(Math.floor(l.stock || qty), qty)) } : l))); },
+    /** every shop's cart as it is now, and putting them back (Undo) */
+    snapshot() { return Object.fromEntries(cartSlugs().map((slug) => [slug, readCart(slug)])); },
+    restore(snap) { const s = snap || {}; for (const slug of new Set([...cartSlugs(), ...Object.keys(s)])) write(slug, s[slug] || []); }
   };
 }
 
@@ -191,6 +198,7 @@ export function ShopCart() {
   const { slug } = useParams();
   const nav = useNavigate();
   const toast = useToast();
+  const confirm = useConfirm();
   const { me, ready, logout } = useApp();
   const cart = useCart(slug);
   const d = useLoad(() => get(`/shop/${slug}`), [slug]);
@@ -216,7 +224,7 @@ export function ShopCart() {
     if (JSON.stringify(fresh) !== JSON.stringify(cart.cart)) cart.replace(fresh);
   }, [d.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (d.error && !d.data) return <Closed error={d.error} />;
-  if (!d.data || !ready) return <Spinner />;
+  if (!d.data || !ready) return <div className="page-pad"><SkelList n={3} /></div>;
   const { shop } = d.data;
   const sums = cartTotals(cart.cart, shop.delivery, shop.gst);
   const total = sums.total == null ? sums.subtotal : sums.total; // what the buyer pays before GST (if the seller adds it)
@@ -233,13 +241,29 @@ export function ShopCart() {
       cart.clear(); setDone(r); window.scrollTo(0, 0);
     } catch (e) { toast(e, 'err'); d.reload(); } finally { setBusy(false); }
   }
+  // removing a piece is undoable for a few seconds (no hard confirm for something you can put back)
+  const removeLine = (l) => { const snap = cart.snapshot(); cart.remove(l.id); toast(tx('{name} removed', { name: l.name }), 'info', { label: tx('Undo'), onClick: () => cart.restore(snap) }); };
   if (done) return <OrderDone shop={shop} slug={slug} order={done} />;
   return (
     <div className="shop">
       <ShopHeader shop={shop} slug={slug} count={cart.count} back={`/shop/${slug}`} />
       <div className="shop-body narrow">
-        <h2>{tx('Your cart')}</h2>
-        {!cart.cart.length ? <div className="card pad center"><ShoppingCart size={36} className="t-muted" /><p>{tx('Your cart is empty.')}</p><Link className="btn" to={`/shop/${slug}`}>{tx('See products')}</Link></div> : (
+        <div className="flex gap" style={{ alignItems: 'center' }}>
+          <h2 style={{ flex: 1 }}>{tx('Your cart')}</h2>
+          {cart.cart.length > 1 && <button type="button" className="btn ghost small" onClick={async () => {
+            if (!(await confirm({ title: tx('Clear your cart?'), text: tx('All {n} pieces are taken out of the cart. You can undo this for a few seconds.', { n: cart.cart.length }), ok: tx('Clear cart'), danger: true }))) return;
+            const snap = cart.snapshot(); cart.clear(); toast(tx('Cart cleared'), 'info', { label: tx('Undo'), onClick: () => cart.restore(snap) });
+          }}><Trash2 size={14} />{tx('Clear cart')}</button>}
+        </div>
+        {cart.cart.length > 0 && <CheckoutSteps at={1} />}
+        {!cart.cart.length ? (
+          <div className="card pad center empty-warm">
+            <ShoppingCart size={40} className="t-muted" aria-hidden="true" />
+            <h3>{tx('Your cart is waiting for its first piece')}</h3>
+            <p className="small t-muted">{tx('Every note and coin holds a memory. Find one that speaks to you.')}</p>
+            <Link className="btn" to={appSettings?.site?.storefront ? '/?view=all' : `/shop/${slug}`}>{tx('Explore collection')}</Link>
+          </div>
+        ) : (
           <>
             <div className="list">
               {cart.cart.map((l) => (
@@ -249,11 +273,11 @@ export function ShopCart() {
                     <div className="title">{l.name}</div>
                     <div className="sub">{money(l.price, shop.currency)} {l.reserved ? <b className="t-red">· reserved for another order</b> : l.stock > 0 ? '' : <b className="t-red">· sold out</b>}</div>
                     <div className="qty-box mt" style={{ display: 'inline-flex' }}>
-                      <button onClick={() => (l.qty > 1 ? cart.setQty(l.id, l.qty - 1) : cart.remove(l.id))} aria-label="Less"><Minus size={14} /></button><b>{l.qty}</b>
+                      <button onClick={() => (l.qty > 1 ? cart.setQty(l.id, l.qty - 1) : removeLine(l))} aria-label={tx('Less')}><Minus size={14} /></button><b aria-live="polite">{l.qty}</b>
                       <button onClick={() => cart.setQty(l.id, l.qty + 1)} disabled={l.qty >= l.stock} aria-label="More"><Plus size={14} /></button>
                     </div>
                   </div>
-                  <div className="end"><b>{money(l.qty * l.price, shop.currency)}</b><button className="icon-btn t-red" aria-label={tx('Remove')} onClick={() => cart.remove(l.id)}><Trash2 size={16} /></button></div>
+                  <div className="end"><b>{money(l.qty * l.price, shop.currency)}</b><button className="icon-btn t-red" aria-label={tx('Remove {name}', { name: l.name })} onClick={() => removeLine(l)}><Trash2 size={16} /></button></div>
                 </div>
               ))}
             </div>
@@ -268,15 +292,15 @@ export function ShopCart() {
                   onBlur={(e) => { const k = { 'co-name': 'name', 'co-phone': 'phone', 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
                   <div className="flex gap" style={{ alignItems: 'center' }}><h3 style={{ margin: 0, flex: 1 }}>Delivery details</h3><button type="button" className="btn ghost small" onClick={logout}><LogOut size={14} />{me.user.email}</button></div>
                   <div className="grid two-sm">
-                    <Input label="Name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoComplete="name" error={show.name && errs.name} />
-                    <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={16} autoComplete="tel" placeholder="+91 98765 43210" error={show.phone && errs.phone} />
+                    <Input label="Name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoComplete="name" error={show.name && errs.name} valid={show.name && !errs.name} required />
+                    <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={16} autoComplete="tel" placeholder="+91 98765 43210" error={show.phone && errs.phone} valid={show.phone && !errs.phone} required />
                   </div>
                   <SavedAddressPick onPick={(x) => { setA(splitAddress(x.address)); setF((v) => ({ ...v, name: x.name || v.name, phone: x.phone || v.phone })); }} />
                   <AddressFields a={a} setA={setA} errs={errs} show={show} />
                   <Input label="Note for the seller (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
                   {Object.keys(errs).length > 0 && Object.keys(show).length > 3 && <div className="danger-box small mb" role="alert">Please check the boxes marked in red.</div>}
                   <Btn className="block" type="submit" busy={busy} disabled={soldOut.length > 0}>{placeLabel(total, shop.currency, sums.total == null)}</Btn>
-                  <p className="tiny t-muted">{shop.name} confirms your order and sends the invoice to your account and email. You pay after you get the invoice{shop.upi ? ' (UPI accepted)' : ''}.</p>
+                  <p className="tiny t-muted">{shop.name} confirms your order and sends the invoice to your account and email. You pay after you get the invoice{shop.upiOk || shop.upi ? ' (UPI accepted)' : ''}.</p>
                 </form>
               )}
             </div>
@@ -373,7 +397,7 @@ export function CartSummary({ sums, shop, title }) {
       {title && <div className="cart-sum-h">{title}</div>}
       <SumRows sums={sums} cur={cur} d={d} />
       <div className="cs-row cs-total"><b>{sums.total == null ? 'Total (without delivery)' : 'Total to pay'}</b><b>{money(sums.total == null ? sums.subtotal + sums.gst.amount : sums.total, cur)}</b></div>
-      <div className="tiny t-muted">You pay after {shop.name} confirms and sends the invoice{shop.upi ? ' (UPI accepted)' : ''}.{!shop.gst ? ' No GST is charged.' : ''}</div>
+      <div className="tiny t-muted">You pay after {shop.name} confirms and sends the invoice{shop.upiOk || shop.upi ? ' (UPI accepted)' : ''}.{!shop.gst ? ' No GST is charged.' : ''}</div>
     </div>
   );
 }
@@ -428,8 +452,8 @@ export function AddressFields({ a, setA, errs, show }) {
     <fieldset className="addr-fields">
       <legend>Delivery address</legend>
       <div className="grid two-sm">
-        <Input label="PIN code *" id="addr-pin" value={a.pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[1-8][0-9]{5}" placeholder="6 digits" error={err('pin')} hint={pinHint} />
-        <Input label="City / district *" id="addr-city" value={a.city} onChange={set('city')} autoComplete="address-level2" maxLength={80} error={err('city')} />
+        <Input label="PIN code *" id="addr-pin" value={a.pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[1-8][0-9]{5}" placeholder="6 digits" error={err('pin')} hint={pinHint} valid={look === 'found' && !errs.pin} required />
+        <Input label="City / district *" id="addr-city" value={a.city} onChange={set('city')} autoComplete="address-level2" maxLength={80} error={err('city')} valid={(show.city || look === 'found') && !!a.city && !errs.city} required />
       </div>
       <div className={'field' + (err('state') ? ' has-err' : '')}>
         <label htmlFor="addr-state">State *</label>
@@ -439,7 +463,7 @@ export function AddressFields({ a, setA, errs, show }) {
         </select>
         {err('state') && <div className="hint t-red" id="addr-state-msg" role="alert">{err('state')}</div>}
       </div>
-      <Input label="House / flat, street, area *" id="addr-line" value={a.line} onChange={set('line')} autoComplete="address-line1" maxLength={300} placeholder="e.g. 12, MG Road, Shastri Nagar" error={err('line')} />
+      <Input label="House / flat, street, area *" id="addr-line" value={a.line} onChange={set('line')} autoComplete="address-line1" maxLength={300} placeholder="e.g. 12, MG Road, Shastri Nagar" error={err('line')} valid={show.line && !errs.line} required />
       <Input label="Landmark (optional)" id="addr-landmark" value={a.landmark} onChange={set('landmark')} autoComplete="address-line2" maxLength={120} placeholder="e.g. near City Mall" />
     </fieldset>
   );
@@ -507,10 +531,20 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery })
           <KeepSignedIn />
           {Object.keys(errs).length > 0 && Object.keys(show).length > 3 && <div className="danger-box small mb" role="alert">Please check the boxes marked in red.</div>}
           <Btn className="block" type="submit" busy={working || busy} disabled={blocked}>{placeLabel(total, shop.currency, unknownDelivery)}</Btn>
-          <p className="tiny t-muted">Placing the order also makes your free account with this email (no code needed), so you can follow the order and get the invoice. Your name, mobile and address are saved for next time. {shop.name} confirms the order and sends the invoice; you pay after that{shop.upi ? ' (UPI accepted)' : ''}.</p>
+          <p className="tiny t-muted">Placing the order also makes your free account with this email (no code needed), so you can follow the order and get the invoice. Your name, mobile and address are saved for next time. {shop.name} confirms the order and sends the invoice; you pay after that{shop.upiOk || shop.upi ? ' (UPI accepted)' : ''}.</p>
         </form>
       ) : <CustomerSignIn note={note} startEmail={f.email} />}
     </div>
+  );
+}
+
+/** Where the buyer is in checkout: Cart → Delivery details → Order placed. */
+export function CheckoutSteps({ at }) {
+  const steps = [tx('Cart'), tx('Delivery details'), tx('Order placed')];
+  return (
+    <ol className="co-steps" aria-label={tx('Checkout steps')}>
+      {steps.map((x, k) => <li key={x} className={k < at ? 'done' : k === at ? 'on' : ''} aria-current={k === at ? 'step' : undefined}><span>{x}</span></li>)}
+    </ol>
   );
 }
 
@@ -520,8 +554,9 @@ function OrderDone({ shop, slug, order }) {
     <div className="shop">
       <ShopHeader shop={shop} slug={slug} count={0} />
       <div className="shop-body narrow">
+        <CheckoutSteps at={3} />
         <div className="card pad center done-card">
-          <div className="done-icon"><CheckCircle2 size={44} /></div>
+          <div className="done-icon order-placed-mark"><CheckCircle2 size={44} /></div>
           <h2 style={{ margin: '8px 0 2px' }}>Order {order.number} placed</h2>
           <p className="small t-muted" style={{ margin: 0 }}>Items total {money(order.total, shop.currency)}</p>
           <div className="mt"><StatusBadge s="new" /></div>
@@ -578,7 +613,7 @@ export function OrderSteps({ status, invoice, preview, title }) {
   );
 }
 
-function OrderCard({ o, embedded }) {
+function OrderCard({ o, embedded, rated }) {
   const toast = useToast();
   const nav = useNavigate();
   const carts = useAllCarts();
@@ -638,6 +673,14 @@ function OrderCard({ o, embedded }) {
       {(o.courier || o.tracking_no) && o.status !== 'cancelled' && <div className="muted-box mt small">Sent by <b>{o.courier || 'courier'}</b>{o.tracking_no ? <> · tracking number <b>{o.tracking_no}</b></> : null}{o.tracking_url ? <> · <a href={o.tracking_url} target="_blank" rel="noopener noreferrer">Track parcel</a></> : null}</div>}
       {o.invoice?.credit_notes?.length > 0 && <div className="muted-box mt small">Credit notes: {o.invoice.credit_notes.map((c) => `${c.number} (${money(c.total)})`).join(', ')}</div>}
       {!embedded && <OrderSteps status={o.status} invoice={inv} />}
+      {o.status === 'delivered' && (
+        <div className="order-feedback mt">
+          <OrderRating orderId={o.id} initial={rated} />
+          {o.shop_slug && o.lines.some((l) => l.item_id) && (
+            <div className="small">{tx('Review the pieces')}: {o.lines.filter((l) => l.item_id).slice(0, 4).map((l, k) => <React.Fragment key={l.item_id}>{k ? ' · ' : ''}<Link to={`/shop/${o.shop_slug}/p/${l.item_id}#reviews`}>{l.item_name}</Link></React.Fragment>)}</div>
+          )}
+        </div>
+      )}
       <div className="flex gap mt" style={{ flexWrap: 'wrap' }}>
         {inv && <button className="btn secondary small" onClick={view}><FileText size={14} />Invoice {inv.number}</button>}
         {inv && <button className="btn ghost small" onClick={download}><Download size={14} />Download</button>}
@@ -652,13 +695,14 @@ function OrderCard({ o, embedded }) {
 
 export function MyOrders({ embedded, focus, filter }) {
   const list = useLoad(() => get('/shop/my/orders'), []);
+  const ratings = useLoad(() => get('/feedback/orders').catch(() => ({})), []);
   useEffect(() => { if (focus && list.data) document.getElementById(`order-${focus}`)?.scrollIntoView({ block: 'start' }); }, [focus, list.data]);
   const rows = (list.data || []).filter((o) => (filter === 'open' ? !['delivered', 'cancelled'].includes(o.status) : filter === 'past' ? ['delivered', 'cancelled'].includes(o.status) : true));
   return (
     <div>
       {!embedded && <MessagePrefs />}
       <ErrorBox error={list.error} onRetry={list.reload} />
-      {!list.data ? <Spinner /> : !rows.length ? <EmptyOrders /> : rows.map((o) => <OrderCard key={o.id} o={o} embedded={embedded} />)}
+      {!list.data ? <SkelList n={3} /> : !rows.length ? <EmptyOrders /> : rows.map((o) => <OrderCard key={o.id} o={o} embedded={embedded} rated={(ratings.data || {})[o.id]} />)}
     </div>
   );
 }
@@ -689,7 +733,7 @@ export function MyInvoices() {
   return (
     <div>
       <ErrorBox error={list.error} onRetry={list.reload} />
-      {!list.data ? <Spinner /> : !rows.length ? <EmptyOrders text="No invoices yet. An invoice comes here when the shop confirms your order." /> : (
+      {!list.data ? <SkelList n={3} /> : !rows.length ? <EmptyOrders text="No invoices yet. An invoice comes here when the shop confirms your order." /> : (
         <div className="list">
           {rows.map((o) => (
             <div key={o.id} className="row">

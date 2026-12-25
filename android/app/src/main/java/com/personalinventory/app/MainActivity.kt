@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -148,6 +149,18 @@ class MainActivity : AppCompatActivity() {
         urlFromIntent(intent)?.let { load(it) }
     }
 
+    /** A light, system-standard vibration (follows the phone's own touch-feedback setting). */
+    private fun haptic(kind: String) {
+        val v = webView ?: return
+        val c = when {
+            Build.VERSION.SDK_INT >= 30 && kind == "success" -> HapticFeedbackConstants.CONFIRM
+            Build.VERSION.SDK_INT >= 30 && kind == "error" -> HapticFeedbackConstants.REJECT
+            Build.VERSION.SDK_INT >= 23 -> HapticFeedbackConstants.CONTEXT_CLICK
+            else -> HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        v.performHapticFeedback(c)
+    }
+
     // ---------------------------------------------------------------- WebView
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -233,6 +246,7 @@ class MainActivity : AppCompatActivity() {
             is BridgeMessage.Bio -> onBio(msg, proxy)
             is BridgeMessage.Reminders -> onReminders(msg.list)
             is BridgeMessage.Copy -> copyToClipboard(msg.text)
+            is BridgeMessage.Haptic -> haptic(msg.kind)
             is BridgeMessage.BackResult -> onBackResult(msg)
             is BridgeMessage.Error -> snack(msg.message)
             is BridgeMessage.File -> onFileChunk(msg.chunk)

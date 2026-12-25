@@ -68,6 +68,9 @@ const READ = () => {
       for (const lang of ['en', 'hi', 'hl']) {
         const tag = `${w}-${look}-${lang}`;
         const { ctx, pg, errs } = await open(w, { look, lang });
+        // the calm home shows the first tiles; the rest are behind "See more"
+        const moreBtn = pg.locator('.tiles-more button');
+        if (await moreBtn.count()) { await moreBtn.click(); await pg.waitForTimeout(200); }
         const tiles = await pg.evaluate(READ);
         check(tiles.length >= 6, `${tag}: tiles ${tiles.length}`);
         for (const x of tiles) {

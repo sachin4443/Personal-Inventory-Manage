@@ -30,6 +30,7 @@ export function siteGroups(settings, { market = true } = {}) {
     { key: 'help', title: 'Company & help', links: [
       { to: '/contact', label: 'Contact us' },
       { to: '/help', label: 'Help & FAQ' },
+      { to: '#feedback', label: 'Give feedback' },
       market ? { to: '/partner', label: 'Become a seller' } : {},
       { to: '/terms#delivery', label: 'Shipping & delivery' },
       { to: '/terms#returns', label: 'Returns & refunds' }

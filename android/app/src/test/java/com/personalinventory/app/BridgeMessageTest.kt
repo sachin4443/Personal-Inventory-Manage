@@ -11,6 +11,8 @@ class BridgeMessageTest {
     @Test fun parsesKnownMessages() {
         assertTrue(BridgeMessage.parse("""{"t":"app-ready"}""") is BridgeMessage.AppReady)
         assertEquals(BridgeMessage.Copy("x"), BridgeMessage.parse("""{"t":"copy","text":"x"}"""))
+        assertEquals(BridgeMessage.Haptic("success"), BridgeMessage.parse("""{"t":"haptic","kind":"success"}"""))
+        assertEquals(BridgeMessage.Haptic("tap"), BridgeMessage.parse("""{"t":"haptic","kind":"rumble"}"""))
         assertEquals(BridgeMessage.BackResult(3, true), BridgeMessage.parse("""{"t":"back-result","id":3,"handled":true}"""))
         val f = BridgeMessage.parse("""{"t":"file","id":"f1","kind":"view","name":"a.pdf","mime":"application/pdf","seq":0,"total":1,"data":"QUJD"}""")
         assertEquals("a.pdf", (f as BridgeMessage.File).chunk.name)

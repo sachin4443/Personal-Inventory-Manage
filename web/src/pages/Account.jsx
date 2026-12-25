@@ -2,11 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight, Download, Truck, Heart, History,
-  MapPin, Trash2, BookOpen, HelpCircle, Map as MapIcon, ScrollText, Package, Sparkles, Tag, Clock3, ArrowLeft, Star, Plus, Pencil, CheckCircle2, AlertTriangle, Gem, HandCoins
+  MapPin, Trash2, BookOpen, HelpCircle, Map as MapIcon, ScrollText, Package, Sparkles, Tag, Clock3, ArrowLeft, Star, Plus, Pencil, CheckCircle2, AlertTriangle, Gem, HandCoins, MessageSquare
 } from 'lucide-react';
 import { get, post, put, del as apiDel } from '../api';
 import { useApp } from '../store';
-import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm, useToast, Spinner } from '../ui';
+import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm, useToast, Spinner, SkelList } from '../ui';
 import { MyOrders, MyInvoices, money, AddressFields, FreeDeliveryBar, useAllCarts, photoUrl } from './Shop';
 import { joinAddress, splitAddress, addressErrors, cartTotals } from '../lib/catalog';
 import { PinSheet, UsernameInput, QuickUnlockRow } from './Settings';
@@ -15,6 +15,7 @@ import { UserAvatar, AvatarPicker, ThemeToggle } from '../components';
 import { buildRails, loadForYou } from '../lib/forYou';
 import { t } from '../lib/i18n';
 import { LangSwitch } from '../lib/LangSwitch';
+import { openFeedback } from '../lib/Feedback';
 import { useAppVersion } from './AppBar';
 
 /* The shopper's account, grouped like a world-class store: Shopping / Account / Support.
@@ -41,11 +42,12 @@ const MENU = [
   ['Support', [
     ['/corner', "Collector's Corner", BookOpen],
     ['/help', 'Help', HelpCircle],
+    ['#feedback', 'Give feedback', MessageSquare],
     ['sitemap', 'Site map', MapIcon],
     ['/terms', 'Terms & Conditions', ScrollText]
   ]]
 ];
-const TITLES = Object.fromEntries(MENU.flatMap(([, rows]) => rows.filter(([k]) => !k.startsWith('/')).map(([k, l]) => [k, l])));
+const TITLES = Object.fromEntries(MENU.flatMap(([, rows]) => rows.filter(([k]) => !/^[/#]/.test(k)).map(([k, l]) => [k, l])));
 const hrefOf = (k) => (k.startsWith('/') ? k : `/account/${k}`);
 const productLink = (i) => `/shop/${i.shop}/p/${i.id}`;
 
@@ -122,13 +124,19 @@ function MenuGroups({ tab, onSignOut }) {
         <section key={g} className="acct-group" aria-labelledby={`acct-g-${g}`}>
           <h2 id={`acct-g-${g}`} className="acct-group-t">{t(g)}</h2>
           <div className="list">
-            {items.map(([k, label, Icon]) => (
+            {items.map(([k, label, Icon]) => (k === '#feedback' ? (
+              <button key={k} type="button" className="row" onClick={() => openFeedback('bug')}>
+                <span className="acct-ico" aria-hidden="true"><Icon size={18} /></span>
+                <span className="grow title">{t(label)}</span>
+                <ChevronRight size={17} className="t-muted" aria-hidden="true" />
+              </button>
+            ) : (
               <Link key={k} to={hrefOf(k)} className={'row' + (tab === k ? ' on' : '') + (k === 'delete' ? ' danger' : '')} aria-current={tab === k ? 'page' : undefined}>
                 <span className="acct-ico" aria-hidden="true"><Icon size={18} /></span>
                 <span className="grow title">{t(label)}</span>
                 <ChevronRight size={17} className="t-muted" aria-hidden="true" />
               </Link>
-            ))}
+            )))}
           </div>
         </section>
       ))}
@@ -267,7 +275,7 @@ function RecentTab() {
   const byKey = new Map((m.data?.items || []).map((i) => [`${i.shop}:${i.id}`, i]));
   const shops = new Map((m.data?.shops || []).map((s) => [s.slug, s]));
   const list = (r.data || []).map((x) => byKey.get(x.key)).filter(Boolean);
-  if (!r.data || !m.data) return <Spinner />;
+  if (!r.data || !m.data) return <SkelList n={4} />;
   return (
     <>
       <div className="flex gap mb" style={{ alignItems: 'center' }}>
@@ -456,7 +464,7 @@ function DeleteTab() {
 function SiteMapTab() {
   const groups = [
     [t('Shop'), [['/', t('Home')], ['/cart', t('Cart')], ['/wishlist', t('Wishlist')], ['/learn', t('Learn')], ['/partner', t('Become a seller')], ['/app', t('Android app')]]],
-    [t('My account'), MENU.flatMap(([, rows]) => rows).filter(([k]) => !k.startsWith('/')).map(([k, l]) => [hrefOf(k), t(l)])],
+    [t('My account'), MENU.flatMap(([, rows]) => rows).filter(([k]) => !/^[/#]/.test(k)).map(([k, l]) => [hrefOf(k), t(l)])],
     [t('Collector'), [['/collector/collection', t('My Collection')], ['/collector/watches', t('Saved searches & wantlist')], ['/collector/offers', t('My offers')], ['/glossary', t('Glossary')]]],
     [t('Support'), [['/corner', t("Collector's Corner")], ['/help', t('Help')], ['/contact', t('Contact us')], ['/terms', t('Terms & Conditions')]]]
   ];

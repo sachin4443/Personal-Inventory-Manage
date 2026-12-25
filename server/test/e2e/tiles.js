@@ -114,6 +114,7 @@ const LANGS = ['en', 'hi', 'hl'];
     check(/₹1,000/.test(await pg.locator('#product-grid .p-card').first().innerText()), 'struck-through MRP on the card');
     check((await pg.title()).includes('Deals'), 'deal page title');
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
+    if (await pg.locator('.tiles-more button').count()) await pg.locator('.tiles-more button').click(); // the rest of the tiles
     await pg.locator('.tile', { hasText: 'Explore collection' }).click();
     await pg.waitForSelector('#product-grid .p-card');
     check(await pg.locator('#product-grid .p-card').count() === rows.length, 'Explore collection shows every product');
@@ -140,6 +141,7 @@ const LANGS = ['en', 'hi', 'hl'];
     if (OUT) await pg.screenshot({ path: path.join(OUT, 'tiles-review-412.png'), fullPage: true });
     await pg.goto(srv.base + '/', { waitUntil: 'networkidle' });
     await pg.waitForSelector('.tiles .tile');
+    if (await pg.locator('.tiles-more button').count()) await pg.locator('.tiles-more button').click();
     check(await pg.locator('.tile', { hasText: 'Continue shopping' }).count() === 1, 'signed in: Continue shopping tile after a product view');
     await ctx.close();
   }
@@ -171,6 +173,7 @@ const LANGS = ['en', 'hi', 'hl'];
     const home = await (await browser.newContext({ viewport: { width: 1366, height: 860 } })).newPage();
     await home.goto(srv.base + '/', { waitUntil: 'networkidle' });
     await home.waitForSelector('.tiles .tile');
+    if (await home.locator('.tiles-more button').count()) await home.locator('.tiles-more button').click();
     check(await home.locator('.tile', { hasText: 'Diwali picks' }).count() === 1, 'the admin tile is on the home page');
     const r = (await new Client2(srv.base).get(`/api/reviews/item/sita-coins/${ids.c}`)).data;
     check(r.summary.n === 1 && r.list[0].reply === 'Thank you!', 'approved with a reply');

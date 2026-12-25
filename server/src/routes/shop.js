@@ -54,8 +54,10 @@ async function shopBySlug(slug) {
 }
 const shopLogoFile = (cfg, id) => path.join(cfg.dataDir, 'shoplogos', `${Number(id)}.img`);
 const terms = require('../lib/terms');
-const shopInfo = (b, cfg, m) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, chat: b.chat_enabled !== false, currency: b.currency,
-  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault, m && m.freeDeliveryDefault), gst: terms.gstOf(b) });
+/* The seller's email and UPI id go only to signed-in shoppers (checkout, invoices); anonymous callers get upiOk (yes/no). */
+const shopInfo = (b, cfg, m, user) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, chat: b.chat_enabled !== false, currency: b.currency,
+  ...(user ? { email: b.email || '', upi: b.upi_id || '' } : {}), upiOk: !!(b.upi_id && String(b.upi_id).trim()),
+  note: b.shop_note, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault, m && m.freeDeliveryDefault), gst: terms.gstOf(b) });
 // price = what the customer pays (after an offer), mrp = the price before it
 // a piece held for another customer's order shows as "Reserved" (no order number or customer – nothing private)
 const shopItem = ({ _floor, list_mrp: listMrp, ...i }, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b, _floor, listMrp), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held,
@@ -202,7 +204,7 @@ module.exports = function shopRoutes(cfg) {
       WHERE i.business_id = $1 AND i.active AND i.in_shop ORDER BY 1, 2`, [b.id]);
     const subcategories = {};
     for (const x of subRows) (subcategories[x.cat] = subcategories[x.cat] || []).push(x.sub);
-    return { shop: shopInfo(b, cfg, await settings.get('market')), categories, subcategories, items: items.map((i) => shopItem(i, b)) };
+    return { shop: shopInfo(b, cfg, await settings.get('market'), req.user), categories, subcategories, items: items.map((i) => shopItem(i, b)) };
   }));
 
   r.get('/:slug/items/:id', h(async (req) => {
@@ -210,7 +212,7 @@ module.exports = function shopRoutes(cfg) {
     const b = await shopBySlug(req.params.slug);
     const it = await db.one(`SELECT ${SHOP_ITEM} FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop`, [b.id, v.id(req.params.id)]);
     if (!it) throw notFound('This product is no longer available.');
-    return { shop: shopInfo(b, cfg, await settings.get('market')), item: shopItem(it, b) };
+    return { shop: shopInfo(b, cfg, await settings.get('market'), req.user), item: shopItem(it, b) };
   }));
 
   // the partner's shop logo (Business details → Shop logo)

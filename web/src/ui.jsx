@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Inbox, Check, AlertTriangle } from 'lucide-react';
+import { X, Inbox, Check, AlertTriangle, Info } from 'lucide-react';
 import { keepSignedIn, setKeepSignedIn } from './api';
 
 /* ---------------- toasts ---------------- */
@@ -8,21 +8,38 @@ const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }) {
   const [list, setList] = useState([]);
-  // push(msg, kind, { label, onClick, ms }) – an optional button (e.g. Undo)
+  const timers = useRef(new Map());
+  const close = useCallback((id) => { clearTimeout(timers.current.get(id)?.t); timers.current.delete(id); setList((l) => l.filter((t) => t.id !== id)); }, []);
+  const arm = useCallback((id, ms) => {
+    const rec = { t: setTimeout(() => close(id), ms), until: Date.now() + ms, left: ms };
+    timers.current.set(id, rec);
+  }, [close]);
+  const pause = (id) => { const r = timers.current.get(id); if (r && r.t) { clearTimeout(r.t); r.left = Math.max(800, r.until - Date.now()); r.t = 0; } };
+  const resume = (id) => { const r = timers.current.get(id); if (r && !r.t) arm(id, r.left); };
+  // push(msg, kind, { label, onClick, ms }) – kind: 'ok' | 'info' | 'warn' | 'err' (also 'success' / 'error'); an optional button (Undo, View cart, Retry)
   const push = useCallback((msg, kind = '', action) => {
+    const k = kind === 'success' ? 'ok' : kind === 'error' ? 'err' : kind === 'warning' ? 'warn' : kind;
     const id = Math.random();
-    const close = () => setList((l) => l.filter((t) => t.id !== id));
-    setList((l) => [...l.slice(-2), { id, msg: String(msg && msg.message ? msg.message : msg), kind, action, close }]);
-    setTimeout(close, (action && action.ms) || (kind === 'err' ? 5200 : 3200));
-  }, []);
+    const text = String(msg && msg.message ? msg.message : msg);
+    if (k === 'err' && msg && msg.message) console.warn('[toast]', msg); // technical detail stays in the console
+    setList((l) => [...l.filter((t) => t.msg !== text).slice(-2), { id, msg: text, kind: k, action }]);
+    arm(id, (action && action.ms) || (k === 'err' ? 6000 : action ? 5200 : 3400));
+    try { if (k === 'ok' || k === 'err') window.SHNative?.haptic?.(k === 'err' ? 'error' : 'success'); } catch (e) { /* not in the app */ }
+  }, [arm]);
+  const Icon = { ok: Check, err: AlertTriangle, warn: AlertTriangle, info: Info };
+  const one = (t) => { const I = Icon[t.kind]; return (
+    <div key={t.id} className={'toast ' + t.kind} onMouseEnter={() => pause(t.id)} onMouseLeave={() => resume(t.id)} onFocus={() => pause(t.id)} onBlur={() => resume(t.id)}>
+      {I ? <I size={18} aria-hidden="true" /> : null}<span>{t.msg}</span>
+      {t.action && <button className="toast-act" onClick={() => { close(t.id); t.action.onClick(); }}>{t.action.label}</button>}
+      <button className="toast-x" aria-label="Close" onClick={() => close(t.id)}><X size={16} /></button>
+    </div>
+  ); };
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="toasts" role="status" aria-live="polite">
-        {list.map((t) => (
-          <div key={t.id} className={'toast ' + t.kind}>{t.kind === 'ok' ? <Check size={18} /> : t.kind === 'err' ? <AlertTriangle size={18} /> : null}<span>{t.msg}</span>
-            {t.action && <button className="toast-act" onClick={() => { t.close(); t.action.onClick(); }}>{t.action.label}</button>}</div>
-        ))}
+      <div className="toasts">
+        <div role="status" aria-live="polite" style={{ display: 'contents' }}>{list.filter((t) => t.kind !== 'err').map(one)}</div>
+        <div role="alert" aria-live="assertive" style={{ display: 'contents' }}>{list.filter((t) => t.kind === 'err').map(one)}</div>
       </div>
     </ToastCtx.Provider>
   );
@@ -193,13 +210,17 @@ export function Field({ label, hint, children, error, htmlFor }) {
   );
 }
 
-export function Input({ label, hint, icon: Icon, suffix, className = '', id, as, error, inputRef, ...rest }) {
+export function Input({ label, hint, icon: Icon, suffix, className = '', id, as, error, inputRef, valid, ...rest }) {
   const auto = useId();
   const fid = id || auto;
   const aria = { 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hint ? `${fid}-msg` : undefined };
+  // valid: the box was checked and is right – a quiet green edge and a tick (after the person left the box)
+  const ok = valid && !error;
+  const cls = 'input ' + className + (ok ? ' valid' : '');
   const el = as === 'textarea'
-    ? <textarea id={fid} className={'input ' + className} {...aria} {...rest} />
-    : <input id={fid} ref={inputRef} className={'input ' + className} {...aria} {...rest} />;
+    ? <textarea id={fid} className={cls} {...aria} {...rest} />
+    : <input id={fid} ref={inputRef} className={cls} {...aria} {...rest} />;
+  if (ok && !suffix) suffix = <span className="field-ok" aria-label="OK"><Check size={15} aria-hidden="true" /></span>;
   return (
     <Field label={label} hint={hint} htmlFor={fid} error={error}>
       {Icon || suffix ? <div className="input-wrap">{Icon && <Icon size={18} />}{el}{suffix && <span className="suffix">{suffix}</span>}</div> : el}
@@ -326,5 +347,40 @@ export function KeepSignedIn({ compact }) {
       <input type="checkbox" checked={on} onChange={(e) => { setKeepSignedIn(e.target.checked); setOn(e.target.checked); }} />
       <span><b>Keep me signed in</b><small>{on ? 'Stays signed in on this device. Use only on your own phone / computer.' : 'You are signed out when you close the app or browser.'}</small></span>
     </label>
+  );
+}
+
+/* ---------------- skeletons: content-shaped placeholders while data loads (never a blank screen) ---------------- */
+/** A grid of product-card shapes (shop home, lists, wishlist). */
+export function SkelGrid({ n = 8, label = 'Loading' }) {
+  return (
+    <div className="skel-grid" role="status" aria-label={label} aria-busy="true">
+      {Array.from({ length: n }, (_, k) => <div key={k} className="skel-card" aria-hidden="true"><div className="skel" /><div className="skel skel-line" /><div className="skel skel-line w60" /></div>)}
+    </div>
+  );
+}
+/** A product page shape: the big photo and the text beside / below it. */
+export function SkelProduct() {
+  return (
+    <div className="skel-pv" role="status" aria-label="Loading" aria-busy="true">
+      <div className="skel pic" aria-hidden="true" />
+      <div style={{ display: 'grid', gap: 12, alignContent: 'start' }} aria-hidden="true">
+        <div className="skel skel-line" style={{ height: 26 }} /><div className="skel skel-line w60" /><div className="skel skel-line w40" style={{ height: 22 }} />
+        <div className="skel" style={{ height: 48, borderRadius: 14 }} /><div className="skel skel-line" /><div className="skel skel-line" /><div className="skel skel-line w60" />
+      </div>
+    </div>
+  );
+}
+/** Rows (cart lines, orders, invoices, account lists). */
+export function SkelList({ n = 4 }) {
+  return (
+    <div style={{ display: 'grid', gap: 12, padding: '12px 0' }} role="status" aria-label="Loading" aria-busy="true">
+      {Array.from({ length: n }, (_, k) => (
+        <div key={k} style={{ display: 'flex', gap: 12, alignItems: 'center' }} aria-hidden="true">
+          <div className="skel" style={{ width: 64, height: 64, flex: 'none' }} />
+          <div style={{ flex: 1, display: 'grid', gap: 8 }}><div className="skel skel-line" /><div className="skel skel-line w60" /></div>
+        </div>
+      ))}
+    </div>
   );
 }

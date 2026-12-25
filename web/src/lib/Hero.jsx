@@ -1,18 +1,19 @@
 /* The compact home hero: one unit – a short headline and ONE button ("Explore collection") over an art-directed banner
    (separate phone and computer crops, AVIF / WebP), with a scrim so the words stay readable in every look.
-   ~160 px tall on phones so the first tiles show above the fold. "Become a seller" is a small link (and a tile).
+   ~160 px tall on phones so the first tiles show above the fold. One button only: "Sell with us" lives once, as a quiet link in the header (and a tile / the footer).
    Admin → Home tiles & deals → Home banner can switch it to an offer banner (own pictures, words, button, dates). */
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, ShieldCheck, Truck, Users, Handshake } from 'lucide-react';
+import { ArrowRight, BadgeCheck, ShieldCheck, Truck, Users } from 'lucide-react';
 import { t as tx, getLang } from './i18n';
 
-const DEF = { title: 'Every note and coin holds a memory.', text: 'Rare banknotes, historic coins and collectibles from trusted sellers.', cta: 'Explore collection' };
+const DEF = { kicker: 'Every note and coin holds a memory.', title: 'Own a piece of history', text: 'Rare banknotes, historic coins and collectibles from trusted sellers.', cta: 'Explore collection' };
 
 const pickLang = (o) => { const l = getLang(); return (o && (o[l] || o.en)) || ''; };
 
 export function CompactHero({ hero, market, seller }) {
   const h = hero || {};
+  const kicker = h.promo ? pickLang(h.kicker) : (pickLang(h.kicker) || tx(DEF.kicker));
   const title = pickLang(h.title) || tx(DEF.title);
   const text = pickLang(h.text) || tx(DEF.text);
   const cta = pickLang(h.cta) || tx(DEF.cta);
@@ -40,11 +41,11 @@ export function CompactHero({ hero, market, seller }) {
         )}
       </picture>
       <div className="hero2-in">
+        {kicker && <p className="hero2-kicker">{kicker}</p>}
         <h1>{title}</h1>
         {text && <p className="hero2-text">{text}</p>}
         <div className="hero2-act">
           <Btn className="btn hero2-cta" {...btnProps}>{cta}<ArrowRight size={17} aria-hidden="true" /></Btn>
-          {market && !seller && <Link className="hero2-sell" to="/partner"><Handshake size={15} aria-hidden="true" />{tx('Become a seller')}</Link>}
         </div>
       </div>
     </section>

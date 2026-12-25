@@ -134,7 +134,11 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   const anon = new Client2(srv.base);
   const shop = await anon.get('/api/shop/sita-coins');
   assert.equal(shop.ok, true);
-  assert.equal(shop.data.shop.upi, 'sita@okbank');
+  // P2: the seller's UPI id and email go only to signed-in shoppers; anonymous callers learn only that UPI is accepted
+  assert.equal(shop.data.shop.upi, undefined, 'no UPI id for anonymous callers');
+  assert.equal(shop.data.shop.email, undefined, 'no seller email for anonymous callers');
+  assert.equal(shop.data.shop.upiOk, true);
+  assert.equal((await owner.get('/api/shop/sita-coins')).data.shop.upi, 'sita@okbank', 'signed-in callers see the UPI id');
   assert.ok(!shop.data.items.find((i) => i.id === ids.coin), 'inactive item hidden');
   assert.equal(shop.data.items.find((i) => i.id === ids.note).cost_price, undefined, 'cost never shown');
   const item = await anon.get(`/api/shop/sita-coins/items/${ids.note}`);
