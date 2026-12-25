@@ -51,7 +51,7 @@ module.exports = function adminRoutes(cfg) {
     const { passEnc, webhookSecretEnc, ...smtp } = s.smtp;
     const envSmtp = !s.smtp.host && !!cfg.smtp.host;
     return {
-      branding: s.branding, loginLook: s.loginLook, theme: s.theme, presets: settings.THEME_PRESETS, auth: s.auth, features: s.features, site: s.site,
+      branding: s.branding, loginLook: s.loginLook, theme: s.theme, presets: settings.THEME_PRESETS, auth: (({ turnstileSecretEnc, ...a }) => ({ ...a, hasTurnstileSecret: !!turnstileSecretEnc }))(s.auth), features: s.features, site: s.site,
       shops: await db.many(`SELECT id, name, shop_slug, shop_enabled FROM businesses ORDER BY id`),
       smtp: { ...smtp, hasPassword: !!passEnc, hasWebhookSecret: !!webhookSecretEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
       mailConfigured: await mailer.isConfigured(),
@@ -123,7 +123,7 @@ module.exports = function adminRoutes(cfg) {
   r.put('/festival/image', h(async (req) => {
     const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
     if (!m) throw bad('Choose a picture (JPG or PNG).');
-    const buf = Buffer.from(m[2], 'base64');
+    const buf = require('../lib/stripmeta').strip(Buffer.from(m[2], 'base64'), 'image/' + m[1]); // no GPS / EXIF kept
     if (buf.length > 1100 * 1024) throw bad('The picture is too big.');
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(sniff(buf)) && buf.slice(8, 12).toString() !== 'WEBP') throw bad('This file is not a picture.');
     fs.mkdirSync(cfg.dataDir, { recursive: true });
@@ -143,7 +143,7 @@ module.exports = function adminRoutes(cfg) {
   r.put('/login-bg', h(async (req) => {
     const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
     if (!m) throw bad('Choose a photo (JPG or PNG).');
-    const buf = Buffer.from(m[2], 'base64');
+    const buf = require('../lib/stripmeta').strip(Buffer.from(m[2], 'base64'), 'image/' + m[1]); // no GPS / EXIF kept
     if (buf.length > 1100 * 1024) throw bad('The photo is too big.');
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(sniff(buf)) && buf.slice(8, 12).toString() !== 'WEBP') throw bad('This file is not a picture.');
     fs.mkdirSync(cfg.dataDir, { recursive: true });
@@ -253,15 +253,26 @@ module.exports = function adminRoutes(cfg) {
 
   r.put('/auth', requireStepUp, h(async (req) => {
     const b = req.body || {};
+    const cur = await settings.get('auth');
+    const site = b.turnstileSiteKey === undefined ? cur.turnstileSiteKey : v.str(b.turnstileSiteKey, { field: 'Turnstile site key', max: 100 });
+    if (site && !/^[0-9A-Za-z_-]{10,100}$/.test(site)) throw bad('The Turnstile site key does not look right.');
+    const secret = String(b.turnstileSecret || '').trim();
+    if (secret && !/^[0-9A-Za-z_.-]{10,200}$/.test(secret)) throw bad('The Turnstile secret key does not look right.');
     return settings.set('auth', {
       registrationOpen: v.bool(b.registrationOpen, true),
-      otpMinutes: v.num(b.otpMinutes, { field: 'Code valid for', min: 3, max: 30, def: 10, int: true }),
+      // codes last 5 minutes by default; at most 10 (shorter is safer)
+      otpMinutes: v.num(b.otpMinutes, { field: 'Code valid for', min: 3, max: 10, def: 5, int: true }),
       sessionDays: v.num(b.sessionDays, { field: 'Stay signed in', min: 1, max: 365, def: 60, int: true }),
       idleMinutes: v.num(b.idleMinutes, { field: 'Sign out after', min: 5, max: 1440, def: 30, int: true }),
       allowPin: v.bool(b.allowPin, true),
       allowBiometric: v.bool(b.allowBiometric, true),
-      stepUpMinutes: v.num(b.stepUpMinutes, { field: 'Confirm again after', min: 1, max: 120, def: 10, int: true })
-    });
+      stepUpMinutes: v.num(b.stepUpMinutes, { field: 'Confirm again after', min: 1, max: 120, def: 10, int: true }),
+      adminMfa: b.adminMfa === undefined ? cur.adminMfa !== false : v.bool(b.adminMfa, true),
+      verifySignup: b.verifySignup === undefined ? cur.verifySignup !== false : v.bool(b.verifySignup, true),
+      blockDisposable: b.blockDisposable === undefined ? cur.blockDisposable !== false : v.bool(b.blockDisposable, true),
+      turnstileSiteKey: site,
+      turnstileSecretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearTurnstile ? '' : cur.turnstileSecretEnc || '')
+    }).then((a) => { const { turnstileSecretEnc, ...rest } = a; return { ...rest, hasTurnstileSecret: !!turnstileSecretEnc }; });
   }));
 
   r.put('/site', h(async (req) => {
@@ -321,7 +332,7 @@ module.exports = function adminRoutes(cfg) {
   r.post('/tiles/art', h(async (req) => {
     const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
     if (!m) throw bad('Choose a picture (JPG, PNG or WebP).');
-    const buf = Buffer.from(m[2], 'base64');
+    const buf = require('../lib/stripmeta').strip(Buffer.from(m[2], 'base64'), 'image/' + m[1]); // no GPS / EXIF kept
     if (buf.length > 1100 * 1024) throw bad('The picture is too big (at most 1 MB). Make it smaller first.');
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(sniff(buf)) && buf.slice(8, 12).toString() !== 'WEBP') throw bad('This file is not a picture.');
     const id = require('crypto').randomBytes(8).toString('hex');

@@ -8,12 +8,13 @@ const v = require('../lib/validate');
 const { h } = require('../lib/http');
 const { sha256, randomToken, randomCode, safeEqual, hashPin, verifyPin } = require('../lib/security');
 const { bad, unauthorized, forbidden, notFound, tooMany, conflict } = require('../lib/errors');
-const { COOKIE, requireAuth, limit } = require('../middleware');
+const { COOKIE, requireAuth, limit, parseCookies } = require('../middleware');
 const settings = require('../services/settings');
 const mailer = require('../services/mailer');
 const activity = require('../services/activity');
 const biz = require('../services/business');
 const partners = require('../services/partners');
+const guard = require('../services/authguard');
 
 module.exports = function authRoutes(cfg) {
   const r = express.Router();
@@ -25,26 +26,72 @@ module.exports = function authRoutes(cfg) {
     const parts = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
     if (days) parts.push(`Max-Age=${days * 86400}`);
     if (cfg.cookieSecure) parts.push('Secure');
-    res.setHeader('Set-Cookie', parts.join('; '));
+    res.append('Set-Cookie', parts.join('; '));
   }
   function clearCookie(res) {
-    res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cfg.cookieSecure ? '; Secure' : ''}`);
+    res.append('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cfg.cookieSecure ? '; Secure' : ''}`);
+  }
+
+  /* Trusted device: after a strong sign-in (passkey, fingerprint, email code – for admins and sellers only once the
+     second step is done) this browser / phone gets a long-lived HttpOnly cookie, sent only to /api/auth. A PIN then
+     unlocks the account again on this device only; it is never a sign-in on a new device. */
+  const TD = 'sh_td';
+  async function trustedRow(req) {
+    const t = parseCookies(req.headers.cookie)[TD] || '';
+    if (!/^[a-f0-9]{64}$/.test(t)) return null;
+    return db.one('SELECT * FROM trusted_devices WHERE token_hash = $1', [sha256(t)]);
+  }
+  async function trustDevice(req, res, user) {
+    const cur = await trustedRow(req);
+    if (cur && Number(cur.user_id) === Number(user.id)) { await db.q('UPDATE trusted_devices SET last_used_at = now() WHERE id = $1', [cur.id]); return; }
+    const token = randomToken(32);
+    await db.q('INSERT INTO trusted_devices(user_id, token_hash, name) VALUES ($1,$2,$3)', [user.id, sha256(token), guessDevice(req)]);
+    res.append('Set-Cookie', `${TD}=${token}; Path=/api/auth; HttpOnly; SameSite=Strict; Max-Age=${365 * 86400}${cfg.cookieSecure ? '; Secure' : ''}`);
+  }
+
+  /** Admins and sellers: an email code alone is one factor; with a passkey, fingerprint or PIN set up the second step follows. */
+  async function secondFactors(userId) {
+    const r = await db.one(`SELECT u.pin_hash IS NOT NULL AS pin, EXISTS (SELECT 1 FROM auth_devices d WHERE d.user_id = u.id AND d.kind = 'webauthn') AS passkey,
+      EXISTS (SELECT 1 FROM auth_devices d WHERE d.user_id = u.id AND d.kind = 'android') AS fingerprint,
+      EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id) OR u.is_admin AS staff FROM users u WHERE u.id = $1`, [userId]);
+    return r || {};
+  }
+
+  /** A new session token for the same session (after the second step or a step-up): an old, possibly seen token stops working. */
+  async function rotate(req, res) {
+    const row = await db.one('SELECT remember, expires_at FROM sessions WHERE id = $1', [req.session.id]);
+    if (!row) return;
+    const token = randomToken(32);
+    await db.q('UPDATE sessions SET token_hash = $2 WHERE id = $1', [req.session.id, sha256(token)]);
+    const days = Math.max(1, Math.round((new Date(row.expires_at).getTime() - Date.now()) / 86400e3));
+    setCookie(res, token, row.remember ? days : 0);
+  }
+
+  /** After a PIN, passkey or fingerprint change: every other session of the account is signed out. */
+  async function endOtherSessions(req, res, why) {
+    const n = (await db.q('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [req.user.id, req.session ? req.session.id : 0])).rowCount;
+    if (req.session) await rotate(req, res);
+    if (n) await activity.log(req, 'auth.sessions.ended', why, `${n} other session(s) signed out`, null);
   }
 
   async function startSession(req, res, user, method) {
     const a = await settings.get('auth');
+    // an admin or seller who used only an email code and has a second factor set up must pass it before the business opens
+    const f = await secondFactors(user.id);
+    const mfaPending = method === 'otp' && a.adminMfa !== false && !!f.staff && !!(f.pin || f.passkey || f.fingerprint);
     const days = Math.max(1, Math.min(365, Number(a.sessionDays) || 60));
     // "Keep me signed in" (ticked on the sign-in screen): a lasting cookie; otherwise it ends with the browser / app
     const remember = req.headers['x-remember'] === '1' || (req.body && req.body.remember === true);
     const token = randomToken(32);
-    await db.q(`INSERT INTO sessions(user_id, token_hash, method, device_name, ip, user_agent, expires_at, remember)
-      VALUES ($1,$2,$3,$4,$5,$6, now() + ($7 || ' days')::interval, $8)`, [
+    const srow = await db.one(`INSERT INTO sessions(user_id, token_hash, method, device_name, ip, user_agent, expires_at, remember, mfa_pending)
+      VALUES ($1,$2,$3,$4,$5,$6, now() + ($7 || ' days')::interval, $8, $9) RETURNING id`, [
       user.id, sha256(token), method, v.str(req.body && req.body.deviceName, { max: 80 }) || guessDevice(req),
-      String(req.ip || '').slice(0, 64), String(req.headers['user-agent'] || '').slice(0, 300), String(remember ? days : 1), remember]);
+      String(req.ip || '').slice(0, 64), String(req.headers['user-agent'] || '').slice(0, 300), String(remember ? days : 1), remember, mfaPending]);
     await db.q('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
     setCookie(res, token, remember ? days : 0);
-    await activity.log({ ...req, user }, 'auth.login', method, '', null);
-    return me(user.id);
+    if (!mfaPending) await trustDevice(req, res, user);
+    await activity.log({ ...req, user }, 'auth.login', method, mfaPending ? 'second step pending' : '', null);
+    return me(user.id, { id: srow.id, mfaPending });
   }
 
   function guessDevice(req) {
@@ -57,7 +104,7 @@ module.exports = function authRoutes(cfg) {
     return 'Browser';
   }
 
-  async function me(userId) {
+  async function me(userId, sess) {
     // four independent look-ups at the same time (they were one after the other)
     const [u, businesses, devices, partner] = await Promise.all([
       db.one('SELECT id, email, username, avatar_version, name, phone, address, is_admin, (is_admin OR ai_enabled) AS ai, account_type, theme_mode, email_reminders, current_business_id, pin_hash IS NOT NULL AS has_pin, (pin_hash IS NOT NULL AND pin_len < 6) AS pin_upgrade, created_at FROM users WHERE id = $1', [userId]),
@@ -67,7 +114,12 @@ module.exports = function authRoutes(cfg) {
     ]);
     const current = businesses.find((b) => b.id === u.current_business_id) || businesses[0] || null;
     u.avatar_url = u.avatar_version ? `/api/auth/avatar/${u.id}?v=${u.avatar_version}` : null;
-    return { user: u, businesses, business: current, role: current ? current.role : null, devices, partner };
+    // second step for admins and sellers: pending (signed in with an email code only) or setup (no passkey, fingerprint or PIN yet)
+    const a = await settings.get('auth');
+    const staff = !!(u.is_admin || businesses.length);
+    const has = { passkey: devices.some((d) => d.kind === 'webauthn'), fingerprint: devices.some((d) => d.kind === 'android'), pin: !!u.has_pin };
+    const mfa = { required: a.adminMfa !== false && staff, pending: !!(sess && sess.mfaPending), setup: a.adminMfa !== false && staff && !has.passkey && !has.fingerprint && !has.pin, ...has };
+    return { user: u, businesses, business: current, role: current ? current.role : null, devices, partner, mfa };
   }
 
   function checkPin(pin) {
@@ -91,7 +143,31 @@ module.exports = function authRoutes(cfg) {
 
   /* ---------------- Email OTP: register + sign in ---------------- */
 
-  r.post('/otp/send', h(async (req) => {
+  /** Codes last 5 minutes by default (Admin → Sign-in rules, 3–10). */
+  const otpMinutes = (a) => Math.max(3, Math.min(10, Number(a.otpMinutes) || 5));
+  /** One code a minute, at most 10 a day for one email and purpose (on top of the 15-minute limits). */
+  async function otpCaps(email, purpose) {
+    const r = await db.one(`SELECT max(created_at) AS last, count(*) FILTER (WHERE created_at > now() - interval '24 hours')::int AS day
+      FROM otp_codes WHERE email = $1 AND purpose = $2`, [email, purpose]);
+    if (r && r.last && Date.now() - new Date(r.last).getTime() < 60e3) throw tooMany('Please wait 60 seconds before asking for a new code.');
+    if (r && r.day >= 10) throw tooMany('Too many codes were sent to this email today. Please try again tomorrow.');
+  }
+  /** Shared check of a code: single use, 5 wrong tries end it, expired codes refused. */
+  async function useCode(req, otp, email, code, kind) {
+    if (!otp || new Date(otp.expires_at) < new Date()) throw bad('The code has expired. Please ask for a new one.');
+    if (otp.attempts >= 5) { await db.q('UPDATE otp_codes SET consumed_at = now() WHERE id = $1', [otp.id]); throw tooMany('Too many wrong codes. Please ask for a new one.'); }
+    if (!safeEqual(otp.code_hash, otpHash(email, code))) {
+      const n = otp.attempts + 1;
+      // the 5th wrong try ends the code at once
+      await db.q(`UPDATE otp_codes SET attempts = $2, consumed_at = CASE WHEN $2 >= 5 THEN now() END WHERE id = $1`, [otp.id, n]);
+      guard.fail(req, kind);
+      throw bad(n >= 5 ? 'Too many wrong codes. Please ask for a new one.' : `Wrong code. ${5 - n} attempt(s) left.`);
+    }
+    const used = await db.one('UPDATE otp_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL RETURNING id', [otp.id]);
+    if (!used) throw bad('This code was already used. Please ask for a new one.'); // two requests with the same code at once
+  }
+
+  r.post('/otp/send', h(async (req, res) => {
     const purpose = v.oneOf(req.body.purpose, ['login', 'register'], { field: 'purpose', def: 'login' });
     const email = purpose === 'login' ? await loginEmail(req.body.email) : v.email(req.body.email);
     limit(req, 'otp-ip:' + req.ip, 30, 15 * 60e3);
@@ -123,10 +199,10 @@ module.exports = function authRoutes(cfg) {
         payload.consent = true;
       }
     }
-    const last = await db.one(`SELECT created_at FROM otp_codes WHERE email = $1 AND purpose = $2 ORDER BY id DESC LIMIT 1`, [email, purpose]);
-    if (last && Date.now() - new Date(last.created_at).getTime() < 60e3) throw tooMany('Please wait 60 seconds before asking for a new code.');
+    if (purpose === 'register') { guard.honeypot(req.body); await guard.checkEmailDomain(email); await guard.turnstile(req, cfg.secretKey); }
+    await otpCaps(email, purpose);
     const code = randomCode(6);
-    const minutes = Math.max(3, Math.min(30, Number(a.otpMinutes) || 10));
+    const minutes = otpMinutes(a);
     await db.q(`UPDATE otp_codes SET consumed_at = now() WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL`, [email, purpose]);
     await db.q(`INSERT INTO otp_codes(email, purpose, code_hash, payload, expires_at) VALUES ($1,$2,$3,$4, now() + ($5 || ' minutes')::interval)`,
       [email, purpose, otpHash(email, code), payload, String(minutes)]);
@@ -139,15 +215,10 @@ module.exports = function authRoutes(cfg) {
     const email = purpose === 'login' ? await loginEmail(req.body.email) : v.email(req.body.email);
     const code = String(req.body.code || '').replace(/\D/g, '');
     if (code.length !== 6) throw bad('Enter the 6-digit code.');
-    limit(req, 'otpv-ip:' + req.ip, 60, 15 * 60e3);
+    limit(req, 'otpv-ip:' + req.ip, 30, 15 * 60e3);
+    limit(req, 'otpv-mail:' + email, 15, 15 * 60e3, 'Too many tries for this email. Please wait 15 minutes.');
     const otp = await db.one(`SELECT * FROM otp_codes WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL ORDER BY id DESC LIMIT 1`, [email, purpose]);
-    if (!otp || new Date(otp.expires_at) < new Date()) throw bad('The code has expired. Please ask for a new one.');
-    if (otp.attempts >= 5) throw tooMany('Too many wrong codes. Please ask for a new one.');
-    if (!safeEqual(otp.code_hash, otpHash(email, code))) {
-      await db.q('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1', [otp.id]);
-      throw bad(`Wrong code. ${Math.max(0, 4 - otp.attempts)} attempt(s) left.`);
-    }
-    await db.q('UPDATE otp_codes SET consumed_at = now() WHERE id = $1', [otp.id]);
+    await useCode(req, otp, email, code, 'email code');
     let user;
     if (purpose === 'register') {
       user = await db.tx(async (c) => {
@@ -155,8 +226,12 @@ module.exports = function authRoutes(cfg) {
         const first = Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0;
         const customer = !first && otp.payload.accountType === 'customer';
         // customer accounts get email updates (new stock, wishlist price drops, offers) from the start; off in My account
-        const u = await c.one(`INSERT INTO users(email, name, phone, is_admin, account_type, marketing_consent, marketing_consent_at) VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $6 THEN now() END) RETURNING *`,
-          [email, otp.payload.name || '', otp.payload.phone || '', first, customer ? 'customer' : 'business', customer]);
+        const consent = customer && otp.payload.marketing !== false;
+        // a quick shop sign-up that waited for its code brings its address and PIN (already hashed) along
+        const pinHash = customer && /^scrypt\$/.test(String(otp.payload.pinHash || '')) ? otp.payload.pinHash : null;
+        const u = await c.one(`INSERT INTO users(email, name, phone, address, pin_hash, pin_len, is_admin, account_type, marketing_consent, marketing_consent_at, email_verified_at)
+          VALUES ($1,$2,$3,$4,$5,CASE WHEN $5::text IS NULL THEN NULL ELSE 6 END,$6,$7,$8,CASE WHEN $8 THEN now() END, now()) RETURNING *`,
+          [email, otp.payload.name || '', otp.payload.phone || '', customer ? otp.payload.address || '' : '', pinHash, first, customer ? 'customer' : 'business', consent]);
         const accepted = await biz.acceptInvites(c, u);
         const wantsBusiness = !customer && (otp.payload.businessName || !accepted);
         // the very first account (site admin) gets its business at once; every other new business waits for the admin's approval
@@ -173,6 +248,8 @@ module.exports = function authRoutes(cfg) {
     } else {
       user = await findUser(email);
       if (!user || user.status !== 'active') throw forbidden('This account cannot sign in.');
+      // a code reached this inbox: the email is confirmed (quick shop sign-ups confirm it this way)
+      if (!user.email_verified_at) await db.q('UPDATE users SET email_verified_at = now() WHERE id = $1', [user.id]);
       await db.tx((c) => biz.acceptInvites(c, user));
     }
     return startSession(req, res, user, 'otp');
@@ -191,8 +268,27 @@ module.exports = function authRoutes(cfg) {
     if (!/^[+\d][\d\s-]{6,18}$/.test(phone)) throw bad('Enter a valid mobile number.');
     const address = v.str(req.body.address, { field: 'Address', max: 500 });
     const pin = req.body.pin ? checkPin(String(req.body.pin)) : null;
+    guard.honeypot(req.body);
+    await guard.checkEmailDomain(email);
+    await guard.turnstile(req, cfg.secretKey);
+    const a = await settings.get('auth');
+    if (a.verifySignup !== false) {
+      // the account is made only when the code from the email is entered (POST /otp/verify, purpose "register")
+      if (await findUser(email)) throw conflict('This email already has an account. Sign in with your passkey or an email code.');
+      if (Number((await db.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw forbidden('The site is not set up yet.');
+      limit(req, 'otp-mail:' + email, 6, 15 * 60e3, 'Too many codes were sent to this email. Please wait 15 minutes.');
+      await otpCaps(email, 'register');
+      const code = randomCode(6);
+      const minutes = otpMinutes(a);
+      const payload = { name, phone, address, accountType: 'customer', pinHash: pin ? hashPin(pin) : null, marketing: req.body.marketingConsent !== false };
+      await db.q(`UPDATE otp_codes SET consumed_at = now() WHERE email = $1 AND purpose = 'register' AND consumed_at IS NULL`, [email]);
+      await db.q(`INSERT INTO otp_codes(email, purpose, code_hash, payload, expires_at) VALUES ($1,'register',$2,$3, now() + ($4 || ' minutes')::interval)`,
+        [email, otpHash(email, code), payload, String(minutes)]);
+      await mailer.sendOtp(email, code, 'register', minutes);
+      return { verify: true, sent: true, minutes, resendAfter: 60, to: email };
+    }
     const user = await db.tx(async (c) => {
-      if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email already has an account. Sign in with your PIN or an email code.');
+      if (await c.one('SELECT 1 FROM users WHERE email = $1', [email])) throw conflict('This email already has an account. Sign in with your passkey or an email code.');
       if (Number((await c.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw forbidden('The site is not set up yet.');
       return c.one(`INSERT INTO users(email, name, phone, address, pin_hash, pin_len, is_admin, account_type, marketing_consent, marketing_consent_at)
         VALUES ($1,$2,$3,$4,$5,CASE WHEN $5::text IS NULL THEN NULL ELSE 6 END,false,'customer',$6,CASE WHEN $6 THEN now() END) RETURNING *`,
@@ -204,6 +300,27 @@ module.exports = function authRoutes(cfg) {
 
   /* ---------------- PIN ---------------- */
 
+  /** Checks a PIN with the account lockout: 5 wrong PINs lock it for 15 min, and each new lockout doubles (up to 24 h). */
+  async function checkUserPin(req, user, pin) {
+    limit(req, 'pin-acct:' + user.id, 10, 15 * 60e3, 'Too many PIN tries. Please wait 15 minutes or use the email code.');
+    if (user.pin_locked_until && new Date(user.pin_locked_until) > new Date()) throw tooMany('Too many wrong PINs. Try again later or use the email code.');
+    if (!verifyPin(pin, user.pin_hash)) {
+      const failed = user.pin_failed + 1;
+      const level = Number(user.pin_lock_level) || 0;
+      const lockMin = Math.min(24 * 60, 15 * 2 ** level);
+      await db.q(`UPDATE users SET pin_failed = $2, pin_locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE NULL END,
+        pin_lock_level = CASE WHEN $3 THEN pin_lock_level + 1 ELSE pin_lock_level END WHERE id = $1`, [user.id, failed >= 5 ? 0 : failed, failed >= 5, lockMin]);
+      await activity.log({ ...req, user }, 'auth.pin.failed', user.email, failed >= 5 ? `locked ${lockMin} min` : '', null);
+      guard.fail(req, 'PIN');
+      if (failed >= 5 && level >= 2) guard.alert(`pin-lock:${user.id}`, 'Account PIN locked again', `The PIN of ${maskEmail(user.email)} was locked for ${lockMin} minutes after repeated wrong PINs.`);
+      const wait = lockMin >= 60 ? `${Math.round(lockMin / 60)} hour(s)` : `${lockMin} minutes`;
+      throw bad(failed >= 5 ? `Too many wrong PINs. PIN unlock is locked for ${wait}.` : `Wrong PIN. ${5 - failed} attempt(s) left.`);
+    }
+    await db.q('UPDATE users SET pin_failed = 0, pin_locked_until = NULL, pin_lock_level = 0, pin_len = $2 WHERE id = $1', [user.id, pin.length]);
+  }
+
+  /* PIN unlock: only on a browser or phone where this account already signed in with a passkey, fingerprint or email
+     code (the trusted-device cookie). On a new device the PIN is refused and the email code or passkey is needed. */
   r.post('/pin/login', h(async (req, res) => {
     const email = await loginEmail(req.body.email);
     const pin = String(req.body.pin || '');
@@ -211,19 +328,72 @@ module.exports = function authRoutes(cfg) {
     const a = await settings.get('auth');
     if (!a.allowPin) throw forbidden('PIN sign-in is turned off by the admin.');
     const user = await findUser(email);
-    if (!user || !user.pin_hash || user.status !== 'active') throw bad('PIN sign-in is not set up for this email. Use the email code.');
-    if (user.pin_locked_until && new Date(user.pin_locked_until) > new Date()) throw tooMany('Too many wrong PINs. Try again later or use the email code.');
-    if (!verifyPin(pin, user.pin_hash)) {
-      const failed = user.pin_failed + 1;
-      await db.q(`UPDATE users SET pin_failed = $2, pin_locked_until = CASE WHEN $3 THEN now() + interval '15 minutes' ELSE NULL END WHERE id = $1`, [user.id, failed >= 5 ? 0 : failed, failed >= 5]);
-      await activity.log({ ...req, user }, 'auth.pin.failed', email, '', null);
-      throw bad(failed >= 5 ? 'Too many wrong PINs. PIN sign-in is locked for 15 minutes.' : `Wrong PIN. ${5 - failed} attempt(s) left.`);
+    const td = await trustedRow(req);
+    if (!user || !user.pin_hash || user.status !== 'active' || !td || Number(td.user_id) !== Number(user.id)) {
+      guard.fail(req, 'PIN');
+      throw forbidden('PIN unlock works only on a device where you signed in before. Use your passkey or the email code.');
     }
-    await db.q('UPDATE users SET pin_failed = 0, pin_locked_until = NULL, pin_len = $2 WHERE id = $1', [user.id, pin.length]);
+    await checkUserPin(req, user, pin);
+    await db.q('UPDATE trusted_devices SET last_used_at = now() WHERE id = $1', [td.id]);
     return startSession(req, res, user, 'pin');
   }));
 
-  r.post('/pin', requireAuth, h(async (req) => {
+  /** Is this device trusted for an email (the login screen shows the PIN pad only then)? Says nothing about other emails. */
+  r.post('/pin/available', h(async (req) => {
+    limit(req, 'pinav-ip:' + req.ip, 60, 15 * 60e3);
+    const td = await trustedRow(req);
+    if (!td) return { pin: false };
+    const u = await db.one(`SELECT email, pin_hash IS NOT NULL AS has_pin FROM users WHERE id = $1 AND status = 'active'`, [td.user_id]);
+    const email = String(req.body.email || '').trim().toLowerCase();
+    return { pin: !!(u && u.has_pin && (!email || u.email === email)), email: u ? maskEmail(u.email) : '' };
+  }));
+
+  /* ---------------- Second step for admins and sellers (after an email code) ---------------- */
+  async function mfaSession(req) {
+    if (!req.user || !req.session) throw unauthorized();
+    const row = await db.one('SELECT mfa_pending FROM sessions WHERE id = $1', [req.session.id]);
+    if (!row || !row.mfa_pending) throw bad('No second step is waiting.');
+    limit(req, 'mfa-acct:' + req.user.id, 15, 15 * 60e3, 'Too many tries. Please wait 15 minutes.');
+  }
+  async function mfaDone(req, res, how) {
+    await db.q('UPDATE sessions SET mfa_pending = false, stepped_up_at = now() WHERE id = $1', [req.session.id]);
+    await rotate(req, res);
+    await trustDevice(req, res, req.user);
+    await activity.log(req, 'auth.mfa', how, '', null);
+    return me(req.user.id, { id: req.session.id, mfaPending: false });
+  }
+  r.post('/mfa/pin', h(async (req, res) => {
+    await mfaSession(req);
+    const u = await db.one('SELECT * FROM users WHERE id = $1', [req.user.id]);
+    if (!u.pin_hash) throw bad('No PIN is set up. Use your passkey or fingerprint.');
+    await checkUserPin(req, u, String(req.body.pin || ''));
+    return mfaDone(req, res, 'PIN');
+  }));
+  r.post('/mfa/device', h(async (req, res) => {
+    await mfaSession(req);
+    const d = await db.one(`SELECT * FROM auth_devices WHERE id = $1 AND kind = 'android' AND user_id = $2`, [v.id(req.body.deviceId, 'device'), req.user.id]);
+    const secret = String(req.body.secret || '');
+    if (!d || !/^[a-f0-9]{64}$/.test(secret) || !safeEqual(d.secret_hash, sha256(secret))) { guard.fail(req, 'fingerprint'); throw unauthorized('Fingerprint on this phone is not set up for this account.'); }
+    await db.q('UPDATE auth_devices SET last_used_at = now() WHERE id = $1', [d.id]);
+    return mfaDone(req, res, 'fingerprint');
+  }));
+  r.post('/mfa/webauthn/options', h(async (req) => {
+    await mfaSession(req);
+    const { rpID } = rp();
+    const allow = await db.many(`SELECT credential_id, transports FROM auth_devices WHERE user_id = $1 AND kind = 'webauthn'`, [req.user.id]);
+    if (!allow.length) throw bad('No passkey is set up for this account.');
+    const options = await wa.generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: allow.map((x) => ({ id: x.credential_id, transports: x.transports })) });
+    return { options, challengeId: await saveChallenge(req.user.id, 'wa-mfa', options.challenge) };
+  }));
+  r.post('/mfa/webauthn/verify', h(async (req, res) => {
+    await mfaSession(req);
+    const ch = await takeChallenge(req.body.challengeId, 'wa-mfa');
+    if (ch.user_id !== req.user.id) throw forbidden();
+    await checkPasskey(req, ch, req.user.id);
+    return mfaDone(req, res, 'passkey');
+  }));
+
+  r.post('/pin', requireAuth, h(async (req, res) => {
     const pin = checkPin(String(req.body.pin || ''));
     const u = await db.one('SELECT pin_hash FROM users WHERE id = $1', [req.user.id]);
     // "Forgot PIN": just signed in with the email code, so the old PIN is not needed
@@ -231,14 +401,17 @@ module.exports = function authRoutes(cfg) {
     if (u.pin_hash && !freshOtp) {
       if (!verifyPin(String(req.body.currentPin || ''), u.pin_hash)) throw bad('Enter your current PIN correctly to change it.');
     }
-    await db.q('UPDATE users SET pin_hash = $2, pin_len = 6, pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [req.user.id, hashPin(pin)]);
+    await db.q('UPDATE users SET pin_hash = $2, pin_len = 6, pin_failed = 0, pin_locked_until = NULL, pin_lock_level = 0 WHERE id = $1', [req.user.id, hashPin(pin)]);
     await activity.log(req, 'auth.pin.set', '', '', null);
+    await endOtherSessions(req, res, 'PIN changed');
+    await trustDevice(req, res, req.user); // the PIN unlocks this device from now on
     return { hasPin: true };
   }));
 
-  r.delete('/pin', requireAuth, h(async (req) => {
+  r.delete('/pin', requireAuth, h(async (req, res) => {
     await db.q('UPDATE users SET pin_hash = NULL, pin_failed = 0, pin_locked_until = NULL WHERE id = $1', [req.user.id]);
     await activity.log(req, 'auth.pin.removed', '', '', null);
+    await endOtherSessions(req, res, 'PIN removed');
     return { hasPin: false };
   }));
 
@@ -251,6 +424,7 @@ module.exports = function authRoutes(cfg) {
     const secret = randomToken(32);
     const d = await db.one(`INSERT INTO auth_devices(user_id, kind, name, secret_hash) VALUES ($1,'android',$2,$3) RETURNING id`, [req.user.id, name, sha256(secret)]);
     await activity.log(req, 'auth.device.added', name, '', null);
+    await db.q('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [req.user.id, req.session.id]);
     return { deviceId: d.id, secret, email: req.user.email };
   }));
 
@@ -259,7 +433,7 @@ module.exports = function authRoutes(cfg) {
     const id = v.id(req.body.deviceId, 'device');
     const secret = String(req.body.secret || '');
     const d = await db.one(`SELECT d.*, u.status FROM auth_devices d JOIN users u ON u.id = d.user_id WHERE d.id = $1 AND d.kind = 'android'`, [id]);
-    if (!d || !/^[a-f0-9]{64}$/.test(secret) || !safeEqual(d.secret_hash, sha256(secret))) throw unauthorized('This phone is no longer registered for fingerprint sign-in. Sign in with the email code.');
+    if (!d || !/^[a-f0-9]{64}$/.test(secret) || !safeEqual(d.secret_hash, sha256(secret))) { guard.fail(req, 'fingerprint'); throw unauthorized('This phone is no longer registered for fingerprint sign-in. Sign in with the email code.'); }
     if (d.status !== 'active') throw forbidden('This account is disabled.');
     await db.q('UPDATE auth_devices SET last_used_at = now() WHERE id = $1', [id]);
     return startSession(req, res, await db.one('SELECT * FROM users WHERE id = $1', [d.user_id]), 'fingerprint');
@@ -276,6 +450,21 @@ module.exports = function authRoutes(cfg) {
     const row = await db.one(`DELETE FROM auth_challenges WHERE id = $1 AND purpose = $2 AND expires_at > now() RETURNING *`, [Number(id) || 0, purpose]);
     if (!row) throw bad('This request has expired. Please try again.');
     return row;
+  }
+
+  async function checkPasskey(req, ch, userId) {
+    const resp = req.body.response || {};
+    const d = await db.one(`SELECT * FROM auth_devices WHERE credential_id = $1 AND kind = 'webauthn' AND user_id = $2`, [String(resp.id || ''), userId]);
+    if (!d) { guard.fail(req, 'passkey'); throw unauthorized('This passkey is not registered for this account.'); }
+    const { rpID, origin } = rp();
+    let result;
+    try {
+      result = await wa.verifyAuthenticationResponse({ response: resp, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
+        credential: { id: d.credential_id, publicKey: new Uint8Array(Buffer.from(d.public_key, 'base64')), counter: Number(d.counter), transports: d.transports } });
+    } catch (e) { result = null; }
+    if (!result || !result.verified) { guard.fail(req, 'passkey'); throw unauthorized('Fingerprint/passkey check failed. Please try again.'); }
+    await db.q('UPDATE auth_devices SET counter = $2, last_used_at = now() WHERE id = $1', [d.id, result.authenticationInfo.newCounter]);
+    return d;
   }
 
   r.post('/webauthn/register/options', requireAuth, h(async (req) => {
@@ -295,25 +484,27 @@ module.exports = function authRoutes(cfg) {
     return { options, challengeId };
   }));
 
-  r.post('/webauthn/register/verify', requireAuth, h(async (req) => {
+  r.post('/webauthn/register/verify', requireAuth, h(async (req, res) => {
     const ch = await takeChallenge(req.body.challengeId, 'wa-reg');
     if (ch.user_id !== req.user.id) throw forbidden();
     const { rpID, origin } = rp();
     let result;
     try {
       result = await wa.verifyRegistrationResponse({ response: req.body.response, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
-    } catch (e) { throw bad('Fingerprint/passkey could not be verified: ' + e.message); }
+    } catch (e) { throw bad('Fingerprint/passkey could not be verified. Please try again.'); }
     if (!result.verified) throw bad('Fingerprint/passkey could not be verified.');
     const cred = result.registrationInfo.credential;
     const name = v.str(req.body.name, { max: 80 }) || 'Passkey (' + guessDevice(req) + ')';
     await db.q(`INSERT INTO auth_devices(user_id, kind, name, credential_id, public_key, counter, transports) VALUES ($1,'webauthn',$2,$3,$4,$5,$6)`,
       [req.user.id, name, cred.id, Buffer.from(cred.publicKey).toString('base64'), cred.counter || 0, JSON.stringify(cred.transports || [])]);
     await activity.log(req, 'auth.passkey.added', name, '', null);
+    await endOtherSessions(req, res, 'passkey added');
     return me(req.user.id);
   }));
 
   r.post('/webauthn/login/options', h(async (req) => {
     limit(req, 'wa-ip:' + req.ip, 30, 15 * 60e3);
+    if (req.body.email) limit(req, 'wa-mail:' + String(req.body.email).trim().toLowerCase(), 15, 15 * 60e3, 'Too many tries for this email. Please wait 15 minutes.');
     const { rpID } = rp();
     let allow = [];
     if (req.body.email) {
@@ -327,10 +518,11 @@ module.exports = function authRoutes(cfg) {
   }));
 
   r.post('/webauthn/login/verify', h(async (req, res) => {
+    limit(req, 'wav-ip:' + req.ip, 30, 15 * 60e3);
     const ch = await takeChallenge(req.body.challengeId, 'wa-auth');
     const resp = req.body.response || {};
     const d = await db.one(`SELECT d.*, u.status FROM auth_devices d JOIN users u ON u.id = d.user_id WHERE d.credential_id = $1 AND d.kind = 'webauthn'`, [String(resp.id || '')]);
-    if (!d) throw unauthorized('This passkey is not registered. Sign in with the email code.');
+    if (!d) { guard.fail(req, 'passkey'); throw unauthorized('This passkey is not registered. Sign in with the email code.'); }
     if (d.status !== 'active') throw forbidden('This account is disabled.');
     const { rpID, origin } = rp();
     let result;
@@ -339,16 +531,17 @@ module.exports = function authRoutes(cfg) {
         response: resp, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
         credential: { id: d.credential_id, publicKey: new Uint8Array(Buffer.from(d.public_key, 'base64')), counter: Number(d.counter), transports: d.transports }
       });
-    } catch (e) { throw unauthorized('Fingerprint/passkey check failed: ' + e.message); }
+    } catch (e) { guard.fail(req, 'passkey'); throw unauthorized('Fingerprint/passkey check failed. Please try again.'); }
     if (!result.verified) throw unauthorized('Fingerprint/passkey check failed.');
     await db.q('UPDATE auth_devices SET counter = $2, last_used_at = now() WHERE id = $1', [d.id, result.authenticationInfo.newCounter]);
     return startSession(req, res, await db.one('SELECT * FROM users WHERE id = $1', [d.user_id]), 'passkey');
   }));
 
-  r.delete('/devices/:id', requireAuth, h(async (req) => {
+  r.delete('/devices/:id', requireAuth, h(async (req, res) => {
     const row = await db.one('DELETE FROM auth_devices WHERE id = $1 AND user_id = $2 RETURNING name', [v.id(req.params.id), req.user.id]);
     if (!row) throw notFound();
     await activity.log(req, 'auth.device.removed', row.name, '', null);
+    await endOtherSessions(req, res, 'sign-in device removed');
     return me(req.user.id);
   }));
 
@@ -364,8 +557,13 @@ module.exports = function authRoutes(cfg) {
     if (buf.length > 600 * 1024) throw bad('The photo is too big.');
     const ok = (buf[0] === 0xff && buf[1] === 0xd8) || buf.slice(0, 4).toString('hex') === '89504e47' || buf.slice(8, 12).toString() === 'WEBP';
     if (!ok) throw bad('This file is not a photo.');
+    // made again from its pixels: a square JPEG, no metadata (GPS, EXIF) and nothing hidden in the file survives
+    let clean;
+    try {
+      clean = await require('sharp')(buf, { limitInputPixels: 40e6 }).rotate().resize(512, 512, { fit: 'cover' }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+    } catch (e) { throw bad('This file is not a photo.'); }
     fs.mkdirSync(avatarDir(), { recursive: true });
-    fs.writeFileSync(avatarFile(req.user.id), buf);
+    fs.writeFileSync(avatarFile(req.user.id), clean);
     await db.q('UPDATE users SET avatar_version = avatar_version + 1 WHERE id = $1', [req.user.id]);
     return me(req.user.id);
   }));
@@ -374,18 +572,23 @@ module.exports = function authRoutes(cfg) {
     await db.q('UPDATE users SET avatar_version = 0 WHERE id = $1', [req.user.id]);
     return me(req.user.id);
   }));
-  r.get('/avatar/:id', requireAuth, (req, res) => {
-    const f = avatarFile(req.params.id);
-    if (!fs.existsSync(f)) return res.status(404).end();
+  // your own photo, people in a business you belong to, or the site admin; anyone else gets "not found"
+  r.get('/avatar/:id', requireAuth, (req, res, next) => (async () => {
+    const id = Number(req.params.id) || 0;
+    const seen = id === Number(req.user.id) || req.user.is_admin || await db.one(`SELECT 1 FROM memberships a JOIN memberships b ON b.business_id = a.business_id
+      WHERE a.user_id = $1 AND b.user_id = $2 LIMIT 1`, [req.user.id, id]);
+    const f = avatarFile(id);
+    if (!seen || !fs.existsSync(f)) { res.status(404).end(); return undefined; }
     const head = fs.readFileSync(f).subarray(0, 12);
     res.type(head[0] === 0x89 ? 'png' : head.slice(8, 12).toString() === 'WEBP' ? 'webp' : 'jpeg');
     res.set('Cache-Control', 'private, max-age=31536000, immutable');
     res.sendFile(f);
-  });
+    return undefined;
+  })().catch(next));
 
   /* ---------------- Session, profile ---------------- */
 
-  r.get('/me', h(async (req) => (req.user ? me(req.user.id) : { user: null })));
+  r.get('/me', h(async (req) => (req.user ? me(req.user.id, req.session) : { user: null })));
 
   r.post('/me', requireAuth, h(async (req) => {
     const b = req.body || {};
@@ -434,8 +637,9 @@ module.exports = function authRoutes(cfg) {
 
   /* ---------------- "Confirm it's you" before sensitive actions (step-up) ----------------
      The code, fingerprint or passkey is checked for the signed-in user only, and marks only this session. */
-  async function steppedUp(req, how) {
+  async function steppedUp(req, how, res) {
     await db.q('UPDATE sessions SET stepped_up_at = now() WHERE id = $1', [req.session.id]);
+    if (res) await rotate(req, res);
     await activity.log(req, 'auth.step_up', how, '', null);
     return { ok: true };
   }
@@ -445,35 +649,30 @@ module.exports = function authRoutes(cfg) {
   }));
   r.post('/step-up/otp/send', requireAuth, h(async (req) => {
     limit(req, 'stepup-mail:' + req.user.id, 6, 15 * 60e3, 'Too many codes were sent. Please wait 15 minutes.');
-    const last = await db.one(`SELECT created_at FROM otp_codes WHERE email = $1 AND purpose = 'step-up' ORDER BY id DESC LIMIT 1`, [req.user.email]);
-    if (last && Date.now() - new Date(last.created_at).getTime() < 60e3) throw tooMany('Please wait 60 seconds before asking for a new code.');
+    await otpCaps(req.user.email, 'step-up');
     const code = randomCode(6);
+    const minutes = otpMinutes(await settings.get('auth'));
     await db.q(`UPDATE otp_codes SET consumed_at = now() WHERE email = $1 AND purpose = 'step-up' AND consumed_at IS NULL`, [req.user.email]);
-    await db.q(`INSERT INTO otp_codes(email, purpose, code_hash, payload, expires_at) VALUES ($1,'step-up',$2,$3, now() + interval '10 minutes')`,
-      [req.user.email, otpHash(req.user.email, code), { sessionId: req.session.id }]);
-    await mailer.sendOtp(req.user.email, code, 'step-up', 10);
-    return { sent: true, minutes: 10, resendAfter: 60, to: maskEmail(req.user.email) };
+    await db.q(`INSERT INTO otp_codes(email, purpose, code_hash, payload, expires_at) VALUES ($1,'step-up',$2,$3, now() + ($4 || ' minutes')::interval)`,
+      [req.user.email, otpHash(req.user.email, code), { sessionId: req.session.id }, String(minutes)]);
+    await mailer.sendOtp(req.user.email, code, 'step-up', minutes);
+    return { sent: true, minutes, resendAfter: 60, to: maskEmail(req.user.email) };
   }));
-  r.post('/step-up/otp/verify', requireAuth, h(async (req) => {
+  r.post('/step-up/otp/verify', requireAuth, h(async (req, res) => {
     const code = String(req.body.code || '').replace(/\D/g, '');
     if (code.length !== 6) throw bad('Enter the 6-digit code.');
     const otp = await db.one(`SELECT * FROM otp_codes WHERE email = $1 AND purpose = 'step-up' AND consumed_at IS NULL ORDER BY id DESC LIMIT 1`, [req.user.email]);
-    if (!otp || new Date(otp.expires_at) < new Date() || Number(otp.payload.sessionId) !== Number(req.session.id)) throw bad('The code has expired. Please ask for a new one.');
-    if (otp.attempts >= 5) throw tooMany('Too many wrong codes. Please ask for a new one.');
-    if (!safeEqual(otp.code_hash, otpHash(req.user.email, code))) {
-      await db.q('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1', [otp.id]);
-      throw bad(`Wrong code. ${Math.max(0, 4 - otp.attempts)} attempt(s) left.`);
-    }
-    await db.q('UPDATE otp_codes SET consumed_at = now() WHERE id = $1', [otp.id]);
-    return steppedUp(req, 'email code');
+    if (otp && Number(otp.payload.sessionId) !== Number(req.session.id)) throw bad('The code has expired. Please ask for a new one.');
+    await useCode(req, otp, req.user.email, code, 'step-up code');
+    return steppedUp(req, 'email code', res);
   }));
-  r.post('/step-up/device', requireAuth, h(async (req) => {
+  r.post('/step-up/device', requireAuth, h(async (req, res) => {
     limit(req, 'stepup-dev:' + req.user.id, 20, 15 * 60e3);
     const d = await db.one(`SELECT * FROM auth_devices WHERE id = $1 AND kind = 'android' AND user_id = $2`, [v.id(req.body.deviceId, 'device'), req.user.id]);
     const secret = String(req.body.secret || '');
     if (!d || !/^[a-f0-9]{64}$/.test(secret) || !safeEqual(d.secret_hash, sha256(secret))) throw unauthorized('Fingerprint on this phone is not set up for this account. Use the email code.');
     await db.q('UPDATE auth_devices SET last_used_at = now() WHERE id = $1', [d.id]);
-    return steppedUp(req, 'fingerprint');
+    return steppedUp(req, 'fingerprint', res);
   }));
   r.post('/step-up/webauthn/options', requireAuth, h(async (req) => {
     const { rpID } = rp();
@@ -482,7 +681,7 @@ module.exports = function authRoutes(cfg) {
     const options = await wa.generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: allow.map((x) => ({ id: x.credential_id, transports: x.transports })) });
     return { options, challengeId: await saveChallenge(req.user.id, 'wa-step', options.challenge) };
   }));
-  r.post('/step-up/webauthn/verify', requireAuth, h(async (req) => {
+  r.post('/step-up/webauthn/verify', requireAuth, h(async (req, res) => {
     const ch = await takeChallenge(req.body.challengeId, 'wa-step');
     if (ch.user_id !== req.user.id) throw forbidden();
     const resp = req.body.response || {};
@@ -493,10 +692,10 @@ module.exports = function authRoutes(cfg) {
     try {
       result = await wa.verifyAuthenticationResponse({ response: resp, expectedChallenge: ch.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true,
         credential: { id: d.credential_id, publicKey: new Uint8Array(Buffer.from(d.public_key, 'base64')), counter: Number(d.counter), transports: d.transports } });
-    } catch (e) { throw unauthorized('Fingerprint/passkey check failed: ' + e.message); }
+    } catch (e) { guard.fail(req, 'passkey'); throw unauthorized('Fingerprint/passkey check failed. Please try again.'); }
     if (!result.verified) throw unauthorized('Fingerprint/passkey check failed.');
     await db.q('UPDATE auth_devices SET counter = $2, last_used_at = now() WHERE id = $1', [d.id, result.authenticationInfo.newCounter]);
-    return steppedUp(req, 'passkey');
+    return steppedUp(req, 'passkey', res);
   }));
 
   r.get('/sessions', requireAuth, h(async (req) => {
@@ -517,6 +716,9 @@ module.exports = function authRoutes(cfg) {
 
   r.post('/logout-all', requireAuth, h(async (req, res) => {
     await db.q('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [req.user.id, req.session.id]);
+    const td = await trustedRow(req);
+    await db.q('DELETE FROM trusted_devices WHERE user_id = $1 AND id <> $2', [req.user.id, td && Number(td.user_id) === Number(req.user.id) ? td.id : 0]);
+    await rotate(req, res);
     await activity.log(req, 'auth.logout.others', '', '', null);
     return { ok: true };
   }));

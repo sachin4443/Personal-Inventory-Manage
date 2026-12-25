@@ -24,7 +24,7 @@ const items = () => import('./pages/Items'); const bills = () => import('./pages
 const reports = () => import('./pages/Reports'); const more = () => import('./pages/More'); const sett = () => import('./pages/Settings');
 const admin = () => import('./pages/Admin'); const orders = () => import('./pages/Orders'); const agent = () => import('./pages/Agent');
 // public pages other than the shop: loaded when opened, so the shop's first visit downloads less
-const Login = L(() => import('./pages/Login')); const Account = L(() => import('./pages/Account'));
+const Login = L(() => import('./pages/Login')); const SecondStep = L(() => import('./pages/Login'), 'SecondStep'); const Account = L(() => import('./pages/Account'));
 const market = () => import('./pages/Market'); const AllCartsPage = L(market, 'AllCartsPage'); const BecomePartnerPage = L(market, 'BecomePartnerPage'); const MyPlanPage = L(market, 'MyPlanPage');
 const InfoPage = L(() => import('./pages/InfoPages'), 'InfoPage'); const MenuPage = L(() => import('./pages/MenuPage'), 'MenuPage'); const GetAppPage = L(() => import('./pages/GetApp'), 'GetAppPage');
 const learn = () => import('./pages/Learn'); const LearnList = L(learn, 'LearnList'); const LearnArticle = L(learn, 'LearnArticle');
@@ -152,8 +152,23 @@ function PinUpgrade() {
     onDone={async () => { close(); acceptMe(await get('/auth/me')); }} />;
 }
 
+// business accounts sign in with two steps: someone with no passkey, fingerprint or PIN yet is reminded to add one
+function MfaNudge() {
+  const { me } = useApp();
+  const [off, setOff] = React.useState(() => { try { return sessionStorage.getItem('sh_mfa_nudge') === '0'; } catch { return false; } });
+  if (off || !me?.mfa?.setup) return null;
+  const close = () => { try { sessionStorage.setItem('sh_mfa_nudge', '0'); } catch { /* ignore */ } setOff(true); };
+  return (
+    <div className="mfa-nudge" role="status">
+      <span>Protect your business: add a passkey, fingerprint or PIN. It becomes the second step after the email code.</span>
+      <Link className="btn sm" to="/settings/security" onClick={close}>Set up</Link>
+      <button type="button" className="mfa-x" aria-label="Later" onClick={close}>×</button>
+    </div>
+  );
+}
+
 export default function App() {
-  const { ready, me } = useApp();
+  const { ready, me, mfaMe } = useApp();
   const loc = useLocation();
   useAndroidBack();
   useTrack();
@@ -189,6 +204,7 @@ export default function App() {
   // collector pages: a series is public (owned / missing need an account); My Collection, wantlist and offers need one
   if (loc.pathname.startsWith('/series/')) return <Routes><Route path="/series/:by/:value" element={<SeriesPage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (loc.pathname.startsWith('/collector')) return me?.user ? <Routes><Route path="/collector" element={<CollectorPage />} /><Route path="/collector/:tab" element={<CollectorPage />} /></Routes> : <Login />;
+  if (mfaMe) return <SecondStep />; // admin / seller: email code done, passkey, fingerprint or PIN still to come
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it
     if (loc.pathname === '/') return <StoreHome fallback={<Login />} />;
@@ -201,19 +217,20 @@ export default function App() {
     // customers (and partners waiting for approval): the shop and their own portal
     return (
       <>
-      <PinUpgrade />
+      <PinUpgrade /><MfaNudge />
       <Routes>
         <Route path="/" element={<StoreHome fallback={<Account />} />} />
         <Route path="/account" element={<Account />} />
         <Route path="/cart" element={<AllCartsPage />} />
-      <Route path="/wishlist" element={<StoreHome fallback={<Navigate to="/" replace />} />} />
         <Route path="/wishlist" element={<StoreHome fallback={<Navigate to="/" replace />} />} />
         <Route path="/partner" element={<BecomePartnerPage />} />
         <Route path="/account/:tab" element={<Account />} />
         <Route path="/account/:tab/:id" element={<Account />} />
         <Route path="/my-orders" element={<Navigate to="/account/orders" replace />} />
         <Route path="/my-orders/:id" element={<MyOrdersRedirect />} />
-        <Route path="/login" element={<Navigate to="/" replace />} />
+        {/* just signed in on /login: a partner waiting for approval goes to the portal (decided here, not by a navigate
+            call that can lose the race with this redirect) */}
+        <Route path="/login" element={<Navigate to={me.partner?.status === 'pending' ? '/account' : '/'} replace />} />
         <Route path="/settings/profile" element={<Navigate to="/account/profile" replace />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/account" replace />} />
@@ -223,7 +240,7 @@ export default function App() {
   }
   return (
     <>
-    <PinUpgrade />
+    <PinUpgrade /><MfaNudge />
     <Routes>
       <Route path="/orders" element={<OrdersPage />} />
       <Route path="/bids" element={<BidsPage />} />

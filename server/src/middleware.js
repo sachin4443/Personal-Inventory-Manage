@@ -24,6 +24,8 @@ function tokenOf(req) {
   return parseCookies(req.headers.cookie)[COOKIE] || '';
 }
 
+const MFA_OPEN = /^\/api\/auth\/(me|logout|mfa\/[a-z/]+)$/;
+
 /** Loads req.user / req.session when a valid session cookie (or bearer token) is present. */
 function loadSession() {
   return async (req, res, next) => {
@@ -32,13 +34,15 @@ function loadSession() {
       if (!token || !/^[a-f0-9]{64}$/.test(token)) return next();
       // a session without "Keep me signed in" also ends after idleMinutes without use
       const idle = Math.max(5, Math.min(1440, Number(((await settings.get('auth')) || {}).idleMinutes) || 30));
-      const row = await db.one(`SELECT s.id AS sid, s.last_seen_at, s.expires_at, s.method, s.remember, s.created_at AS s_created_at, s.stepped_up_at AS s_stepped_up_at, u.*
+      const row = await db.one(`SELECT s.id AS sid, s.last_seen_at, s.expires_at, s.method, s.remember, s.created_at AS s_created_at, s.stepped_up_at AS s_stepped_up_at, s.mfa_pending AS s_mfa_pending, u.*
         FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now() AND (s.remember OR s.last_seen_at > now() - make_interval(mins => $2))`, [sha256(token), idle]);
       if (!row || row.status !== 'active') return next();
-      req.session = { id: row.sid, method: row.method, createdAt: row.s_created_at, steppedUpAt: row.s_stepped_up_at, tokenHash: sha256(token) };
+      // an admin / seller session still waiting for its second step reaches only "who am I", sign-out and the second step
+      if (row.s_mfa_pending && !MFA_OPEN.test(String(req.originalUrl || '').split('?')[0])) return next();
+      req.session = { id: row.sid, method: row.method, createdAt: row.s_created_at, steppedUpAt: row.s_stepped_up_at, tokenHash: sha256(token), mfaPending: !!row.s_mfa_pending };
       const remember = row.remember;
-      delete row.sid; delete row.pin_hash; delete row.remember; delete row.s_created_at; delete row.s_stepped_up_at;
+      delete row.sid; delete row.pin_hash; delete row.remember; delete row.s_created_at; delete row.s_stepped_up_at; delete row.s_mfa_pending;
       req.user = row;
       const act = db.actor.get(); if (act) { act.userId = row.id; act.source = 'staff'; }
       if (Date.now() - new Date(row.last_seen_at).getTime() > (remember ? 5 * 60e3 : 60e3)) {

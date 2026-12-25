@@ -359,3 +359,10 @@
 @media (min-width: 600px) { .topbar .tb-home { padding: 0 14px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); } .topbar .tb-home-t { display: inline; } }
 .topbar .tb-back, .topbar .tb-home { min-height: 44px; }
 .topbar .tb-home:focus-visible, .topbar .tb-back:focus-visible { outline: 2px solid var(--primary, #0f5132); outline-offset: 2px; }
+
+/* reminder: business accounts need a second sign-in step (passkey, fingerprint or PIN) */
+.mfa-nudge { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 14px; line-height: 1.4;
+  background: var(--warn-bg, #fff7e6); color: var(--text, #1b1b1b); border-bottom: 1px solid var(--line, rgba(0, 0, 0, .12)); }
+.mfa-nudge span { flex: 1; }
+.mfa-nudge .mfa-x { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
+.mfa-nudge .mfa-x:focus-visible, .mfa-nudge .btn:focus-visible { outline: 2px solid var(--primary, #1f6f50); outline-offset: 2px; }

@@ -4,6 +4,7 @@
  *   node src/cli.js check-db      → connects to PostgreSQL, creates the database if missing, runs migrations
  *   node src/cli.js migrate       → same as check-db
  *   node src/cli.js test-smtp you@example.com → sends a test email with the SMTP settings from config.env
+ *   node src/cli.js decrypt-backup <folder> → turns data.json.enc of an off-site backup copy back into data.json
  */
 const config = require('./config');
 const db = require('./db');
@@ -19,6 +20,19 @@ async function main() {
     console.log(`OK  database "${cfg.db.database}" ${created ? '(created now) ' : ''}- ${String(v.v).split(',')[0]}`);
     console.log(`OK  migrations: ${applied.length ? applied.join(', ') : 'already up to date'}`);
     await db.close();
+    return;
+  }
+  if (cmd === 'decrypt-backup') {
+    const path = require('path'); const fs = require('fs');
+    const backup = require('./services/backup');
+    backup.init(cfg);
+    const dir = path.resolve(arg || '.');
+    const enc = path.join(dir, 'data.json.enc');
+    if (!fs.existsSync(enc)) { console.error('No data.json.enc in ' + dir); process.exitCode = 1; return; }
+    try { fs.writeFileSync(path.join(dir, 'data.json'), backup.openBackup(fs.readFileSync(enc))); } catch (e) {
+      console.error('Cannot decrypt: ' + e.message + ' (it needs the config.env of the server that made it)'); process.exitCode = 1; return;
+    }
+    console.log('OK  data.json written in ' + dir);
     return;
   }
   if (cmd === 'ai-eval') {

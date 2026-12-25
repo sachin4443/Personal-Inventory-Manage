@@ -95,7 +95,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.getByRole('button', { name: /^Save 1 Rupee.* to wishlist$/ }).first().click();
   await cp.waitForSelector('.store-wish .cart-count');
   // Help and T&C are in the footer
-  if (!(await cp.locator('.store-foot-links a', { hasText: 'Terms' }).count())) errors.push('T&C link missing in the footer');
+  if (!(await cp.locator('.sf-legal-links a, .store-foot-links a', { hasText: 'Terms' }).count())) errors.push('T&C link missing in the footer');
   await shot(cp, '05b-store-home');
   await cp.goto(`${srv.base}/shop/${slug}/p/${note.id}`);
   await cp.waitForSelector('text=Buy now');

@@ -6,7 +6,7 @@
  */
 const SEG = '[^/]+';
 const PATTERNS = [
-  '/', '/login', '/cart', '/wishlist', '/partner', '/help', '/terms', '/contact', '/corner', '/app', '/menu', '/sitemap', '/delete-account', '/learn', `/learn/${SEG}`,
+  '/', '/login', '/store', '/cart', '/wishlist', '/partner', '/help', '/terms', '/contact', '/corner', '/app', '/menu', '/sitemap', '/delete-account', '/learn', `/learn/${SEG}`,
   '/glossary', `/c/${SEG}`, `/series/${SEG}/${SEG}`, '/collector', `/collector/${SEG}`, '/bids',
   `/collection/${SEG}`, `/deals/${SEG}`, '/reviews', '/admin/tiles', '/admin/feedback', '/admin/assistant', '/agent-connected', `/approve-post/${SEG}`, `/p/${SEG}`, `/q/${SEG}`,
   `/shop/${SEG}`, `/shop/${SEG}/cart`, `/shop/${SEG}/p/${SEG}`,

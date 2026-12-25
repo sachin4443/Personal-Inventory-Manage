@@ -603,9 +603,10 @@ module.exports = function itemRoutes(cfg = {}) {
     return { deleted: rows.del.length };
   }
 
-  r.delete('/:id', requireBiz('manager'), h((req) => deleteItems(req, [v.id(req.params.id)])));
+  // one product: "not found" when it is not in this business (another shop's id deletes nothing)
+  r.delete('/:id', requireBiz('manager'), h(async (req) => { const r = await deleteItems(req, [v.id(req.params.id)]); if (!r || !r.deleted) throw notFound(); return r; }));
   // same as DELETE, as a POST: some phones / proxies hold back DELETE requests
-  r.post('/:id/delete', requireBiz('manager'), h((req) => deleteItems(req, [v.id(req.params.id)])));
+  r.post('/:id/delete', requireBiz('manager'), h(async (req) => { const r = await deleteItems(req, [v.id(req.params.id)]); if (!r || !r.deleted) throw notFound(); return r; }));
   r.post('/bulk-active', requireBiz('manager'), h(async (req) => {
     const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => v.id(x)).slice(0, 5000);
     if (!ids.length) throw bad('Select at least one item.');

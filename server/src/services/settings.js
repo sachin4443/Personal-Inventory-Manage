@@ -35,7 +35,9 @@ const DEFAULTS = {
   // festival / special offer: a big picture once per visitor on the home page, then a small corner card, between startsAt and endsAt
   festival: { on: false, title: '', text: '', button: 'Shop now', link: '', code: '', startsAt: '', endsAt: '', imageVersion: 0, version: 0 },
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
-  auth: { registrationOpen: true, otpMinutes: 10, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true, stepUpMinutes: 10 },
+  // adminMfa: admins and sellers need a second step (passkey, fingerprint or PIN) after an email code; verifySignup: quick shop
+  // sign-ups confirm their email with a code; turnstile*: optional Cloudflare Turnstile bot check on sign-up (off until keys are added)
+  auth: { registrationOpen: true, otpMinutes: 5, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true, stepUpMinutes: 10, adminMfa: true, verifySignup: true, blockDisposable: true, turnstileSiteKey: '', turnstileSecretEnc: '' },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14, monthlyRestoreTest: true, backupCopyDir: '' },
   // AI budget: ₹ per month (0 = no limit); rates = ₹ per 1 million tokens per service, entered by the owner from the price pages
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
@@ -141,7 +143,8 @@ async function publicView() {
     theme: s.theme,
     presets: THEME_PRESETS,
     festival: festivalNow(s.festival),
-    auth: { registrationOpen: !!s.auth.registrationOpen, allowPin: !!s.auth.allowPin, allowBiometric: !!s.auth.allowBiometric, otpMinutes: s.auth.otpMinutes },
+    auth: { registrationOpen: !!s.auth.registrationOpen, allowPin: !!s.auth.allowPin, allowBiometric: !!s.auth.allowBiometric, otpMinutes: s.auth.otpMinutes, verifySignup: s.auth.verifySignup !== false,
+      turnstile: s.auth.turnstileSiteKey && s.auth.turnstileSecretEnc ? s.auth.turnstileSiteKey : '' },
     // no account yet: the first visitor sets up the site (admin + first business)
     setup: !(await db.one('SELECT 1 FROM users LIMIT 1'))
   };

@@ -20,17 +20,18 @@ function createApp(cfg) {
 
   app.use((req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/assets/')) return next();
-    settings.all().then((s) => { res.locals.ga = /^G-[A-Z0-9]{4,15}$/.test((s.seo && s.seo.ga4) || ''); next(); }, () => next());
+    settings.all().then((s) => { res.locals.ga = /^G-[A-Z0-9]{4,15}$/.test((s.seo && s.seo.ga4) || ''); res.locals.ts = !!(s.auth && s.auth.turnstileSiteKey && s.auth.turnstileSecretEnc); next(); }, () => next());
   });
   app.use(helmet({
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
         // Google Analytics hosts only when the admin set a GA4 measurement ID (Admin → SEO)
-        defaultSrc: ["'self'"], scriptSrc: ["'self'", (req, res) => (res.locals.ga ? 'https://www.googletagmanager.com' : "'self'")], styleSrc: ["'self'"],
+        // Cloudflare Turnstile (sign-up "I am human" check) only when the admin saved its keys
+        defaultSrc: ["'self'"], scriptSrc: ["'self'", (req, res) => (res.locals.ga ? 'https://www.googletagmanager.com' : "'self'"), (req, res) => (res.locals.ts ? 'https://challenges.cloudflare.com' : "'self'")], styleSrc: ["'self'"],
         imgSrc: ["'self'", 'data:', 'blob:', (req, res) => (res.locals.ga ? 'https://*.google-analytics.com https://www.googletagmanager.com' : "'self'")], fontSrc: ["'self'", 'data:'],
         connectSrc: ["'self'", (req, res) => (res.locals.ga ? 'https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com' : "'self'")],
-        frameSrc: ["'self'", 'blob:'], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
+        frameSrc: ["'self'", 'blob:', (req, res) => (res.locals.ts ? 'https://challenges.cloudflare.com' : "'self'")], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
         frameAncestors: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"],
         ...(cfg.cookieSecure ? { upgradeInsecureRequests: [] } : {})
       }
@@ -60,6 +61,15 @@ function createApp(cfg) {
 
   /* ---------------- search engines: sitemap, robots, product feed, photos with descriptive file names ---------------- */
   const seo = require('./services/seo');
+  // RFC 9116: how to report a security problem. Contact = the shop's public email (Admin → Footer & contact), else WhatsApp, else the contact page.
+  app.get('/.well-known/security.txt', (req, res, next) => settings.all().then((st) => {
+    const f = st.footer || {}; const base = cfg.publicUrl.replace(/\/+$/, '');
+    const wa = String(f.whatsapp || f.phone || '').replace(/\D/g, '');
+    const contacts = [f.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email) ? 'mailto:' + f.email : '', wa ? 'https://wa.me/' + (wa.length === 10 ? '91' + wa : wa) : '', base + '/contact'].filter(Boolean);
+    const expires = new Date(Date.now() + 365 * 86400e3).toISOString().replace(/\.\d+Z$/, '.000Z');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.type('text/plain').send(contacts.map((c) => 'Contact: ' + c).join('\n') + `\nExpires: ${expires}\nPreferred-Languages: en, hi\nCanonical: ${base}/.well-known/security.txt\nPolicy: ${base}/terms\n`);
+  }, next));
   app.get('/robots.txt', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('text/plain').send(seo.robots(cfg)); });
   app.get('/sitemap.xml', h(async (req, res) => { res.setHeader('Cache-Control', 'public, max-age=900'); res.type('application/xml').send(await seo.sitemap(cfg)); }));
   app.get('/feeds/google-products.xml', h(async (req, res) => {
@@ -100,7 +110,8 @@ function createApp(cfg) {
     } catch (e) { buildCache = { mtime: 0, build: null }; }
     return buildCache.build;
   };
-  api.get('/health', h(async () => { await db.one('SELECT 1'); return { status: 'ok', version: pkg.version, build: currentBuild() }; }));
+  // build: the web app reloads when it changes; no version numbers or other details
+  api.get('/health', h(async () => { await db.one('SELECT 1'); return { status: 'ok', build: currentBuild() }; }));
   api.get('/settings/public', h(async () => ({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg) })));
   api.use('/auth', require('./routes/auth')(cfg));
   api.use('/items/ref', require('./routes/reference')());

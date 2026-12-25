@@ -109,6 +109,8 @@ async function cacheAvatar(url) {
 export function AppProvider({ children }) {
   const [settings, setSettings] = useState(null);
   const [me, setMe] = useState(null); // { user, businesses, business, role, devices }
+  // an admin / seller signed in with an email code who still has to pass the second step (passkey, fingerprint, PIN)
+  const [mfaMe, setMfaMe] = useState(null);
   const [ready, setReady] = useState(false);
   const [unread, setUnread] = useState(0);
 
@@ -119,6 +121,8 @@ export function AppProvider({ children }) {
   }, []);
 
   const acceptMe = useCallback((m) => {
+    if (m && m.user && m.mfa && m.mfa.pending) { setMe(null); setBusiness(null); setMfaMe(m); return; }
+    setMfaMe(null);
     if (m && m.user) {
       const bid = m.business ? m.business.id : null;
       setBusiness(bid);
@@ -137,7 +141,7 @@ export function AppProvider({ children }) {
   const refreshMe = useCallback(async () => { const m = await get('/auth/me'); acceptMe(m); return m; }, [acceptMe]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => { setMe(null); setBusiness(null); });
+    setUnauthorizedHandler(() => { setMe(null); setBusiness(null); setMfaMe(null); });
     // the server puts the public settings into the page: use them at once and ask who is signed in straight away
     // (before: settings, then /auth/me – two round trips one after the other)
     let inline = null;
@@ -179,11 +183,11 @@ export function AppProvider({ children }) {
   const switchBusiness = useCallback(async (id) => { const m = await post('/auth/switch-business', { businessId: id }); acceptMe(m); return m; }, [acceptMe]);
 
   const value = useMemo(() => ({
-    settings, setSettings, loadSettings, me, acceptMe, refreshMe, ready, logout, switchBusiness, unread, setUnread, biz, setBiz, reloadBiz: loadBusinessCurrency,
+    settings, setSettings, loadSettings, me, mfaMe, acceptMe, refreshMe, ready, logout, switchBusiness, unread, setUnread, biz, setBiz, reloadBiz: loadBusinessCurrency,
     // area: the API area the button acts on; by default the one behind the screen that is open (lib/roles.js)
     can: (min, area) => !!me?.role && allowed(me.role, min, area || pageArea(window.location.pathname) || 'business'),
     sees: (path) => !!me?.role && seesPage(me.role, path)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settings, me, ready, unread, biz]);
+  }), [settings, me, mfaMe, ready, unread, biz]);
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

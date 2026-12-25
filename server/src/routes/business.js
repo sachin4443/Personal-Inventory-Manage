@@ -131,7 +131,7 @@ module.exports = function businessRoutes(cfg) {
   r.put('/business/logo', requireBiz('owner'), h(async (req) => {
     const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
     if (!m) throw bad('Choose a logo (JPG or PNG).');
-    const buf = Buffer.from(m[2], 'base64');
+    const buf = require('../lib/stripmeta').strip(Buffer.from(m[2], 'base64'), 'image/' + m[1]); // no GPS / EXIF kept
     if (buf.length > 600 * 1024) throw bad('The logo is too big.');
     const ok = (buf[0] === 0xff && buf[1] === 0xd8) || buf.slice(0, 4).toString('hex') === '89504e47' || buf.slice(8, 12).toString() === 'WEBP';
     if (!ok) throw bad('This file is not a picture.');

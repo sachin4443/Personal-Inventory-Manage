@@ -1083,6 +1083,13 @@ select.ax-input option { color: #111; }
 .ax .btn.ax-go { margin-top: 12px; height: 46px; border: 0; border-radius: 12px; font-weight: 800; color: #fff; background: linear-gradient(100deg, #F7650B 0%, #E0446A 50%, #7B2FD0 100%) !important; box-shadow: 0 10px 24px rgba(224, 68, 106, .35); }
 .ax .btn.ax-go:disabled { opacity: .55; box-shadow: none; }
 .ax-ghost { margin-top: 10px; height: 44px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; width: 100%; }
+.ax-passkey { margin-top: 4px; }
+/* "or use an email code" between the passkey button and the email form */
+.ax-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: rgba(255, 255, 255, .72); font-size: 13px; }
+.ax-or::before, .ax-or::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, .22); }
+/* sign-up bot trap: off screen, never focused, read as hidden */
+.ax-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ax-ts { margin: 10px 0; min-height: 65px; display: flex; justify-content: center; }
 .ax-row-links { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
 .ax-row-links button { background: none; border: 0; color: rgba(255, 255, 255, .78); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }
 .ax-row-links button.hl { color: #F7A23A; font-weight: 700; }

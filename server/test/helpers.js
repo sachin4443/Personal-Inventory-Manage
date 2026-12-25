@@ -16,7 +16,10 @@ async function freshDb() {
   await c.end();
 }
 
+/** strictAuth: keep the default that quick shop sign-ups confirm their email with a code (tests of that rule);
+    other tests make accounts the quick way and are about other things. */
 async function startServer(extra = {}) {
+  const strict = !!extra.strictAuth; extra = { ...extra }; delete extra.strictAuth;
   await freshDb();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-test-'));
   Object.assign(process.env, {
@@ -25,6 +28,8 @@ async function startServer(extra = {}) {
   });
   const { boot } = require('../src/index');
   const { cfg, app } = await boot();
+  if (!strict) await require('../src/services/settings').set('auth', { verifySignup: false });
+  require('../src/services/authguard').reset();
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const mailer = require('../src/services/mailer');
@@ -37,10 +42,11 @@ async function startServer(extra = {}) {
 
 /** A browser-like client with its own cookie jar. */
 class Client2 {
-  constructor(base) { this.base = base; this.cookie = ''; this.business = null; }
+  constructor(base) { this.base = base; this.cookie = ''; this.td = ''; this.business = null; }
   async req(method, url, body, opts = {}) {
     const headers = { 'X-SH': '1', ...(opts.headers || {}) };
-    if (this.cookie) headers.Cookie = this.cookie;
+    const jar = [this.cookie, this.td].filter(Boolean).join('; ');
+    if (jar) headers.Cookie = jar;
     if (this.business) headers['X-Business'] = String(this.business);
     let payload;
     if (body instanceof FormData) payload = body;
@@ -48,8 +54,10 @@ class Client2 {
     else if (body !== undefined) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
     if (opts.noCsrf) delete headers['X-SH'];
     const res = await fetch(this.base + url, { method, headers, body: payload });
-    const sc = res.headers.get('set-cookie');
-    if (sc) { const m = /sh_session=([^;]*)/.exec(sc); if (m) this.cookie = m[1] ? `sh_session=${m[1]}` : ''; }
+    for (const sc of res.headers.getSetCookie ? res.headers.getSetCookie() : []) {
+      const m = /^sh_session=([^;]*)/.exec(sc); if (m) this.cookie = m[1] ? `sh_session=${m[1]}` : '';
+      const t = /^sh_td=([^;]*)/.exec(sc); if (t) this.td = t[1] ? `sh_td=${t[1]}` : ''; // trusted device (PIN unlock)
+    }
     const type = res.headers.get('content-type') || '';
     if (opts.raw) return { status: res.status, type, buf: Buffer.from(await res.arrayBuffer()), headers: res.headers };
     const json = type.includes('json') ? await res.json() : { text: await res.text() };

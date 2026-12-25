@@ -34,7 +34,7 @@ function feedbackRoutes(cfg) {
     if (!dataUrl) return null;
     const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl));
     if (!m) throw bad('The screenshot must be a PNG, JPEG or WebP picture.');
-    const buf = Buffer.from(m[2], 'base64');
+    const buf = require('../lib/stripmeta').strip(Buffer.from(m[2], 'base64'), 'image/' + m[1]); // no GPS / EXIF kept
     if (buf.length > SHOT_MAX) throw bad('The screenshot is too big (1.2 MB at most).');
     const png = buf[0] === 0x89 && buf[1] === 0x50; const jpg = buf[0] === 0xff && buf[1] === 0xd8; const webp = buf.slice(8, 12).toString() === 'WEBP';
     if (!(png || jpg || webp)) throw bad('The screenshot is not a picture.');

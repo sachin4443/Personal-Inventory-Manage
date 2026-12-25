@@ -44,7 +44,9 @@ function LangRoot({ children }) {
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter>
+    {/* router 7 would change pages inside a React transition (old page kept on screen, no spinner, until the next
+        page's code has loaded): off, so a tap changes the page at once like before the upgrade */}
+    <BrowserRouter useTransitions={false}>
       <ToastProvider>
         <ConfirmProvider>
           <AppProvider>

@@ -113,13 +113,35 @@ async function remove(bizId, backupId) {
 }
 
 /** Optional second copy of every backup in a folder the admin chose (second disk, cloud-drive folder). */
+let secretKey = '';
+function init(cfg) { secretKey = cfg.secretKey; }
+const backupKey = () => crypto.createHash('sha256').update('sh-backup:' + secretKey).digest();
+/** "SHBK1" + iv(12) + tag(16) + ciphertext */
+function sealBackup(buf) {
+  if (!secretKey) throw new Error('SECRET_KEY is not set');
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', backupKey(), iv);
+  const enc = Buffer.concat([c.update(buf), c.final()]);
+  return Buffer.concat([Buffer.from('SHBK1'), iv, c.getAuthTag(), enc]);
+}
+function openBackup(buf) {
+  if (buf.subarray(0, 5).toString() !== 'SHBK1') throw new Error('not an encrypted backup');
+  const d = crypto.createDecipheriv('aes-256-gcm', backupKey(), buf.subarray(5, 17));
+  d.setAuthTag(buf.subarray(17, 33));
+  return Buffer.concat([d.update(buf.subarray(33)), d.final()]);
+}
+
 async function copyOffsite(row, dir) {
   const to = String((await settings.get('features')).backupCopyDir || '').trim();
   if (!to) return;
   const dest = path.join(to, String(row.business_id), row.name);
   try {
     fs.mkdirSync(dest, { recursive: true });
-    fs.cpSync(dir, dest, { recursive: true });
+    // the copy leaves this server (USB disk, network or cloud folder): data.json (names, phones, addresses, prices) goes
+    // encrypted as data.json.enc (AES-256-GCM, key from SECRET_KEY in config.env); photos are copied as they are.
+    // To restore from it: node src/cli.js decrypt-backup <folder>  (needs the same config.env)
+    fs.cpSync(dir, dest, { recursive: true, filter: (src) => path.basename(src) !== 'data.json' });
+    fs.writeFileSync(path.join(dest, 'data.json.enc'), sealBackup(fs.readFileSync(path.join(dir, 'data.json'))));
     await db.q(`UPDATE backups SET copied_to = $2, copy_error = '' WHERE id = $1`, [row.id, dest]);
   } catch (e) {
     console.error('[backup] off-site copy failed:', e.message);
@@ -205,4 +227,4 @@ async function restoreTest(bizId, { backupId, userId, trigger = 'manual' } = {})
   return { id: Number(row.id), ok, summary, details, backup: b ? b.name : null, at: row.created_at };
 }
 
-module.exports = { create, restore, remove, prune, snapshot, restoreTest, copyOffsite, TABLES };
+module.exports = { init, sealBackup, openBackup, create, restore, remove, prune, snapshot, restoreTest, copyOffsite, TABLES };

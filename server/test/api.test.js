@@ -190,7 +190,12 @@ test('PIN sign-in: set, wrong PIN, correct PIN, lock after 5 wrong', async () =>
   assert.equal((await owner.post('/api/auth/pin', { pin: '482613' })).ok, true);
   await require('../src/db').q("UPDATE sessions SET created_at = now() - interval '1 hour'"); // not just signed in with the email code any more
   assert.equal((await owner.post('/api/auth/pin', { pin: '593172' })).status, 400, 'needs current PIN');
-  const c = new Client2(srv.base);
+  // a PIN is never a sign-in on a new device (no trusted-device cookie): passkey, fingerprint or email code there
+  const stranger = new Client2(srv.base);
+  assert.equal((await stranger.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '482613' })).status, 403, 'new device: PIN refused');
+  // this browser signed in with the email code before: the PIN unlocks it again
+  const c = new Client2(srv.base); c.td = owner.td;
+  assert.ok(c.td, 'the email-code sign-in marked the device as trusted');
   const w = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '0000' });
   assert.equal(w.status, 400);
   const ok = await c.post('/api/auth/pin/login', { email: 'owner@example.com', pin: '482613' });
@@ -214,7 +219,7 @@ test('fingerprint (Android device key) and passkey options', async () => {
   assert.equal(ok.ok, true);
   assert.equal(ok.data.devices.length, 1);
   const sessions = await owner.get('/api/auth/sessions');
-  assert.ok(sessions.data.length >= 3);
+  assert.ok(sessions.data.length >= 2); // adding the fingerprint signed out the other sessions
   assert.equal(sessions.data.filter((s) => s.current).length, 1);
   const opts = await owner.post('/api/auth/webauthn/register/options', {});
   assert.equal(opts.ok, true);

@@ -15,8 +15,10 @@ async function signUp(email, remember) {
     body: JSON.stringify({ email, name: 'Buyer', phone: '9876500000', pin: '482613' })
   });
   assert.equal(res.status, 200);
-  const sc = res.headers.get('set-cookie');
+  const all = res.headers.getSetCookie();
+  const sc = all.find((x) => x.startsWith('sh_session=')); // the session cookie (the trusted-device cookie sh_td always lasts)
   const c = new Client2(srv.base); c.cookie = /sh_session=[^;]*/.exec(sc)[0];
+  const td = all.find((x) => x.startsWith('sh_td=')); if (td) c.td = /sh_td=[^;]*/.exec(td)[0];
   return { sc, c };
 }
 
@@ -53,7 +55,8 @@ test('username: set in profile, then sign in with it (PIN and email code)', asyn
   const other = (await signUp('e@example.com', false)).c;
   assert.equal((await other.post('/api/auth/me', { username: 'collector_369' })).status, 409, 'taken (any case)');
 
-  const fresh = new Client2(srv.base);
+  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'collector_369', pin: '482613' })).status, 403, 'PIN refused on a new device');
+  const fresh = new Client2(srv.base); fresh.td = c.td; // the browser that made the account
   assert.equal((await fresh.post('/api/auth/pin/login', { email: 'collector_369', pin: '1111' })).status, 400, 'wrong PIN');
   const ok = await fresh.post('/api/auth/pin/login', { email: 'COLLECTOR_369', pin: '482613' });
   assert.equal(ok.data.user.email, 'd@example.com');
@@ -72,13 +75,20 @@ test('profile photo: upload, shown only to signed-in users, remove', async () =>
   const { c } = await signUp('f@example.com', false);
   assert.equal((await c.put('/api/auth/me/avatar', { image: 'data:text/plain;base64,aGVsbG8=' })).status, 400);
   assert.equal((await c.put('/api/auth/me/avatar', { image: 'data:image/jpeg;base64,' + Buffer.from('not a photo at all').toString('base64') })).status, 400);
-  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+  // a real photo with a GPS-like tag in its EXIF: the saved copy is made again from the pixels, square, without metadata
+  const jpeg = await require('sharp')({ create: { width: 900, height: 600, channels: 3, background: '#a63' } }).jpeg().withMetadata({ exif: { IFD0: { Copyright: 'gps-secret-28.6' } } }).toBuffer();
+  assert.ok(jpeg.includes('gps-secret-28.6'));
   const m = await c.put('/api/auth/me/avatar', { image: 'data:image/jpeg;base64,' + jpeg.toString('base64') });
   assert.match(m.data.user.avatar_url, /^\/api\/auth\/avatar\/\d+\?v=1$/);
   const got = await c.get(m.data.user.avatar_url, { raw: true });
   assert.equal(got.status, 200);
   assert.equal(got.type, 'image/jpeg');
-  assert.equal(got.buf.length, jpeg.length);
+  assert.ok(!got.buf.includes('gps-secret-28.6'), 'no metadata kept');
+  const meta = await require('sharp')(got.buf).metadata();
+  assert.equal(meta.width, 512); assert.equal(meta.height, 512); assert.equal(meta.exif, undefined);
+  // someone else (not in the same business, not the admin) cannot open it
+  const other = (await signUp('f2@example.com', false)).c;
+  assert.equal((await other.get(m.data.user.avatar_url, { raw: true })).status, 404);
   assert.equal((await new Client2(srv.base).get(m.data.user.avatar_url, { raw: true })).status, 401, 'needs a sign-in');
   const r = await c.del('/api/auth/me/avatar');
   assert.equal(r.data.user.avatar_url, null);
@@ -92,7 +102,7 @@ test('6-digit PINs; an old short PIN asks for a new one; "Forgot PIN" via email 
   // an old 4-digit PIN (made before this change) still signs in, and the app is told to ask for a new one
   const { hashPin } = require('../src/lib/security');
   await db.q("UPDATE users SET pin_hash = $1, pin_len = NULL WHERE email = 'six@example.com'", [hashPin('4826')]);
-  const old = new Client2(srv.base);
+  const old = new Client2(srv.base); old.td = c.td;
   assert.equal((await old.post('/api/auth/pin/login', { email: 'six@example.com', pin: '4826' })).ok, true);
   assert.equal((await old.get('/api/auth/me')).data.user.pin_upgrade, true);
   assert.equal((await old.post('/api/auth/pin', { pin: '593172' })).status, 400, 'signed in with the PIN: the old PIN is needed');
@@ -103,7 +113,8 @@ test('6-digit PINs; an old short PIN asks for a new one; "Forgot PIN" via email 
   await f.post('/api/auth/otp/send', { email: 'six@example.com', purpose: 'login' });
   assert.equal((await f.post('/api/auth/otp/verify', { email: 'six@example.com', purpose: 'login', code: lastCode(srv.mailer, 'six@example.com') })).ok, true);
   assert.equal((await f.post('/api/auth/pin', { pin: '718293' })).ok, true);
-  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'six@example.com', pin: '718293' })).ok, true);
+  const again = new Client2(srv.base); again.td = f.td; // the email code made this browser trusted
+  assert.equal((await again.post('/api/auth/pin/login', { email: 'six@example.com', pin: '718293' })).ok, true);
 });
 
 test('link previews: every page has the site name, tagline and logo, never the old "Inventory…" text', async () => {

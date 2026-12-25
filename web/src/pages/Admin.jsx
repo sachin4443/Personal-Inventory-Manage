@@ -280,14 +280,26 @@ export default function AdminPage() {
 
         <Section icon={ShieldCheck} c="c-green" title="Sign-in rules" id="rules">
           <Switch checked={auth.registrationOpen} onChange={(x) => setAuth({ ...auth, registrationOpen: x })} label="Anyone can register" hint="Off: only invited people can register." />
-          <Switch checked={auth.allowPin} onChange={(x) => setAuth({ ...auth, allowPin: x })} label="Allow PIN sign-in" />
-          <Switch checked={auth.allowBiometric} onChange={(x) => setAuth({ ...auth, allowBiometric: x })} label="Allow fingerprint / passkey sign-in" />
+          <Switch checked={auth.allowBiometric} onChange={(x) => setAuth({ ...auth, allowBiometric: x })} label="Allow fingerprint / passkey sign-in" hint="The main way to sign in: shown first on the sign-in screen." />
+          <Switch checked={auth.allowPin} onChange={(x) => setAuth({ ...auth, allowPin: x })} label="Allow PIN unlock" hint="Only on a phone or browser that already signed in with a passkey, fingerprint or email code. On a new device the PIN is refused." />
+          <Switch checked={auth.adminMfa !== false} onChange={(x) => setAuth({ ...auth, adminMfa: x })} label="Second step for admins and sellers" hint="After an email code, anyone with a business (and the site admin) also uses their passkey, fingerprint or PIN. People who have none set up yet are asked to add one." />
+          <Switch checked={auth.verifySignup !== false} onChange={(x) => setAuth({ ...auth, verifySignup: x })} label="New shop customers confirm their email" hint="A 6-digit code is emailed before the account is made, so nobody can sign up with someone else's email." />
+          <Switch checked={auth.blockDisposable !== false} onChange={(x) => setAuth({ ...auth, blockDisposable: x })} label="Refuse throw-away email addresses" hint="Mailinator, 10minutemail, YOPmail and similar." />
           <div className="row2">
-            <Input label="Email code valid for (minutes)" type="number" min="3" max="30" value={auth.otpMinutes} onChange={(e) => setAuth({ ...auth, otpMinutes: e.target.value })} />
+            <Input label="Email code valid for (minutes)" type="number" min="3" max="10" value={auth.otpMinutes} onChange={(e) => setAuth({ ...auth, otpMinutes: e.target.value })} hint="5 is safest for most people; 3 to 10." />
             <Input label="“Keep me signed in”: stay signed in for (days)" type="number" min="1" max="365" value={auth.sessionDays} onChange={(e) => setAuth({ ...auth, sessionDays: e.target.value })} />
             <Input label="Otherwise sign out after (minutes without use)" type="number" min="5" max="1440" value={auth.idleMinutes ?? 30} onChange={(e) => setAuth({ ...auth, idleMinutes: e.target.value })} hint="Without “Keep me signed in” the sign-in also ends when the app or browser is closed." />
             <Input label="Confirm it's you again after (minutes)" type="number" min="1" max="120" value={auth.stepUpMinutes ?? 10} onChange={(e) => setAuth({ ...auth, stepUpMinutes: e.target.value })} hint="Team roles, backups, deleting many products, withdrawing invoices and admin settings ask for a fingerprint, passkey or email code when the last check is older than this." />
           </div>
+          <details className="mt2">
+            <summary>“I am human” check on sign-up (optional, Cloudflare Turnstile)</summary>
+            <p className="muted small">Free from Cloudflare (dash.cloudflare.com → Turnstile → add the site 369numis.shop). Off until both keys are saved. Cloudflare sees the visitor's browser while the check runs; no account details are sent to it. Sign-up already has a hidden bot trap and rate limits without it.</p>
+            <div className="row2">
+              <Input label="Site key" value={auth.turnstileSiteKey || ''} onChange={(e) => setAuth({ ...auth, turnstileSiteKey: e.target.value.trim() })} />
+              <Input label={auth.hasTurnstileSecret ? 'Secret key (saved — leave empty to keep)' : 'Secret key'} type="password" value={auth.turnstileSecret || ''} onChange={(e) => setAuth({ ...auth, turnstileSecret: e.target.value.trim() })} />
+            </div>
+            {auth.hasTurnstileSecret && <Switch checked={!!auth.clearTurnstile} onChange={(x) => setAuth({ ...auth, clearTurnstile: x })} label="Remove the saved secret key (turns the check off)" />}
+          </details>
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/auth', auth), 'Saved')) after(); }}>Save</Btn>
         </Section>
 

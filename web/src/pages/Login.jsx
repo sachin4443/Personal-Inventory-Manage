@@ -156,6 +156,17 @@ export default function Login() {
   const [bioState, setBioState] = useState({ available: false, enrolled: false });
   const [bioUi, setBioUi] = useState('ready'); // ready | wait | ok | fail | none | unenrolled
   const [bioMsg, setBioMsg] = useState('');
+  // PIN unlock only on a device where this account signed in before with a passkey, fingerprint or email code (server-side cookie)
+  const [pinOk, setPinOk] = useState(true);
+  const [hp, setHp] = useState(''); // hidden bot trap: people never fill it in
+  const [tsToken, setTsToken] = useState('');
+  useEffect(() => {
+    if (auth.allowPin === false) { setPinOk(false); return; }
+    post('/auth/pin/available', { email: lastEmail() }).then((r) => {
+      setPinOk(!!r.pin);
+      if (!r.pin) { setTab('otp'); setView((v) => (v === 'quick' || v === 'pin' ? 'login' : v)); }
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     bio.status().then((s) => {
       setBioState(s);
@@ -174,6 +185,7 @@ export default function Login() {
   const done = (m) => {
     try { sessionStorage.removeItem('sh_signed_out'); } catch (e) { /* ignore */ }
     acceptMe(m);
+    if (m.mfa?.pending) return; // the second step opens (passkey, fingerprint or PIN)
     if (!m.business && m.partner?.status === 'pending') nav('/account', { replace: true });
     toast(`Welcome${m.user.name ? ', ' + m.user.name.split(' ')[0] : ''}!`, 'ok');
   };
@@ -187,7 +199,7 @@ export default function Login() {
     if (p === 'login') { setPurpose(p); setView('otp'); setCode(''); setTimer(30); setSentTo(email); setSending(true); }
     try {
       const r = await post('/auth/otp/send', p === 'register'
-        ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined, billing: planId ? (qs.get('billing') === 'yearly' ? 'yearly' : 'monthly') : undefined, consent: isPartner && !setup ? !!f.agree : undefined }
+        ? { email, purpose: 'register', name: f.name, businessName: f.bizName, phone: f.phone, city: f.city, planId: planId ? Number(planId) : undefined, billing: planId ? (qs.get('billing') === 'yearly' ? 'yearly' : 'monthly') : undefined, consent: isPartner && !setup ? !!f.agree : undefined, website: hp, turnstile: tsToken }
         : { email, purpose: 'login' });
       setPurpose(p); setView('otp'); setTimer(r.resendAfter || 30); setSentTo(r.to || email);
       if (p !== 'login') setCode('');
@@ -273,10 +285,16 @@ export default function Login() {
   }, [bioState.enrolled, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const collectorSignUp = () => run(async () => {
     try {
-      done(await post('/auth/customer/register', { name: f.name, phone: f.phone, email, address: '', pin: f.pin }));
+      const r = await post('/auth/customer/register', { name: f.name, phone: f.phone, email, address: '', pin: f.pin, website: hp, turnstile: tsToken });
       lsSet('sh_last_email', email);
+      if (r.verify) { // the account is made once the emailed code is entered
+        setPurpose('register'); setCode(''); setView('otp'); setTimer(r.resendAfter || 60); setSentTo(r.to || email);
+        toast(`Code sent to ${r.to || email}`, 'ok');
+        return;
+      }
+      done(r);
     } catch (e) {
-      if (e.status === 409) { setView('login'); setNote('This email already has an account. Sign in with an email code or your PIN.'); return; }
+      if (e.status === 409) { setView('login'); setNote('This email already has an account. Sign in with your passkey or an email code.'); return; }
       throw e;
     }
   });
@@ -291,10 +309,10 @@ export default function Login() {
 
   /* ---------- fingerprint / passkey ---------- */
   if (view === 'bio') {
-    const canPin = auth.allowPin !== false;
+    const canPin = auth.allowPin !== false && pinOk;
     return (
       <BioUnlock state={bioUi} detail={bioMsg} web={!isApp()} canPin={canPin} onTouch={bioUnlock}
-        onPin={() => { setEmail(email || lastEmail()); setPin(''); setBioUi('ready'); if (quickReady(auth)) setView('quick'); else { setTab('pin'); setView('login'); } }}
+        onPin={() => { setEmail(email || lastEmail()); setPin(''); setBioUi('ready'); if (quickReady(auth) && pinOk) setView('quick'); else { setTab('pin'); setView('login'); } }}
         onOtp={() => { setEmail(email || lastEmail()); setBioUi('ready'); setTab('otp'); setView('login'); }} />
     );
   }
@@ -307,7 +325,7 @@ export default function Login() {
         foot={<button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <OtpInput value={code} onChange={setCode} onComplete={(c) => verify(c)} autoFocus={!isApp()} />
         {sending && <p className="ax-hint" aria-live="polite"><span className="spin ax-spin" /> Sending the code to your email…</p>}
-        <div className="ax-resend">{timer > 0 ? <>Resend in <b>00:{String(timer).padStart(2, '0')}</b></> : <button type="button" onClick={() => sendCode(purpose)} disabled={busy}>Resend code</button>}</div>
+        <div className="ax-resend">{timer > 0 ? <>Resend in <b>00:{String(timer).padStart(2, '0')}</b></> : <button type="button" onClick={() => (purpose === 'register' && who !== 'partner' && !setup ? collectorSignUp() : sendCode(purpose))} disabled={busy}>Resend code</button>}</div>
         <p className="ax-tiny">Check spam if you don’t see the email.</p>
         <Btn className="ax-go block" busy={busy} disabled={code.length !== 6} onClick={() => verify()}>{purpose === 'register' ? 'Verify Email & Register' : 'Verify Email & Continue'}</Btn>
         <Keypad onDigit={add} onBack={() => setCode(code.slice(0, -1))} left={<button type="button" onClick={() => setCode('')} aria-label="Clear">C</button>} disabled={busy} />
@@ -390,9 +408,11 @@ export default function Login() {
               </select></>
           )}
           {!setup && isPartner && <ConsentLetter dark name={f.name} business={f.bizName || f.name} checked={f.agree} onChange={(x) => setF({ ...f, agree: x })} />}
+          <input className="ax-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" value={hp} onChange={(e) => setHp(e.target.value)} />
+          {auth.turnstile && <TurnstileBox siteKey={auth.turnstile} onToken={setTsToken} />}
           {!setup && !isPartner && <label className="ax-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>I agree to the <Link to="/terms" target="_blank">Terms &amp; Conditions</Link></span></label>}
-          <Btn className="ax-go block" busy={busy} type="submit" disabled={!ok}><ShieldCheck size={17} />{setup ? 'Verify email & register' : isPartner ? 'Verify email & send request' : 'Create Account'}</Btn>
-          {!isPartner && <p className="ax-tiny">No email code needed. Your details are saved for your orders.</p>}
+          <Btn className="ax-go block" busy={busy} type="submit" disabled={!ok || (!!auth.turnstile && !tsToken)}><ShieldCheck size={17} />{setup ? 'Verify email & register' : isPartner ? 'Verify email & send request' : 'Create Account'}</Btn>
+          {!isPartner && <p className="ax-tiny">{auth.verifySignup !== false ? 'We email you a 6-digit code to confirm the address is yours. Your details are saved for your orders.' : 'No email code needed. Your details are saved for your orders.'}</p>}
           {!isPartner && <KeepSignedIn />}
         </form>
       </Screen>
@@ -405,19 +425,22 @@ export default function Login() {
       title={isPartner ? 'Dealer & Consignor Portal' : lastName() && email === lastEmail() ? `Welcome back, ${lastName().split(' ')[0]}` : 'Welcome, Collector'}
       sub={isPartner ? 'Stock, bills & khata for certified coin and banknote sellers' : 'Buy & sell rare coins, vintage notes & world currency'}
       foot={<>{!isPartner && <HomeLink />}{!isApp() && <a href="/app" className="ax-link center ax-getapp"><Smartphone size={15} /> Get the Android app</a>}{switchFoot}</>}>
-      <div className="ax-seg" role="tablist">
+      {canBio && <>
+        <Btn className="ax-go block ax-passkey" busy={busy} onClick={fingerprint}><Fingerprint size={18} />{isApp() ? 'Sign in with fingerprint' : 'Sign in with passkey'}</Btn>
+        <p className="ax-or"><span>or use an email code</span></p>
+      </>}
+      {pinOk && auth.allowPin !== false && <div className="ax-seg" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'otp'} className={tab === 'otp' ? 'on' : ''} onClick={() => setTab('otp')}>Email OTP</button>
-        {auth.allowPin !== false && <button type="button" role="tab" aria-selected={tab === 'pin'} className={tab === 'pin' ? 'on' : ''} onClick={() => setTab('pin')}>PIN</button>}
-      </div>
+        <button type="button" role="tab" aria-selected={tab === 'pin'} className={tab === 'pin' ? 'on' : ''} onClick={() => setTab('pin')}>PIN</button>
+      </div>}
       {note && <div className="ax-note">{note}</div>}
-      <form onSubmit={(e) => { e.preventDefault(); if (tab === 'otp') sendCode('login'); else { setPin(''); setView('pin'); } }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (tab === 'otp' || !pinOk) sendCode('login'); else { setPin(''); setView('pin'); } }}>
         <label className="ax-label" htmlFor="ax-login">{isPartner ? 'Email or username' : 'Email address'}</label>
-        <div className="ax-field"><Mail size={16} /><input id="ax-login" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username" placeholder={isPartner ? 'dealer@gmail.com or username' : 'you@gmail.com'} value={email} onChange={(e) => setEmail(e.target.value.trim())} required /></div>
-        <Btn className="ax-go block" busy={busy} type="submit" disabled={!email}>{tab === 'otp' ? <>Continue with Email OTP <ArrowRight size={17} /></> : <>Continue with PIN <ArrowRight size={17} /></>}</Btn>
+        <div className="ax-field"><Mail size={16} /><input id="ax-login" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username webauthn" placeholder={isPartner ? 'dealer@gmail.com or username' : 'you@gmail.com'} value={email} onChange={(e) => setEmail(e.target.value.trim())} required /></div>
+        <Btn className={(canBio ? 'ax-ghost' : 'ax-go') + ' block'} busy={busy} type="submit" disabled={!email}>{tab === 'otp' || !pinOk ? <>Continue with Email OTP <ArrowRight size={17} /></> : <>Continue with PIN <ArrowRight size={17} /></>}</Btn>
       </form>
-      {canBio && <button type="button" className="ax-ghost block" onClick={fingerprint} disabled={busy}><Fingerprint size={18} />{isApp() ? 'Fingerprint Login' : 'Fingerprint / Passkey Login'}</button>}
       <div className="ax-row-links">
-        {auth.allowPin !== false ? <button type="button" onClick={() => setView('reset')}><Lock size={13} /> Forgot PIN?</button> : <span />}
+        {auth.allowPin !== false && pinOk ? <button type="button" onClick={() => setView('reset')}><Lock size={13} /> Forgot PIN?</button> : <span />}
         {(auth.registrationOpen !== false || !isPartner) && <button type="button" className="hl" onClick={() => { setNote(''); setView('register'); }}>{isPartner ? 'Register as partner' : 'Create Account'}</button>}
       </div>
       <KeepSignedIn />
@@ -440,5 +463,69 @@ export function LoginLookPreview({ look, bgVersion }) {
         <div className="ax-ghost block"><Fingerprint size={18} />Fingerprint Login</div>
       </Screen>
     </div>
+  );
+}
+
+/** Cloudflare Turnstile, only when the admin saved its keys (Admin → Sign-in rules). Loaded on the sign-up form only. */
+function TurnstileBox({ siteKey, onToken }) {
+  const box = useRef(null);
+  useEffect(() => {
+    let id = null; let gone = false;
+    const draw = () => {
+      if (gone || !box.current || !window.turnstile) return;
+      id = window.turnstile.render(box.current, { sitekey: siteKey, callback: onToken, 'expired-callback': () => onToken(''), 'error-callback': () => onToken('') });
+    };
+    if (window.turnstile) draw();
+    else {
+      let sc = document.getElementById('cf-ts');
+      if (!sc) { sc = document.createElement('script'); sc.id = 'cf-ts'; sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.async = true; document.head.appendChild(sc); }
+      sc.addEventListener('load', draw);
+    }
+    return () => { gone = true; try { if (id !== null) window.turnstile.remove(id); } catch (e) { /* ignore */ } };
+  }, [siteKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="ax-ts" ref={box} />;
+}
+
+/**
+ * Second step for admins and sellers: after an email code, the business opens only with the passkey, the fingerprint
+ * of this phone or the PIN (one of them, whichever is set up).
+ */
+export function SecondStep() {
+  const { mfaMe, acceptMe, logout } = useApp();
+  const toast = useToast();
+  const m = mfaMe?.mfa || {};
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [bioOk, setBioOk] = useState(false);
+  useEffect(() => { if (isApp() && m.fingerprint) bio.status().then((s) => setBioOk(!!s.enrolled)).catch(() => {}); }, [m.fingerprint]);
+  const finish = (r) => { acceptMe(r); toast(`Welcome${r.user?.name ? ', ' + r.user.name.split(' ')[0] : ''}!`, 'ok'); };
+  const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); } };
+  const passkey = () => run(async () => {
+    const { options, challengeId } = await post('/auth/mfa/webauthn/options');
+    let response;
+    try { response = await startAuthentication({ optionsJSON: options }); } catch (e) { if (e && e.name === 'NotAllowedError') return; throw e; }
+    finish(await post('/auth/mfa/webauthn/verify', { challengeId, response }));
+  });
+  const finger = () => run(async () => {
+    let key;
+    try { key = await bio.unlock(); } catch (e) { if (e.code === 'CANCELLED') return; throw e; }
+    finish(await post('/auth/mfa/device', { deviceId: key.deviceId, secret: key.secret }));
+  });
+  const sendPin = (p) => run(async () => { try { finish(await post('/auth/mfa/pin', { pin: p })); } catch (e) { setPin(''); throw e; } });
+  const add = (d) => { if (pin.length >= 6 || busy) return; const p = pin + d; setPin(p); if (p.length === 6) sendPin(p); };
+  const showPasskey = m.passkey && !isApp() && webauthnSupported();
+  const showFinger = m.fingerprint && isApp() && bioOk;
+  return (
+    <Screen low title="One more step" sub={<>Confirm it is you, <b className="ax-hl">{mfaMe?.user?.name || mask(mfaMe?.user?.email || '')}</b>. Business accounts use two steps.</>}
+      foot={<button type="button" className="ax-link center" onClick={logout}><ArrowLeft size={15} /> Sign out</button>}>
+      {(showPasskey || showFinger) && <Btn className="ax-go block ax-passkey" busy={busy} onClick={showFinger ? finger : passkey}><Fingerprint size={18} />{showFinger ? 'Confirm with fingerprint' : 'Confirm with passkey'}</Btn>}
+      {m.pin && <>
+        {(showPasskey || showFinger) && <p className="ax-or"><span>or enter your PIN</span></p>}
+        <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: 6 }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
+        <p className="ax-hint" aria-live="polite">{busy ? <><span className="spin ax-spin" /> Checking…</> : 'Enter your 6-digit PIN'}</p>
+        <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy} />
+      </>}
+      {!m.pin && !showPasskey && !showFinger && <div className="ax-note"><ShieldCheck size={15} /><span>Your passkey or fingerprint is set up on another device. Open 369numis there, or ask the site admin for help.</span></div>}
+    </Screen>
   );
 }

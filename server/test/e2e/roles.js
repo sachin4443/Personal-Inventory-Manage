@@ -28,7 +28,7 @@ const SHOTS = process.env.SHOTS || '';
     const navSel = w < 800 ? '.bottomnav' : '.sidebar';
     const labels = await pg.$$eval(navSel + ' a', (as) => as.filter((a) => a.offsetParent).map((a) => a.textContent.trim()));
     for (const no of ['Home', 'Bills', 'Khata', 'Reports', 'Expenses']) if (labels.includes(no)) fails.push(`${w}: scanner sees ${no} in the menu`);
-    if (!labels.includes('Items')) fails.push(`${w}: scanner has no Items`);
+    if (!labels.includes('Items') && !labels.includes('Products')) fails.push(`${w}: scanner has no Items / Products`); // phone: Items, desktop menu: Products
     const body = await pg.textContent('body');
     if (/₹\s?4\b|Cost/.test(await pg.locator('.main').innerText())) fails.push(`${w}: cost visible to scanner`);
     if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, `roles-scanner-${w}.png`) });
@@ -49,12 +49,17 @@ const SHOTS = process.env.SHOTS || '';
     await pg.keyboard.type(code);
     await pg.getByText("Confirm it's you").waitFor({ state: 'detached', timeout: 8000 });
     await pg.waitForTimeout(500);
+    // "confirm it's you" gives the browser a new session token (the old one stops working): use the new one here
+    const fresh = (await ctx.cookies()).find((c) => c.name === 'sh_session');
+    if (!fresh || 'sh_session=' + fresh.value === owner.cookie) fails.push(`${w}: session token not renewed after confirming`);
+    else owner.cookie = 'sh_session=' + fresh.value;
     const team = (await owner.get('/api/team')).data.members;
     const role = team.find((m) => m.email === 'scan@example.com').role;
     if (role !== want) fails.push(`${w}: role not changed after confirming (${role})`);
     if (errs.length) fails.push(`${w} owner: ${errs.join(' | ')}`);
     await ctx.close();
-    await owner.put(`/api/team/${team.find((m) => m.email === 'scan@example.com').id}`, { role: 'scanner' });
+    const back = await owner.put(`/api/team/${team.find((m) => m.email === 'scan@example.com').id}`, { role: 'scanner' });
+    if (!back.ok) fails.push(`${w}: role not set back: ${back.status} ${JSON.stringify(back.error)}`);
   }
   await b.close(); await srv.stop();
   console.log(fails.length ? 'FAIL\n' + fails.join('\n') : 'roles e2e ok');

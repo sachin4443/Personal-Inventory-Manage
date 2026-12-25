@@ -97,7 +97,13 @@ test('off-site copy folder and the monthly setting', async () => {
   const row = (await owner.get('/api/data/backups')).data.find((b) => b.id === bk.id);
   assert.equal(row.copied, true);
   const copyDir = (await srv.db.one('SELECT copied_to FROM backups WHERE id = $1', [bk.id])).copied_to;
-  assert.ok(fs.existsSync(path.join(copyDir, 'data.json')) && fs.existsSync(path.join(copyDir, 'manifest.json')));
+  // the copy that leaves the server is encrypted: no readable data.json, only data.json.enc that the secret key opens
+  assert.ok(!fs.existsSync(path.join(copyDir, 'data.json')), 'no plain data off the server');
+  assert.ok(fs.existsSync(path.join(copyDir, 'data.json.enc')) && fs.existsSync(path.join(copyDir, 'manifest.json')));
+  const sealed = fs.readFileSync(path.join(copyDir, 'data.json.enc'));
+  assert.ok(!sealed.includes('"items"'), 'not readable without the key');
+  const plain = require('../src/services/backup').openBackup(sealed);
+  assert.equal(plain.toString(), fs.readFileSync(path.join(srv.dataDir, (await srv.db.one('SELECT path FROM backups WHERE id = $1', [bk.id])).path, 'data.json')).toString(), 'the key opens it, byte for byte');
   await owner.put('/api/admin/features', { dailyBackup: true, backupKeep: 14, backupCopyDir: '' });
   fs.rmSync(to, { recursive: true, force: true });
 });

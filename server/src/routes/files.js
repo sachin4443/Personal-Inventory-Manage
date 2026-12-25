@@ -12,6 +12,7 @@ const { bad, notFound } = require('../lib/errors');
 const { requireBiz } = require('../middleware');
 const files = require('../services/files');
 const imgsize = require('../services/imgsize');
+const { strip } = require('../lib/stripmeta');
 const activity = require('../services/activity');
 
 const ALLOWED = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' };
@@ -71,6 +72,8 @@ module.exports = function fileRoutes() {
     try { meta = req.body.meta ? JSON.parse(String(req.body.meta).slice(0, 4000)) : null; } catch (e) { meta = null; }
     if (meta && typeof meta !== 'object') meta = null;
     const name = v.str(req.body.name || f.originalname, { max: 150 }).replace(/[\\/:*?"<>|]+/g, '_') || 'file.' + ALLOWED[mime];
+    // hidden metadata (GPS, camera EXIF, XMP) removed without re-encoding: the image data stays byte for byte
+    f.buffer = strip(f.buffer, mime); f.size = f.buffer.length;
     const written = [];
     const keep = (buf, ext) => { const rel = store(req.biz.id, buf, ext); written.push(rel); return rel; };
     try {
@@ -78,8 +81,10 @@ module.exports = function fileRoutes() {
       let thumbRel = null;
       const t = req.files.thumb && req.files.thumb[0];
       const tm = t ? sniff(t.buffer) : null;
-      if (t && ['image/jpeg', 'image/png', 'image/webp'].includes(tm) && t.size < 600 * 1024) thumbRel = keep(t.buffer, ALLOWED[tm]);
-      const origRel = o ? keep(o.buffer, ALLOWED[om]) : null; // byte for byte as it arrived: never re-encoded
+      if (t && ['image/jpeg', 'image/png', 'image/webp'].includes(tm) && t.size < 600 * 1024) thumbRel = keep(strip(t.buffer, tm), ALLOWED[tm]);
+      // the original: never re-encoded (its image data stays exactly as captured); only the GPS / EXIF / XMP blocks go
+      if (o) { o.buffer = strip(o.buffer, om); o.size = o.buffer.length; }
+      const origRel = o ? keep(o.buffer, ALLOWED[om]) : null;
       const row = await db.tx(async (c) => {
         let origId = null;
         if (o) {

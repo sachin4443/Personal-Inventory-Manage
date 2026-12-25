@@ -7,6 +7,8 @@ import { FileGallery } from '../components';
 import { Sheet, Btn, Input, Select, Chips, Spinner, useToast, useLoad } from '../ui';
 import { money, qty } from '../format';
 import { useCategories, CategoryPicker } from '../catalog';
+import { useApp } from '../store';
+import { seesCost } from '../lib/roles';
 
 /* ---------------- filters ---------------- */
 export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'region', 'country', 'grade', 'year', 'stock', 'place', 'alert', 'from', 'to', 'sort'];
@@ -215,7 +217,9 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
   // sort by a column header; hide columns you don't need (remembered in this browser)
   const [sort, setSort] = useState({ k: '', dir: 1 });
   const [hidden, setHidden] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('sh_itable_hidden') || '[]')); } catch (e) { return new Set(); } });
-  const show = (k) => !hidden.has(k);
+  const { me } = useApp();
+  const costOk = seesCost(me?.role); // roles without cost (scanner): the server sends no cost, so no empty column either
+  const show = (k) => !hidden.has(k) && (k !== 'cost' || costOk);
   const flip = (k) => setHidden((h) => { const n = new Set(h); if (n.has(k)) n.delete(k); else n.add(k); try { localStorage.setItem('sh_itable_hidden', JSON.stringify([...n])); } catch (e) { /* private mode */ } return n; });
   const col = ITABLE_COLS.find((c) => c.k === sort.k);
   const sorted = col && col.sort ? [...rows].sort((a, b) => { const x = col.sort(a); const y = col.sort(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; }) : rows;
@@ -288,7 +292,7 @@ export function ItemTable({ rows, canEdit, canManage, sel, toggle, toggleAll, on
     <details className="col-pick">
       <summary>Columns{hidden.size ? ` (${hidden.size} hidden)` : ''}</summary>
       <div className="col-pick-in">
-        {ITABLE_COLS.filter((c) => c.k !== 'name').map((c) => <label key={c.k}><input type="checkbox" checked={show(c.k)} onChange={() => flip(c.k)} /> Show {c.label}</label>)}
+        {ITABLE_COLS.filter((c) => c.k !== 'name' && (c.k !== 'cost' || costOk)).map((c) => <label key={c.k}><input type="checkbox" checked={show(c.k)} onChange={() => flip(c.k)} /> Show {c.label}</label>)}
       </div>
     </details>
     </div>

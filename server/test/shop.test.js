@@ -167,7 +167,9 @@ test('online shop: quick sign-up, order waits for approval, invoice preview / ma
   assert.equal(again.status, 409);
   assert.equal((await new Client2(srv.base).post('/api/auth/customer/register', { email: 'owner2@example.com', name: 'X' })).status, 400, 'mobile needed');
   assert.equal((await customer.post('/api/auth/pin', { pin: '482613' })).ok, true, 'customer can set a PIN later');
-  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'buyer@example.com', pin: '482613' })).ok, true);
+  assert.equal((await new Client2(srv.base).post('/api/auth/pin/login', { email: 'buyer@example.com', pin: '482613' })).status, 403, 'not on a new device');
+  const same = new Client2(srv.base); same.td = customer.td;
+  assert.equal((await same.post('/api/auth/pin/login', { email: 'buyer@example.com', pin: '482613' })).ok, true, 'PIN unlock on the device that signed up');
 
   const tooMany = await customer.post('/api/shop/sita-coins/orders', { lines: [{ itemId: ids.note, qty: 2 }], name: 'Mohan', phone: '9876500000', address: 'Jaipur' });
   assert.equal(tooMany.status, 400);

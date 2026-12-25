@@ -15,6 +15,7 @@ async function boot(overrides = {}) {
   const cfg = { ...config.load(), ...overrides };
   fs.mkdirSync(cfg.dataDir, { recursive: true });
   files.init(cfg);
+  require('./services/backup').init(cfg);
   mailer.init(cfg);
   scheduler.init(cfg);
   agent.init(cfg);

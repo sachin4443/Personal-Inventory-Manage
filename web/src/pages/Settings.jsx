@@ -147,7 +147,7 @@ export function SecurityPage() {
     try { await del('/auth/sessions/' + s.id); sessions.reload(); } catch (e) { toast(e, 'err'); }
   }
   async function logoutOthers() {
-    if (!await confirm({ title: 'Sign out other devices?', message: 'Every other phone and computer will need to sign in again.', ok: 'Sign out others' })) return;
+    if (!await confirm({ title: 'Sign out other devices?', message: 'Every other phone and computer will need to sign in again with a passkey, fingerprint or email code (a PIN will not work there until then).', ok: 'Sign out others' })) return;
     if (await run(() => post('/auth/logout-all'), 'Other devices signed out')) sessions.reload();
   }
 
@@ -165,7 +165,7 @@ export function SecurityPage() {
           {auth.allowPin !== false && (
             <div className="row">
               <div className="icon-circle c-purple"><KeyRound size={20} /></div>
-              <div className="grow"><div className="title">PIN</div><div className="sub">{me.user.has_pin ? 'Set' : 'Not set'}</div></div>
+              <div className="grow"><div className="title">PIN</div><div className="sub">{me.user.has_pin ? 'Set' : 'Not set'} · unlocks only on devices where you signed in before{me.mfa?.required ? '; also your second step' : ''}</div></div>
               <button className="btn small secondary" onClick={() => setPinSheet(true)}>{me.user.has_pin ? 'Change' : 'Set PIN'}</button>
               {me.user.has_pin && <button className="icon-btn t-red" aria-label="Remove PIN" onClick={removePin}><Trash2 size={18} /></button>}
             </div>

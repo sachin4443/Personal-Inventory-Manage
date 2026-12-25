@@ -43,3 +43,73 @@ a file changes), and `.gitattributes` tells git not to change `server/public` an
   10 minutes (Admin → Sign-in rules): team roles and invites, restore and clear data, deleting many products,
   withdrawing an invoice, and the admin's AI keys, AI budget, users, email and sign-in settings. Confirmation by the
   phone's fingerprint key, a passkey, or an email code tied to that one session.
+
+## Sign-in and account security round (Dec 2026)
+
+Everything below was tested on the local test database only (`server/test/authsec.test.js`, `server/test/idor.test.js`),
+never against the live site. Email sending, SPF / DKIM / DMARC and moving off Gmail are **pending your email service**.
+
+### How sign-in works now
+
+| Who | First sign-in on a device | Next time on the same device |
+|---|---|---|
+| Shop customer | **Passkey / fingerprint** (shown first), or a 6-digit email code | Passkey / fingerprint, or the PIN |
+| Admin and sellers (anyone with a business) | Passkey / fingerprint, **or** email code **plus a second step** (passkey, fingerprint or PIN) | Passkey / fingerprint, or the PIN |
+
+- **PIN = unlock only.** It works only on a browser or phone where the account already signed in with a passkey,
+  fingerprint or email code (an HttpOnly, SameSite=Strict cookie `sh_td`, sent only to `/api/auth`). On a new device the
+  PIN is refused (403) and the screen offers the passkey or email code. PINs are stored as scrypt hashes with a
+  per-user salt and compared in constant time; never on the device.
+- **Second step:** an admin or seller who signs in with only an email code gets a session that can reach nothing but
+  "who am I", sign-out and the second step, until the passkey, fingerprint or PIN is given. Then the session gets a new
+  token. Anyone who has none set up yet sees a reminder bar to add one (they are not locked out).
+  Admin → Sign-in rules → "Second step for admins and sellers" turns it off.
+- **New shop customers** confirm their email with a code before the account exists (Admin → Sign-in rules →
+  "New shop customers confirm their email"). Shop customers who signed up earlier without a code are marked unconfirmed; their first email-code
+  sign-in confirms them.
+
+### Before → after
+
+| Item | Before | After |
+|---|---|---|
+| 1 Login | Email code, PIN from any device, passkey | **Passkey first** on the screen; PIN only on a trusted device; second step for admin / sellers |
+| 2 Email code | 10 minutes, 5 tries | **5 minutes** (3–10), single use (also when two requests race), the 5th wrong try ends it, a new code ends the old one, 10 a day per email, 1 a minute; never in an answer or a log (test checks both) |
+| 3 Rate limits | Per network only on most sign-in calls; PIN locked 15 min after 5 wrong | Per network **and per email / account** on code send + check, PIN, passkey; PIN lock **doubles each time** (15 → 30 → 60 min … 24 h), reset by a right PIN; 20 failures from one network in 15 min → a notification to the site admins (one an hour) |
+| Bot check | Sign-up limit per network | + hidden honeypot field, throw-away inbox list, optional **Cloudflare Turnstile** (off until you add keys) |
+| 4 IDOR | Ownership already in every query | **Proved by tests**: another customer or another shop's owner gets 401 / 403 / 404 for orders, invoices, addresses, products, photos, stock, admin; records unchanged. Fixed: deleting another shop's product now answers 404 instead of "0 deleted"; profile photos only for yourself, people in your business and the admin |
+| 5 Sessions | HttpOnly, SameSite=Lax, Secure on HTTPS, new token per sign-in, sign out others | + new token after the second step and every "confirm it's you"; **all other sessions end** when the PIN is set / changed / removed, a passkey or fingerprint is added or removed; "Sign out other devices" also forgets their trusted-device cookie |
+| 6 Admin / sellers | Step-up for sensitive actions, roles, activity log | + second step at sign-in (above); unknown `/api/admin/*` addresses look the same as real ones (401 / 403 before any route) |
+| 7 Registration | Business sign-up with email code; shop sign-up without | Both confirm the email with a code; throw-away inboxes refused; honeypot; 10 sign-ups per network an hour |
+| 8 Uploads | Type checked by the file's first bytes, size limits, random names, no SVG | + **GPS / EXIF / XMP / comments removed without re-encoding** (the photo data stays byte for byte, the colour profile and the orientation are kept; the "original" photo keeps its pixels exactly); profile photos are made again from their pixels (512 × 512 JPEG) |
+| 9 Errors / exposure | Generic 500 messages | + passkey library errors no longer shown; `/api/health` no longer shows the version |
+| 10 Headers / ops | CSP, HSTS, nosniff, frame and referrer rules, HTTP → HTTPS | + `/.well-known/security.txt`; GitHub check `Security checks` (npm audit of server and web, secret scan) and weekly Dependabot; **web router upgraded to 7.18.8** (2 known issues, 1 high, fixed); backup copies that leave the server (Admin → Backups → copy folder) are **encrypted** (AES-256-GCM, key from `SECRET_KEY`) — restore one with `node src/cli.js decrypt-backup <folder>` |
+
+Also found and fixed while testing:
+- The router upgrade (6 → 7, needed for the security fixes; no patched 6.x exists) changed how pages switch: the old page
+  stayed on screen without a spinner until the next one had loaded. Switched back to the old behaviour
+  (`useTransitions={false}`), so a tap changes the page at once; browser tests cover it.
+- A scanner saw an empty "Cost" column in the desktop product table (the server never sent the cost); the column is now
+  hidden for roles that may not see cost.
+
+### Things only you can do
+
+1. **TLS check:** open https://www.ssllabs.com/ssltest/ and test `369numis.shop` (it is a passive check). If it shows
+   TLS 1.0 or 1.1, turn them off on the Windows server (for example with the free *IIS Crypto* tool → "Best Practices",
+   then restart). This affects every site on that IIS, so do it at a quiet time. The grade was **not** measured from here.
+2. **Keep `C:\SeetaramHisab\config.env` safe** (a copy offline): its `SECRET_KEY` opens the encrypted backup copies and
+   the saved keys. Without it those copies cannot be read.
+3. **Backups off the server:** Admin → Backups → set a copy folder on another disk or a synced cloud folder. Run
+   "Restore test" once a month (it is also automatic) and check the result.
+4. **Disk encryption:** turn on BitLocker for the server's data disk (the local backups are not encrypted).
+5. **Optional Cloudflare (free plan):** put the domain behind Cloudflare for DDoS and bot protection and edge rate
+   limits; then you can also use Turnstile (Admin → Sign-in rules → "I am human" check, paste the two keys).
+6. **Admins and sellers:** each should add a passkey or PIN (More → Sign-in & security) — the app reminds them.
+7. **GitHub:** the `Security checks` workflow runs on every push; if it turns red, update the package it names.
+
+### Remaining risks (honest list)
+
+- The sign-in screen still says "No account with this email" for unknown emails (helpful to people, but it tells a
+  stranger whether an email has an account). Rate limits slow this down; say if you want a neutral message instead.
+- Rate limits are kept in the server's memory: a restart clears them (lockouts in the database stay).
+- Passkey registration and the Android fingerprint flow were tested only through the server API, not on a real phone.
+- Email codes still go through Gmail SMTP until you have an email service (pending).
