@@ -11,6 +11,7 @@ import { useApp } from '../store';
 import { Btn, Input, Sheet, Seg, Switch, Spinner, ErrorBox, useLoad, useAction, useConfirm, useToast } from '../ui';
 import { Layout, TopBar } from '../components';
 import { standardCopy } from '../lib/tileCopy';
+import { CompactHero } from '../lib/Hero';
 import { TileGrid, TILE_ICONS, defaultTiles } from '../lib/Tiles';
 import { BUCKETS, bucketCtx } from '../lib/buckets';
 import { COLLECTIONS } from '../lib/catalog';
@@ -41,7 +42,7 @@ export default function AdminTiles() {
   const saved = d.data?.[0]?.list;
   const tiles = list ?? saved ?? [];
   const s0 = settings?.site || {};
-  const sv = site ?? { homeLayout: s0.homeLayout || 'tiles', byline: s0.byline ?? '', underPrice: s0.underPrice || 500, bigOff: s0.bigOff || 50, giftNote: s0.giftNote !== false };
+  const sv = site ?? { homeLayout: s0.homeLayout || 'tiles', byline: s0.byline ?? '', underPrice: s0.underPrice || 500, bigOff: s0.bigOff || 50, giftNote: s0.giftNote !== false, earlyAccessHours: s0.earlyAccessHours || 0 };
   const market = d.data?.[1];
   const items = market?.items || [];
   const shopBy = useMemo(() => new Map((market?.shops || []).map((x) => [x.slug, x])), [market]);
@@ -68,11 +69,14 @@ export default function AdminTiles() {
                 <Input label='"Under ₹…" deal group' type="number" min="1" value={sv.underPrice} onChange={(e) => upd({ underPrice: e.target.value })} />
                 <Input label='"…% off or more" deal group' type="number" min="5" max="90" value={sv.bigOff} onChange={(e) => upd({ bigOff: e.target.value })} suffix="%" />
               </div>
+              <Input label="Early access for loyal collectors" type="number" min="0" max="168" value={sv.earlyAccessHours} onChange={(e) => upd({ earlyAccessHours: e.target.value })} suffix="hours"
+                hint="New pieces can be ordered first by Silver and Gold collectors (3+ delivered orders or ₹5,000+ spent) for this many hours. 0 = off (everyone can order at once)." />
               <Switch checked={sv.giftNote} onChange={(v) => upd({ giftNote: v })} label="Gift wrap and gift message at checkout" hint="Shoppers can tick “This is a gift” and add a short message (sent with the order note)." />
               <p className="tiny t-muted">Free delivery uses each seller’s own “free above” amount (Business details → Delivery), or the site default of {settings?.freeDelivery != null ? money(settings.freeDelivery) : '—'}.</p>
               <Btn busy={busy} disabled={site === null} onClick={saveSite}><Save size={16} />Save</Btn>
             </section>
 
+            <HeroCard />
             <FooterCard />
 
             <section className="card at-list">
@@ -157,11 +161,11 @@ function TileSheet({ t: t0, colls, onClose, onSave }) {
 
 /* The tile's picture: photos of its own products (changing slowly), the admin's own pictures, or the icon only;
    seconds per picture; and the movement on or off. Visitors who ask for less motion always see one still picture. */
-const shrink = async (file) => {
+const shrink = async (file, max = 1000) => {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('This file is not a picture.')); i.src = url; });
-    const k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     const webp = c.toDataURL('image/webp', 0.86); // keeps a see-through background
@@ -267,5 +271,71 @@ function SubtitleEditor({ t, set }) {
       ))}
       {rows.length < 3 && <button type="button" className="btn secondary small" onClick={() => set({ sub: '', subs: [...rows, { en: '', hi: '', hl: '' }] })}><Plus size={15} />Add a line</button>}
     </fieldset>
+  );
+}
+
+/* Home banner: the compact brand hero (its words can be changed) or an offer banner with its own pictures, words, button and dates. */
+const L3 = { en: '', hi: '', hl: '' };
+function HeroCard() {
+  const { reloadSettings } = useApp();
+  const st = useLoad(() => get('/admin/hero'), []);
+  const [hv, setH] = useState(null);
+  const [busy, run] = useAction();
+  const [up, setUp] = useState('');
+  const toast = useToast();
+  if (st.loading || !st.data) return <section className="card at-site at-hero"><h2>Home banner</h2><Spinner /></section>;
+  const h0 = st.data.hero || {};
+  const v = hv ?? { mode: h0.mode || 'brand', title: { ...L3, ...h0.title }, text: { ...L3, ...h0.text }, cta: { ...L3, ...h0.cta }, link: h0.link || '', image: h0.image || '', imageMobile: h0.imageMobile || '', posX: h0.posX ?? 50, posY: h0.posY ?? 55, start: h0.start || '', end: h0.end || '' };
+  const upd = (patch) => setH({ ...v, ...patch });
+  const lang = (k, l, val) => upd({ [k]: { ...v[k], [l]: val } });
+  const pick = async (k, file) => {
+    if (!file) return;
+    setUp(k);
+    try { const r = await post('/admin/tiles/art', { image: await shrink(file, k === 'image' ? 1600 : 900) }); upd({ [k]: r.id }); } catch (e) { toast(e, 'err'); } finally { setUp(''); }
+  };
+  const save = () => run(async () => { await put('/admin/hero', v); setH(null); st.reload && st.reload(); reloadSettings && reloadSettings(); }, 'Home banner saved');
+  const promo = v.mode === 'promo';
+  const preview = { promo: promo && !!v.image, title: v.title, text: v.text, cta: v.cta, link: '', image: v.image, imageMobile: v.imageMobile || v.image, posX: v.posX, posY: v.posY };
+  const row = (k, label, max) => (
+    <div className="at-sub-row at-hero-row">
+      <Input label={`${label} · English`} maxLength={max} value={v[k].en} onChange={(e) => lang(k, 'en', e.target.value)} />
+      <Input label="हिंदी" lang="hi" maxLength={max} value={v[k].hi} onChange={(e) => lang(k, 'hi', e.target.value)} />
+      <Input label="Hinglish" maxLength={max} value={v[k].hl} onChange={(e) => lang(k, 'hl', e.target.value)} />
+    </div>
+  );
+  return (
+    <section className="card at-site at-hero">
+      <h2>Home banner</h2>
+      <p className="small t-muted">The short band at the top of the home page: a headline and one button. Empty boxes use the standard words (“Every note and coin holds a memory.” · “Explore collection”). Phones show the headline and button only.</p>
+      <Seg value={v.mode} onChange={(m) => upd({ mode: m })} options={[{ value: 'brand', label: 'Brand banner' }, { value: 'promo', label: 'Offer banner' }]} />
+      {row('title', 'Headline', 70)}
+      {row('text', 'Short text (computer only)', 140)}
+      {row('cta', 'Button', 28)}
+      <Input label="Button link" maxLength={300} placeholder="/?view=all" value={v.link} onChange={(e) => upd({ link: e.target.value })} hint="A page of this shop (e.g. /deals/big-discount) or an https:// address. Empty = Explore collection." />
+      {promo && (
+        <>
+          <div className="at-grid2">
+            {[['image', 'Picture for computers (wide, at least 1600 px)'], ['imageMobile', 'Picture for phones (optional, about 760 × 340)']].map(([k, label]) => (
+              <label key={k} className="field">
+                <span className="field-label">{label}</span>
+                <span className="at-hero-pick">
+                  {v[k] ? <img src={`/api/tile-art/${v[k]}?w=480`} alt="" /> : <span className="t-muted small">No picture</span>}
+                  <span className="btn secondary small"><ImagePlus size={15} />{up === k ? 'Uploading…' : 'Choose'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => pick(k, e.target.files[0])} /></span>
+                  {v[k] && <button type="button" className="btn ghost small icon" aria-label="Remove picture" onClick={() => upd({ [k]: '' })}><X size={15} /></button>}
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="at-grid2">
+            <Input label="Picture focus, left ↔ right (%)" type="number" min="0" max="100" value={v.posX} onChange={(e) => upd({ posX: e.target.value })} />
+            <Input label="Picture focus, top ↕ bottom (%)" type="number" min="0" max="100" value={v.posY} onChange={(e) => upd({ posY: e.target.value })} />
+            <Input label="Starts (optional)" type="date" value={v.start} onChange={(e) => upd({ start: e.target.value })} />
+            <Input label="Ends (optional)" type="date" value={v.end} onChange={(e) => upd({ end: e.target.value })} hint="After this date the brand banner shows again by itself." />
+          </div>
+        </>
+      )}
+      <div className="at-hero-prev" aria-label="Preview"><div className="store sk-glass"><CompactHero hero={preview} market={false} /></div></div>
+      <Btn busy={busy} disabled={hv === null} onClick={save}><Save size={16} />Save banner</Btn>
+    </section>
   );
 }

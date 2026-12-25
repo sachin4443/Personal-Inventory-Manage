@@ -275,6 +275,7 @@ module.exports = function adminRoutes(cfg) {
     if (['tiles', 'list'].includes(b.homeLayout)) extra.homeLayout = b.homeLayout;
     if (b.byline !== undefined) extra.byline = v.str(b.byline, { field: 'Byline', max: 40 });
     if (b.underPrice !== undefined) extra.underPrice = v.num(b.underPrice, { field: '"Under" price', min: 1, max: 10000000, int: true });
+    if (b.earlyAccessHours !== undefined) extra.earlyAccessHours = v.num(b.earlyAccessHours, { field: 'Early access hours', min: 0, max: 168, int: true });
     if (b.bigOff !== undefined) extra.bigOff = v.num(b.bigOff, { field: '"Big discount" %', min: 5, max: 90, int: true });
     if (b.giftNote !== undefined) extra.giftNote = v.bool(b.giftNote, true);
     return settings.set('site', { ...(b.homeShop !== undefined ? { homeShop } : {}), ...(b.storefront !== undefined ? { storefront: v.bool(b.storefront, true) } : {}), ...(homeSkin ? { homeSkin } : {}), ...(authenticity !== undefined ? { authenticity } : {}), ...(catClick ? { catClick } : {}), ...extra });
@@ -289,6 +290,31 @@ module.exports = function adminRoutes(cfg) {
     for (const k of ['instagram', 'facebook', 'youtube', 'x']) if (b[k] !== undefined) { const x = v.str(b[k], { field: k, max: 200 }); if (x && !/^https:\/\/[^\s"'<>]+$/.test(x)) throw bad(`The ${k === 'x' ? 'X' : k[0].toUpperCase() + k.slice(1)} link must start with https://`); out[k] = x; }
     if (b.newsletter !== undefined) out.newsletter = v.bool(b.newsletter, true);
     return settings.footerView(await settings.set('footer', out));
+  }));
+
+  /* Home banner: the compact brand hero's words, or an offer banner (picture for computer + phone, words in 3 languages, button, dates) */
+  r.get('/hero', h(async () => ({ hero: await settings.get('hero') })));
+  r.put('/hero', h(async (req) => {
+    const b = req.body || {}; const T = require('../lib/tiles');
+    const mode = b.mode === 'promo' ? 'promo' : 'brand';
+    const lang = (o, field, max) => ({ en: v.str(o && o.en, { field: field + ' (English)', max }), hi: v.str(o && o.hi, { field: field + ' (Hindi)', max }), hl: v.str(o && o.hl, { field: field + ' (Hinglish)', max }) });
+    const day = (x, f) => { const s2 = v.str(x, { field: f, max: 10 }); if (s2 && !/^\d{4}-\d{2}-\d{2}$/.test(s2)) throw bad(`${f}: use a date.`); return s2; };
+    const out = { mode, title: lang(b.title, 'Headline', 70), text: lang(b.text, 'Short text', 140), cta: lang(b.cta, 'Button', 28) };
+    out.link = v.str(b.link, { field: 'Button link', max: 300 });
+    if (out.link && !/^(\/[^\s"'<>]*|https:\/\/[^\s"'<>]+)$/.test(out.link)) throw bad('The button link must be a page of this shop (starting with /) or an https:// address.');
+    const dir = path.join(cfg.dataDir, 'tile-art');
+    for (const k of ['image', 'imageMobile']) {
+      out[k] = v.str(b[k], { field: 'Picture', max: 16 });
+      if (out[k] && (!T.ART_ID.test(out[k]) || !fs.existsSync(path.join(dir, out[k] + '.img')))) throw bad('A banner picture is missing: upload it again.');
+    }
+    if (mode === 'promo' && !out.image) throw bad('Upload a picture for the offer banner, or choose "Brand banner".');
+    out.posX = Math.min(100, Math.max(0, Math.round(Number(b.posX)) || 50));
+    out.posY = Math.min(100, Math.max(0, Math.round(Number(b.posY ?? 55))));
+    out.start = day(b.start, 'Start date'); out.end = day(b.end, 'End date');
+    if (out.start && out.end && out.end < out.start) throw bad('The end date is before the start date.');
+    const saved = await settings.set('hero', out);
+    await require('../services/activity').log(req, 'admin.hero', '', mode, null).catch(() => {});
+    return { hero: saved, live: settings.heroView(saved) };
   }));
 
   /* Home page tiles (Marketing → Home tiles): which tiles show, their size, order, target, badge and dates */
@@ -314,7 +340,7 @@ module.exports = function adminRoutes(cfg) {
     await settings.set('tiles', { list });
     // remove uploaded pictures that no tile uses any more (only ones older than a day: one may be waiting for its Save)
     try {
-      const used = T.usedArt(list);
+      const used = T.usedArt(list); const hb = await settings.get('hero'); for (const x of [hb.image, hb.imageMobile]) if (x) used.add(x);
       for (const f of fs.readdirSync(dir)) {
         const id = f.replace(/\.img$/, '');
         if (T.ART_ID.test(id) && !used.has(id) && Date.now() - fs.statSync(path.join(dir, f)).mtimeMs > 86400e3) fs.rmSync(path.join(dir, f), { force: true });

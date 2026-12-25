@@ -58,7 +58,7 @@ async function catalogue() {
   }
   const byId = new Map(shops.map((b) => [Number(b.id), b]));
   const rows = shops.length ? await db.many(`SELECT i.id, i.business_id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.mrp AS list_mrp, ${offers.RATING_SQL}, ${offers.FLOOR_SQL}, i.stock, i.created_at, i.updated_at,
-      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.mint_mark, i.gift,
+      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.mint_mark, i.gift, i.listed_at,
       COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
       EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held
     FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN categories sc ON sc.id = i.subcategory_id
@@ -213,7 +213,7 @@ async function pageMeta(p, cfg) {
     const ctx = await bucketCtx(s, cat, site);
     const list = bk.personal ? [] : B.pick(bk, cat.items, ctx);
     const name = B.words(bk.name, ctx); const title = B.words(bk.title, ctx);
-    const intro = bk.personal ? `Pick up where you left off on ${site}.` : B.words(bk.intro, ctx) + (list.length ? ` ${list.length} piece${list.length === 1 ? '' : 's'} now.` : '');
+    const intro = bk.personal ? `${bk.name} – sign in to see your own picks on ${site}.` : B.words(bk.intro, ctx) + (list.length ? ` ${list.length} piece${list.length === 1 ? '' : 's'} now.` : '');
     return { ...out, title: `${title} | ${site}`, ogTitle: `${name} – ${site}`, description: intro, canonical: `${base}/deals/${bk.slug}`,
       robots: list.length ? 'index,follow' : 'noindex,follow',
       image: list[0] && list[0].photos[0] ? base + imagePath(list[0].shop, list[0].photos[0], list[0].name, 0) : `${base}/og/site.jpg?v=${ogVersion(cat)}`,

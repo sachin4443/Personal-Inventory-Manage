@@ -123,9 +123,10 @@ test('admin: settings (verification codes, GA4), health score, change record, ou
 
 test('speed: the largest picture starts with the page (home banner, product photo)', async () => {
   const home = await page('/');
-  assert.match(home.html, /<link rel="preload" as="image" href="\/img\/numis-header-760\.webp" media="\(max-width: 760px\)" fetchpriority="high">/);
-  assert.match(home.html, /<link rel="preload" as="image" href="\/img\/numis-header\.webp" media="\(min-width: 761px\)" fetchpriority="high">/);
-  for (const f of ['/img/numis-header-760.webp', '/img/numis-header.webp']) assert.equal((await fetch(srv.base + f)).status, 200, f + ' exists');
+  // the compact home banner: phone crop (2 sizes) and computer crop, AVIF, high priority
+  assert.match(home.html, /<link rel="preload" as="image" type="image\/avif" imagesrcset="\/img\/hero\/m-480\.avif 480w, \/img\/hero\/m-756\.avif 756w" imagesizes="100vw" media="\(max-width: 760px\)" fetchpriority="high">/);
+  assert.match(home.html, /<link rel="preload" as="image" type="image\/avif" href="\/img\/hero\/d-756\.avif" media="\(min-width: 761px\)" fetchpriority="high">/);
+  for (const f of ['/img/hero/m-480.avif', '/img/hero/m-756.avif', '/img/hero/d-756.avif', '/img/hero/m-480.webp', '/img/hero/d-756.webp']) assert.equal((await fetch(srv.base + f)).status, 200, f + ' exists');
   const p = await page(`/shop/${slug}/p/${note.id}-10-rupees-786786-fancy-note`);
   const m = p.html.match(/<link rel="preload" as="image" href="([^"]+)" imagesrcset="([^"]+)" imagesizes="[^"]+" fetchpriority="high">/);
   assert.ok(m, 'the first product photo is preloaded');

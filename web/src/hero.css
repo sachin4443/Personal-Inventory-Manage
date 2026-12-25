@@ -1,0 +1,50 @@
+/* Compact home hero + slim trust strip (all looks). Colours from the look's tokens, with fallbacks for older skins. */
+.hero2 {
+  --h2-bg: var(--g-bg, var(--ui-bg, #faf8f2)); --h2-fg: var(--g-hero-h, var(--ui-text, #1b2a22)); --h2-p: var(--g-hero-p, var(--ui-muted, #4a5550));
+  position: relative; isolation: isolate; overflow: hidden; height: 168px; display: flex; align-items: center;
+  background: var(--h2-bg); border-bottom: 1px solid var(--g-edge, color-mix(in srgb, currentColor 14%, transparent));
+}
+.store.sk-royalblack .hero2 { --h2-bg: #080808; --h2-fg: #E5C477; --h2-p: #D8CDB2; }
+.hero2-pic { position: absolute; inset: 0; z-index: -2; }
+.hero2-pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; display: block; }
+/* scrim: the look's own background fades over the picture behind the words (left → right) */
+.hero2::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--h2-bg) 94%, transparent) 0%, color-mix(in srgb, var(--h2-bg) 82%, transparent) 52%, color-mix(in srgb, var(--h2-bg) 30%, transparent) 100%);
+}
+.hero2-in { width: 100%; max-width: 1240px; margin: 0 auto; padding: 14px 16px; display: grid; gap: 10px; justify-items: start; }
+.hero2 h1 {
+  margin: 0; max-width: 17ch; color: var(--h2-fg); font-family: var(--g-serif, var(--ed-serif, "Cormorant Garamond", Georgia, serif));
+  font-weight: 700; font-size: clamp(21px, 6vw, 26px); line-height: 1.12; text-wrap: balance;
+}
+.hero2-text { display: none; margin: 0; max-width: 46ch; color: var(--h2-p); font-size: 15.5px; line-height: 1.5; }
+.hero2-act { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hero2 .hero2-cta { min-height: 44px; padding: 0 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.hero2-sell { display: none; align-items: center; gap: 6px; min-height: 44px; color: var(--h2-fg); font-weight: 600; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+@media (min-width: 761px) {
+  .hero2 { height: 220px; }
+  /* computer: the picture fills the right side; the words sit on the plain left */
+  .hero2-pic { inset: 0 0 0 36%; }
+  .hero2::after { background: linear-gradient(90deg, var(--h2-bg) 0%, var(--h2-bg) 34%, color-mix(in srgb, var(--h2-bg) 55%, transparent) 50%, transparent 78%); }
+  .hero2-in { padding: 24px; gap: 12px; }
+  .hero2 h1 { max-width: 20ch; font-size: clamp(28px, 3.2vw, 40px); }
+  .hero2-text { display: block; }
+  .hero2-sell { display: inline-flex; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero2-pic img { animation: h2-in .9s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes h2-in { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+}
+
+/* trust facts: one slim line, sideways scroll with an edge fade on narrow phones */
+.trust-strip { border-bottom: 1px solid var(--g-edge, color-mix(in srgb, currentColor 12%, transparent)); background: var(--g-glass, transparent); }
+.trust-strip ul {
+  list-style: none; margin: 0 auto; max-width: 1240px; padding: 0 16px; height: 40px; display: flex; align-items: center; gap: 22px;
+  overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--g-text, var(--ui-text));
+  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent);
+}
+.trust-strip ul::-webkit-scrollbar { display: none; }
+.trust-strip li { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.trust-strip svg { color: var(--g-gold, var(--ui-primary)); }
+.store.sk-royalblack .trust-strip ul { color: #F5F0E5; }
+@media (min-width: 761px) { .trust-strip ul { justify-content: center; gap: 36px; -webkit-mask-image: none; mask-image: none; } }

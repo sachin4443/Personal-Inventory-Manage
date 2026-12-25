@@ -125,7 +125,7 @@ function TileVisual({ id, n, srcs, interval = 4, rotate = true, animate = true }
 
 export const TILE_ICONS = { Sparkles, BadgePercent, Percent, IndianRupee, Truck, Gift, History, Clock3, Star, Crown, Hash, Gem, Globe, Award, Coins, Banknote,
   LayoutGrid, Smartphone, ShieldCheck, Handshake, Tag, Flame, Heart, BookOpen, Search };
-const BUCKET_ICON = { deal: 'Sparkles', off50: 'BadgePercent', under: 'IndianRupee', free: 'Truck', gifts: 'Gift', continue: 'History', newest: 'Clock3', toprated: 'Star' };
+const BUCKET_ICON = { deal: 'Sparkles', off50: 'BadgePercent', under: 'IndianRupee', free: 'Truck', gifts: 'Gift', continue: 'History', newest: 'Clock3', toprated: 'Star', fresh: 'Flame', following: 'Heart', completeset: 'Award' };
 const SPAN = { s: [1, 1], w: [2, 1], t: [1, 2], xl: [2, 2] };
 
 /** Where a tile goes. */
@@ -177,6 +177,9 @@ export function defaultTiles({ ctx, items, me, inApp, collections }) {
   bucket('newest', 'w');
   bucket('gifts', 's');
   bucket('toprated', 's');
+  bucket('following', 'w');
+  bucket('completeset', 's');
+  bucket('fresh', 's');
   (collections || []).forEach((c) => out.push({ id: 'c-' + c.k, variant: 'collection', size: 's', title: c.t, icon: '', target: { type: 'collection', value: c.k } }));
   out.push({ id: 'd-all', variant: 'info', size: 'w', title: 'Explore collection', sub: 'Every coin and note, with filters', icon: 'LayoutGrid', target: { type: 'all', value: '' } });
   if (!inApp) out.push({ id: 'd-app', variant: 'info', size: 's', title: 'Get the app', sub: 'Android', icon: 'Smartphone', target: { type: 'app', value: '' } });
@@ -243,7 +246,7 @@ export function Tile({ t, n, count, pics, item, photoUrl, money, onGo, ctx }) {
   const premium = t.variant === 'offer' || t.size === 'xl' || (t.variant === 'collection' && PREMIUM.has(t.target?.value));
   const w = t.size === 'xl' ? 720 : t.size === 's' ? 320 : 480;
   const srcs = t.visual === 'icon' ? [] : t.visual === 'custom' && (t.art || []).length
-    ? t.art.map((a) => `/api/tile-art/${a}`)
+    ? t.art.map((a) => `/api/tile-art/${a}?w=${w}`)
     : (pics || []).map((i) => photoUrl(i.shop, i.photos[0], w));
   if (t.variant === 'spotlight' && item) {
     return (

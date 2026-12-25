@@ -21,6 +21,8 @@ export function siteGroups(settings, { market = true } = {}) {
     { key: 'collectors', title: 'Collectors', links: [
       { to: '/corner', label: "Collector's Corner" },
       { to: '/learn', label: 'Learn' },
+      { to: '/glossary', label: 'Glossary' },
+      { to: '/collector/collection', label: 'My Collection' },
       { to: '/corner#grades-from-best-to-worn', label: 'How grading works' },
       { to: '/corner#fancy-numbers', label: 'Fancy numbers guide' },
       { to: '/corner#buying-wisely', label: 'Authenticity' }

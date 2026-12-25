@@ -129,7 +129,8 @@ async function send({ to, subject, html, text, smtpOverride, attachments, kind =
   const fromAddr = s.from || s.user;
   const h = { ...(headers || {}) };
   // a way to say "stop" on every email except verification codes (they are only sent when the person asks)
-  if (kind !== 'otp' && s.replyTo) h['List-Unsubscribe'] = `<mailto:${s.replyTo}?subject=unsubscribe>`;
+  if (kind !== 'otp' && s.replyTo) h['List-Unsubscribe'] = [h['List-Unsubscribe'], `<mailto:${s.replyTo}?subject=unsubscribe>`].filter(Boolean).join(', ');
+  if (kind === 'otp') delete h['List-Unsubscribe'];
   const msg = { from: { name: s.fromName || brand, address: fromAddr }, to, subject, html, text, attachments, headers: h, ...(s.replyTo ? { replyTo: s.replyTo } : {}) };
   try {
     const { r, attempts } = await deliver(s, msg, !!smtpOverride);

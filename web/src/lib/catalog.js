@@ -56,8 +56,8 @@ function wordScore(q, t) {
 export function searchFields(i, shopName) {
   return [
     [i.name, 4],
-    [[i.country, i.denomination, i.year_series, i.governor, i.grade, i.fancy_type].join(' '), 2],
-    [[i.serial_no, i.code, i.category, i.subcategory, i.region, shopName || ''].join(' '), 1]
+    [[i.country, i.denomination, i.year_series, i.governor, i.ruler, i.grade, i.fancy_type, i.catalog_ref].join(' '), 2],
+    [[i.serial_no, i.code, i.category, i.subcategory, i.region, i.metal, i.mint_mark, shopName || ''].join(' '), 1]
   ];
 }
 
@@ -233,12 +233,15 @@ export const FACETS = [
   { key: 'country', label: 'Country', value: (i) => clean(i.country) },
   { key: 'denom', label: 'Denomination', value: (i) => clean(i.denomination) },
   { key: 'sign', label: 'Signatory', value: (i) => clean(i.governor) },
+  { key: 'type', label: 'Type', value: (i) => clean(i.item_type), name: (v) => ({ banknote: 'Banknote', coin: 'Coin', set: 'Set', other: 'Other' }[norm(v)] || v) },
+  { key: 'ruler', label: 'Ruler', value: (i) => clean(i.ruler) },
+  { key: 'metal', label: 'Metal', value: (i) => clean(i.metal) },
   { key: 'fancy', label: 'Fancy number', value: (i) => fancyGroup(i) || '', name: (v) => (FANCY_GROUPS.find((g) => g[0] === v) || [v, v])[1] }
 ];
 const facetKey = (v) => norm(v);
 
 /** An empty set of filters. */
-export const noFilters = () => ({ grade: [], country: [], denom: [], sign: [], fancy: [], yMin: '', yMax: '' });
+export const noFilters = () => ({ grade: [], country: [], denom: [], sign: [], type: [], ruler: [], metal: [], fancy: [], yMin: '', yMax: '' });
 
 /** Does the product pass the filters (leaving out one facet, for that facet's counts)? */
 export function matchFilters(i, f, skip = '') {

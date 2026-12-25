@@ -1,0 +1,66 @@
+/* The compact home hero: one unit – a short headline and ONE button ("Explore collection") over an art-directed banner
+   (separate phone and computer crops, AVIF / WebP), with a scrim so the words stay readable in every look.
+   ~160 px tall on phones so the first tiles show above the fold. "Become a seller" is a small link (and a tile).
+   Admin → Home tiles & deals → Home banner can switch it to an offer banner (own pictures, words, button, dates). */
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, BadgeCheck, ShieldCheck, Truck, Users, Handshake } from 'lucide-react';
+import { t as tx, getLang } from './i18n';
+
+const DEF = { title: 'Every note and coin holds a memory.', text: 'Rare banknotes, historic coins and collectibles from trusted sellers.', cta: 'Explore collection' };
+
+const pickLang = (o) => { const l = getLang(); return (o && (o[l] || o.en)) || ''; };
+
+export function CompactHero({ hero, market, seller }) {
+  const h = hero || {};
+  const title = pickLang(h.title) || tx(DEF.title);
+  const text = pickLang(h.text) || tx(DEF.text);
+  const cta = pickLang(h.cta) || tx(DEF.cta);
+  const link = h.link || '/?view=all';
+  const ext = /^https:/.test(link);
+  const pos = `${h.posX ?? 50}% ${h.posY ?? 55}%`;
+  const Btn = ext ? 'a' : Link;
+  const btnProps = ext ? { href: link, target: '_blank', rel: 'noreferrer' } : { to: link };
+  return (
+    <section className={'hero2' + (h.promo ? ' promo' : '')} aria-label={h.promo ? tx('Offer') : tx('Welcome')}>
+      <picture className="hero2-pic" aria-hidden="true">
+        {h.promo ? (
+          <>
+            <source media="(max-width: 760px)" srcSet={`/api/tile-art/${h.imageMobile}?w=480 480w, /api/tile-art/${h.imageMobile}?w=720 720w`} sizes="100vw" />
+            <source srcSet={`/api/tile-art/${h.image}?w=720 720w, /api/tile-art/${h.image}?w=1080 1080w, /api/tile-art/${h.image}?w=1600 1600w`} sizes="(max-width: 1280px) 64vw, 820px" />
+            <img src={`/api/tile-art/${h.image}?w=1080`} alt="" width="1080" height="320" fetchPriority="high" decoding="async" style={{ objectPosition: pos }} />
+          </>
+        ) : (
+          <>
+            <source type="image/avif" media="(max-width: 760px)" srcSet="/img/hero/m-480.avif 480w, /img/hero/m-756.avif 756w" sizes="100vw" />
+            <source type="image/webp" media="(max-width: 760px)" srcSet="/img/hero/m-480.webp 480w, /img/hero/m-756.webp 756w" sizes="100vw" />
+            <source type="image/avif" srcSet="/img/hero/d-756.avif 756w" sizes="(max-width: 1280px) 64vw, 820px" />
+            <img src="/img/hero/d-756.webp" alt="" width="756" height="214" fetchPriority="high" decoding="async" />
+          </>
+        )}
+      </picture>
+      <div className="hero2-in">
+        <h1>{title}</h1>
+        {text && <p className="hero2-text">{text}</p>}
+        <div className="hero2-act">
+          <Btn className="btn hero2-cta" {...btnProps}>{cta}<ArrowRight size={17} aria-hidden="true" /></Btn>
+          {market && !seller && <Link className="hero2-sell" to="/partner"><Handshake size={15} aria-hidden="true" />{tx('Become a seller')}</Link>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The trust facts as one slim line (scrolls sideways on narrow phones, with an edge fade). */
+export function TrustStrip({ many }) {
+  return (
+    <section className="trust-strip" aria-label={tx('Why buy here')}>
+      <ul>
+        <li><ShieldCheck size={15} aria-hidden="true" />{tx('Pay after invoice')}</li>
+        {many && <li><BadgeCheck size={15} aria-hidden="true" />{tx('Approved sellers')}</li>}
+        <li><Truck size={15} aria-hidden="true" />{tx('Packed with care')}</li>
+        <li><Users size={15} aria-hidden="true" />{tx('Collector community')}</li>
+      </ul>
+    </section>
+  );
+}

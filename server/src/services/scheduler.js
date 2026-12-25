@@ -82,7 +82,7 @@ async function runCleanup() {
   await db.q(`DELETE FROM activity_log WHERE created_at < now() - interval '2 years'`);
 }
 
-let lastWish = 0; let lastPlan = 0;
+let lastWish = 0; let lastPlan = 0; let lastWatch = 0;
 let lastDel = 0;
 async function tick() {
   if (running) return;
@@ -95,6 +95,7 @@ async function tick() {
     await alerts.dailySummary();
     await require('./offerplans').dailyRecheck();
     if (Date.now() - lastWish > 60 * 60e3) { lastWish = Date.now(); await require('./crm').wishlistAlerts(); }
+    if (Date.now() - lastWatch > 60 * 60e3) { lastWatch = Date.now(); const C = require('./collector'); await C.watchAlerts((cfg && cfg.publicUrl) || '').catch((e) => console.error('[watch alerts]', e.message)); await C.digest((cfg && cfg.publicUrl) || '').catch((e) => console.error('[digest]', e.message)); }
     if (Date.now() - lastDel > 60 * 60e3) { lastDel = Date.now(); await require('../routes/storeAccount').finishDeletions(); }
     if (Date.now() - lastPlan > 60 * 60e3) { lastPlan = Date.now(); await require('./plans').expiryAlerts(cfg && cfg.publicUrl); }
     await require('./mailer').flushQueue();

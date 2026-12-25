@@ -11,7 +11,7 @@ export const COIN_FIELDS = [['Ruler / authority', 'ruler', 'ruler'], ['Mint mark
 export const typeOf = (itemType, category) => itemType || (['banknote', 'coin', 'set', 'other'].includes(String(category || '').toLowerCase()) ? String(category).toLowerCase() : '');
 /** Filled detail rows for a product (only what has a value). */
 export function catalogRows(i) {
-  const rows = [...NOTE_FIELDS, ...COIN_FIELDS].map(([l, col]) => [l, i[col]]);
+  const rows = [['Catalogue no.', i.catalog_ref], ...[...NOTE_FIELDS, ...COIN_FIELDS].map(([l, col]) => [l, i[col]])];
   if (i.weight_g != null && i.weight_g !== '') rows.push(['Weight', `${Number(i.weight_g)} g`]);
   if (i.diameter_mm != null && i.diameter_mm !== '') rows.push(['Diameter', `${Number(i.diameter_mm)} mm`]);
   return rows.filter(([, x]) => x !== undefined && x !== null && String(x).trim() !== '');

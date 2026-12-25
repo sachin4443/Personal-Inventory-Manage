@@ -314,6 +314,7 @@ const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pc
   region: '', country: '', denomination: '', yearSeries: '', governor: '', serialNo: '', fancyType: '', grade: '', imageRef: '', active: true, inShop: true,
   itemType: '', status: '', issuer: '', printer: '', prefix: '', insetLetter: '', signatoryTitle: '', ruler: '', mintMark: '', metal: '', variety: '',
   weightG: '', diameterMm: '', highlights: [], summary: '', expertFlag: '', expertNote: '',
+  catalogRef: '', conditionNote: '', provenance: '', genuine: false, oneOfAKind: false, offersOk: false,
   placeId: '', acquiredFrom: '', acquiredOn: '', consignorPartyId: '', consignTerms: '', quantityItem: false, hsn: '' };
 
 export function ItemForm() {
@@ -341,6 +342,7 @@ export function ItemForm() {
         itemType: i.item_type || '', status: i.status || '', issuer: i.issuer || '', printer: i.printer || '', prefix: i.prefix || '', insetLetter: i.inset_letter || '',
         signatoryTitle: i.signatory_title || '', ruler: i.ruler || '', mintMark: i.mint_mark || '', metal: i.metal || '', variety: i.variety || '',
         weightG: i.weight_g ?? '', diameterMm: i.diameter_mm ?? '', highlights: i.highlights || [], summary: i.summary || '', expertFlag: i.expert_flag || '', expertNote: i.expert_note || '',
+        catalogRef: i.catalog_ref || '', conditionNote: i.condition_note || '', provenance: i.provenance || '', genuine: !!i.genuine, oneOfAKind: !!i.one_of_a_kind, offersOk: !!i.offers_ok,
         placeId: i.place_id ? String(i.place_id) : '', acquiredFrom: i.acquired_from || '', acquiredOn: i.acquired_on ? String(i.acquired_on).slice(0, 10) : '', consignorPartyId: i.consignor_party_id ? String(i.consignor_party_id) : '', consignTerms: i.consign_terms || '', quantityItem: !!i.quantity_item, hsn: i.hsn || '' });
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
@@ -580,7 +582,8 @@ export function ItemDetail() {
   const details = i ? [['Status', STATUS_LABEL[i.status_now] || ''], ['Category', i.category], ['Sub category', i.subcategory], ['Region', i.region], ['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Governor', i.governor],
     ['Serial no.', i.serial_no], ['Fancy', i.fancy_type], ['Grade', i.grade], ...catalogRows(i),
     ['Highlights', (i.highlights || []).map((h) => HIGHLIGHT_LABEL[h] || h).join(', ')], ['Expert check', i.expert_flag ? `${EXPERT_LABEL[i.expert_flag]}${i.expert_note ? ' – ' + i.expert_note : ''}` : ''],
-    ['Summary', i.summary], ['Image file', i.image_ref]].filter(([, x]) => x) : [];
+    ['Summary', i.summary], ['Catalogue no.', i.catalog_ref], ['Condition notes', i.condition_note], ['Provenance', i.provenance],
+    ['Collector details', [i.genuine && 'Genuine (guaranteed)', i.one_of_a_kind && 'One of a kind', i.offers_ok && 'Takes offers'].filter(Boolean).join(', ')], ['Image file', i.image_ref]].filter(([, x]) => x) : [];
   return (
     <Layout>
       <TopBar title={i ? i.name : 'Item'} back="/items" right={i && <>

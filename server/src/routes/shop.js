@@ -31,6 +31,7 @@ const SHOP_ITEM = `i.id, i.code, i.name, i.description, i.sale_price, i.discount
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination,
   i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm, i.highlights, i.summary,
+  i.catalog_ref, i.condition_note, i.provenance, i.genuine, i.one_of_a_kind, i.offers_ok, i.listed_at, i.item_type,
   COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
   EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held`;
 
@@ -274,13 +275,27 @@ module.exports = function shopRoutes(cfg) {
         const id = v.id(l.itemId, 'item'); const qty = v.num(l.qty, { field: 'Quantity', min: 1, max: 10000, int: true, required: true });
         per.set(id, (per.get(id) || 0) + qty);
       }
-      const lines = [];
+      const lines = []; const usedOffers = [];
+      const early = Number((await settings.get('site')).earlyAccessHours) || 0; let tierOk = null;
       for (const [id, qty] of per) {
-        const it = await c.one(`SELECT i.id, i.code, i.name, i.sale_price, i.discount_pct, i.mrp, i.stock, ${offers.FLOOR_SQL} FROM items i WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop FOR UPDATE OF i`, [b.id, id]);
+        const it = await c.one(`SELECT i.id, i.code, i.name, i.sale_price, i.discount_pct, i.mrp, i.stock, i.listed_at, ${offers.FLOOR_SQL} FROM items i WHERE i.business_id = $1 AND i.id = $2 AND i.active AND i.in_shop FOR UPDATE OF i`, [b.id, id]);
         if (!it) throw bad('A product in your cart is no longer available. Please remove it.', { code: 'UNAVAILABLE', itemId: id });
         await holds.assertFree(c, id, null, { forShop: true });
         if (Number(it.stock) < qty) throw bad(Number(it.stock) > 0 ? `Only ${Number(it.stock)} of "${it.name}" left.` : `"${it.name}" is sold out.`, { code: 'STOCK', itemId: id, stock: Number(it.stock) });
         const rate = offers.priced(it.sale_price, it.discount_pct, b, it._floor, it.mrp).price;
+        // early access: a newly listed piece can be ordered first by loyal collectors (Admin sets the hours; 0 = off)
+        if (early > 0 && it.listed_at && Date.now() - new Date(it.listed_at).getTime() < early * 3600e3) {
+          if (tierOk === null) tierOk = (await require('../services/collector').status(req.user.id)).earlyAccess;
+          if (!tierOk) throw bad(`"${it.name}" is new: loyal collectors can order it first. It opens to everyone ${new Date(new Date(it.listed_at).getTime() + early * 3600e3).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}.`, { code: 'EARLY', itemId: id });
+        }
+        // an offer the seller accepted (or a counter the buyer took): that price for one piece
+        const off = await require('./collector').acceptedOffer(c, req.user.id, id);
+        if (off && Number(off.amount) < rate) {
+          usedOffers.push(Number(off.id));
+          lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty: 1, rate: Number(off.amount), amount: v.round2(Number(off.amount)), offer_id: Number(off.id) });
+          if (qty > 1) lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty: qty - 1, rate, amount: v.round2((qty - 1) * rate) });
+          continue;
+        }
         lines.push({ item_id: Number(it.id), code: it.code, item_name: it.name, qty, rate, amount: v.round2(qty * rate) });
       }
       const total = v.round2(lines.reduce((s, l) => s + l.amount, 0));
@@ -293,6 +308,7 @@ module.exports = function shopRoutes(cfg) {
       const created = await c.one(`INSERT INTO orders(business_id, number, user_id, party_id, name, phone, email, address, note, total, items_total, lines)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING *`, [b.id, orderNo, req.user.id, party.id, name, phone, req.user.email, address, note, total, JSON.stringify(lines)]);
       await holds.hold(c, b.id, created.id, lines); // its one-off pieces wait for it
+      if (usedOffers.length) await c.q(`UPDATE item_offers SET status = 'used', order_id = $2 WHERE id = ANY($1::bigint[])`, [usedOffers, created.id]);
       return created;
     });
     // keep the customer's details for the next order: a new address goes into their address book (the first one becomes

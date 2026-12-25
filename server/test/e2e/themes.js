@@ -53,7 +53,7 @@ async function inspect(page, phone) {
     if (isPhone) {
       for (const el of document.querySelectorAll('body *')) {
         const r = el.getBoundingClientRect();
-        if (r.right > W + 1 && r.width > 0 && !el.closest('.chips, .itable-wrap, .hscroll, .table-wrap, .fchips, .sheet, .overlay, .toast-wrap, .seg, .theme-row, .agent-photos, .pv-similar-row, .cat-row, .partner-strip, .store-cats, .pb-slider, .admin-tabs, .portal-tabs, .info-tabs, .tabs')) {
+        if (r.right > W + 1 && r.width > 0 && !el.closest('.chips, .itable-wrap, .hscroll, .table-wrap, .fchips, .sheet, .overlay, .toast-wrap, .seg, .theme-row, .agent-photos, .pv-similar-row, .cat-row, .trust-strip, .partner-strip, .store-cats, .pb-slider, .admin-tabs, .portal-tabs, .info-tabs, .tabs')) {
           out.push(`wider than the screen: ${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')} → ${Math.round(r.right)}px`);
           break;
         }

@@ -6,7 +6,7 @@
    A tile: { id, on, variant, size, title, sub, subs: [{ en, hi, hl }] (≤ 3, take turns), icon, badge, target: { type, value }, start, end }
      variant  offer | bucket | collection | spotlight | info
      size     s (1×1) | w (2×1, wide) | t (1×2, tall) | xl (2×2, feature)
-     target   bucket (deal, off50, under, free, gifts, continue, newest, toprated) | collection (catalog key) |
+     target   bucket (deal, off50, under, free, gifts, continue, newest, toprated, fresh, following, completeset) | collection (catalog key) |
               category (name) | search (words) | product (shop/id) | all (the full catalogue) | app | partner | link (/path)
      start/end  dates (YYYY-MM-DD, India time) between which it shows; empty = always
      visual   auto (photos of the tile's own products, changing slowly) | custom (pictures uploaded in Admin, art: ids) |
@@ -18,7 +18,7 @@ const { bad } = require('./errors');
 
 const VARIANTS = ['offer', 'bucket', 'collection', 'spotlight', 'info'];
 const SIZES = ['s', 'w', 't', 'xl'];
-const BUCKETS = ['deal', 'off50', 'under', 'free', 'gifts', 'continue', 'newest', 'toprated'];
+const BUCKETS = ['deal', 'off50', 'under', 'free', 'gifts', 'continue', 'newest', 'toprated', 'fresh', 'following', 'completeset'];
 const TARGETS = ['bucket', 'collection', 'category', 'search', 'product', 'all', 'app', 'partner', 'link'];
 // lucide icon names the browser knows (lib/icons.js TILE_ICONS); anything else falls back to the variant's icon
 const ICONS = ['Sparkles', 'BadgePercent', 'Percent', 'IndianRupee', 'Truck', 'Gift', 'History', 'Clock3', 'Star', 'Crown', 'Hash', 'Gem',

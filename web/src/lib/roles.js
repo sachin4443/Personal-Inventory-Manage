@@ -52,11 +52,12 @@ export function areaOf(path) {
   if (a === 'data') return seg[1] === 'export' || seg[1] === 'template' ? 'export' : seg[1] === 'import' ? 'import-' + (seg[2] || '') : 'data';
   if (['business', 'plan', 'team'].includes(a)) return 'business';
   if (a === 'documents') return 'txns';
+  if (a === 'bids') return 'orders'; // offers received and product questions
   return a;
 }
 
 /** The API area behind a screen of the web app (to hide menu entries a role cannot use). '' = always shown. */
-const PAGE_AREAS = [['/items', 'items'], ['/bills', 'txns'], ['/documents', 'txns'], ['/khata', 'parties'], ['/orders', 'orders'], ['/expenses', 'expenses'],
+const PAGE_AREAS = [['/items', 'items'], ['/bills', 'txns'], ['/documents', 'txns'], ['/khata', 'parties'], ['/orders', 'orders'], ['/bids', 'orders'], ['/expenses', 'expenses'],
   ['/reminders', 'reminders'], ['/reports', 'reports'], ['/agent', 'agent'], ['/prices', 'agent'], ['/categories', 'categories'], ['/links', 'links'],
   ['/settings/business', 'business'], ['/settings/team', 'business'], ['/settings/offers', 'business'], ['/settings/plan', 'business'],
   ['/settings/data', 'data'], ['/activity', 'activity']];

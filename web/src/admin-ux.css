@@ -342,3 +342,11 @@
 .at-subs legend { font-weight: 700; padding: 0 4px; }
 .at-sub-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; align-items: end; }
 @media (max-width: 640px) { .at-sub-row { grid-template-columns: 1fr; } }
+
+/* home banner card */
+.at-hero .seg { margin: 6px 0 4px; }
+.at-hero-pick { display: flex; align-items: center; gap: 10px; min-height: 64px; }
+.at-hero-pick img { width: 112px; height: 56px; object-fit: cover; border-radius: 8px; }
+.at-hero-pick .btn { position: relative; }
+.at-hero-prev { border-radius: 12px; overflow: hidden; border: 1px solid var(--border, rgba(0,0,0,.1)); margin: 8px 0; }
+.at-hero-prev .store { min-height: 0; }

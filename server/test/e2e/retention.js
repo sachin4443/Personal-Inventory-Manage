@@ -148,7 +148,7 @@ async function picture(browser, hue, coin) {
           ok(wide <= 1, `${tag}: wider than the screen by ${wide}px`);
           if (!sc) {
             const rowsVis = await pg.locator('.acct-menu .row:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-            ok(rowsVis.length === 14, `${tag}: ${rowsVis.length} menu rows (13 + sign out)`);
+            ok(rowsVis.length === 17, `${tag}: ${rowsVis.length} menu rows (16 incl. 3 collector + sign out)`);
             ok(rowsVis.every((h) => h >= 44), `${tag}: menu rows under 44px ${rowsVis.join(',')}`);
             if (lang === 'hi') ok(await pg.locator('.acct-group-t:visible', { hasText: 'खरीदारी' }).count() === 1, `${tag}: Hindi menu missing`);
           }

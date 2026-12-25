@@ -20,8 +20,10 @@ import { share, isApp, copyText } from '../native';
 import { buildRails, loadForYou, noteView } from '../lib/forYou';
 import { AppBar } from './AppBar';
 import { SiteFooter } from '../lib/SiteFooter';
+import { CompactHero, TrustStrip } from '../lib/Hero';
 import { TileGrid } from '../lib/Tiles';
 import { ProductReviews } from '../lib/Reviews';
+import { CollectorFacts, CollectorActions, ProductQuestions, SaveSearchButton } from '../lib/Collector';
 import { bucketBySlug, bucketCtx, bucketItems, bucketWords } from '../lib/buckets';
 import { LookPicker } from '../components';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './Shop';
@@ -103,7 +105,9 @@ function WishButton({ i, className = 'p-wish', size = 18, label }) {
 /** Labels on the product page, from the product's own data only. */
 function labelsFor(i) {
   const out = [];
-  if (i.inStock && Number(i.stock) === 1) out.push(['one', 'Single piece']);
+  if (i.inStock && i.one_of_a_kind) out.push(['unique', 'One of a kind']);
+  else if (i.inStock && Number(i.stock) === 1) out.push(['one', 'Single piece']);
+  if (i.genuine) out.push(['genuine', 'Genuine – seller guarantee']);
   if (i.inStock && newLabels && isNew(i)) out.push(['new', 'New arrival']);
   return out;
 }
@@ -113,6 +117,7 @@ function badgeFor(i) {
   if (!i.inStock) return ['red', 'Sold out'];
   if (i.off > 0) return ['off', `${i.off}% OFF`];
   if (i.fancy_type) return ['gold', i.fancy_type];
+  if (i.one_of_a_kind) return ['gold', 'One of a kind'];
   if (Number(i.stock) === 1) return ['one', 'Single piece'];
   if (newLabels && isNew(i)) return ['new', 'New arrival'];
   return null;
@@ -425,30 +430,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
       </section>}
 
-      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && (
-        <section className="rb-hero">
-          <div className="rb-hero-in">
-            <span className="rb-kicker">Rare coins · Banknotes · Collectibles</span>
-            <h1>Every note and coin holds a memory.</h1>
-            <p>Discover rare banknotes, historic coins and exceptional collectibles from around the world.</p>
-            <div className="rb-hero-actions">
-              <Btn type="button" onClick={() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })}><Search size={16} aria-hidden="true" />{tx('Explore collection')}</Btn>
-              {market && !me?.business && <Btn as={Link} variant="secondary" className="rb-ghost" to="/partner"><Handshake size={16} aria-hidden="true" />{tx('Become a seller')}</Btn>}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {RB_SKINS.has(skin) && homeView && (
-        <section className="rb-trust" aria-label="Why buy here">
-          <div className="rb-trust-in">
-            {many && <div><BadgeCheck size={18} /><span><b>{tx('Approved sellers')}</b>{tx('Every partner is checked by us')}</span></div>}
-            <div><ShieldCheck size={18} /><span><b>{tx('Pay after invoice')}</b>{tx('We confirm first, then you pay')}</span></div>
-            <div><Users size={18} /><span><b>{tx('Collector community')}</b>{tx('For collectors, by collectors')}</span></div>
-            <div><Truck size={18} /><span><b>{tx('Packed with care')}</b>{tx('Safe packing and tracked delivery')}</span></div>
-          </div>
-        </section>
-      )}
+      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} />}
+      {RB_SKINS.has(skin) && homeView && <TrustStrip many={many} />}
 
       {wishPage && (
         <section className="wish-head">
@@ -587,6 +570,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           </div>
           <ActiveChips nf={nf} setNf={setNf} cat={cat} sub={sub} setCat={setCat} setSub={setSub} inStock={inStock} setInStock={setInStock} price={price} setPrice={setPrice}
             shop={!focusShop && shopSel ? shopBy.get(shopSel)?.name || shopSel : ''} clearShop={() => pickShop('')} onClear={clearAll} />
+          {!wishPage && <div className="save-search-row"><SaveSearchButton query={{ q: q.trim(), category: sub || cat, country: nf.country[0], denomination: nf.denom[0], governor: nf.sign[0], ruler: nf.ruler[0], metal: nf.metal[0], itemType: nf.type[0], grade: nf.grade, yearFrom: nf.yMin, yearTo: nf.yMax, minPrice: price[0], maxPrice: price[1] }} /></div>}
           {showFilters && (
             <FilterSheet onClose={() => setShowFilters(false)} count={list.length} onClear={clearAll} items={facetBase} nf={nf} setNf={setNf}>
               {many && (
@@ -1223,6 +1207,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
             {specs.length > 0 && <dl className="pv-specs">{specs.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
             {i.summary && <p className="pv-summary">{i.summary}</p>}
             {i.description && <p className="pv-desc">{i.description}</p>}
+            <CollectorFacts i={i} />
             <ProductTrust i={i} shop={shop} slug={slug} market={market} />
             {i.inStock && (
               <div className="pv-buy">
@@ -1239,6 +1224,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
               <button className="btn ghost small" onClick={shareIt}><Share2 size={16} />{tx('Share')}</button>
               <button className="btn ghost small" onClick={async () => { await copyText(url); toast('Link copied', 'ok'); }}><Copy size={16} />{tx('Copy link')}</button>
             </div>
+            <CollectorActions i={i} slug={slug} price={i.price} />
             <div className="pv-trust"><ShieldCheck size={16} /> Order now — {shop.name} confirms it and sends the invoice. You pay after that.</div>
             {(prev || next) && (
               <div className="pv-step">
@@ -1250,6 +1236,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
           </div>
         </div>
         <ProductReviews slug={slug} id={i.id} />
+        <ProductQuestions slug={slug} id={i.id} />
         {similar.length > 0 && (
           <div className="pv-similar">
             <div className="pv-similar-head"><h2>{tx('You may also like')}</h2><button className="btn ghost small" onClick={onClose}>{tx('See all')}</button></div>

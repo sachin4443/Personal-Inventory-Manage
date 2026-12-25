@@ -113,6 +113,7 @@ function createApp(cfg) {
   api.use('/dashboard/owner', require('./routes/intel').ownerDashboardRoutes());
   api.use('/items', require('./routes/items')(cfg));
   api.use('/categories', require('./routes/categories')());
+  { const col = require('./routes/collector'); api.use('/collector', col.collectorRoutes(cfg)); api.use('/collector-public', col.collectorPublicRoutes()); api.use('/bids', col.bidRoutes()); }
   api.use('/parties/crm', require('./routes/crm')());
   api.use('/parties/chat', require('./routes/chat').staffChatRoutes());
   api.use('/chat', require('./routes/chat').chatRoutes());
@@ -204,6 +205,17 @@ function createApp(cfg) {
     if (!/^[a-f0-9]{16}$/.test(req.params.id)) return res.status(404).end();
     const f = path.join(cfg.dataDir, 'tile-art', req.params.id + '.img');
     if (!fs.existsSync(f)) return res.status(404).end();
+    // ?w=480 etc.: a smaller AVIF / WebP copy for the screen (made once, kept); the upload itself is never changed
+    if (req.query.w) {
+      const imgsize = require('./services/imgsize');
+      const fmt = imgsize.formatFor(req.headers.accept);
+      res.setHeader('Vary', 'Accept');
+      return imgsize.sized(path.join('tile-art', req.params.id + '.img'), req.query.w, fmt).then((out) => {
+        if (!out) { const raw = fs.readFileSync(f); res.setHeader('Content-Type', require('./routes/files').sniff(raw) || 'image/jpeg'); res.setHeader('Cache-Control', 'public, max-age=86400'); return res.end(raw); }
+        res.setHeader('Content-Type', imgsize.MIME[fmt]); res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); res.setHeader('X-Content-Type-Options', 'nosniff');
+        fs.createReadStream(out).pipe(res);
+      }, () => res.status(500).end());
+    }
     const buf = fs.readFileSync(f);
     res.setHeader('Content-Type', require('./routes/files').sniff(buf) || 'image/jpeg');
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -311,8 +323,14 @@ function createApp(cfg) {
     }
     // the home page's largest picture is the coins banner: start it with the page instead of after the app has run
     if (req.path === '/' && ['glass', 'royalblack', 'editorial'].includes((s.site && s.site.homeSkin) || 'glass')) {
-      html = html.replace('</head>', '<link rel="preload" as="image" href="/img/numis-header-760.webp" media="(max-width: 760px)" fetchpriority="high">'
-        + '<link rel="preload" as="image" href="/img/numis-header.webp" media="(min-width: 761px)" fetchpriority="high"></head>');
+      // the compact hero's banner (phone and computer crops), or the admin's offer banner while it runs
+      const hv = settings.heroView(s.hero);
+      const pre = hv.promo
+        ? `<link rel="preload" as="image" imagesrcset="/api/tile-art/${hv.imageMobile}?w=480 480w, /api/tile-art/${hv.imageMobile}?w=720 720w" imagesizes="100vw" media="(max-width: 760px)" fetchpriority="high">`
+          + `<link rel="preload" as="image" imagesrcset="/api/tile-art/${hv.image}?w=720 720w, /api/tile-art/${hv.image}?w=1080 1080w, /api/tile-art/${hv.image}?w=1600 1600w" imagesizes="(max-width: 1280px) 64vw, 820px" media="(min-width: 761px)" fetchpriority="high">`
+        : '<link rel="preload" as="image" type="image/avif" imagesrcset="/img/hero/m-480.avif 480w, /img/hero/m-756.avif 756w" imagesizes="100vw" media="(max-width: 760px)" fetchpriority="high">'
+          + '<link rel="preload" as="image" type="image/avif" href="/img/hero/d-756.avif" media="(min-width: 761px)" fetchpriority="high">';
+      html = html.replace('</head>', () => pre + '</head>');
     }
     {
       const pr = settings.THEME_PRESETS[s.theme.preset];

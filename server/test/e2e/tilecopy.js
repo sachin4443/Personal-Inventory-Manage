@@ -95,7 +95,7 @@ const READ = () => {
   // 2. lines take turns slowly, without moving anything; still under reduced motion
   {
     const { ctx, pg } = await open(1366);
-    const sizes0 = await pg.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => Math.round(t.getBoundingClientRect().height)));
+    const sizes0 = await pg.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.offsetHeight));
     const seen = await pg.evaluate(async () => {
       const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.tile-subs'));
       if (!t) return null;
@@ -106,8 +106,8 @@ const READ = () => {
     });
     check(seen && seen.n >= 2, 'subtitle lines take turns ' + JSON.stringify(seen));
     check(!seen || seen.gap == null || seen.gap >= 7500, 'slow: at least 7.5 s per line ' + JSON.stringify(seen));
-    const sizes1 = await pg.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => Math.round(t.getBoundingClientRect().height)));
-    check(JSON.stringify(sizes0) === JSON.stringify(sizes1), 'tiles keep their size while lines change');
+    const sizes1 = await pg.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.offsetHeight));
+    check(JSON.stringify(sizes0) === JSON.stringify(sizes1), 'tiles keep their size while lines change ' + JSON.stringify([sizes0, sizes1]));
     const cls = await pg.evaluate(() => window.__cls); check(cls < 0.1, 'layout shift ' + cls.toFixed(3));
     await ctx.close();
     const r = await open(1366, { reduced: true });

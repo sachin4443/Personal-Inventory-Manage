@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight, Download, Truck, Heart, History,
-  MapPin, Trash2, BookOpen, HelpCircle, Map as MapIcon, ScrollText, Package, Sparkles, Tag, Clock3, ArrowLeft, Star, Plus, Pencil, CheckCircle2, AlertTriangle
+  MapPin, Trash2, BookOpen, HelpCircle, Map as MapIcon, ScrollText, Package, Sparkles, Tag, Clock3, ArrowLeft, Star, Plus, Pencil, CheckCircle2, AlertTriangle, Gem, HandCoins
 } from 'lucide-react';
 import { get, post, put, del as apiDel } from '../api';
 import { useApp } from '../store';
@@ -26,6 +26,11 @@ const MENU = [
     ['invoices', 'Billing & invoices', FileText],
     ['/wishlist', 'Wishlist', Heart],
     ['recent', 'Recently viewed', History]
+  ]],
+  ['Collector', [
+    ['/collector/collection', 'My Collection', Gem],
+    ['/collector/watches', 'Saved searches & wantlist', Bell],
+    ['/collector/offers', 'My offers', HandCoins]
   ]],
   ['Account', [
     ['profile', 'Profile', User],
@@ -452,6 +457,7 @@ function SiteMapTab() {
   const groups = [
     [t('Shop'), [['/', t('Home')], ['/cart', t('Cart')], ['/wishlist', t('Wishlist')], ['/learn', t('Learn')], ['/partner', t('Become a seller')], ['/app', t('Android app')]]],
     [t('My account'), MENU.flatMap(([, rows]) => rows).filter(([k]) => !k.startsWith('/')).map(([k, l]) => [hrefOf(k), t(l)])],
+    [t('Collector'), [['/collector/collection', t('My Collection')], ['/collector/watches', t('Saved searches & wantlist')], ['/collector/offers', t('My offers')], ['/glossary', t('Glossary')]]],
     [t('Support'), [['/corner', t("Collector's Corner")], ['/help', t('Help')], ['/contact', t('Contact us')], ['/terms', t('Terms & Conditions')]]]
   ];
   return (

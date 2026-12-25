@@ -50,6 +50,7 @@ const MorePage = L(more); const NotificationsPage = L(more, 'NotificationsPage')
 const ProfilePage = L(sett, 'ProfilePage'); const SecurityPage = L(sett, 'SecurityPage'); const BusinessPage = L(sett, 'BusinessPage'); const TeamPage = L(sett, 'TeamPage'); const DataPage = L(sett, 'DataPage');
 const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const AdminBusinesses = L(admin, 'AdminBusinesses'); const AdminAnalytics = L(admin, 'AdminAnalytics'); const AdminPartners = L(admin, 'AdminPartners');
 const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
+const coll = () => import('./pages/Collector'); const CollectorPage = L(coll, 'CollectorPage'); const SeriesPage = L(coll, 'SeriesPage'); const ShowcasePage = L(coll, 'ShowcasePage'); const GlossaryPage = L(coll, 'GlossaryPage'); const BidsPage = L(coll, 'BidsPage');
 const ReviewsAdmin = L(() => import('./pages/ReviewsAdmin'), 'default');
 const AdminTiles = L(() => import('./pages/AdminTiles'), 'default');
 const HelpGuide = L(() => import('./pages/HelpGuide'), 'HelpGuide');
@@ -173,6 +174,8 @@ export default function App() {
   if (loc.pathname === '/app') return <GetAppPage />;
   if (loc.pathname === '/delete-account') return <DeleteRequestPage />;
   if (loc.pathname === '/learn') return <LearnList />;
+  if (loc.pathname === '/glossary') return <GlossaryPage />;
+  if (loc.pathname.startsWith('/c/')) return <Routes><Route path="/c/:token" element={<ShowcasePage />} /></Routes>;
   if (loc.pathname.startsWith('/learn/')) return <Routes><Route path="/learn/:slug" element={<LearnArticle />} /><Route path="*" element={<Navigate to="/learn" replace />} /></Routes>;
   if (loc.pathname.startsWith('/collection/')) return <Routes><Route path="/collection/:slug" element={<CollectionRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (!ready) return <div className="boot"><img src={BOOT_LOGO} alt="" width="150" /><Spinner /></div>;
@@ -181,6 +184,9 @@ export default function App() {
   // deal pages after the account is known ("Continue shopping" is for signed-in shoppers)
   if (loc.pathname.startsWith('/deals/')) return <Routes><Route path="/deals/:slug" element={<DealsRoute />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
   if (loc.pathname.startsWith('/q/')) return <Routes><Route path="/q/:token" element={<QrOpen />} /></Routes>;
+  // collector pages: a series is public (owned / missing need an account); My Collection, wantlist and offers need one
+  if (loc.pathname.startsWith('/series/')) return <Routes><Route path="/series/:by/:value" element={<SeriesPage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
+  if (loc.pathname.startsWith('/collector')) return me?.user ? <Routes><Route path="/collector" element={<CollectorPage />} /><Route path="/collector/:tab" element={<CollectorPage />} /></Routes> : <Login />;
   if (!me?.user) {
     // the website and the Android app open on the shop; Login is at the top of it
     if (loc.pathname === '/') return <StoreHome fallback={<Login />} />;
@@ -218,6 +224,7 @@ export default function App() {
     <PinUpgrade />
     <Routes>
       <Route path="/orders" element={<OrdersPage />} />
+      <Route path="/bids" element={<BidsPage />} />
       <Route path="/orders/:id" element={<OrderDetail />} />
       <Route path="/my-orders" element={<MyOrdersPage />} />
       <Route path="/my-orders/:id" element={<MyOrdersPage />} />

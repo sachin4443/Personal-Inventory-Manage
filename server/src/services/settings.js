@@ -42,6 +42,8 @@ const DEFAULTS = {
   // catClick: what a "Shop by category" chip does – 'scroll' (filter and bring the first product into view) or 'open' (open the first product)
   site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '', catClick: 'scroll', homeLayout: 'tiles', byline: 'By Deepak Sharma', underPrice: 500, bigOff: 50, giftNote: true },
   // footer and contact (Admin → Home tiles & deals → Footer & contact); empty fields are hidden. newsletter = "offers by email" box (with consent)
+  // home banner (Admin → Home tiles & deals → Home banner): "brand" = the compact brand hero; "promo" = an offer banner with its own picture and dates
+  hero: { mode: 'brand', title: { en: '', hi: '', hl: '' }, text: { en: '', hi: '', hl: '' }, cta: { en: '', hi: '', hl: '' }, link: '', image: '', imageMobile: '', posX: 50, posY: 55, start: '', end: '' },
   footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: '', facebook: '', youtube: '', x: '', newsletter: true },
   // home page tiles (lib/tiles.js); empty = the standard tiles
   tiles: { list: [] },
@@ -104,6 +106,22 @@ function footerView(f = {}) {
     address: String(f.address || '').slice(0, 240), instagram: url(f.instagram), facebook: url(f.facebook), youtube: url(f.youtube), x: url(f.x), newsletter: f.newsletter !== false };
 }
 
+/** The home banner for everyone: a promo only while it is on, has a picture and is inside its dates; else the brand hero. */
+function heroView(hb = {}, now = Date.now()) {
+  const T = require('../lib/tiles');
+  const d = T.indiaDay(now);
+  const id = (x) => (T.ART_ID.test(String(x || '')) ? String(x) : '');
+  const lang = (o) => ({ en: String((o && o.en) || ''), hi: String((o && o.hi) || ''), hl: String((o && o.hl) || '') });
+  const live = hb.mode === 'promo' && id(hb.image) && (!hb.start || hb.start <= d) && (!hb.end || hb.end >= d);
+  const pct = (x, f) => (Number.isFinite(Number(x)) ? Math.min(100, Math.max(0, Math.round(Number(x)))) : f);
+  return {
+    promo: !!live,
+    title: live ? lang(hb.title) : (hb.mode === 'brand' ? lang(hb.title) : lang()), text: live ? lang(hb.text) : (hb.mode === 'brand' ? lang(hb.text) : lang()),
+    cta: lang(hb.cta), link: /^(\/[^\s"'<>]*|https:\/\/[^\s"'<>]+)$/.test(String(hb.link || '')) ? hb.link : '',
+    image: live ? id(hb.image) : '', imageMobile: live ? id(hb.imageMobile) || id(hb.image) : '', posX: pct(hb.posX, 50), posY: pct(hb.posY, 55)
+  };
+}
+
 /** What every visitor (even signed out) may see. */
 async function publicView() {
   const s = await all();
@@ -112,9 +130,10 @@ async function publicView() {
     loginLook: s.loginLook,
     site: { homeSkin: s.site.homeSkin || 'glass', authenticity: s.site.authenticity || '', catClick: s.site.catClick === 'open' ? 'open' : 'scroll',
       homeLayout: s.site.homeLayout === 'list' ? 'list' : 'tiles', byline: s.site.byline == null ? 'By Deepak Sharma' : String(s.site.byline),
-      underPrice: Number(s.site.underPrice) > 0 ? Number(s.site.underPrice) : 500, bigOff: Number(s.site.bigOff) > 0 ? Number(s.site.bigOff) : 50, giftNote: s.site.giftNote !== false },
+      earlyAccessHours: Math.max(0, Math.min(168, Number(s.site.earlyAccessHours) || 0)), underPrice: Number(s.site.underPrice) > 0 ? Number(s.site.underPrice) : 500, bigOff: Number(s.site.bigOff) > 0 ? Number(s.site.bigOff) : 50, giftNote: s.site.giftNote !== false },
     tiles: require('../lib/tiles').live(s.tiles && s.tiles.list),
     footer: footerView(s.footer),
+    hero: heroView(s.hero),
     freeDelivery: s.market.freeDeliveryDefault == null ? null : Number(s.market.freeDeliveryDefault),
     seo: { ga4: /^G-[A-Z0-9]{4,15}$/.test(s.seo.ga4 || '') ? s.seo.ga4 : '' },
     theme: s.theme,
@@ -126,4 +145,4 @@ async function publicView() {
   };
 }
 
-module.exports = { footerView, festivalNow, all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };
+module.exports = { footerView, heroView, festivalNow, all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };

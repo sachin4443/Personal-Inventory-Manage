@@ -27,7 +27,7 @@ const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS
   (SELECT json_build_object('order_id', o.id, 'number', o.number, 'until', h.until) FROM order_holds h JOIN orders o ON o.id = h.order_id
     WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now() ORDER BY h.until DESC LIMIT 1) AS hold,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm,
-  i.highlights, i.summary, i.expert_flag, i.expert_note,
+  i.highlights, i.summary, i.expert_flag, i.expert_note, i.catalog_ref, i.condition_note, i.provenance, i.genuine, i.one_of_a_kind, i.offers_ok, i.listed_at,
   i.place_id, place_path(i.place_id) AS place, i.acquired_from, i.acquired_on, i.consignor_party_id, (SELECT pa.name FROM parties pa WHERE pa.id = i.consignor_party_id) AS consignor, i.consign_terms, i.quantity_item, i.hsn,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
   (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS thumb_id`;
@@ -119,7 +119,8 @@ const HIGHLIGHTS = ['star', 'error', 'fancy_serial', 'rare_signature', 'rare_var
 const EXPERT = ['doubtful', 'sent', 'cleared'];
 const CATALOG_TEXT = [['issuer', 'issuer', 120], ['printer', 'printer', 120], ['prefix', 'prefix', 20], ['inset_letter', 'insetLetter', 10],
   ['signatory_title', 'signatoryTitle', 80], ['ruler', 'ruler', 120], ['mint_mark', 'mintMark', 40], ['metal', 'metal', 60], ['variety', 'variety', 120],
-  ['summary', 'summary', 600], ['expert_note', 'expertNote', 500]];
+  ['summary', 'summary', 600], ['expert_note', 'expertNote', 500],
+  ['catalog_ref', 'catalogRef', 160], ['condition_note', 'conditionNote', 400], ['provenance', 'provenance', 400]];
 const oneOf = (x, list, field) => {
   const s = String(x == null ? '' : x).trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (s && !list.includes(s)) throw bad(`${field}: choose one of ${list.join(', ')}.`);
@@ -129,6 +130,7 @@ const optNum = (x, field, max) => (x === '' || x === null || x === undefined ? n
 function catalogInput(b, partial, o) {
   for (const [k, src, max] of CATALOG_TEXT) if (b[src] !== undefined) o[k] = v.str(b[src], { field: k.replace(/_/g, ' '), max });
   if (b.itemType !== undefined) o.item_type = oneOf(b.itemType, ITEM_TYPES, 'Type');
+  for (const [k, src] of [['genuine', 'genuine'], ['one_of_a_kind', 'oneOfAKind'], ['offers_ok', 'offersOk']]) if (b[src] !== undefined) o[k] = v.bool(b[src], false);
   if (b.status !== undefined) o.status = oneOf(b.status, STATUSES, 'Status') || null;
   if (b.expertFlag !== undefined) o.expert_flag = oneOf(b.expertFlag, EXPERT, 'Expert check');
   if (b.weightG !== undefined) o.weight_g = optNum(b.weightG, 'Weight (g)', 100000);
@@ -155,7 +157,7 @@ async function checkRefs(c, bizId, o) {
   if (o.place_id && !await c.one('SELECT 1 FROM places WHERE business_id = $1 AND id = $2', [bizId, o.place_id])) throw bad('Unknown place.');
   if (o.consignor_party_id && !await c.one('SELECT 1 FROM parties WHERE business_id = $1 AND id = $2', [bizId, o.consignor_party_id])) throw bad('Unknown consignor.');
 }
-const CATALOG_COLS = ['item_type', 'status', 'issuer', 'printer', 'prefix', 'inset_letter', 'signatory_title', 'ruler', 'mint_mark', 'metal', 'variety',
+const CATALOG_COLS = ['catalog_ref', 'condition_note', 'provenance', 'genuine', 'one_of_a_kind', 'offers_ok', 'item_type', 'status', 'issuer', 'printer', 'prefix', 'inset_letter', 'signatory_title', 'ruler', 'mint_mark', 'metal', 'variety',
   'weight_g', 'diameter_mm', 'highlights', 'summary', 'expert_flag', 'expert_note',
   'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item', 'hsn', 'mrp', 'gift'];
 /** banknote / coin / set / other from the category name, when it is one of those. */

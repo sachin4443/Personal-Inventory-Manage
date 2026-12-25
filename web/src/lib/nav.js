@@ -4,7 +4,7 @@
    ctx = { can, sees, me, isApp }. */
 import {
   Home, Package, ReceiptText, BookUser, BarChart3, AlarmClock, Settings, Shield, Users, Database, Tags, Link2, History, Crown, Store, Percent,
-  Bot, TrendingUp, Wallet, ShoppingBag, FileText, ClipboardCheck, MapPin, ScanLine, Truck, Bell, Library, Sparkles, MessageCircle, Target,
+  Bot, TrendingUp, Wallet, ShoppingBag, HandCoins, FileText, ClipboardCheck, MapPin, ScanLine, Truck, Bell, Library, Sparkles, MessageCircle, Target,
   UserCircle, Globe, Search, Gauge, Handshake, Building2, UserX, Image as ImageIcon, Smartphone, Palette, Gift, HelpCircle, Mail, ShieldCheck,
   Sliders, Server, Download, BookOpen, Network, LayoutDashboard, LifeBuoy, Package2, Boxes, Star, LayoutGrid
 } from 'lucide-react';
@@ -46,6 +46,7 @@ export const NAV_ITEMS = [
 
   // sales
   { to: '/orders', label: 'Online orders', group: 'sales', icon: ShoppingBag, desc: 'Confirm orders, send invoices', keys: 'order confirm shop' },
+  { to: '/bids', label: 'Offers & questions', group: 'sales', icon: HandCoins, desc: 'Buyer offers: accept, counter, decline. Answer product questions', keys: 'offer bid counter question answer make an offer' },
   { to: '/bills', label: 'Bills', group: 'sales', icon: ReceiptText, desc: 'Sales and purchase bills', keys: 'invoice bill sale purchase' },
   { to: '/bills/new', label: 'New bill', group: 'sales', icon: ReceiptText, desc: 'Make a sale or purchase bill', keys: 'create invoice sell', action: true, show: ({ can }) => can('staff') },
   { to: '/documents', label: 'Quotes & credit notes', group: 'sales', icon: FileText, desc: 'Quotations, proforma, credit notes', keys: 'quotation proforma credit note documents' },

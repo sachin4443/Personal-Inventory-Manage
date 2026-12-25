@@ -73,7 +73,16 @@ module.exports = function meRoutes(cfg) {
       db.many('SELECT b.shop_slug, w.item_id FROM wishlists w JOIN businesses b ON b.id = w.business_id WHERE w.user_id = $1', [req.user.id])
     ]);
     const key = (x) => `${x.shop_slug}:${x.item_id}`;
-    return { recent: recent.map(key), bought: bought.map(key), wishlist: wish.map(key) };
+    // collector rails: pieces matching saved searches / follows / wantlist; the series (signatories, rulers) of My Collection
+    const C = require('../services/collector');
+    const [watches, coll] = await Promise.all([
+      db.many('SELECT query FROM collector_watches WHERE user_id = $1', [req.user.id]),
+      db.many(`SELECT lower(governor) AS g, lower(ruler) AS r, shop, item_id FROM my_collection WHERE user_id = $1 AND status = 'owned' AND note NOT LIKE '[hidden]%'`, [req.user.id])
+    ]);
+    const following = watches.length ? (await C.listedItems()).filter((i) => watches.some((w) => C.matches(w.query, i))).slice(0, 60).map((i) => `${i.shop}:${i.id}`) : [];
+    const series = { governors: [...new Set(coll.map((x) => x.g).filter(Boolean))], rulers: [...new Set(coll.map((x) => x.r).filter(Boolean))] };
+    const owned = [...new Set([...bought.map(key), ...coll.filter((x) => x.shop && x.item_id).map((x) => `${x.shop}:${x.item_id}`)])];
+    return { recent: recent.map(key), bought: bought.map(key), wishlist: wish.map(key), following, series, owned };
   }));
 
   /* ---------------- address book ---------------- */
