@@ -239,6 +239,37 @@ Read this first in a new session. Keep it short and current.
 - Not built: auctions (the shop has none), "featured dealers" beyond the existing partner picks rail, "collector community" section (no real community content to show).
 - Tests: `test/e2e/editorial.js` (admin pick, preview, 360/412/768/1366 × 3 colours, bar, drawer, product, login, back office, switch back, contrast, CLS 0.000); themes checker with editorial: 396 pages OK; Glass still 396 OK; storeui, onepass, a11y, journey, pages OK; unit 206/206.
 
+### Customer profile & partner retention (25 Dec 2026)
+- **Account** (`/account`, customers): menu grouped Shopping (orders, order tracking, billing & invoices, wishlist,
+  recently viewed) · Account (profile, addresses, security & sign-in, delete account) · Support (Collector's Corner,
+  help, site map, terms). Side panel on computers. Overview: "complete your profile" (name, mobile, address, photo),
+  free-delivery progress for each cart, rails Recently viewed · Recommended for you · Newly added · Great value
+  (at most 2 pieces per seller in a rail; sold-out pieces never shown). All in English / हिंदी / Hinglish.
+- **Recently viewed is members only**, kept on the account (`recent_views`, last 40), never shown signed out; the old
+  on-device list (`sh_recent`) is deleted. Also on the shop home for signed-in shoppers, with Recommended + Great value.
+- **Category icons**: tap filters and scrolls to the first product of that category. Admin → Website home page can
+  switch it to "open the first product" (`site.catClick`).
+- **Addresses**: up to 10 saved (`user_addresses`), one default (also kept in `users.address` for older screens);
+  PIN code fills city and state; checkout shows saved addresses as chips. **Order again** on delivered / cancelled
+  orders adds the pieces still in stock to the cart.
+- **Profile photo**: type, size (15 MB before shrinking) and minimum 64 × 64 checked; square 320 px; initials when none.
+- **Free delivery**: one site amount (Admin → Marketplace → "Free delivery above", default ₹5,000) used by the cart,
+  checkout, account, product chat and shop cards; a seller's own amount wins. Free at the amount itself ("or more").
+- **Delete account** (`/account/delete`): blocked for site admins, business owners and open orders; type DELETE and a
+  fresh confirm (step-up). Deletes login, name, phone, photo, addresses, wishlist, recently viewed, alerts, PIN,
+  sessions; orders stay with the sellers, unlinked. If the database refuses the delete, the row is anonymised.
+- **Partner plans**: grace days after the end (Admin → Marketplace, default 7) keep the plan's limits; then the free
+  limit, nothing deleted. Reminders (bell + email, renew link) 7, 3, 1 day before, on the day, and when grace ends –
+  once each (`plan_alerts`). My plan: banner with one-tap Renew (same plan and billing), "Switch to yearly/monthly",
+  Upgrade/Downgrade labels, 80 % usage hint, plan history with a PDF statement per plan. Back office: slim reminder
+  (hide until tomorrow). Optional renewal offer text from the admin.
+- User guide cover uses the live logo (`server/assets/brand/logo.png`); `/guide` shows the live logo too.
+- Tests: `test/retention.test.js` (5), `test/e2e/retention.js` (signed out vs in, category scroll, PIN autofill, saved
+  addresses at checkout, free-delivery progress, partner banner + Renew, delete; 102 account screens at 360/768/1366 ×
+  3 looks × 3 languages). Three older tests updated for the new rules (site free-delivery amount, grace days).
+- For the owner: the ₹5,000 default now shows free delivery for sellers who never set an amount – change or clear it in
+  Admin → Marketplace. Plan statements are not tax invoices (accountant). Orders kept after account deletion (lawyer).
+
 ## Next
 1. Real-world checks the code cannot do by itself: labelled AI test set (exit check of Phase 1), restore test on the live
    server, app 3.4.0 on a real phone (camera, offline drafts, QR scan, sync), a label test print, the accountant's
@@ -261,6 +292,9 @@ Read this first in a new session. Keep it short and current.
 | 24 Dec 2026 | Offer limits are off until the owner sets them, so live prices don't change on install |
 | 25 Dec 2026 | Shop languages translate only the shop's words; product text stays as the seller wrote it |
 | 25 Dec 2026 | No authenticity promise is shown unless the admin writes one (legal wording is the owner's call) |
+| 25 Dec 2026 | Recently viewed and personal rails only for signed-in shoppers, stored on the account |
+| 25 Dec 2026 | Payment stays manual: "renew" sends a plan request to the admin; plan statements are not tax invoices |
+| 25 Dec 2026 | Account deletion keeps orders for the sellers, unlinked from the person (lawyer to confirm how long) |
 
 ## Waiting on the owner
 - Labelled test set (200 + 50 items); real-phone tester; label sheet brand; product list + photos; licensed catalogs for

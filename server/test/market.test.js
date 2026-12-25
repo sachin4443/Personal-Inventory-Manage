@@ -108,7 +108,7 @@ test('home page: every partner, admin order, hide a partner, preview, shop logo'
 
 test('expired plan: products hidden only when the admin turns that on; report', async () => {
   const db = require('../src/db');
-  await db.q(`UPDATE subscriptions SET starts_on = current_date - 60, ends_on = current_date - 1 WHERE business_id = $1`, [pBiz.id]);
+  await db.q(`UPDATE subscriptions SET starts_on = current_date - 60, ends_on = current_date - 9 WHERE business_id = $1`, [pBiz.id]); // past the 7 grace days
   const pub = new Client2(srv.base);
   assert.equal((await pub.get('/api/market')).data.items.length, 7);
   await admin.put('/api/admin/market', { hideExpired: true });

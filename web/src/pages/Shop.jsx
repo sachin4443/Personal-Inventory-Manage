@@ -268,6 +268,7 @@ export function ShopCart() {
                     <Input label="Name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoComplete="name" error={show.name && errs.name} />
                     <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={16} autoComplete="tel" placeholder="+91 98765 43210" error={show.phone && errs.phone} />
                   </div>
+                  <SavedAddressPick onPick={(x) => { setA(splitAddress(x.address)); setF((v) => ({ ...v, name: x.name || v.name, phone: x.phone || v.phone })); }} />
                   <AddressFields a={a} setA={setA} errs={errs} show={show} />
                   <Input label="Note for the seller (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} />
                   {Object.keys(errs).length > 0 && Object.keys(show).length > 3 && <div className="danger-box small mb" role="alert">Please check the boxes marked in red.</div>}
@@ -293,6 +294,42 @@ export function deliveryLine(d, cur) {
   return parts.join(' · ');
 }
 
+/** Saved addresses of a signed-in shopper as chips above the checkout boxes (the default one is already filled in). */
+function SavedAddressPick({ onPick }) {
+  const list = useLoad(() => get('/me/addresses').catch(() => []), []);
+  const [on, setOn] = useState(null);
+  const rows = list.data || [];
+  if (rows.length < 2) return null;
+  return (
+    <div className="field">
+      <span className="lbl">{tx('Saved addresses')}</span>
+      <div className="chips" role="group" aria-label={tx('Saved addresses')}>
+        {rows.map((x) => {
+          const sel = on === x.id || (on == null && x.isDefault);
+          return <button key={x.id} type="button" className={'chip' + (sel ? ' on' : '')} aria-pressed={sel} title={x.address} onClick={() => { setOn(x.id); onPick(x); }}><MapPin size={13} aria-hidden="true" /> {x.label || tx('Address')}</button>;
+        })}
+        <Link className="chip" to="/account/addresses">{tx('Manage')}</Link>
+      </div>
+    </div>
+  );
+}
+
+/** "Spend ₹X more for free delivery" with a progress bar, and a success line once the threshold is met.
+    The threshold is the seller's own, else the one site value (Admin → Marketplace) – the same everywhere. */
+export function FreeDeliveryBar({ subtotal, d, cur, compact }) {
+  const at = d && d.freeAbove != null ? Number(d.freeAbove) : null;
+  if (at == null || !(at > 0) || (d.charge != null && Number(d.charge) === 0)) return null;
+  const got = Number(subtotal) || 0;
+  const done = got >= at;
+  const pct = Math.max(4, Math.min(100, Math.round((got / at) * 100)));
+  return (
+    <div className={'fd-bar' + (done ? ' done' : '') + (compact ? ' compact' : '')} role="status">
+      <div className="fd-text">{done ? <><b>{tx('You get free delivery')}</b> ✓</> : <>{(() => { const [x, y = ''] = tx('Spend {amount} more for free delivery').split('{amount}'); return <>{x}<b>{money(at - got, cur)}</b>{y}</>; })()}</>}</div>
+      <div className="fd-track" aria-hidden="true"><i style={{ width: pct + '%' }} /></div>
+    </div>
+  );
+}
+
 /** Items, GST (only when the seller charges it) and delivery & handling rows of a cart. */
 export function SumRows({ sums, cur, d = {} }) {
   const g = sums.gst || {};
@@ -301,7 +338,7 @@ export function SumRows({ sums, cur, d = {} }) {
       <div className="cs-row"><span>Items{g.included ? <span className="t-muted small"> (incl. {g.percent}% GST)</span> : ''}</span><span>{money(sums.subtotal, cur)}</span></div>
       {g.amount > 0 && <div className="cs-row"><span>GST {g.percent}%</span><span>{money(g.amount, cur)}</span></div>}
       <div className="cs-row"><span>Delivery &amp; handling</span>{sums.delivery == null ? <span className="t-muted small">confirmed on the invoice</span> : <span>{sums.free ? <b className="t-green">Free</b> : money(sums.delivery, cur)}</span>}</div>
-      {sums.delivery != null && !sums.free && d && d.freeAbove != null && sums.subtotal < d.freeAbove && <div className="tiny t-muted">Add {money(d.freeAbove - sums.subtotal, cur)} more for free delivery.</div>}
+      <FreeDeliveryBar subtotal={sums.subtotal} d={d} cur={cur} />
       {d && d.time && <div className="tiny t-muted">{d.time}</div>}
     </>
   );
@@ -523,7 +560,28 @@ export function OrderSteps({ status, invoice, preview, title }) {
 
 function OrderCard({ o, embedded }) {
   const toast = useToast();
+  const nav = useNavigate();
+  const carts = useAllCarts();
+  const [again, setAgain] = useState(false);
   const inv = o.invoice;
+  /** "Order again": the pieces of this order that the shop still has in stock go into the cart (prices as they are now). */
+  async function reorder() {
+    setAgain(true);
+    try {
+      let added = 0; const gone = [];
+      for (const l of o.lines) {
+        if (!l.item_id) { gone.push(l.item_name); continue; }
+        try {
+          const r = await get(`/shop/${o.shop_slug}/items/${l.item_id}`);
+          const it = r && r.item;
+          if (it && it.inStock && Number(it.price) > 0) { carts.add({ ...it, shop: o.shop_slug }, Math.max(1, Math.round(Number(l.qty) || 1))); added++; } else gone.push(l.item_name);
+        } catch (e) { gone.push(l.item_name); }
+      }
+      if (!added) { toast(tx('These pieces are no longer available.'), 'err'); return; }
+      toast(gone.length ? tx('{n} added to the cart. Not available now: {list}', { n: added, list: gone.join(', ') }) : tx('Added to the cart'), 'ok');
+      nav('/cart');
+    } finally { setAgain(false); }
+  }
   async function view() { try { const { blob, name } = await getBlob(`/shop/my/orders/${o.id}/pdf`); await viewPdf(blob, name); } catch (e) { toast(e, 'err'); } }
   async function download() { try { const { blob, name } = await getBlob(`/shop/my/orders/${o.id}/pdf?download=1`); await saveFile(blob, name); } catch (e) { toast(e, 'err'); } }
   const pay = inv && o.upi_id && o.status !== 'cancelled' && inv.due > 0.004
@@ -565,6 +623,7 @@ function OrderCard({ o, embedded }) {
         {inv && <button className="btn ghost small" onClick={download}><Download size={14} />Download</button>}
         {pay && <a className="btn green small" href={pay}><IndianRupee size={14} />Pay {money(inv.due, o.currency)}</a>}
         {o.shop_whatsapp && <a className="btn ghost small" href={`https://wa.me/${o.shop_whatsapp}?text=${encodeURIComponent(`Namaste, about my order ${o.number}`)}`} target="_blank" rel="noreferrer"><MessageCircle size={14} />Ask</a>}
+        {['delivered', 'cancelled'].includes(o.status) && o.shop_slug && <Btn variant="secondary" className="small" busy={again} onClick={reorder}><ShoppingCart size={14} />{tx('Order again')}</Btn>}
         <Link className="btn ghost small" to={`/shop/${o.shop_slug}`}><Store size={14} />Shop</Link>
       </div>
     </div>

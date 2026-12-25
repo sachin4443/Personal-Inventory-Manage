@@ -31,7 +31,7 @@ const OWNER_ROUTES = ['/', '/items', '/items/1', '/items/1/edit', '/items/new', 
   '/admin/users', '/admin/businesses', '/admin/partners', '/admin/market', '/admin/market/plans', '/admin/market/report', '/admin/activity',
   '/admin/analytics', '/agent', '/agent/new', '/agent/connections', '/agent/descriptions', '/prices'];
 const PUBLIC_ROUTES = ['/', '/shop/sita-coins', '/shop/sita-coins/p/1', '/shop/sita-coins/cart', '/partner', '/login', '/help', '/terms'];
-const CUSTOMER_ROUTES = ['/account', '/account/orders', '/account/invoices', '/account/profile', '/account/security', '/my-orders', '/my-orders/1'];
+const CUSTOMER_ROUTES = ['/account', '/account/orders', '/account/tracking', '/account/invoices', '/account/recent', '/account/profile', '/account/addresses', '/account/security', '/account/delete', '/account/sitemap', '/my-orders', '/my-orders/1'];
 
 /** A made-up note / coin picture for the test listings (drawn here, not a stock photo). */
 async function picture(browser, kind, hue) {

@@ -54,7 +54,7 @@ async function shopBySlug(slug) {
 const shopLogoFile = (cfg, id) => path.join(cfg.dataDir, 'shoplogos', `${Number(id)}.img`);
 const terms = require('../lib/terms');
 const shopInfo = (b, cfg, m) => ({ slug: b.shop_slug, name: b.name, logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null, address: b.address, phone: b.phone, whatsapp: b.whatsapp, email: b.email, chat: b.chat_enabled !== false, currency: b.currency,
-  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault), gst: terms.gstOf(b) });
+  note: b.shop_note, upi: b.upi_id, url: `${cfg.publicUrl}/shop/${b.shop_slug}`, offer: offers.shopOffer(b), delivery: terms.deliveryOf(b, m && m.deliveryDefault, m && m.freeDeliveryDefault), gst: terms.gstOf(b) });
 // price = what the customer pays (after an offer), mrp = the price before it
 // a piece held for another customer's order shows as "Reserved" (no order number or customer – nothing private)
 const shopItem = ({ _floor, ...i }, b) => ({ ...i, ...offers.priced(i.sale_price, i.discount_pct, b, _floor), inStock: Number(i.stock) > 0 && !i.held, reserved: Number(i.stock) > 0 && !!i.held,
@@ -295,8 +295,18 @@ module.exports = function shopRoutes(cfg) {
       await holds.hold(c, b.id, created.id, lines); // its one-off pieces wait for it
       return created;
     });
-    // keep the customer's details for the next order
-    await db.q(`UPDATE users SET name = CASE WHEN name = '' THEN $2 ELSE name END, phone = CASE WHEN phone = '' THEN $3 ELSE phone END, address = $4 WHERE id = $1`, [req.user.id, name, phone, address]);
+    // keep the customer's details for the next order: a new address goes into their address book (the first one becomes
+    // the default, which also fills users.address); a full book (10) is left as it is
+    await db.q(`UPDATE users SET name = CASE WHEN name = '' THEN $2 ELSE name END, phone = CASE WHEN phone = '' THEN $3 ELSE phone END WHERE id = $1`, [req.user.id, name, phone]);
+    if (address) {
+      await db.tx(async (c) => {
+        const book = await c.many('SELECT address FROM user_addresses WHERE user_id = $1', [req.user.id]);
+        if (!book.some((x) => x.address.trim().toLowerCase() === address.trim().toLowerCase()) && book.length < 10) {
+          await c.q(`INSERT INTO user_addresses (user_id, label, name, phone, address, is_default) VALUES ($1, $2, $3, $4, $5, $6)`, [req.user.id, book.length ? '' : 'Home', name, phone, address, !book.length]);
+        }
+        await c.q(`UPDATE users SET address = COALESCE((SELECT address FROM user_addresses WHERE user_id = $1 ORDER BY is_default DESC, id LIMIT 1), $2) WHERE id = $1`, [req.user.id, address]);
+      });
+    }
     await activity.log({ ...req, biz: b }, 'order.create', order.number, `${order.total} by ${req.user.email}`);
     const money = (n) => pdf.money(n, b.currency);
     const lines = order.lines;
@@ -394,7 +404,8 @@ module.exports.orderRoutes = function orderRoutes(cfg) {
     o.lines = o.invoice ? await withPhotos(o.invoice.lines.map((l) => ({ item_id: l.item_id, item_name: l.item_name, qty: l.qty, rate: l.rate, amount: l.amount }))) : o.ordered;
     if (o.invoice) o.invoice.taxes = pdf.taxRows(o.invoice);
     const biz = await db.one('SELECT delivery_charge, free_delivery_above, delivery_time, gst_percent, gst_included FROM businesses WHERE id = $1', [req.biz.id]);
-    o.terms = { delivery: terms.deliveryOf(biz, (await settings.get('market')).deliveryDefault), gst: terms.gstOf(biz) };
+    const mk = await settings.get('market');
+    o.terms = { delivery: terms.deliveryOf(biz, mk.deliveryDefault, mk.freeDeliveryDefault), gst: terms.gstOf(biz) };
     return o;
   }));
 

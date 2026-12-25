@@ -309,13 +309,15 @@ exports.SECTIONS = [
     html: (img) => `
       <div class="pics">${img('customer-waiting', 'Orders: invoice se pehle waiting')}${img('customer-home', 'Publish ke baad: invoice, download, pay')}${img('portal-invoices', 'Invoices: saare bill ek jagah')}</div>
       <ul>
-        <li>Customer shop mein upar <b>My account</b> dabata hai. Upar naam, kitne orders, kitne waiting aur kitna dena baaki hai.</li>
-        <li><b>Orders</b>: All / Active / Completed. Publish tak <b>"Waiting for confirmation"</b>; uske baad GST, delivery ke saath poora hisaab, <b>Invoice</b>, <b>Download</b>, <b>Pay</b> (UPI).</li>
-        <li><b>Invoices</b>: saare published invoices – View / Download.</li>
-        <li><b>Profile</b>: naam, mobile, <b>address</b> badal sakte hain (agle order mein yahi aata hai). Yahin <b>Become a partner</b>.</li>
-        <li><b>Security</b>: PIN set / change, doosre phones se sign out, Sign out.</li>
+        <li>Customer shop mein upar <b>My account</b> dabata hai. Upar naam, kitne orders, kitne waiting aur kitna dena baaki hai. Menu teen hisson mein: <b>Shopping</b> · <b>Account</b> · <b>Support</b>.</li>
+        <li><b>My orders</b>: All / Active / Completed. Publish tak <b>"Waiting for confirmation"</b>; uske baad GST, delivery ke saath poora hisaab, <b>Invoice</b>, <b>Download</b>, <b>Pay</b> (UPI). Delivered ya cancelled order par <b>Order again</b>.</li>
+        <li><b>Order tracking</b>: chalte orders ka status aur courier tracking. <b>Billing & invoices</b>: saare published invoices – View / Download.</li>
+        <li><b>Recently viewed</b>, <b>Recommended for you</b>, <b>Newly added</b>, <b>Great value</b>: sirf sign in karne par dikhte hain, account par save hote hain.</li>
+        <li><b>Profile</b>: photo (na ho to naam ke initials), naam, mobile, bhasha. <b>Addresses</b>: 10 tak address, ek default; PIN code dalte hi city aur state apne aap. Checkout mein saved address chips se chunein.</li>
+        <li><b>Security</b>: PIN set / change, doosre phones se sign out. <b>Delete account</b>: DELETE likh kar; login, photo, address, wishlist sab hat jaate hain, orders seller ke paas rehte hain (naam se jude nahi).</li>
+        <li>Cart aur account mein <b>"Spend ₹X more for free delivery"</b> – amount Admin → Marketplace → <b>Free delivery above</b> se (default ₹5,000; seller apna amount rakhe to wahi).</li>
       </ul>
-      ${img('portal-profile', 'Profile: saved details')}`
+      <div class="pics">${img('portal-menu', 'My account: menu aur aapke liye')}${img('portal-profile', 'Profile: photo aur details')}${img('portal-addresses', 'Addresses: PIN se city / state')}</div>`
   },
   {
     title: 'Shop settings (link, UPI, message)',

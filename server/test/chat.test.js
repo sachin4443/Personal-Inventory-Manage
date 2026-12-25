@@ -41,7 +41,7 @@ test('the agreed questions get the right answers', async () => {
   const key = await open(visitor, { name: 'Vik', contact: 'vik@example.com' });
   const cases = [
     ['hello', /assistant/],
-    ['what are the delivery charges?', /₹100 per order.*Free delivery on orders above ₹5,000/],
+    ['what are the delivery charges?', /₹100 per order.*Free delivery on orders of ₹5,000 or more/],
     ['how many days for delivery', /depends on the courier/],
     ['can I return it?', /unboxing video within 48 hours/],
     ['how do I pay, is UPI ok', /UPI to chatcoins@upi/],

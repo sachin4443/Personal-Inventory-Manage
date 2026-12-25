@@ -15,11 +15,14 @@ export function HelpGuide() {
   const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) || 'en'; } catch (e) { return 'en'; } });
   const [q, setQ] = useState('');
   const pick = (l) => { setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* */ } };
+  const { settings } = useApp();
   const list = GUIDE.filter((g) => !q || (g.title[lang] + ' ' + g.steps[lang].join(' ')).toLowerCase().includes(q.toLowerCase()));
   return (
     <Layout>
       <TopBar title="User guide" back="/more" />
       <div className="page narrow guide" lang={lang === 'hi' ? 'hi' : 'en'}>
+        {/* the live brand logo – the same file as the favicons, the app bar and Admin → Branding */}
+        <div className="guide-head"><img src={`/brand/logo.png?v=${settings?.branding?.logoVersion || 0}`} alt="" width="64" height="64" /><div><b>{settings?.branding?.appName || '369numis'}</b><span>{lang === 'hi' ? 'उपयोग गाइड' : lang === 'hl' ? 'User guide – kaise use karein' : 'User guide'}</span></div></div>
         <div className="flex gap mb wrap" style={{ alignItems: 'center' }}>
           <div className="grow"><Seg value={lang} onChange={pick} options={GUIDE_LANGS.map((l) => ({ value: l.id, label: l.label }))} /></div>
           <a className="btn small secondary" href="/docs/user-guide.pdf" target="_blank" rel="noopener"><ExternalLink size={15} />PDF guide</a>

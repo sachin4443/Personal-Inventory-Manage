@@ -41,7 +41,7 @@ test('unknown addresses get a real 404 (with the app page and its "not found" fl
 
 test('seller delivery terms: own charge, else the site default (₹100); GST option', async () => {
   let shop = (await anon.get(`/api/shop/${slug}`)).data.shop;
-  assert.deepEqual(shop.delivery, { charge: 100, freeAbove: null, time: null, isDefault: true }, 'site default delivery & handling');
+  assert.deepEqual(shop.delivery, { charge: 100, freeAbove: 5000, freeIsDefault: true, time: null, isDefault: true }, 'site default delivery & handling, site free-delivery amount (₹5,000)');
   assert.equal(shop.gst, null, 'no GST unless the seller sets it');
   await owner.put('/api/business', { name: 'Sita Coins', deliveryCharge: '80', freeDeliveryAbove: '999', deliveryTime: 'Dispatched in 2 days', gstPercent: '3', gstIncluded: false });
   shop = (await anon.get(`/api/shop/${slug}`)).data.shop;
@@ -54,10 +54,10 @@ test('seller delivery terms: own charge, else the site default (₹100); GST opt
   assert.equal(bad.status, 400, 'no negative delivery charge');
   await owner.put('/api/business', { name: 'Sita Coins', deliveryCharge: '', freeDeliveryAbove: '', deliveryTime: '', gstPercent: '' });
   shop = (await anon.get(`/api/shop/${slug}`)).data.shop;
-  assert.deepEqual([shop.delivery, shop.gst], [{ charge: 100, freeAbove: null, time: null, isDefault: true }, null], 'cleared: back to the site default, no GST');
+  assert.deepEqual([shop.delivery, shop.gst], [{ charge: 100, freeAbove: 5000, freeIsDefault: true, time: null, isDefault: true }, null], 'cleared: back to the site defaults, no GST');
   // the admin changes or removes the default
   await owner.put('/api/admin/market', { deliveryDefault: '' });
-  assert.deepEqual((await anon.get(`/api/shop/${slug}`)).data.shop.delivery, { charge: null, freeAbove: null, time: null, isDefault: false }, 'no default: confirmed on the invoice');
+  assert.deepEqual((await anon.get(`/api/shop/${slug}`)).data.shop.delivery, { charge: null, freeAbove: 5000, freeIsDefault: true, time: null, isDefault: false }, 'no default: confirmed on the invoice');
   await owner.put('/api/admin/market', { deliveryDefault: 100 });
 });
 

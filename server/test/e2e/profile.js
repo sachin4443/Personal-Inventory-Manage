@@ -38,8 +38,8 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.evaluate(() => fetch('/api/admin/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-SH': '1' }, body: JSON.stringify({ preset: 'royal-glass', radius: 16, defaultMode: 'light', glass: true }) }));
   await page.reload(); await page.waitForSelector('text=Quick Actions');
 
-  // default person icon (no photo yet) + theme switch next to the bell
-  if (!(await page.locator('.topbar .user-avatar svg').count())) errors.push('no default avatar icon');
+  // no photo yet: the initials of the name (Sachin Sharma → SS) + theme switch next to the bell
+  if ((await page.locator('.topbar .user-avatar .user-initials').first().innerText().catch(() => '')) !== 'SS') errors.push('no initials in place of a photo');
   const before = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).click();
   const after = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));

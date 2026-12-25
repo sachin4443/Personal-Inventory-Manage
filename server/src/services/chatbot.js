@@ -65,9 +65,12 @@ async function answer(ctx, text) {
       return { intent, text: bits.length ? `You can reach ${b.name} on ${bits.join(', ')}. Or ask here and the team will reply.` : `Ask here and the ${b.name} team will reply.` };
     }
     case 'delivery_cost': {
-      if (b.delivery_charge == null) return { intent, text: 'The delivery charge is shown on your invoice after the shop confirms the order.' };
-      const free = b.free_delivery_above != null ? ` Free delivery on orders above ${inr(b.free_delivery_above)}.` : '';
-      return { intent, text: `Delivery & handling is ${inr(b.delivery_charge)} per order.${free} The final amount is on your invoice.` };
+      // the same figures as the cart and checkout: the seller's own, else the site defaults
+      const mk = await require('./settings').get('market');
+      const d = require('../lib/terms').deliveryOf(b, mk.deliveryDefault, mk.freeDeliveryDefault);
+      const free = d.freeAbove != null ? ` Free delivery on orders of ${inr(d.freeAbove)} or more.` : '';
+      if (d.charge == null) return { intent, text: `The delivery charge is shown on your invoice after the shop confirms the order.${free}` };
+      return { intent, text: `Delivery & handling is ${inr(d.charge)} per order.${free} The final amount is on your invoice.` };
     }
     case 'delivery_time': return { intent, text: b.delivery_time ? `Usual delivery time: ${b.delivery_time}. It depends on the courier and your PIN code.` : 'Delivery time depends on the courier and your PIN code. The shop shares the tracking number when it ships.' };
     case 'returns': return { intent, text: RETURNS };

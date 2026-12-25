@@ -92,7 +92,10 @@ function mount(r, cfg) {
       hideExpired: b.hideExpired === undefined ? !!cur.hideExpired : v.bool(b.hideExpired),
       showPlans: b.showPlans === undefined ? cur.showPlans !== false : v.bool(b.showPlans, true),
       // delivery & handling for sellers who have not set their own ('' = none: "confirmed on the invoice")
-      deliveryDefault: b.deliveryDefault === undefined ? cur.deliveryDefault : b.deliveryDefault === '' || b.deliveryDefault === null ? null : v.num(b.deliveryDefault, { field: 'Default delivery & handling', min: 0, max: 1e6 })
+      deliveryDefault: b.deliveryDefault === undefined ? cur.deliveryDefault : b.deliveryDefault === '' || b.deliveryDefault === null ? null : v.num(b.deliveryDefault, { field: 'Default delivery & handling', min: 0, max: 1e6 }),
+      freeDeliveryDefault: b.freeDeliveryDefault === undefined ? (cur.freeDeliveryDefault === undefined ? 5000 : cur.freeDeliveryDefault) : b.freeDeliveryDefault === '' || b.freeDeliveryDefault === null ? null : v.num(b.freeDeliveryDefault, { field: 'Free delivery above', min: 0, max: 1e8 }),
+      graceDays: b.graceDays === undefined ? (cur.graceDays === undefined ? 7 : cur.graceDays) : v.num(b.graceDays, { field: 'Grace days', min: 0, max: 60, int: true }),
+      renewOffer: b.renewOffer === undefined ? (cur.renewOffer || '') : v.str(b.renewOffer, { field: 'Renewal offer', max: 160 })
     });
     if (Array.isArray(b.ranks)) {
       const ids = b.ranks.map((x) => v.id(x, 'business'));

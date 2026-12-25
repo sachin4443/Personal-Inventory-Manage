@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import { GROUPS, visibleNav, navFor, groupOf } from './lib/nav';
 import { CommandPalette, openPalette } from './CommandPalette';
 import {
@@ -9,7 +9,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import { useApp, applyTheme, isDarkOnly, hasLooks, currentLook, LOOKS, lookName } from './store';
-import { fileUrl, getBlob, post, put, del as apiDel, postForm } from './api';
+import { fileUrl, get, getBlob, post, put, del as apiDel, postForm } from './api';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
 import { initials, money, qty, dateTime } from './format';
 import { isApp, saveFile, share, viewPdf } from './native';
@@ -22,6 +22,38 @@ const NAV = [
   { to: '/khata', label: 'Khata', icon: BookUser },
   { to: '/more', label: 'More', icon: MoreHorizontal }
 ];
+
+/* A slim reminder at the top of the back office for partners: plan ending (7 days or less), in grace, ended, or 80%+ of the
+   product limit used. Checked once per visit; "later" hides it for the day. Not shown to the platform's own business. */
+let planNudgeCache = null;
+function PlanNudge() {
+  const { me } = useApp();
+  const loc = useLocation();
+  const [x, setX] = useState(planNudgeCache);
+  const day = new Date().toISOString().slice(0, 10);
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('sh_plan_nudge') === day; } catch (e) { return false; } });
+  const role = me?.role;
+  useEffect(() => {
+    if (!me?.business || me.user?.is_admin || !['owner', 'manager'].includes(role) || planNudgeCache) return;
+    get('/plan').then((r) => { planNudgeCache = r; setX(r); }).catch(() => {});
+  }, [me?.business?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!x || x.unlimited || hidden || loc.pathname === '/settings/plan') return null;
+  const s = x.subscription;
+  const pct = x.limit ? x.used / x.limit : 0;
+  let msg = null; let tone = 'gold';
+  if (s && s.expired) { msg = 'Your plan has ended. Your shop has the free limit now – renew to get everything back.'; tone = 'red'; }
+  else if (s && s.in_grace) { msg = `Your plan ended. Grace days until ${new Date(s.grace_ends_on + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – renew to avoid limits.`; tone = 'orange'; }
+  else if (s && s.days_left != null && s.days_left <= 7) msg = s.days_left === 0 ? 'Your plan ends today.' : `Your plan ends on ${new Date(s.ends_on + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} (${s.days_left + 1} days left).`;
+  else if (x.limit && pct >= 0.8) msg = `You have used ${x.used} of ${x.limit} products on your plan.`;
+  if (!msg) return null;
+  return (
+    <div className={'plan-nudge ' + tone} role="status">
+      <span className="grow">{msg}{x.renewOffer && s && (s.in_grace || s.expired || s.days_left <= 7) ? ` ${x.renewOffer}` : ''}</span>
+      <Link to="/settings/plan" className="btn small">{x.limit && pct >= 0.8 && !(s && (s.in_grace || s.expired || s.days_left <= 7)) ? 'Upgrade' : 'Renew'}</Link>
+      <button type="button" className="icon-btn" aria-label="Hide until tomorrow" onClick={() => { setHidden(true); try { localStorage.setItem('sh_plan_nudge', day); } catch (e) { /* */ } }}><X size={16} /></button>
+    </div>
+  );
+}
 
 export function Layout({ children }) {
   const { settings, me, can, sees } = useApp();
@@ -52,7 +84,7 @@ export function Layout({ children }) {
         </div>
         <SideUser />
       </aside>
-      <div className="main">{children}</div>
+      <div className="main"><PlanNudge />{children}</div>
       <nav className="bottomnav">
         {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end}><n.icon size={22} />{n.label}</NavLink>)}
       </nav>
@@ -122,13 +154,22 @@ export function SearchBox({ value, onChange, placeholder = 'Search…', autoFocu
 }
 
 /** The user's own photo, or a default person icon. */
+/** "Mohan Lal" → "ML", "asha" → "A" (from the name, else the email); '' when there is neither. */
+export function initialsOf(user) {
+  const n = String(user?.name || '').trim() || String(user?.email || '').split('@')[0];
+  const parts = n.split(/[\s._-]+/).filter(Boolean);
+  return parts.length ? (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() : '';
+}
+
 export function UserAvatar({ user, size = 42, className = '' }) {
   const [broken, setBroken] = useState(false);
   const src = user?.avatar_url || user?.avatarData;
   useEffect(() => setBroken(false), [src]);
   return (
     <span className={'user-avatar ' + className} style={{ width: size, height: size }}>
-      {src && !broken ? <img src={src} alt="" onError={() => setBroken(true)} /> : <UserRound size={Math.round(size * 0.58)} strokeWidth={2} />}
+      {src && !broken ? <img src={src} alt="" onError={() => setBroken(true)} />
+        : initialsOf(user) ? <b className="user-initials" style={{ fontSize: Math.round(size * 0.4) }} aria-hidden="true">{initialsOf(user)}</b>
+          : <UserRound size={Math.round(size * 0.58)} strokeWidth={2} />}
     </span>
   );
 }
@@ -143,10 +184,13 @@ export function AvatarPicker({ size = 84 }) {
   const u = me?.user;
   async function pick(file) {
     if (!file) return;
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type || '') && !/\.(jpe?g|png|webp|heic)$/i.test(file.name || '')) { toast('Choose a photo (JPG, PNG or WebP).', 'err'); return; }
+    if (file.size > 15 * 1024 * 1024) { toast('This photo is bigger than 15 MB. Choose a smaller one.', 'err'); return; }
     setBusy(true);
     try {
       const url = URL.createObjectURL(file);
       const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('This file is not a photo.')); i.src = url; });
+      if (img.naturalWidth < 64 || img.naturalHeight < 64) { URL.revokeObjectURL(url); throw new Error('This photo is too small (at least 64 × 64 pixels).'); }
       const side = Math.min(img.naturalWidth, img.naturalHeight);
       const c = document.createElement('canvas'); c.width = c.height = 320;
       c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 320, 320);

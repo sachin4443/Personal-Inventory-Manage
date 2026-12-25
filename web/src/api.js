@@ -50,7 +50,7 @@ async function send(method, url, body, opts) {
   let res;
   try {
     res = await fetch('/api' + url, {
-      method, credentials: 'same-origin',
+      method, credentials: 'same-origin', keepalive: !!(opts && opts.keepalive), // keepalive: still sent if the page is left right away
       headers: headers({ ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': typeof body === 'string' ? 'text/csv' : 'application/json' } : {}), ...((opts && opts.headers) || {}) }),
       body: body === undefined ? undefined : body instanceof FormData || typeof body === 'string' ? body : JSON.stringify(body)
     });
@@ -61,7 +61,7 @@ async function send(method, url, body, opts) {
 }
 
 export const get = (u) => api('GET', u);
-export const post = (u, b) => api('POST', u, b === undefined ? {} : b);
+export const post = (u, b, opts) => api('POST', u, b === undefined ? {} : b, opts);
 export const put = (u, b) => api('PUT', u, b);
 export const del = (u, b) => api('DELETE', u, b);
 

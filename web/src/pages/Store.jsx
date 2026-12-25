@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid } from 'lucide-react';
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { ScrollRow } from '../lib/ScrollRow';
 import { TrustBox } from '../lib/TrustBox';
@@ -17,6 +17,7 @@ import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches
 import { Spinner, useLoad, useToast, useDialogKeys, Btn, useDone } from '../ui';
 import { categoryIcon, collectionIcon, ALL_ICON } from '../lib/icons';
 import { share, isApp, copyText } from '../native';
+import { buildRails, loadForYou, noteView } from '../lib/forYou';
 import { AppBar } from './AppBar';
 import { LookPicker } from '../components';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './Shop';
@@ -37,9 +38,8 @@ const isNew = (i) => { const t = i.created_at ? Date.parse(i.created_at) : NaN; 
 let newLabels = true;
 
 /* Recently viewed: kept on this device, newest first. */
-const RECENT_KEY = 'sh_recent';
-function readRecent() { try { const a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-function addRecent(k) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([k, ...readRecent().filter((x) => x !== k)].slice(0, 20))); } catch (e) { /* blocked */ } }
+// recently viewed is a members-only benefit kept on the account (lib/forYou.js); the old on-device list is removed
+function dropDeviceRecent() { try { localStorage.removeItem('sh_recent'); } catch (e) { /* blocked */ } }
 
 /* Featured collections: built from the products' own details; a collection shows only when it has products. */
 /** Home page styles with the luxury sections (welcome band, trust row, rails, collections, Collector's Corner). */
@@ -191,7 +191,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const [sp0] = useState(() => new URLSearchParams(window.location.search));
   const [q, setQ] = useState(() => sp0.get('q') || '');
   const [coll, setColl] = useState(() => Object.keys(COLL_SLUG).find((k) => COLL_SLUG[k] === collection) || '');
-  const [recent] = useState(readRecent);
+  // signed-in shoppers only: recently viewed, recommended and great-value rails (nothing for signed-out visitors)
+  const fy = useLoad(() => loadForYou(me), [me?.user?.id]);
+  useEffect(dropDeviceRecent, []);
   const [cat, setCat] = useState(() => sp0.get('cat') || '');
   const [sort, setSort] = useState(() => (['new', 'latest', 'low', 'high'].includes(sp0.get('sort')) ? sp0.get('sort') : 'new'));
   const [inStock, setInStock] = useState(() => sp0.get('stock') === '1');
@@ -311,6 +313,19 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   if (d.error && !d.data) return <Closed error={d.error} />;
   if (!d.data) return <div className="boot"><Spinner /></div>;
   const pShop = productShop || slug;
+  /** A "Shop by category" chip: filter and bring the first product into view, or (Admin setting) open the first product. */
+  const pickCat = (name) => {
+    setCat(name); setSub('');
+    if (!name) return;
+    const list = items.filter((x) => x.category === name).sort((a, b) => Number(!!b.inStock) - Number(!!a.inStock));
+    if (settings?.site?.catClick === 'open' && list[0]) { open(list[0]); return; }
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // after the list has re-rendered for the new category
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const first = document.querySelector('#product-grid .p-card') || document.getElementById('products');
+      if (first) first.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    }));
+  };
   const open = (i) => { try { sessionStorage.setItem('sh_scroll:' + loc.pathname, JSON.stringify({ y: window.scrollY, shown, q, cat, sub, sort, coll, inStock, price, shopSel, nf })); } catch (e) { /* ignore */ } nav(productHref(i.shop, i.id, i.name), { state: { fromStore: true } }); };
   const pickShop = (x) => { setShopSel(x); setCat(''); setSub(''); if (market && focusShop && x !== focusShop) nav(x ? `/shop/${x}` : '/', { replace: true }); };
   // the grid's cards get the same actions on every draw (they call the latest ones), so opening Filters or typing does not redraw every card
@@ -326,7 +341,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   }) : [];
   const homeView = !wishPage && !heroShop && !q && !cat && !coll;
   const byKey = new Map(items.map((i) => [wishKey(i), i]));
-  const recentItems = homeView ? recent.map((k) => byKey.get(k)).filter(Boolean).slice(0, 12) : [];
+  const rails = me?.user && fy.data && homeView && market ? buildRails(items, fy.data) : null;
+  const recentItems = rails ? rails.recent : [];
   // the marketplace sends fairly mixed sections (quality-checked, a cap per seller, a fresh draw each visit); a single shop keeps "Newly listed"
   const byId = new Map(items.map((i) => [String(i.id), i]));
   const curated = homeView && Array.isArray(d.data?.sections) ? d.data.sections.map((x) => ({ ...x, list: x.items.map((id) => byId.get(String(id))).filter(Boolean) })).filter((x) => x.list.length >= 2) : [];
@@ -434,7 +450,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
               </button>
               {catCards.map(({ name, count, Icon }, n) => (
                 <button type="button" key={name} className={'cat-ico' + (cat === name ? ' on' : '')} aria-pressed={cat === name} title={`${name} (${count})`} style={{ '--i': n + 1 }}
-                  onClick={() => { setCat(cat === name ? '' : name); setSub(''); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                  onClick={() => pickCat(cat === name ? '' : name)}>
                   <span className="cat-ico-pic" aria-hidden="true"><Icon size={24} strokeWidth={1.8} /></span>
                   <span className="cat-ico-name">{name}</span>
                 </button>
@@ -445,6 +461,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       )}
 
       {!ed && recentItems.length > 0 && <Rail title={tx('Recently viewed')} icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
+      {!ed && rails && rails.recommended.length >= 2 && <Rail title={tx('Recommended for you')} icon={Sparkles} list={rails.recommended} shopBy={shopBy} onOpen={open} />}
       {newest.length > 0 && <Rail title={tx('Newly listed')} icon={Clock3} list={newest} shopBy={shopBy} onOpen={open} />}
       {curOf('editors') && <Rail title={tx(curOf('editors').title)} icon={Star} list={curOf('editors').list} shopBy={shopBy} onOpen={open} />}
       {curOf('fresh') && <Rail title={tx(curOf('fresh').title)} icon={Clock3} list={curOf('fresh').list} shopBy={shopBy} onOpen={open} />}
@@ -470,6 +487,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
       {curOf('trending') && <Rail title={tx(curOf('trending').title)} icon={TrendingUp} list={curOf('trending').list} shopBy={shopBy} onOpen={open} />}
       {curOf('verified') && <Rail title={tx(curOf('verified').title)} icon={BadgeCheck} list={curOf('verified').list} shopBy={shopBy} onOpen={open} />}
       {ed && recentItems.length > 0 && <Rail title={tx('Recently viewed')} icon={History} list={recentItems} shopBy={shopBy} onOpen={open} />}
+      {ed && rails && rails.recommended.length >= 2 && <Rail title={tx('Recommended for you')} icon={Sparkles} list={rails.recommended} shopBy={shopBy} onOpen={open} />}
+      {rails && rails.value.length >= 2 && <Rail title={tx('Great value')} icon={Tag} list={rails.value} shopBy={shopBy} onOpen={open} />}
 
       {collInfo && (
         <section className="coll-head" aria-labelledby="coll-h1">
@@ -534,7 +553,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
       <main className="store-main">
         {list.length ? (
-          <div className="store-grid">
+          <div className="store-grid" id="product-grid">
             {list.slice(0, shown).map((i, k) => <GridCard key={`${i.shop}:${i.id}`} first={k < 2} i={i} shop={shopBy.get(i.shop) || NO_SHOP} showShop={many && !shopSel} cart={cardActs.cart} onOpen={cardActs.open} onShop={cardActs.shop} />)}
           </div>
         ) : q.trim() && !wishPage ? (
@@ -606,7 +625,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
       {!productId && <FastScroll />}
       {ed && !productId && <EdBottomNav cats={catCards} collections={collections} cat={cat} me={me} wishCount={wish.count}
-        onCat={(name) => { setCat(name); setSub(''); setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 60); }}
+        onCat={(name) => pickCat(name)}
         onColl={(k) => { nav(`/collection/${COLL_SLUG[k]}`); window.scrollTo(0, 0); }} />}
 
       {!productId && <FestivalOffer />}
@@ -1047,7 +1066,8 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
   const same = (x) => String(x.id) === String(id) && x.shop === slug;
   const fromList = items.find(same);
   const d = useLoad(() => get(`/shop/${slug}/items/${id}`), [slug, id]);
-  useEffect(() => { addRecent(`${slug}:${id}`); }, [slug, id]);
+  const { me } = useApp();
+  useEffect(() => { noteView(me, slug, id); }, [slug, id, me?.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- also once the account has loaded
   const shop = { currency: '₹', name: '', ...(shop0 || {}), ...(d.data?.shop || {}) };
   const i = d.data?.item ? { ...d.data.item, shop: slug } : fromList;
   const [qty, setQty] = useState(1);

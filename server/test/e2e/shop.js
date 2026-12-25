@@ -178,13 +178,14 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.reload();
   await cp.waitForSelector('text=Invoice INV-');
   await shot(cp, '13-customer-invoice');
-  await cp.getByRole('tab', { name: 'Invoices' }).click();
+  await cp.goto(srv.base + '/account/invoices'); // "Billing & invoices" in the account menu
   await cp.waitForSelector('text=INV-');
   await shot(cp, '13a-portal-invoices');
-  await cp.getByRole('tab', { name: 'Profile' }).click();
-  const prof = await cp.evaluate(() => ['addr-pin', 'addr-city', 'addr-state', 'addr-line'].map((id) => document.getElementById(id).value).join('|'));
-  if (prof !== '302001|Jaipur|Rajasthan|MI Road') errors.push('address not saved on the account: ' + prof);
-  await shot(cp, '13b-portal-profile');
+  await cp.goto(srv.base + '/account/addresses');
+  await cp.waitForSelector('.acct-addr');
+  const prof = await cp.locator('.acct-addr.def').innerText();
+  if (!/MI Road, Jaipur, Rajasthan - 302001/.test(prof)) errors.push('address not saved in the address book: ' + prof);
+  await shot(cp, '13b-portal-addresses');
   // next order: the checkout is filled from the account
   await cp.goto(`${srv.base}/shop/${slug}/p/${coin.id}`);
   await cp.getByRole('button', { name: 'Add to cart' }).first().click();
@@ -222,7 +223,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   const oc = (await owner.get('/api/orders/1')).data;
   if (oc.status !== 'cancelled' || oc.cancel_reason !== 'Payment not received') errors.push('cancel from the list: ' + oc.status + ' ' + oc.cancel_reason);
   if (oc.invoice) errors.push('invoice not removed on cancel');
-  await cp.goto(srv.base + '/account');
+  await cp.goto(srv.base + '/account/orders');
   await cp.waitForSelector('text=Reason: Payment not received');
   await shot(cp, '14c-customer-cancelled');
   await page.goto(srv.base + '/orders/1');

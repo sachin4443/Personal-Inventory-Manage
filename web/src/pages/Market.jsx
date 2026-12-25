@@ -3,9 +3,10 @@ import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ShoppingCart, Trash2, Minus, Plus, Package, Handshake, Check, Star, Store, Camera, Crown, Clock, Boxes, CalendarDays, Sparkles,
-  BadgeIndianRupee, ChevronRight, ShieldCheck, Megaphone, FileText
+  BadgeIndianRupee, ChevronRight, ShieldCheck, Megaphone, FileText, AlertTriangle, RefreshCw, Download, History
 } from 'lucide-react';
-import { get, post, put, del as apiDel } from '../api';
+import { get, post, put, del as apiDel, getBlob } from '../api';
+import { viewPdf, saveFile } from '../native';
 import { useApp } from '../store';
 import { Btn, Spinner, useLoad, useToast, useConfirm, ErrorBox, useAction } from '../ui';
 import { Layout, TopBar } from '../components';
@@ -216,15 +217,35 @@ export function MyPlanPage() {
   const d = useLoad(() => get('/plan'), []);
   const [busy, run] = useAction();
   const owner = me?.role === 'owner';
-  const [billing, setBilling] = useState('monthly');
+  const [billing, setBilling] = useState(null);
+  const hist = useLoad(() => get('/plan/history').catch(() => []), []);
+  const toast = useToast();
   if (!d.data) return <Layout><TopBar title="My plan" back="/more" /><div className="page narrow"><ErrorBox error={d.error} onRetry={d.reload} />{!d.error && <Spinner />}</div></Layout>;
   const x = d.data;
   const s = x.subscription;
   const pct = x.limit ? Math.min(100, Math.round((x.used / x.limit) * 100)) : 0;
+  const cycle = billing || (s && ['monthly', 'yearly'].includes(s.billing) ? s.billing : 'monthly');
+  const ask = async (planId, b, label) => { const r = await run(() => post('/plan/request', { planId, billing: b }), label || 'Request sent to the admin'); if (r) d.setData({ ...x, ...r }); };
+  const renewCycle = s && s.billing === 'yearly' ? 'yearly' : 'monthly';
+  const ending = s && !x.unlimited && !s.expired && !s.in_grace && s.days_left != null && s.days_left <= 7;
+  const pdf = async (id, download) => { try { const { blob, name } = await getBlob(`/plan/statement/${id}.pdf${download ? '?download=1' : ''}`); if (download) await saveFile(blob, name); else await viewPdf(blob, name); } catch (e) { toast(e, 'err'); } };
   return (
     <Layout>
       <TopBar title="My plan" back="/more" />
       <div className="page narrow">
+        {s && !x.unlimited && (s.in_grace || ending || s.expired) && (
+          <div className={'plan-alert mb ' + (s.expired ? 'red' : s.in_grace ? 'orange' : 'gold')} role="status">
+            <AlertTriangle size={20} aria-hidden="true" />
+            <div className="grow">
+              <b>{s.expired ? 'Your plan has ended' : s.in_grace ? `Your plan ended on ${fmtDate(s.ends_on)}` : s.days_left === 0 ? 'Your plan ends today' : `Your plan ends on ${fmtDate(s.ends_on)} (${s.days_left + 1} days left)`}</b>
+              <div className="small">{s.expired
+                ? `Your shop now has the free limit${x.defaultLimit ? ` of ${x.defaultLimit} products` : ''}. Nothing was deleted – renew to get everything back.`
+                : s.in_grace ? `You keep your plan until ${fmtDate(s.grace_ends_on)} (grace days). After that your shop moves to the free limit. Nothing is ever deleted.`
+                  : 'Renew now so your shop keeps its limits and home-page place without a break.'}{x.renewOffer ? ` ${x.renewOffer}` : ''}</div>
+            </div>
+            {owner && s.plan_id && <Btn className="small" busy={busy} disabled={x.request?.plan_id === s.plan_id} onClick={() => ask(s.plan_id, renewCycle, 'Renewal request sent to the admin')}><RefreshCw size={14} />{x.request?.plan_id === s.plan_id ? 'Asked' : 'Renew'}</Btn>}
+          </div>
+        )}
         <div className={'card pad mb plan-now' + (s?.expired ? ' expired' : '')}>
           <div className="flex gap" style={{ alignItems: 'center' }}>
             <span className="icon-circle c-orange"><Crown size={20} /></span>
@@ -240,6 +261,7 @@ export function MyPlanPage() {
               <div className="flex" style={{ justifyContent: 'space-between' }}><span className="small">Products</span><b className="small">{x.used}{x.limit ? ` / ${x.limit}` : ' · no limit'}</b></div>
               {x.limit > 0 && <div className="meter"><i style={{ width: pct + '%' }} className={pct >= 100 ? 'full' : pct >= 85 ? 'warn' : ''} /></div>}
               {x.limit > 0 && x.used >= x.limit && <div className="warn-box small mt">You have reached your product limit. Ask for a bigger plan below to add more.</div>}
+              {x.limit > 0 && x.used < x.limit && pct >= 80 && <div className="muted-box small mt">You have used {x.used} of {x.limit} products. <a href="#plans">Upgrade</a> before you run out.</div>}
             </div>
           )}
           {s?.expired && x.hiddenWhenExpired && <div className="warn-box small mt">Your plan has ended, so your products are not shown on the home page. Ask the admin to renew it.</div>}
@@ -257,18 +279,46 @@ export function MyPlanPage() {
         {x.request && <div className="muted-box mb"><Clock size={15} /> You asked for <b>{x.request.plan_name}</b> on {fmtDate(x.request.created_at)}. The admin will start it after payment.</div>}
         {!x.unlimited && (x.plans || []).length > 0 && (
           <>
-            <h3 className="section-title">Plans</h3>
-            <BillingToggle plans={x.plans} value={billing} onChange={setBilling} />
+            <h3 className="section-title" id="plans">Plans</h3>
+            <BillingToggle plans={x.plans} value={cycle} onChange={setBilling} />
             <div className="plan-grid">
               {x.plans.map((p) => (
-                <PlanCard key={p.id} p={p} billing={billing} current={s && !s.expired && s.plan_id === p.id} action={owner
-                  ? <Btn className={'block' + (p.highlight ? '' : ' secondary')} busy={busy} disabled={x.request?.plan_id === p.id} onClick={async () => { const r = await run(() => post('/plan/request', { planId: p.id, billing: billing === 'yearly' && Number(p.price_year) > 0 ? 'yearly' : 'monthly' }), 'Request sent to the admin'); if (r) d.setData({ ...x, ...r }); }}>
-                      {x.request?.plan_id === p.id ? 'Asked' : s && !s.expired && s.plan_id === p.id ? 'Renew' : 'Ask for this plan'}</Btn>
+                <PlanCard key={p.id} p={p} billing={cycle} current={s && !s.expired && s.plan_id === p.id} action={owner
+                  ? (() => {
+                    const b = cycle === 'yearly' && Number(p.price_year) > 0 ? 'yearly' : 'monthly';
+                    const mine = s && !s.expired && s.plan_id === p.id;
+                    const rank = (q) => Number(q.price) || 0;
+                    const curPlan = s && x.plans.find((q) => q.id === s.plan_id);
+                    const label = x.request?.plan_id === p.id ? 'Asked'
+                      : mine ? (s.billing && s.billing !== b && ['monthly', 'yearly'].includes(b) ? `Switch to ${b}` : 'Renew')
+                        : curPlan && !s.expired ? (rank(p) > rank(curPlan) ? 'Upgrade' : 'Downgrade') : 'Ask for this plan';
+                    return <Btn className={'block' + (p.highlight ? '' : ' secondary')} busy={busy} disabled={x.request?.plan_id === p.id} onClick={() => ask(p.id, b)}>{label}</Btn>;
+                  })()
                   : null} />
               ))}
             </div>
             {!owner && <p className="small t-muted">Only the business owner can ask for a plan.</p>}
           </>
+        )}
+        {!x.unlimited && (hist.data || []).length > 0 && (
+          <section className="mt" aria-labelledby="plan-hist-h">
+            <h3 className="section-title" id="plan-hist-h"><span><History size={16} aria-hidden="true" /> Plan history</span></h3>
+            <div className="list">
+              {hist.data.map((h) => (
+                <div key={h.id} className="row plan-hist">
+                  <div className="grow">
+                    <div className="title">{h.plan_name} <span className={'pill ' + ({ active: 'green', upcoming: 'gray', ended: 'gray', cancelled: 'red' }[h.state])}>{{ active: 'Current', upcoming: 'Starts later', ended: 'Ended', cancelled: 'Cancelled' }[h.state]}</span></div>
+                    <div className="sub">{fmtDate(h.starts_on)} – {fmtDate(h.ends_on)} · {{ monthly: 'Monthly', yearly: 'Yearly', trial: 'Free trial' }[h.billing] || 'Custom'} · {inr(h.price)} · {h.paid ? 'Paid' : 'Payment pending'}</div>
+                  </div>
+                  {owner && <>
+                    <button type="button" className="icon-btn" aria-label={`View statement for ${h.plan_name}, ${fmtDate(h.starts_on)}`} onClick={() => pdf(h.id)}><FileText size={17} /></button>
+                    <button type="button" className="icon-btn" aria-label={`Download statement for ${h.plan_name}, ${fmtDate(h.starts_on)}`} onClick={() => pdf(h.id, true)}><Download size={17} /></button>
+                  </>}
+                </div>
+              ))}
+            </div>
+            <p className="tiny t-muted">A plan statement is a record of your plan and payment. It is not a tax invoice.</p>
+          </section>
         )}
       </div>
     </Layout>

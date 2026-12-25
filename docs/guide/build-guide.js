@@ -308,7 +308,8 @@ const W = 390; const H = 844;
     await pg.waitForSelector('.cart-float');
     await pg.getByRole('button', { name: /^Remove 1\/4 Anna.* from wishlist$/ }).first().scrollIntoViewIfNeeded();
   });
-  await p2(visitor, 'cart-login', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
+  // IND-000002 is held by Sunita's sample order (one piece), so Buy now is shown on a coin that is still in stock
+  await p2(visitor, 'cart-login', `/shop/seetaram/p/${by('INC-000001').id}`, async (pg) => {
     await pg.getByRole('button', { name: 'Buy now' }).first().click();
     await pg.waitForSelector('text=Checkout');
     await pg.getByLabel('Your name *').fill('Rakesh Gupta');
@@ -321,14 +322,16 @@ const W = 390; const H = 844;
   });
   const custCtx = await browser.newContext(ctxOpts);
   await custCtx.addCookies([{ name: 'sh_session', value: cust.cookie.split('=')[1], url: srv.base }]);
-  await p2(custCtx, 'checkout', `/shop/seetaram/p/${by('IND-000002').id}`, async (pg) => {
+  await p2(custCtx, 'checkout', `/shop/seetaram/p/${by('INC-000001').id}`, async (pg) => {
     await pg.getByRole('button', { name: 'Buy now' }).first().click();
     await pg.waitForSelector('text=Delivery details');
     await pg.getByText('Delivery details').scrollIntoViewIfNeeded();
   });
   await p2(custCtx, 'customer-home', '/account/orders', async (pg) => { await pg.waitForSelector('text=Invoice INV-'); });
   await p2(custCtx, 'portal-invoices', '/account/invoices', async (pg) => { await pg.waitForSelector('text=INV-'); });
-  await p2(custCtx, 'portal-profile', '/account/profile', async (pg) => { await pg.waitForSelector('text=My details'); });
+  await p2(custCtx, 'portal-menu', '/account', async (pg) => { await pg.locator('text=Billing & invoices').locator('visible=true').first().waitFor(); });
+  await p2(custCtx, 'portal-profile', '/account/profile', async (pg) => { await pg.waitForSelector('text=These fill the checkout for your next order.'); });
+  await p2(custCtx, 'portal-addresses', '/account/addresses', async (pg) => { await pg.waitForSelector('.acct-addr'); });
   const dealerCtx = await browser.newContext(ctxOpts);
   await dealerCtx.addCookies([{ name: 'sh_session', value: dealer.cookie.split('=')[1], url: srv.base }]);
   await p2(dealerCtx, 'partner-waiting', '/account', async (pg) => { await pg.waitForSelector('text=waiting for approval'); });
@@ -338,7 +341,8 @@ const W = 390; const H = 844;
 
   /* ---------- HTML → PDF ---------- */
   const img = (n, cap) => (shots[n] ? `<figure><img src="data:image/jpeg;base64,${shots[n]}"><figcaption>${cap || ''}</figcaption></figure>` : '');
-  const logo = fs.readFileSync(path.join(ROOT, 'branding', fs.readdirSync(path.join(ROOT, 'branding')).find((f) => /logo.*\.png$/i.test(f)) || 'logo.png')).toString('base64');
+  // the same file the app serves at /brand/logo.png and builds the favicons from (one shared asset, so the guide never drifts)
+  const logo = fs.readFileSync(path.join(ROOT, 'server', 'assets', 'brand', 'logo.png')).toString('base64');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>369numis – User Guide</title><style>
     @page { size: A4; margin: 14mm 13mm 16mm; }
     body { font-family: 'DejaVu Sans', Arial, sans-serif; color: #1c2434; font-size: 10.6pt; line-height: 1.5; }

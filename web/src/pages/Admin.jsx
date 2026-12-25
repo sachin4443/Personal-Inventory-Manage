@@ -267,6 +267,12 @@ export default function AdminPage() {
               </div>
               <a className="small" href={'/?skin=' + (site.homeSkin || 'glass')} target="_blank" rel="noreferrer">Preview this style ↗</a>
             </div>
+            <div className="field"><label htmlFor="cat-click">When a shopper taps a “Shop by category” icon</label>
+              <select id="cat-click" className="input" value={site.catClick || 'scroll'} onChange={(e) => setSite({ ...site, catClick: e.target.value })}>
+                <option value="scroll">Show that category and scroll to its first product (recommended)</option>
+                <option value="open">Open the first product of that category</option>
+              </select>
+            </div>
             <Input label="Authenticity promise (optional)" as="textarea" maxLength={240} value={site.authenticity || ''} onChange={(e) => setSite({ ...site, authenticity: e.target.value })}
               hint="Shown to buyers on the product page and cart, before checkout. Leave empty unless you really offer it (for example a money-back promise on items proven not genuine). Ask a lawyer about the wording." />
             <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/site', site), 'Saved')) after(); }}>Save</Btn>

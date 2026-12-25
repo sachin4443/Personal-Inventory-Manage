@@ -39,11 +39,16 @@ const DEFAULTS = {
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14, monthlyRestoreTest: true, backupCopyDir: '' },
   // AI budget: ₹ per month (0 = no limit); rates = ₹ per 1 million tokens per service, entered by the owner from the price pages
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
-  site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '' },
+  // catClick: what a "Shop by category" chip does – 'scroll' (filter and bring the first product into view) or 'open' (open the first product)
+  site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '', catClick: 'scroll' },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
-  market: { enabled: true, order: 'partner', defaultLimit: 0, hideExpired: false, showPlans: true, currency: '₹', deliveryDefault: 100 },
+  market: { enabled: true, order: 'partner', defaultLimit: 0, hideExpired: false, showPlans: true, currency: '₹', deliveryDefault: 100,
+    // free delivery for orders at or above this (₹), for sellers who have not set their own (null = none); one value for cart, checkout and profile
+    freeDeliveryDefault: 5000,
+    // days after a plan ends before the shop falls back to the "no plan" limits (data is never deleted); renewOffer = optional text shown with renewal reminders
+    graceDays: 7, renewOffer: '' },
   // home page curation (services/curation.js fills in the defaults)
   curation: {},
   // AI Agent: Claude writes post captions; Meta app for "Connect with Facebook"
@@ -93,7 +98,8 @@ async function publicView() {
   return {
     branding: s.branding,
     loginLook: s.loginLook,
-    site: { homeSkin: s.site.homeSkin || 'glass', authenticity: s.site.authenticity || '' },
+    site: { homeSkin: s.site.homeSkin || 'glass', authenticity: s.site.authenticity || '', catClick: s.site.catClick === 'open' ? 'open' : 'scroll' },
+    freeDelivery: s.market.freeDeliveryDefault == null ? null : Number(s.market.freeDeliveryDefault),
     seo: { ga4: /^G-[A-Z0-9]{4,15}$/.test(s.seo.ga4 || '') ? s.seo.ga4 : '' },
     theme: s.theme,
     presets: THEME_PRESETS,

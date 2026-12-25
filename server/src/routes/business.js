@@ -153,6 +153,14 @@ module.exports = function businessRoutes(cfg) {
     const plans = require('../services/plans');
     return { ...(await plans.statusFor(req.biz.id)), plans: (await plans.listPlans()).map(({ partners, created_at, ...p }) => p) };
   }));
+  r.get('/plan/history', requireBiz('viewer'), h(async (req) => require('../services/plans').history(req.biz.id)));
+  r.get('/plan/statement/:id.pdf', requireBiz('owner'), h(async (req, res) => {
+    const out = await require('../services/plans').statementPdf(req.biz.id, v.id(req.params.id));
+    if (!out) throw require('../lib/errors').notFound('Statement not found.');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${out.name}"`);
+    res.end(out.buf);
+  }));
   r.post('/plan/request', requireBiz('owner'), h(async (req) => {
     const plans = require('../services/plans');
     const planId = v.id((req.body || {}).planId, 'plan');

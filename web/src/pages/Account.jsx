@@ -1,27 +1,53 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight, Download } from 'lucide-react';
-import { get, post } from '../api';
+import {
+  ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight, Download, Truck, Heart, History,
+  MapPin, Trash2, BookOpen, HelpCircle, Map as MapIcon, ScrollText, Package, Sparkles, Tag, Clock3, ArrowLeft, Star, Plus, Pencil, CheckCircle2, AlertTriangle
+} from 'lucide-react';
+import { get, post, put, del as apiDel } from '../api';
 import { useApp } from '../store';
-import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm } from '../ui';
-import { MyOrders, MyInvoices, money, AddressFields } from './Shop';
-import { joinAddress, splitAddress, addressErrors } from '../lib/catalog';
+import { Btn, Input, Sheet, useAction, useLoad, Seg, useConfirm, useToast, Spinner } from '../ui';
+import { MyOrders, MyInvoices, money, AddressFields, FreeDeliveryBar, useAllCarts, photoUrl } from './Shop';
+import { joinAddress, splitAddress, addressErrors, cartTotals } from '../lib/catalog';
 import { PinSheet, UsernameInput, QuickUnlockRow } from './Settings';
 import { ConsentLetter } from './InfoPages';
 import { UserAvatar, AvatarPicker, ThemeToggle } from '../components';
+import { buildRails, loadForYou } from '../lib/forYou';
+import { t } from '../lib/i18n';
+import { LangSwitch } from '../lib/LangSwitch';
 
-const TABS = [
-  ['orders', 'Orders', ShoppingBag],
-  ['invoices', 'Invoices', FileText],
-  ['profile', 'Profile', User],
-  ['security', 'Security', ShieldCheck]
+/* The shopper's account, grouped like a world-class store: Shopping / Account / Support.
+   /account is the overview (prompt, free-delivery progress, personal rails); each screen has its own address. */
+const MENU = [
+  ['Shopping', [
+    ['orders', 'My orders', ShoppingBag],
+    ['tracking', 'Order tracking', Truck],
+    ['invoices', 'Billing & invoices', FileText],
+    ['/wishlist', 'Wishlist', Heart],
+    ['recent', 'Recently viewed', History]
+  ]],
+  ['Account', [
+    ['profile', 'Profile', User],
+    ['addresses', 'Addresses', MapPin],
+    ['security', 'Security & sign-in', ShieldCheck],
+    ['delete', 'Delete account', Trash2]
+  ]],
+  ['Support', [
+    ['/corner', "Collector's Corner", BookOpen],
+    ['/help', 'Help', HelpCircle],
+    ['sitemap', 'Site map', MapIcon],
+    ['/terms', 'Terms & Conditions', ScrollText]
+  ]]
 ];
+const TITLES = Object.fromEntries(MENU.flatMap(([, rows]) => rows.filter(([k]) => !k.startsWith('/')).map(([k, l]) => [k, l])));
+const hrefOf = (k) => (k.startsWith('/') ? k : `/account/${k}`);
+const productLink = (i) => `/shop/${i.shop}/p/${i.id}`;
 
-/** The customer's own portal: orders, invoices, saved details, PIN, and a request to become a partner. */
+/** The customer's own portal. */
 export default function Account() {
   const { me, settings, logout, unread } = useApp();
   const confirm = useConfirm();
-  const { tab = 'orders', id } = useParams();
+  const { tab = 'overview', id } = useParams();
   const nav = useNavigate();
   const stats = useLoad(() => get('/shop/my/orders'), []);
   const rows = stats.data || [];
@@ -29,89 +55,322 @@ export default function Account() {
   const due = rows.reduce((s, o) => s + (o.invoice && o.status !== 'cancelled' ? Math.max(0, o.invoice.due) : 0), 0);
   const u = me.user;
   const first = (u.name || u.email).split(' ')[0];
+  const known = tab === 'overview' || TITLES[tab];
+  useEffect(() => { if (!known) nav('/account', { replace: true }); }, [known]); // eslint-disable-line react-hooks/exhaustive-deps
+  const signOut = async () => { if (await confirm({ title: t('Sign out?'), ok: t('Sign out') })) { await logout(); nav('/', { replace: true }); } };
   return (
     <div className="portal">
       <header className="portal-top">
         <Link to="/" className="portal-brand"><img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" /><span>{settings?.branding?.appName}</span></Link>
         <div className="portal-actions">
           <ThemeToggle className="icon-btn light" />
-          <Link to="/notifications" className="icon-btn light" aria-label="Notifications"><Bell size={19} />{unread > 0 && <span className="badge-dot">{unread}</span>}</Link>
-          <Link to="/" className="btn small secondary"><Store size={15} />Shop</Link>
-          <button type="button" className="icon-btn light" aria-label="Sign out" title="Sign out" onClick={async () => { if (await confirm({ title: 'Sign out?', ok: 'Sign out' })) { await logout(); nav('/', { replace: true }); } }}><LogOut size={19} /></button>
+          <Link to="/notifications" className="icon-btn light" aria-label={t('Notifications')}><Bell size={19} />{unread > 0 && <span className="badge-dot">{unread}</span>}</Link>
+          <Link to="/" className="btn small secondary"><Store size={15} />{t('Shop')}</Link>
+          <button type="button" className="icon-btn light" aria-label={t('Sign out')} title={t('Sign out')} onClick={signOut}><LogOut size={19} /></button>
         </div>
       </header>
       <div className="portal-hero">
         <div className="portal-hero-in">
-          <UserAvatar user={u} size={56} className="avatar-hero" />
+          <Link to="/account/profile" aria-label={t('Change photo')}><UserAvatar user={u} size={56} className="avatar-hero" /></Link>
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="portal-hi">Namaste, {first}</div>
+            <div className="portal-hi">{t('Namaste')}, {first}</div>
             <div className="portal-mail">{u.email}</div>
           </div>
         </div>
         <div className="portal-stats">
-          <div><b>{rows.length}</b><span>Orders</span></div>
-          <div><b>{waiting}</b><span>Waiting</span></div>
-          <div><b>{money(due)}</b><span>To pay</span></div>
+          <Link to="/account/orders"><b>{rows.length}</b><span>{t('Orders')}</span></Link>
+          <Link to="/account/tracking"><b>{waiting}</b><span>{t('Waiting')}</span></Link>
+          <Link to="/account/invoices"><b>{money(due)}</b><span>{t('To pay')}</span></Link>
         </div>
       </div>
-      <div className="portal-body">
-        <PartnerBanner />
-        <nav className="portal-tabs" role="tablist">
-          {TABS.map(([k, t, Icon]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => nav(`/account/${k}`, { replace: true })}><Icon size={17} /><span>{t}</span></button>
-          ))}
-        </nav>
-        {tab === 'orders' && <OrdersTab focus={id} />}
-        {tab === 'invoices' && <MyInvoices />}
-        {tab === 'profile' && <><ProfileTab /><div className="mt"><PartnerBanner invite /></div></>}
-        {tab === 'security' && <SecurityTab onLogout={async () => { await logout(); nav('/', { replace: true }); }} />}
+      <div className={'portal-body acct-wrap' + (tab === 'overview' ? ' is-home' : ' is-sub')}>
+        <nav className="acct-menu acct-side" aria-label={t('Account menu')}><MenuGroups tab={tab} onSignOut={signOut} /></nav>
+        <main className="acct-main">
+          <PartnerBanner />
+          {tab !== 'overview' && known && (
+            <div className="acct-head">
+              <Link to="/account" className="icon-btn acct-back" aria-label={t('My account')}><ArrowLeft size={19} /></Link>
+              <h1>{t(TITLES[tab])}</h1>
+            </div>
+          )}
+          {tab === 'overview' && <Overview onSignOut={signOut} />}
+          {tab === 'orders' && <OrdersTab focus={id} />}
+          {tab === 'tracking' && <TrackingTab />}
+          {tab === 'invoices' && <MyInvoices />}
+          {tab === 'recent' && <RecentTab />}
+          {tab === 'profile' && <><ProfileTab /><div className="mt"><PartnerBanner invite /></div></>}
+          {tab === 'addresses' && <AddressBook />}
+          {tab === 'security' && <SecurityTab onLogout={async () => { await logout(); nav('/', { replace: true }); }} />}
+          {tab === 'delete' && <DeleteTab />}
+          {tab === 'sitemap' && <SiteMapTab />}
+        </main>
       </div>
     </div>
   );
 }
+
+function MenuGroups({ tab, onSignOut }) {
+  return (
+    <>
+      {MENU.map(([g, items]) => (
+        <section key={g} className="acct-group" aria-labelledby={`acct-g-${g}`}>
+          <h2 id={`acct-g-${g}`} className="acct-group-t">{t(g)}</h2>
+          <div className="list">
+            {items.map(([k, label, Icon]) => (
+              <Link key={k} to={hrefOf(k)} className={'row' + (tab === k ? ' on' : '') + (k === 'delete' ? ' danger' : '')} aria-current={tab === k ? 'page' : undefined}>
+                <span className="acct-ico" aria-hidden="true"><Icon size={18} /></span>
+                <span className="grow title">{t(label)}</span>
+                <ChevronRight size={17} className="t-muted" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      ))}
+      <button type="button" className="row acct-signout" onClick={onSignOut}><span className="acct-ico" aria-hidden="true"><LogOut size={18} /></span><span className="grow title">{t('Sign out')}</span></button>
+    </>
+  );
+}
+
+/* ---------- overview ---------- */
+
+function useMarketList() {
+  return useLoad(() => get('/market').catch(() => ({ items: [], shops: [] })), []);
+}
+
+function Overview({ onSignOut }) {
+  const { me } = useApp();
+  const m = useMarketList();
+  const fy = useLoad(() => loadForYou(me), [me.user.id]);
+  const items = m.data?.items || [];
+  const rails = fy.data ? buildRails(items, fy.data, 12) : null;
+  const shops = new Map((m.data?.shops || []).map((s) => [s.slug, s]));
+  return (
+    <>
+      <CompleteProfile />
+      <CartNudges shops={shops} />
+      {!rails && (m.loading || fy.loading) && <div className="acct-rail-skel" aria-hidden="true"><i /><i /><i /><i /></div>}
+      {rails && <>
+        <TileRail title={t('Recently viewed')} icon={History} list={rails.recent} shops={shops} more="/account/recent" />
+        <TileRail title={t('Recommended for you')} icon={Sparkles} list={rails.recommended} shops={shops} />
+      </>}
+      <div className="acct-menu acct-inline"><MenuGroups tab="overview" onSignOut={onSignOut} /></div>
+      {rails && <>
+        <TileRail title={t('Newly added')} icon={Clock3} list={rails.newest} shops={shops} />
+        <TileRail title={t('Great value')} icon={Tag} list={rails.value} shops={shops} />
+      </>}
+    </>
+  );
+}
+
+function TileRail({ title, icon: Icon, list, shops, more }) {
+  if (!list || list.length < 1) return null;
+  return (
+    <section className="acct-rail" aria-label={title}>
+      <div className="acct-rail-h"><h2><Icon size={17} aria-hidden="true" /> {title}</h2>{more && <Link to={more} className="small">{t('See all')}</Link>}</div>
+      <div className="acct-rail-row" role="list">
+        {list.map((i) => (
+          <Link key={`${i.shop}:${i.id}`} to={productLink(i)} className="acct-tile" role="listitem">
+            <span className="acct-tile-img">{i.photos?.length ? <img src={photoUrl(i.shop, i.photos[0], 240)} alt="" loading="lazy" width="240" height="240" /> : <Package size={24} aria-hidden="true" />}</span>
+            <span className="acct-tile-name">{i.name}</span>
+            <span className="acct-tile-price">{money(i.price, shops.get(i.shop)?.currency)}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** "Complete your profile": what is still missing (name, mobile, address, photo), each a link to fix it. */
+function CompleteProfile() {
+  const { me } = useApp();
+  const u = me.user;
+  const steps = [
+    ['name', t('Your name'), !!(u.name || '').trim(), '/account/profile'],
+    ['phone', t('Mobile number'), !!(u.phone || '').trim(), '/account/profile'],
+    ['address', t('Delivery address'), !!(u.address || '').trim(), '/account/addresses'],
+    ['photo', t('Profile photo'), !!(u.avatar_url || u.avatar_version), '/account/profile']
+  ];
+  const done = steps.filter((s) => s[2]).length;
+  if (done === steps.length) return null;
+  return (
+    <section className="card pad acct-complete" aria-labelledby="acct-complete-h">
+      <div className="flex gap" style={{ alignItems: 'center' }}>
+        <AlertTriangle size={20} className="t-orange" aria-hidden="true" />
+        <h2 id="acct-complete-h" className="grow">{t('Complete your profile')}</h2>
+        <b className="small">{done}/{steps.length}</b>
+      </div>
+      <div className="fd-track" aria-hidden="true"><i style={{ width: `${Math.round((done / steps.length) * 100)}%` }} /></div>
+      <p className="small t-muted">{t('A complete profile makes checkout faster.')}</p>
+      <div className="acct-steps">
+        {steps.map(([k, label, ok, to]) => (ok
+          ? <span key={k} className="acct-step ok"><CheckCircle2 size={15} aria-hidden="true" />{label}</span>
+          : <Link key={k} to={to} className="acct-step"><Plus size={15} aria-hidden="true" />{label}</Link>))}
+      </div>
+    </section>
+  );
+}
+
+/** The free-delivery progress for each cart that has something in it (each seller has its own threshold). */
+function CartNudges({ shops }) {
+  const all = useAllCarts();
+  if (!all.carts.length) return null;
+  return (
+    <section className="card pad acct-carts" aria-labelledby="acct-carts-h">
+      <div className="flex gap" style={{ alignItems: 'center' }}><h2 id="acct-carts-h" className="grow">{t('In your cart')}</h2><Link to="/cart" className="btn small">{t('Go to cart')}</Link></div>
+      {all.carts.map((c) => {
+        const s = shops.get(c.slug) || {};
+        const sums = cartTotals(c.lines, s.delivery || {});
+        return (
+          <div key={c.slug} className="acct-cart">
+            <div className="small"><b>{s.name || c.slug}</b> · {c.lines.reduce((n, l) => n + l.qty, 0)} {t('items')} · {money(sums.subtotal, s.currency)}</div>
+            <FreeDeliveryBar subtotal={sums.subtotal} d={s.delivery} cur={s.currency} compact />
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/* ---------- shopping ---------- */
 
 function OrdersTab({ focus }) {
   const [f, setF] = useState('all');
   return (
     <>
-      <div className="mb"><Seg value={f} onChange={setF} options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Active' }, { value: 'past', label: 'Completed' }]} /></div>
+      <div className="mb"><Seg value={f} onChange={setF} options={[{ value: 'all', label: t('All') }, { value: 'open', label: t('Active') }, { value: 'past', label: t('Completed') }]} /></div>
       <MyOrders focus={focus} filter={f} />
     </>
   );
 }
 
+function TrackingTab() {
+  return (
+    <>
+      <p className="small t-muted" style={{ marginTop: 0 }}>{t('Orders on the way. When the shop sends your parcel, the courier and tracking number show here.')}</p>
+      <MyOrders filter="open" embedded={false} />
+    </>
+  );
+}
+
+function RecentTab() {
+  const { me } = useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const m = useMarketList();
+  const r = useLoad(() => get('/me/recent'), [me.user.id]);
+  const byKey = new Map((m.data?.items || []).map((i) => [`${i.shop}:${i.id}`, i]));
+  const shops = new Map((m.data?.shops || []).map((s) => [s.slug, s]));
+  const list = (r.data || []).map((x) => byKey.get(x.key)).filter(Boolean);
+  if (!r.data || !m.data) return <Spinner />;
+  return (
+    <>
+      <div className="flex gap mb" style={{ alignItems: 'center' }}>
+        <p className="small t-muted grow" style={{ margin: 0 }}>{t('Only you can see this list. It is kept with your account, on every device.')}</p>
+        {list.length > 0 && <button type="button" className="btn ghost small" onClick={async () => { if (!(await confirm({ title: t('Clear recently viewed?'), ok: t('Clear') }))) return; try { await apiDel('/me/recent'); r.setData([]); toast(t('Cleared'), 'ok'); } catch (e) { toast(e, 'err'); } }}><Trash2 size={14} />{t('Clear')}</button>}
+      </div>
+      {!list.length ? <div className="card pad center t-muted"><History size={30} /><p>{t('Products you open will show here.')}</p><Link className="btn small" to="/">{t('Start shopping')}</Link></div>
+        : <div className="acct-grid">{list.map((i) => (
+          <Link key={`${i.shop}:${i.id}`} to={productLink(i)} className="acct-tile">
+            <span className="acct-tile-img">{i.photos?.length ? <img src={photoUrl(i.shop, i.photos[0], 240)} alt="" loading="lazy" width="240" height="240" /> : <Package size={24} aria-hidden="true" />}</span>
+            <span className="acct-tile-name">{i.name}</span>
+            <span className="acct-tile-price">{money(i.price, shops.get(i.shop)?.currency)}{!i.inStock && <small className="t-muted"> · {t('Sold out')}</small>}</span>
+          </Link>
+        ))}</div>}
+    </>
+  );
+}
+
+/* ---------- account ---------- */
+
 function ProfileTab() {
   const { me, acceptMe } = useApp();
   const u = me.user;
   const [f, setF] = useState({ name: u.name || '', phone: u.phone || '', username: u.username || '' });
-  // the same boxes as the checkout; saved as one line ("House, street, Near landmark, City, State - 123456")
-  const [a, setA] = useState(() => splitAddress(u.address));
-  const [show, setShow] = useState({});
   const [busy, run] = useAction();
-  const empty = !a.pin && !a.line.trim() && !a.city.trim() && !a.state;
-  const errs = empty ? {} : addressErrors(a);
-  const address = empty ? '' : joinAddress(a);
-  const changed = f.name !== (u.name || '') || f.phone !== (u.phone || '') || address !== (u.address || '') || f.username !== (u.username || '');
-  const save = async () => {
-    if (Object.keys(errs).length) { setShow({ pin: true, city: true, state: true, line: true }); return; }
-    const m = await run(() => post('/auth/me', { ...f, address }), 'Saved');
-    if (m) acceptMe(m);
-  };
+  const changed = f.name !== (u.name || '') || f.phone !== (u.phone || '') || f.username !== (u.username || '');
+  const save = async () => { const m = await run(() => post('/auth/me', { ...f }), t('Saved')); if (m) acceptMe(m); };
   return (
     <div className="card pad">
-      <h3 style={{ marginTop: 0 }}>My details</h3>
-      <p className="small t-muted" style={{ marginTop: 0 }}>These fill the checkout for your next order.</p>
-      <div className="profile-head"><AvatarPicker size={76} /></div>
-      <Input label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" />
-      <Input label="Mobile number" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" />
+      <p className="small t-muted" style={{ marginTop: 0 }}>{t('These fill the checkout for your next order.')}</p>
+      <div className="profile-head"><AvatarPicker size={84} /></div>
+      <p className="tiny t-muted center" style={{ marginTop: 4 }}>{t('JPG, PNG or WebP. We crop it to a square and keep it small. Without a photo your initials show.')}</p>
+      <Input label={t('Name')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" />
+      <Input label={t('Mobile number')} type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" />
       <UsernameInput value={f.username} onChange={(x) => setF({ ...f, username: x })} />
-      <Input label="Email" value={u.email} readOnly disabled hint="Your account email cannot be changed." />
-      <div onBlur={(e) => { const k = { 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k && !empty) setShow((s) => ({ ...s, [k]: true })); }}>
-        <AddressFields a={a} setA={setA} errs={errs} show={show} />
-      </div>
-      {u.address && !splitAddress(u.address).state && <p className="tiny t-muted">Your saved address: “{u.address}”. Please check the boxes above and save.</p>}
-      <Btn className="block" busy={busy} disabled={!changed || !f.name.trim()} onClick={save}>Save</Btn>
+      <Input label={t('Email')} value={u.email} readOnly disabled hint={t('Your account email cannot be changed.')} />
+      <Link to="/account/addresses" className="row card mb"><MapPin size={18} aria-hidden="true" /><span className="grow">{u.address ? <><b>{t('Default address')}</b><br /><span className="small t-muted">{u.address}</span></> : <b>{t('Add a delivery address')}</b>}</span><ChevronRight size={17} aria-hidden="true" /></Link>
+      <div className="field"><span className="lbl">{t('Language')}</span><LangSwitch /></div>
+      <Btn className="block" busy={busy} disabled={!changed || !f.name.trim()} onClick={save}>{t('Save')}</Btn>
     </div>
+  );
+}
+
+/** Several saved addresses; one is the default (it fills the checkout). PIN code fills city and state. */
+function AddressBook() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const { acceptMe } = useApp();
+  const list = useLoad(() => get('/me/addresses'), []);
+  const [edit, setEdit] = useState(null); // null | 'new' | address
+  const refreshMe = async () => { try { acceptMe(await get('/auth/me')); } catch (e) { /* */ } };
+  const act = async (fn, msg) => { try { list.setData(await fn()); toast(msg, 'ok'); refreshMe(); } catch (e) { toast(e, 'err'); } };
+  const rows = list.data || [];
+  return (
+    <>
+      <p className="small t-muted" style={{ marginTop: 0 }}>{t('Save home, office or a friend’s address. The default one fills the checkout.')}</p>
+      {!list.data ? <Spinner /> : rows.map((a) => (
+        <div key={a.id} className={'card pad mb acct-addr' + (a.isDefault ? ' def' : '')}>
+          <div className="flex gap" style={{ alignItems: 'center' }}>
+            <MapPin size={18} aria-hidden="true" />
+            <b className="grow">{a.label || t('Address')}</b>
+            {a.isDefault && <span className="badge green"><Star size={12} aria-hidden="true" /> {t('Default')}</span>}
+          </div>
+          {(a.name || a.phone) && <div className="small mt">{[a.name, a.phone].filter(Boolean).join(' · ')}</div>}
+          <div className="small t-muted">{a.address}</div>
+          <div className="flex gap mt" style={{ flexWrap: 'wrap' }}>
+            <button type="button" className="btn ghost small" onClick={() => setEdit(a)}><Pencil size={14} />{t('Edit')}</button>
+            {!a.isDefault && <button type="button" className="btn ghost small" onClick={() => act(() => post(`/me/addresses/${a.id}/default`), t('Default address changed'))}><Star size={14} />{t('Make default')}</button>}
+            <button type="button" className="btn ghost small t-red" onClick={async () => { if (await confirm({ title: t('Delete this address?'), ok: t('Delete'), danger: true })) act(() => apiDel(`/me/addresses/${a.id}`), t('Deleted')); }}><Trash2 size={14} />{t('Delete')}</button>
+          </div>
+        </div>
+      ))}
+      {list.data && rows.length < 10 && <Btn variant="secondary" className="block" onClick={() => setEdit('new')}><Plus size={16} />{t('Add an address')}</Btn>}
+      {edit && <AddressSheet a={edit === 'new' ? null : edit} first={!rows.length} onClose={() => setEdit(null)} onSaved={(data) => { list.setData(data); setEdit(null); refreshMe(); }} />}
+    </>
+  );
+}
+
+function AddressSheet({ a, first, onClose, onSaved }) {
+  const { me } = useApp();
+  const toast = useToast();
+  const [f, setF] = useState({ label: a?.label || (first ? 'Home' : ''), name: a?.name || me.user.name || '', phone: a?.phone || me.user.phone || '', isDefault: a ? a.isDefault : first });
+  const [parts, setParts] = useState(() => splitAddress(a?.address || ''));
+  const [show, setShow] = useState({});
+  const [busy, setBusy] = useState(false);
+  const errs = addressErrors(parts);
+  async function save() {
+    if (Object.keys(errs).length) { setShow({ pin: true, city: true, state: true, line: true }); return; }
+    setBusy(true);
+    try {
+      const body = { ...f, parts };
+      const saved = a ? await put(`/me/addresses/${a.id}`, body) : await post('/me/addresses', body);
+      if (f.isDefault && !saved.isDefault) await post(`/me/addresses/${saved.id}/default`);
+      onSaved(await get('/me/addresses'));
+      toast(t('Saved'), 'ok');
+    } catch (e) { toast(e, 'err'); } finally { setBusy(false); }
+  }
+  return (
+    <Sheet title={a ? t('Edit address') : t('Add an address')} onClose={onClose} footer={<Btn className="block" busy={busy} onClick={save}>{t('Save address')}</Btn>}>
+      <div className="field"><span className="lbl">{t('Save as')}</span>
+        <div className="chips">{['Home', 'Office', 'Other'].map((x) => <button key={x} type="button" className={'chip' + (f.label === x ? ' on' : '')} aria-pressed={f.label === x} onClick={() => setF({ ...f, label: x })}>{t(x)}</button>)}</div>
+      </div>
+      <Input label={t('Name of the person')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" />
+      <Input label={t('Mobile number')} type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" />
+      <div onBlur={(e) => { const k = { 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
+        <AddressFields a={parts} setA={setParts} errs={errs} show={show} />
+      </div>
+      <label className="flex gap small" style={{ alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={!!f.isDefault} disabled={a?.isDefault} onChange={(e) => setF({ ...f, isDefault: e.target.checked })} />{t('Use as my default address')}</label>
+    </Sheet>
   );
 }
 
@@ -124,26 +383,85 @@ function SecurityTab({ onLogout }) {
       <div className="list">
         <button className="row" onClick={() => setPin(true)}>
           <div className="icon-circle c-purple"><KeyRound size={18} /></div>
-          <div className="grow"><div className="title">{me.user.has_pin ? 'Change PIN' : 'Set a PIN'}</div><div className="sub">{me.user.has_pin ? 'You sign in with your email and PIN.' : 'Set a PIN to sign in on any phone. Without it you sign in with an email code.'}</div></div>
+          <div className="grow"><div className="title">{me.user.has_pin ? t('Change PIN') : t('Set a PIN')}</div><div className="sub">{me.user.has_pin ? t('You sign in with your email and PIN.') : t('Set a PIN to sign in on any phone. Without it you sign in with an email code.')}</div></div>
           <ChevronRight size={18} className="t-muted" />
         </button>
         <QuickUnlockRow />
-        <button className="row" disabled={busy} onClick={() => run(() => post('/auth/logout-all'), 'Signed out on other devices')}>
+        <button className="row" disabled={busy} onClick={() => run(() => post('/auth/logout-all'), t('Signed out on other devices'))}>
           <div className="icon-circle c-blue"><ShieldCheck size={18} /></div>
-          <div className="grow"><div className="title">Sign out on other devices</div><div className="sub">Keeps only this device signed in.</div></div>
+          <div className="grow"><div className="title">{t('Sign out on other devices')}</div><div className="sub">{t('Keeps only this device signed in.')}</div></div>
         </button>
         <Link className="row" to="/app">
           <div className="icon-circle c-green"><Download size={18} /></div>
-          <div className="grow"><div className="title">Android app (APK)</div><div className="sub">Download and install 369numis on your phone</div></div>
+          <div className="grow"><div className="title">{t('Android app (APK)')}</div><div className="sub">{t('Download and install 369numis on your phone')}</div></div>
           <ChevronRight size={18} className="t-muted" />
         </Link>
         <button className="row" onClick={onLogout}>
           <div className="icon-circle c-red"><LogOut size={18} /></div>
-          <div className="grow"><div className="title t-red">Sign out</div></div>
+          <div className="grow"><div className="title t-red">{t('Sign out')}</div></div>
         </button>
       </div>
       {pin && <PinSheet hasPin={me.user.has_pin} onClose={() => setPin(false)} onDone={async () => { setPin(false); acceptMe(await get('/auth/me')); }} />}
     </>
+  );
+}
+
+/** Account deletion: what happens to the data, what stops it, a typed "DELETE", and a fresh confirm that it is you. */
+function DeleteTab() {
+  const toast = useToast();
+  const d = useLoad(() => get('/me/delete'), []);
+  const [word, setWord] = useState('');
+  const [busy, setBusy] = useState(false);
+  const blockers = d.data?.blockers || [];
+  async function go() {
+    setBusy(true);
+    try {
+      await post('/me/delete', { confirm: word.trim() });
+      try { ['sh_recent', 'sh-remember'].forEach((k) => localStorage.removeItem(k)); } catch (e) { /* */ }
+      window.location.replace('/?deleted=1');
+    } catch (e) { toast(e, 'err'); setBusy(false); }
+  }
+  return (
+    <div className="card pad acct-delete">
+      <h2 style={{ marginTop: 0 }}><Trash2 size={18} aria-hidden="true" /> {t('Delete my account')}</h2>
+      <p className="small">{t('This cannot be undone. When you delete your account:')}</p>
+      <ul className="small acct-list">
+        <li>{t('Your login, name, mobile number, profile photo, saved addresses, wishlist, recently viewed list, alerts and PIN are deleted.')}</li>
+        <li>{t('You are signed out on every device.')}</li>
+        <li>{t('Orders and invoices you already placed stay with the shops that sold them, because sellers must keep their sales records. They are no longer linked to any account.')}</li>
+        <li>{t('You can sign up again later with the same email, as a new account.')}</li>
+      </ul>
+      {!d.data ? <Spinner /> : blockers.length > 0 ? (
+        <div className="warn-box red small" role="alert"><b>{t('You cannot delete your account yet:')}</b><ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul></div>
+      ) : (
+        <>
+          <Input label={t('Type DELETE to confirm')} value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+          <p className="tiny t-muted">{t('For your safety we may ask you to confirm it is you (email code or PIN).')}</p>
+          <Btn className="block danger" busy={busy} disabled={word.trim() !== 'DELETE'} onClick={go}><Trash2 size={16} />{t('Delete my account')}</Btn>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- support ---------- */
+
+function SiteMapTab() {
+  const groups = [
+    [t('Shop'), [['/', t('Home')], ['/cart', t('Cart')], ['/wishlist', t('Wishlist')], ['/learn', t('Learn')], ['/partner', t('Become a seller')], ['/app', t('Android app')]]],
+    [t('My account'), MENU.flatMap(([, rows]) => rows).filter(([k]) => !k.startsWith('/')).map(([k, l]) => [hrefOf(k), t(l)])],
+    [t('Support'), [['/corner', t("Collector's Corner")], ['/help', t('Help')], ['/contact', t('Contact us')], ['/terms', t('Terms & Conditions')]]]
+  ];
+  return (
+    <div className="card pad">
+      <ul className="tree acct-tree">
+        {groups.map(([g, rows]) => (
+          <li key={g}><b>{g}</b>
+            <ul>{rows.map(([to, l]) => <li key={to}><Link to={to}>{l}</Link></li>)}</ul>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

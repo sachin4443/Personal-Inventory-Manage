@@ -53,10 +53,13 @@ async function listPlans({ all = false } = {}) {
   return rows.map(planOut);
 }
 
-/** The subscription in force today (latest one that has not ended), or null. */
+/** Days after a plan ends during which it still counts (Admin → Marketplace; data is never deleted after it). */
+async function graceDays() { return Math.max(0, Math.min(60, Math.round(Number((await settings.get('market')).graceDays ?? 7) || 0))); }
+
+/** The subscription in force today (latest one that has not ended, or ended within the grace days), or null. */
 async function current(c, bizId) {
-  return (c || db).one(`SELECT * FROM subscriptions WHERE business_id = $1 AND status = 'active' AND starts_on <= $2::date AND ends_on >= $2::date
-    ORDER BY ends_on DESC, id DESC LIMIT 1`, [bizId, istToday()]);
+  return (c || db).one(`SELECT * FROM subscriptions WHERE business_id = $1 AND status = 'active' AND starts_on <= $2::date AND ends_on + $3::int >= $2::date
+    ORDER BY ends_on DESC, id DESC LIMIT 1`, [bizId, istToday(), await graceDays()]);
 }
 async function latest(c, bizId) {
   return (c || db).one(`SELECT * FROM subscriptions WHERE business_id = $1 AND status = 'active' ORDER BY ends_on DESC, id DESC LIMIT 1`, [bizId]);
@@ -97,10 +100,13 @@ async function statusFor(bizId) {
   const limit = admin ? 0 : sub ? Number(sub.max_products) || 0 : Number(m.defaultLimit) || 0;
   const s = sub || last;
   const daysLeft = s ? Math.round((new Date(ymd(s.ends_on) + 'T00:00:00Z') - new Date(istToday() + 'T00:00:00Z')) / 864e5) : null;
+  const grace = Math.max(0, Math.min(60, Math.round(Number(m.graceDays ?? 7) || 0)));
+  const inGrace = !!(sub && daysLeft < 0);
   return {
-    unlimited: admin, limit, used: Number(used.n),
+    unlimited: admin, limit, used: Number(used.n), defaultLimit: Number(m.defaultLimit) || 0,
     subscription: s ? { id: s.id, plan_id: s.plan_id, plan_name: s.plan_name, price: Number(s.price), max_products: s.max_products, features: s.features || [], billing: s.billing, perks: s.perks || {},
-      starts_on: ymd(s.starts_on), ends_on: ymd(s.ends_on), paid: s.paid, days_left: daysLeft, expired: !sub } : null,
+      starts_on: ymd(s.starts_on), ends_on: ymd(s.ends_on), paid: s.paid, days_left: daysLeft, expired: !sub, in_grace: inGrace, grace_ends_on: addDays(ymd(s.ends_on), grace) } : null,
+    graceDays: grace, renewOffer: m.renewOffer || '',
     hiddenWhenExpired: !!m.hideExpired, request: req
   };
 }
@@ -123,6 +129,71 @@ async function assign(c, adminId, bizId, planId, { startsOn, days, maxProducts, 
     JSON.stringify(plan.features), start, addDays(start, n - 1), !!paid || billing === 'trial', note, adminId, billing, JSON.stringify(perksOf(plan))]);
   await c.q(`UPDATE plan_requests SET status = 'done' WHERE business_id = $1 AND status = 'pending'`, [bizId]);
   return row;
+}
+
+
+/** Every plan a business has had (newest first), for My plan → History. */
+async function history(bizId) {
+  const rows = await db.many(`SELECT id, plan_id, plan_name, price, billing, starts_on, ends_on, paid, status, max_products, created_at FROM subscriptions WHERE business_id = $1 ORDER BY starts_on DESC, id DESC`, [bizId]);
+  const today = istToday();
+  return rows.map((r) => ({ id: Number(r.id), plan_id: r.plan_id, plan_name: r.plan_name, price: Number(r.price), billing: r.billing, starts_on: ymd(r.starts_on), ends_on: ymd(r.ends_on),
+    paid: r.paid, max_products: r.max_products, state: r.status === 'cancelled' ? 'cancelled' : ymd(r.starts_on) > today ? 'upcoming' : ymd(r.ends_on) < today ? 'ended' : 'active' }));
+}
+
+/** A one-page plan statement (PDF). Not a tax invoice – see PROGRESS.md (accountant to confirm). */
+async function statementPdf(bizId, subId) {
+  const s = await db.one('SELECT * FROM subscriptions WHERE id = $1 AND business_id = $2', [subId, bizId]);
+  if (!s) return null;
+  const biz = await db.one('SELECT * FROM businesses WHERE id = $1', [bizId]);
+  const all = await settings.all();
+  const pdf = require('./pdf');
+  const cycle = { monthly: 'Monthly', yearly: 'Yearly', trial: 'Free trial', custom: 'Custom' }[s.billing] || 'Custom';
+  const buf = await pdf.reportPdf({ biz: { ...biz, name: all.branding.appName || '369numis', address: '', phone: '', email: '', gstin: '' }, brand: all.branding.appName,
+    logoPath: await require('./branding').brandPath('icon-192.png'), primary: all.theme.primary,
+    title: `Plan statement #${s.id}`, subtitle: `For ${biz.name}`,
+    summary: [{ label: 'Plan', value: s.plan_name }, { label: 'Billing', value: cycle }, { label: 'Amount', value: pdf.money(s.price) }, { label: 'Payment', value: s.paid ? 'Received' : 'Pending', color: s.paid ? '#15803D' : '#B45309' }],
+    columns: [{ label: 'Plan', key: 'plan', width: 0.3 }, { label: 'From', key: 'from', width: 0.17 }, { label: 'To', key: 'to', width: 0.17 }, { label: 'Products', key: 'limit', width: 0.14, align: 'right' }, { label: 'Amount', key: 'amount', width: 0.22, align: 'right' }],
+    rows: [{ plan: `${s.plan_name} (${cycle})`, from: pdf.dateFmt(ymd(s.starts_on)), to: pdf.dateFmt(ymd(s.ends_on)), limit: Number(s.max_products) ? String(s.max_products) : 'No limit', amount: pdf.money(s.price) }],
+    totalsRow: { plan: 'Total', amount: pdf.money(s.price) } });
+  return { buf, name: `plan-statement-${s.id}.pdf` };
+}
+
+/** Daily: reminds partners 7, 3 and 1 day before their plan ends, on the end day, and when the grace days run out (bell + email, once each). */
+async function expiryAlerts(publicUrl) {
+  const grace = await graceDays();
+  const m = await settings.get('market');
+  const today = istToday();
+  // the latest subscription per business only (a renewal already lined up means no reminder)
+  const rows = await db.many(`SELECT DISTINCT ON (s.business_id) s.*, b.name AS business, u.id AS user_id, u.email, u.name AS user_name, u.is_admin
+    FROM subscriptions s JOIN businesses b ON b.id = s.business_id JOIN users u ON u.id = b.owner_user_id
+    WHERE s.status = 'active' AND b.store_status = 'active' ORDER BY s.business_id, s.ends_on DESC, s.id DESC`);
+  let sent = 0;
+  for (const s of rows) {
+    if (s.is_admin) continue;
+    const left = Math.round((new Date(ymd(s.ends_on) + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 864e5);
+    // the grace days are days 1…grace after the end day; the last reminder goes the day after (or up to 3 days later if the server was off)
+    const kind = left === 7 ? 'd7' : left === 3 ? 'd3' : left === 1 ? 'd1' : left === 0 ? 'd0' : left < -grace && left >= -grace - 3 ? 'grace' : null;
+    if (!kind) continue;
+    const ins = await db.one('INSERT INTO plan_alerts (subscription_id, kind) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING kind', [s.id, kind]);
+    if (!ins) continue;
+    const end = new Date(ymd(s.ends_on) + 'T00:00:00Z').toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' });
+    const title = kind === 'grace' ? `Your plan "${s.plan_name}" has fully ended` : kind === 'd0' ? `Your plan "${s.plan_name}" ends today` : `Your plan "${s.plan_name}" ends in ${left} day${left > 1 ? 's' : ''}`;
+    const after = kind === 'grace'
+      ? `The ${grace} extra days are over, so your shop now has the limits for shops without a plan. Nothing is deleted: renew to get everything back.`
+      : kind === 'd0' ? `It ends on ${end}.${grace ? ` You keep your plan's limits for ${grace} more days.` : ''} Renew to keep selling without a break.`
+        : `It ends on ${end}. Renew now to keep your listings and limits without a break.`;
+    const body = `${after}${m.renewOffer ? ' ' + m.renewOffer : ''}`;
+    await db.q('INSERT INTO notifications(user_id, business_id, title, body, link) VALUES ($1,$2,$3,$4,$5)', [s.user_id, s.business_id, '⏳ ' + title, body, '/settings/plan']);
+    try {
+      if (await mailer.isConfigured()) {
+        const html = await mailer.layout('Your plan', `<p>Namaste ${mailer.esc(s.user_name || '')},</p><p><b>${mailer.esc(title)}</b> for ${mailer.esc(s.business)}.</p><p>${mailer.esc(body)}</p>
+          <p><a href="${mailer.esc((publicUrl || '') + '/settings/plan')}" style="display:inline-block;background:#1F4FD8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Renew or upgrade</a></p>`);
+        await mailer.send({ to: s.email, subject: title, html, text: `${title}. ${body} ${(publicUrl || '')}/settings/plan` });
+      }
+    } catch (e) { /* email optional */ }
+    sent++;
+  }
+  return { sent };
 }
 
 /** Tells the business owner about a plan given to them (bell + email). Never throws. */
@@ -148,19 +219,19 @@ async function marketShops({ ranks, hidden } = {}) {
   const today = istToday();
   const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.delivery_charge, b.free_delivery_above, b.delivery_time, b.gst_percent, b.gst_included, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency, b.offer_pct, b.offer_label, b.offer_until, (COALESCE(b.upi_id, '') <> '') AS upi_ok,
       u.is_admin AS owner_admin,
-      EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on >= $1::date) AS has_plan,
+      EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on + $2::int >= $1::date) AS has_plan,
       (SELECT count(*)::int FROM items i WHERE i.business_id = b.id AND i.active AND i.in_shop) AS products,
-      b.verified, (SELECT s.perks FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on >= $1::date ORDER BY s.ends_on DESC, s.id DESC LIMIT 1) AS perks,
+      b.verified, (SELECT s.perks FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on + $2::int >= $1::date ORDER BY s.ends_on DESC, s.id DESC LIMIT 1) AS perks,
       (SELECT min(i.created_at) FROM items i WHERE i.business_id = b.id AND i.in_shop) AS first_listed
     FROM businesses b JOIN users u ON u.id = b.owner_user_id
-    WHERE b.shop_enabled AND b.shop_slug IS NOT NULL ORDER BY b.market_rank, b.id`, [today]);
+    WHERE b.shop_enabled AND b.shop_slug IS NOT NULL ORDER BY b.market_rank, b.id`, [today, await graceDays()]);
   const rankOf = new Map((ranks || []).map((id, k) => [Number(id), k]));
   const hide = hidden ? new Set(hidden.map(Number)) : null;
   return rows
     .filter((b) => (hide ? !hide.has(Number(b.id)) : b.market_visible))
     .filter((b) => !m.hideExpired || b.owner_admin || b.has_plan)
     .sort((a, b) => (rankOf.size ? (rankOf.get(Number(a.id)) ?? 1e9) - (rankOf.get(Number(b.id)) ?? 1e9) : 0))
-    .map((b) => ({ ...b, delivery_default: m.deliveryDefault }));
+    .map((b) => ({ ...b, delivery_default: m.deliveryDefault, free_default: m.freeDeliveryDefault }));
 }
 
 const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, ${offers.FLOOR_SQL}, i.stock, i.unit, i.created_at, c.name AS category,
@@ -194,9 +265,9 @@ async function marketItems(shops, order, max = 3000) {
 const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, platform: !!b.owner_admin, note: b.shop_note, products: b.products, currency: b.currency, offer: offers.shopOffer(b),
   verified: !!(b.verified || b.owner_admin || (b.perks && b.perks.verified_badge)), upiOk: !!b.upi_ok,
   logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null,
-  delivery: terms.deliveryOf(b, b.delivery_default), gst: terms.gstOf(b) });
+  delivery: terms.deliveryOf(b, b.delivery_default, b.free_default), gst: terms.gstOf(b) });
 
-module.exports = { BILLING, PERK_KEYS, perksOf, perksFor, checkPhotos, checkFeatured, istToday, addDays, ymd, listPlans, planOut, PLAN_COLS, current, latest, limitFor, checkLimit, statusFor, assign, tellOwner, marketShops, marketItems, shopCard };
+module.exports = { BILLING, PERK_KEYS, perksOf, perksFor, checkPhotos, checkFeatured, istToday, addDays, ymd, listPlans, planOut, PLAN_COLS, current, latest, limitFor, checkLimit, statusFor, history, statementPdf, expiryAlerts, graceDays, assign, tellOwner, marketShops, marketItems, shopCard };
 
 /* The four standard plans (Admin → Partners & plans → "Add the 4 standard plans"). Prices and limits are starting
    values the admin edits; commission is 0 until the admin sets it. Added only when no plan of that name exists. */
