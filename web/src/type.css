@@ -105,3 +105,9 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .p-card :is(.p-price, .p-serial, .p-meta, .p-foot b), .cl-card, .chat-card-price { font-variant-numeric: tabular-nums lining-nums; }
 .store .p-card :is(.p-meta, .p-shop) { font-size: 13px !important; line-height: 1.4 !important; }
 .store .p-card .p-cat { font-size: 11.5px !important; letter-spacing: .06em !important; }
+
+/* "NUMIS" on a dark band: it follows the band's own text colour, so it is white on a green or black footer (Luxury
+   Editorial's light look has a green footer) and dark on a white one; the Midnight theme's dark header gets white. */
+:root[data-ed="editorial"]:not([data-look="green"]):not([data-look="black"]) .site-foot .bwm { --bwm-word: #F8F6F0; }
+.store.sk-midnight .store-brand, .store.sk-midnight .store-brand .brand-byline { color: #fff !important; }
+.store.sk-midnight .store-brand .bwm { --bwm-word: #fff; }
