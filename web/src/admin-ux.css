@@ -157,7 +157,10 @@
 .lang-pick select option { color: #111; }
 .lang-seg { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .lang-seg button { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--g-line, var(--border)); background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.lang-seg button.on { background: var(--ui-gold, var(--primary)); border-color: transparent; color: var(--ui-on-gold, #111); }
+/* the chosen language sits on the look's gold (369numis looks: dark text) or, in other themes, on the theme colour
+   (its own text colour, e.g. white on a dark noir / signature primary) */
+.lang-seg button.on { background: var(--ui-gold, var(--primary)); border-color: transparent; color: var(--ui-on-gold, var(--on-primary, #fff)); }
+:root[data-brand="glass"] { --ui-on-gold: #111; }
 .lang-seg button:focus-visible, .lang-pick:focus-within { outline: 2px solid var(--ui-gold, var(--primary)); outline-offset: 2px; }
 @media (max-width: 600px) { .store-nav .lang-pick.hide-phone { display: none; } }
 

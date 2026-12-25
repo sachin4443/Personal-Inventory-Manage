@@ -1,5 +1,7 @@
 'use strict';
-/* Product page type and the Add buttons, in a real browser:
+/* Product page and card type, and the Add buttons, in a real browser:
+   - product cards (grid, rails, similar pieces): title, seller, category, attributes and price in the plain sans;
+     titles 15–16 px, line-height 1.4, at most two lines, cut at a word (long real titles); in every skin and look;
    - product details (title, code line, price, stock, delivery, seller, spec table, description, buy bar, similar
      pieces) use the plain body sans (Inter / Noto Sans Devanagari), never the display serif; description and spec
      values at least 16 px with a 1.4+ line-height; text contrast at least 4.5:1;
@@ -49,6 +51,9 @@ const READ = () => {
   await owner.put('/api/admin/theme', { preset: 'numis-glass', radius: 12, defaultMode: 'light' });
   await owner.put('/api/admin/site', { storefront: true, homeSkin: 'glass', homeShop: 'sita-coins', homeLayout: 'grid' });
   const ids = [];
+  for (const name of ['Estonia 5 Krooni 1994 | Paul Keres | Fancy Serial AB 777777 UNC', 'India 10 Rupees, Gandhi Centenary Issue 1969, L.K. Jha, prefix 11A']) {
+    await owner.post('/api/items', { name, salePrice: 1250, openingStock: 1, inShop: true, itemType: 'banknote', category: 'Foreign Notes' });
+  }
   for (let k = 0; k < 4; k++) {
     const r = await owner.post('/api/items', { name: `${1943 + k} India One Anna`, salePrice: 450 + k * 100, openingStock: 1, inShop: true, itemType: 'coin', category: 'India Coin', description: 'Nickel-brass, King George VI. Serial 7KL 123456, about uncirculated with original lustre.' });
     ids.push(r.data.id);
@@ -106,6 +111,30 @@ const READ = () => {
     }
   }
 
+  // 1b. product cards: plain sans, legible, two lines cut at a word — skins with a serif of their own included
+  const CARDS = () => [...document.querySelectorAll('.p-card')].filter((c) => c.getClientRects().length).slice(0, 8).map((c) => {
+    const n = c.querySelector('.p-name'); const cs = getComputedStyle(n);
+    const fams = [...c.querySelectorAll('*')].filter((e) => e.getClientRects().length && e.childNodes.length && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim())).map((e) => getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, '').trim());
+    const lh = parseFloat(cs.lineHeight); const h = n.getBoundingClientRect().height;
+    return { text: n.textContent.slice(0, 30), fams: [...new Set(fams)], size: parseFloat(cs.fontSize), lh: lh / parseFloat(cs.fontSize), lines: Math.round(h / lh), wb: cs.wordBreak, ow: cs.overflowWrap, clamp: cs.webkitLineClamp };
+  });
+  for (const skin of ['glass', 'editorial', 'heritage', 'ivory', 'royalblack']) {
+    await owner.put('/api/admin/site', { homeSkin: skin, homeLayout: 'grid' });
+    for (const look of skin === 'glass' ? ['pearl', 'green', 'black'] : ['pearl']) {
+      for (const [w, app] of [[390, false], [1366, false], [390, true]]) {
+        const tag = `cards ${skin}/${look}/${w}${app ? '-app' : ''}`;
+        const { ctx, pg } = await open(w, { look, app, url: '/?view=all' });
+        await pg.waitForSelector('.p-card .p-name', { timeout: 8000 }).catch(() => fails.push(tag + ': no cards'));
+        const cards = await pg.evaluate(CARDS);
+        check(cards.length >= 4, `${tag}: ${cards.length} cards`);
+        const bad = cards.filter((c) => c.fams.some((f) => !/^(Inter|Noto Sans Devanagari)$/.test(f)) || c.size < 15 || c.size > 16 || c.lh < 1.35 || c.lines > 2 || String(c.clamp) !== '2' || c.wb !== 'normal' || c.ow !== 'normal');
+        check(!bad.length, `${tag}: ${JSON.stringify(bad.slice(0, 2))}`);
+        if (OUT && w === 390 && !app && (skin !== 'glass' || look === 'pearl')) await pg.locator('.p-card').first().screenshot({ path: path.join(OUT, `card-${skin}-${look}.png`) });
+        await ctx.close();
+      }
+    }
+  }
+
   // 2. product-card "Add" button across skins (old colourful skins included) and looks
   for (const skin of ['glass', 'editorial', 'royalblack', 'sunrise', 'rose', 'aurora']) {
     await owner.put('/api/admin/site', { homeSkin: skin, homeLayout: 'grid' });
@@ -139,5 +168,5 @@ const READ = () => {
   await browser.close();
   await srv.stop();
   if (fails.length) { console.log('FAIL pdp:\n - ' + fails.slice(0, 60).join('\n - ') + (fails.length > 60 ? `\n … ${fails.length - 60} more` : '')); process.exit(1); }
-  console.log('PASS pdp: product details in the plain sans (16 px+, contrast) in 3 looks × web phone/desktop/app × EN/HI; no pink shadow on Add buttons (product page, buy bar, cards; rest + hover) in 6 skins; figures-only site name still shows "369 NUMIS"');
+  console.log('PASS pdp: product cards in the plain sans (15–16 px, 2 lines, word cut) in 5 skins × web/app; product details in the plain sans (16 px+, contrast) in 3 looks × web phone/desktop/app × EN/HI; no pink shadow on Add buttons (product page, buy bar, cards; rest + hover) in 6 skins; figures-only site name still shows "369 NUMIS"');
 })().catch((e) => { console.error(e); process.exit(1); });

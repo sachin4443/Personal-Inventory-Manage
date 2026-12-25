@@ -91,3 +91,17 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .pv .pv-specs dt { font-size: 13px !important; letter-spacing: .01em !important; }
 .pv .pv-crumbs { font-size: 13px !important; letter-spacing: .04em !important; }
 .pv .pv-trust { font-size: 14px !important; line-height: 1.5 !important; }
+
+/* AB (cards) — product cards everywhere (shop grid and rails .p-card, collector lists .cl-card, shared catalogue
+   .pub-card, assistant answers .chat-card) use the plain body sans for the title, seller, category, attributes and
+   price. Titles 15–16 px, two lines, cut at a word with "…"; serials and prices in lining, even-width figures. */
+:is(.p-card, .cl-card, .pub-card, .chat-card, .sim-card) :is(*:not(.bwm):not(.bwm *)) { font-family: var(--font-body) !important; font-style: normal !important; }
+.store .p-card .p-name, .store.sk-editorial .p-card .p-name {
+  font-size: 15px !important; font-weight: 600 !important; line-height: 1.4 !important; min-height: 2.8em; letter-spacing: 0 !important;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  overflow-wrap: normal; word-break: normal; hyphens: manual; text-wrap: pretty;
+}
+@media (min-width: 900px) { .store .p-card .p-name, .store.sk-editorial .p-card .p-name { font-size: 16px !important; } }
+.p-card :is(.p-price, .p-serial, .p-meta, .p-foot b), .cl-card, .chat-card-price { font-variant-numeric: tabular-nums lining-nums; }
+.store .p-card :is(.p-meta, .p-shop) { font-size: 13px !important; line-height: 1.4 !important; }
+.store .p-card .p-cat { font-size: 11.5px !important; letter-spacing: .06em !important; }
