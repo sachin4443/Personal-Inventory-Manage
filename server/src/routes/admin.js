@@ -281,10 +281,34 @@ module.exports = function adminRoutes(cfg) {
   }));
 
   /* Home page tiles (Marketing → Home tiles): which tiles show, their size, order, target, badge and dates */
+  // a picture for a tile (Admin → Home tiles → Picture: my own); returns its id, used in the tile's "art" list
+  r.post('/tiles/art', h(async (req) => {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
+    if (!m) throw bad('Choose a picture (JPG, PNG or WebP).');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 1100 * 1024) throw bad('The picture is too big (at most 1 MB). Make it smaller first.');
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(sniff(buf)) && buf.slice(8, 12).toString() !== 'WEBP') throw bad('This file is not a picture.');
+    const id = require('crypto').randomBytes(8).toString('hex');
+    const dir = path.join(cfg.dataDir, 'tile-art');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, id + '.img'), buf);
+    return { id };
+  }));
   r.get('/tiles', h(async () => ({ list: (await settings.get('tiles')).list || [], buckets: require('../lib/tiles').BUCKETS, icons: require('../lib/tiles').ICONS })));
   r.put('/tiles', h(async (req) => {
-    const list = require('../lib/tiles').clean((req.body || {}).list);
+    const T = require('../lib/tiles');
+    const list = T.clean((req.body || {}).list);
+    const dir = path.join(cfg.dataDir, 'tile-art');
+    for (const id of new Set(list.flatMap((t) => t.art))) if (!fs.existsSync(path.join(dir, id + '.img'))) throw bad('A tile picture is missing: upload it again.');
     await settings.set('tiles', { list });
+    // remove uploaded pictures that no tile uses any more (only ones older than a day: one may be waiting for its Save)
+    try {
+      const used = T.usedArt(list);
+      for (const f of fs.readdirSync(dir)) {
+        const id = f.replace(/\.img$/, '');
+        if (T.ART_ID.test(id) && !used.has(id) && Date.now() - fs.statSync(path.join(dir, f)).mtimeMs > 86400e3) fs.rmSync(path.join(dir, f), { force: true });
+      }
+    } catch (e) { /* no folder yet */ }
     await require('../services/activity').log(req, 'admin.tiles', '', `${list.length} tiles`, null).catch(() => {});
     return { list };
   }));

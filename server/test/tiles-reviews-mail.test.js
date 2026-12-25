@@ -46,6 +46,18 @@ test('tiles: checked when saved, only live ones go to visitors', () => {
   assert.deepEqual(tiles.live(ok).map((t) => t.id), ['a'], 'off, not yet started and ended tiles are hidden');
 });
 
+test('tiles: picture settings are checked', () => {
+  const [a] = tiles.clean([{ title: 'X', interval: 99, art: ['0123456789abcdef', '../../etc', 'ZZZ'], visual: 'custom', rotate: false }]);
+  assert.equal(a.interval, 15, 'at most 15 seconds');
+  assert.deepEqual(a.art, ['0123456789abcdef'], 'only real picture ids');
+  assert.equal(a.rotate, false);
+  assert.equal(a.animate, true);
+  assert.equal(tiles.clean([{ title: 'Y', interval: 0 }])[0].interval, 4, 'default 4 seconds');
+  assert.equal(tiles.clean([{ title: 'Y', visual: 'nonsense' }])[0].visual, 'auto');
+  assert.throws(() => tiles.clean([{ title: 'Z', visual: 'custom', art: [] }]), /upload at least one picture/);
+  assert.deepEqual([...tiles.usedArt([{ art: ['a'] }, { art: ['b', 'a'] }])].sort(), ['a', 'b']);
+});
+
 test('tiles: admin endpoints and the public settings', async () => {
   const bad = await admin.put('/api/admin/tiles', { list: [{ title: 'x', target: { type: 'product', value: 'nonsense' } }] });
   assert.equal(bad.status, 400);

@@ -6,7 +6,13 @@
    - Packing: CSS grid "dense" fills holes with later tiles. The same packing is worked out here, and any holes that
      are left (often at the end) are filled with 1×1 product tiles from the fair curation pool (in stock, with a photo
      and a price, at most 2 per seller). It is worked out again when the width changes or a tile is hidden.
-   - Colours come from the theme tokens; motion is transform/opacity only and stops under prefers-reduced-motion. */
+   - Colours come from the theme tokens; motion is transform/opacity only and stops under prefers-reduced-motion.
+   - Pictures: each deal / collection / category tile shows photos of its own products (fair: at most 2 per seller,
+     shuffled once per visit with a different order per tile) and changes slowly from one to the next with a cross-fade
+     and a slow zoom. Only the next picture is loaded ahead. It stops when the tile is off-screen or the tab is hidden,
+     at most a few tiles change at once on small phones, and under "reduce motion" there is one still picture.
+     The admin can choose "my own pictures", "icon only", the seconds per picture, and switch the movement off per tile.
+   - Each tile's icon has a small slow animation that matches it (a truck drives, a tag swings, a globe turns …). */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles, BadgePercent, Percent, IndianRupee, Truck, Gift, History, Clock3, Star, Crown, Hash, Gem, Globe, Award, Coins, Banknote,
@@ -16,6 +22,105 @@ import { t as tx } from './i18n';
 import { BUCKETS, bucketByKey, bucketItems, bucketWords } from './buckets';
 import { COLLECTIONS as CATALOG_COLLECTIONS } from './catalog';
 import { COLLECTION_ICONS, categoryIcon } from './icons';
+
+/* ---------------- motion budget (shared by all tiles) ---------------- */
+const reduceMotion = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const lowEnd = () => {
+  if (typeof navigator === 'undefined') return false;
+  const c = navigator.connection || {};
+  return !!(c.saveData || (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
+};
+/** How many tiles may change pictures at the same time (the first ones on screen get the turn). */
+export const rotateCap = () => (lowEnd() ? 3 : 8);
+const onScreen = new Map(); // tile id -> its place in the grid, while visible
+const mayRotate = (id) => {
+  const n = onScreen.get(id);
+  if (n == null) return false;
+  let before = 0;
+  for (const m of onScreen.values()) if (m < n) before += 1;
+  return before < rotateCap();
+};
+if (typeof document !== 'undefined') {
+  // a hidden tab pauses every tile animation (CSS reads this flag)
+  const flag = () => { if (document.hidden) document.documentElement.setAttribute('data-tab-hidden', ''); else document.documentElement.removeAttribute('data-tab-hidden'); };
+  document.addEventListener('visibilitychange', flag);
+}
+/** One random order per visit, different per tile (so tiles never change in step, and the order stays put while scrolling). */
+function visitSeed() {
+  try {
+    let s = sessionStorage.getItem('sh_tile_seed');
+    if (!s) { s = String(Math.floor(Math.random() * 1e9)); sessionStorage.setItem('sh_tile_seed', s); }
+    return Number(s);
+  } catch (e) { return 1; }
+}
+function seeded(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) % 1e6) / 1e6; }; }
+const hash = (str) => { let h = 2166136261; for (let k = 0; k < str.length; k++) { h ^= str.charCodeAt(k); h = Math.imul(h, 16777619); } return h >>> 0; };
+/** Up to 6 product photos for a tile: in stock, with a photo, at most 2 per seller, shuffled for this visit. */
+export function tilePictures(list, tileId, seed = visitSeed()) {
+  const rnd = seeded(seed ^ hash(String(tileId)));
+  const pool = (list || []).filter((i) => i.inStock !== false && i.photos && i.photos[0]);
+  for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
+  const per = new Map(); const out = [];
+  for (const i of pool) {
+    const c = per.get(i.shop) || 0;
+    if (c >= 2) continue;
+    per.set(i.shop, c + 1); out.push(i);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+/* the small animation for each icon: what it means */
+const ACCENT = { Truck: 'drive', Sparkles: 'twinkle', Star: 'twinkle', BadgePercent: 'swing', Percent: 'swing', Tag: 'swing', IndianRupee: 'flip', Coins: 'flip',
+  Gift: 'pop', History: 'turn', Clock3: 'turn', Crown: 'bob', Hash: 'flip', Gem: 'shine', Globe: 'spin', Award: 'shine', Banknote: 'wave', Smartphone: 'bob', Flame: 'twinkle', Heart: 'pop' };
+const COLL_ACCENT = { british: 'bob', fancy: 'flip', coins: 'shine', notes: 'wave', foreign: 'spin', proof: 'shine' };
+const PREMIUM = new Set(['coins', 'proof', 'fancy']);
+
+/** The changing pictures behind a tile's text. srcs: picture addresses (already shuffled). */
+function TileVisual({ id, n, srcs, interval = 4, rotate = true, animate = true }) {
+  const ref = useRef(null);
+  const [cur, setCur] = useState(0);
+  const [prev, setPrev] = useState(-1);
+  const still = !rotate || srcs.length < 2 || reduceMotion();
+  useEffect(() => {
+    const tile = ref.current && ref.current.closest('.tile');
+    if (!tile) return undefined;
+    let visible = false; let timer = 0; let alive = true; let at = 0;
+    const play = (on) => { tile.setAttribute('data-play', on ? '1' : '0'); };
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      if (visible) onScreen.set(id, n); else onScreen.delete(id);
+      play(visible);
+    }, { rootMargin: '60px' }) : null;
+    if (io) io.observe(tile); else { visible = true; onScreen.set(id, n); play(true); }
+    if (still) return () => { alive = false; if (io) io.disconnect(); onScreen.delete(id); };
+    const ms = Math.max(2, Math.min(15, Number(interval) || 4)) * 1000;
+    const tick = () => {
+      if (!alive) return;
+      if (!visible || document.hidden || !mayRotate(id)) { timer = setTimeout(tick, 1200); return; }
+      const next = (at + 1) % srcs.length;
+      const img = new Image();
+      const go = () => { if (!alive) return; setPrev(at); setCur(next); at = next; timer = setTimeout(() => { if (alive) setPrev(-1); tick2(); }, 800); };
+      img.onload = go; img.onerror = () => { at = next; timer = setTimeout(tick, ms); };
+      img.src = srcs[next];
+    };
+    // a small, different wobble on every change (per tile), so two tiles with the same seconds never fall into step
+    const jitter = () => ((hash(String(id)) + at * 977) % 700) - 350;
+    const tick2 = () => { timer = setTimeout(tick, Math.max(1200, ms - 800 + jitter())); };
+    // staggered start: tiles do not change together
+    timer = setTimeout(tick, ms + Math.round(((n * 0.383 + (hash(String(id)) % 1000) / 1000) % 1) * ms));
+    return () => { alive = false; clearTimeout(timer); if (io) io.disconnect(); onScreen.delete(id); };
+  }, [id, n, srcs.join('|'), interval, still]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!srcs.length) return null;
+  const shown = still ? [0] : [prev, cur].filter((k, x, a) => k >= 0 && a.indexOf(k) === x);
+  return (
+    <span ref={ref} className={`tile-vis${animate ? '' : ' still'}`} aria-hidden="true">
+      {shown.map((k) => (
+        <img key={k} src={srcs[k]} alt="" decoding="async" loading={n < 4 && k === 0 ? 'eager' : 'lazy'}
+          className={k === cur || still ? 'on' : 'off'} width="320" height="320" />
+      ))}
+    </span>
+  );
+}
 
 export const TILE_ICONS = { Sparkles, BadgePercent, Percent, IndianRupee, Truck, Gift, History, Clock3, Star, Crown, Hash, Gem, Globe, Award, Coins, Banknote,
   LayoutGrid, Smartphone, ShieldCheck, Handshake, Tag, Flame, Heart, BookOpen, Search };
@@ -122,13 +227,22 @@ function Stars({ r }) {
 }
 
 /** One tile. */
-export function Tile({ t, n, count, pic, item, photoUrl, money, onGo, ctx }) {
-  const Icon = TILE_ICONS[t.icon] || (t.variant === 'collection' ? COLLECTION_ICONS[t.target?.value] : null) || (t.target?.type === 'category' ? categoryIcon(t.target.value) : null) || Sparkles;
+export function Tile({ t, n, count, pics, item, photoUrl, money, onGo, ctx }) {
+  // the admin's icon, else the deal group's own icon, the collection's, the category's, else a sparkle
+  const autoName = t.target?.type === 'bucket' ? BUCKET_ICON[t.target.value] : t.target?.type === 'all' ? 'LayoutGrid' : t.target?.type === 'app' ? 'Smartphone' : t.target?.type === 'partner' ? 'Handshake' : '';
+  const Icon = TILE_ICONS[t.icon] || TILE_ICONS[autoName] || (t.variant === 'collection' || t.target?.type === 'collection' ? COLLECTION_ICONS[t.target?.value] : null) || (t.target?.type === 'category' ? categoryIcon(t.target.value) : null) || Sparkles;
   const href = item ? `/shop/${item.shop}/p/${item.id}` : tileHref(t);
   const title = bucketWords(t.title || '', ctx);
   const sub = t.sub ? bucketWords(t.sub, ctx) : '';
   const go = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; e.preventDefault(); onGo(href, item); };
   const big = t.size === 'xl' || t.size === 't';
+  const iconName = TILE_ICONS[t.icon] ? t.icon : autoName;
+  const accent = t.animate === false ? '' : (ACCENT[iconName] || (t.variant === 'collection' ? COLL_ACCENT[t.target?.value] : '') || ACCENT[Icon.displayName] || 'bob');
+  const premium = t.variant === 'offer' || t.size === 'xl' || (t.variant === 'collection' && PREMIUM.has(t.target?.value));
+  const w = t.size === 'xl' ? 720 : t.size === 's' ? 320 : 480;
+  const srcs = t.visual === 'icon' ? [] : t.visual === 'custom' && (t.art || []).length
+    ? t.art.map((a) => `/api/tile-art/${a}`)
+    : (pics || []).map((i) => photoUrl(i.shop, i.photos[0], w));
   if (t.variant === 'spotlight' && item) {
     return (
       <a href={href} onClick={go} className={`tile tile-spot sz-${t.size}`} style={{ '--i': n }} aria-label={`${item.name}, ${money(item.price, item.cur)}`}>
@@ -138,10 +252,10 @@ export function Tile({ t, n, count, pic, item, photoUrl, money, onGo, ctx }) {
     );
   }
   return (
-    <a href={href} onClick={go} className={`tile tile-${t.variant} sz-${t.size}`} style={{ '--i': n }}
+    <a href={href} onClick={go} className={`tile tile-${t.variant} sz-${t.size}${srcs.length ? ' has-vis' : ''}${premium ? ' premium' : ''}${t.animate === false ? ' no-anim' : ''}`} style={{ '--i': n }}
       aria-label={`${title}${sub ? ', ' + sub : ''}${count != null ? `, ${count} piece${count === 1 ? '' : 's'}` : ''}`}>
-      {pic && big && <span className="tile-bg" aria-hidden="true"><img src={photoUrl(pic.shop, pic.photos[0], 480)} alt="" loading="lazy" decoding="async" width="360" height="360" /></span>}
-      <span className="tile-ico" aria-hidden="true"><Icon size={big ? 26 : 22} strokeWidth={1.7} /></span>
+      {srcs.length > 0 && <TileVisual id={t.id} n={n} srcs={srcs} interval={t.interval} rotate={t.rotate !== false} animate={t.animate !== false} />}
+      <span className={`tile-ico${accent ? ' acc-' + accent : ''}`} aria-hidden="true"><Icon size={big ? 26 : 22} strokeWidth={1.7} /></span>
       {t.badge && <span className="tile-badge">{bucketWords(t.badge, ctx)}</span>}
       <span className="tile-txt">
         <b className="tile-title">{tx(title) === title ? title : tx(title)}</b>
@@ -172,8 +286,7 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
       // a tile whose products are gone (or a personal tile when signed out) hides, and the grid packs again
       if (list && !list.length) continue;
       if (t.target?.type === 'app' && inApp) continue;
-      const withPhoto = list ? list.find((i) => i.photos && i.photos[0]) : null;
-      out.push({ t, count: list && t.target?.type !== 'product' ? list.length : null, pic: withPhoto,
+      out.push({ t, count: list && t.target?.type !== 'product' ? list.length : null, pics: list && t.target?.type !== 'product' ? tilePictures(list, t.id) : [],
         item: t.variant === 'spotlight' && t.target?.type === 'product' ? list[0] : null });
       }
       return out;
@@ -212,7 +325,7 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
   return (
     <section className="tiles-wrap" aria-label={tx('Shop')}>
       <div className="tiles" ref={ref}>
-        {filled.map((x, n) => <Tile key={x.t.id} t={x.t} n={n} count={x.count} pic={x.pic} item={x.item} ctx={ctx} photoUrl={photoUrl} money={money} onGo={onGo} />)}
+        {filled.map((x, n) => <Tile key={x.t.id} t={x.t} n={n} count={x.count} pics={x.pics} item={x.item} ctx={ctx} photoUrl={photoUrl} money={money} onGo={onGo} />)}
       </div>
     </section>
   );

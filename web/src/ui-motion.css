@@ -223,17 +223,76 @@
 .tile-n { font-size: 12px; font-weight: 700; color: var(--g-gold-ink, var(--ui-accent)); }
 .tile-go { position: absolute; right: 12px; bottom: 14px; color: var(--ui-muted); transition: transform .2s var(--ui-ease), color .2s; }
 /* a big tile shows one of its products on the right, behind the words */
-.tile-bg { position: absolute; inset: 0 0 0 38%; z-index: -1; display: grid; place-items: center; padding: 14px; }
-.tile-bg img { width: 100%; height: 100%; object-fit: contain; opacity: .9; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .18)); }
-.tile.sz-t .tile-bg { inset: 26% 0 30% 0; }
-.tile-bg::after { content: ''; position: absolute; inset: 0 auto 0 -40%; width: 70%; background: linear-gradient(90deg, var(--ui-surface), transparent); }
-/* offers: the accent colour, softly */
+/* changing product pictures behind the text (Tiles.jsx TileVisual). Pictures sit whole (contain: a coin or a note is
+   never cut), a scrim from the surface colour keeps the text readable in every theme. */
+.tile-vis { position: absolute; z-index: -1; inset: 10px 10px 42% 34%; pointer-events: none; }
+.tile.sz-w .tile-vis { inset: 10px 12px 10px 46%; }
+.tile.sz-t .tile-vis { inset: 22% 10px 34% 10px; }
+.tile.sz-xl .tile-vis { inset: 14px 14px 32% 22%; }
+.tile-vis img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  filter: drop-shadow(0 10px 16px color-mix(in srgb, var(--ui-text) 22%, transparent));
+  transition: opacity .75s ease; will-change: opacity, transform;
+}
+.tile-vis img.off { opacity: 0; }
+.tile-vis img.on { opacity: 1; animation: tile-kb 12s ease-in-out infinite alternate; }
+.tile-vis.still img.on { animation: none; }
+@keyframes tile-kb { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.07) translate(-1.5%, -1%); } }
+.tile.has-vis::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to top, var(--ui-surface) 22%, color-mix(in srgb, var(--ui-surface) 70%, transparent) 46%, transparent 72%);
+}
+.tile.has-vis.sz-w::after { background: linear-gradient(to right, var(--ui-surface) 34%, color-mix(in srgb, var(--ui-surface) 60%, transparent) 52%, transparent 78%); }
+.tile-offer.has-vis::after { background: linear-gradient(to top, color-mix(in srgb, var(--ui-gold) 14%, var(--ui-surface)) 24%, transparent 72%); }
+.tile-offer.has-vis.sz-w::after { background: linear-gradient(to right, color-mix(in srgb, var(--ui-gold) 14%, var(--ui-surface)) 34%, transparent 78%); }
+
+/* a gold light sweeping across: on hover for every tile, and slowly by itself on premium tiles */
+.tile::before {
+  content: ''; position: absolute; inset: -20% auto -20% -60%; width: 40%; z-index: 2; pointer-events: none; opacity: 0;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--ui-gold) 30%, transparent), transparent);
+  transform: translateX(0) skewX(-12deg);
+}
+@media (hover: hover) { .tile:hover::before { animation: tile-sheen .9s ease-out; } }
+.tile.premium::before { animation: tile-sheen 1.6s ease-in-out 3s infinite; animation-duration: 10s; }
+@keyframes tile-sheen { 0% { opacity: 0; transform: translateX(0) skewX(-12deg); } 8% { opacity: 1; } 16%, 100% { opacity: 0; transform: translateX(420%) skewX(-12deg); } }
+@media (hover: hover) { .tile.premium:hover::before { animation: tile-sheen-fast .9s ease-out; } }
+@keyframes tile-sheen-fast { 0% { opacity: 0; transform: translateX(0) skewX(-12deg); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(420%) skewX(-12deg); } }
+
+/* the icon's small animation (slow, small, mostly still) */
+.tile-ico svg { transform-origin: 50% 50%; animation-duration: 8s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
+.acc-drive svg { animation-name: acc-drive; }
+.acc-twinkle svg { animation-name: acc-twinkle; animation-duration: 6s; }
+.acc-swing svg { animation-name: acc-swing; transform-origin: 50% 8%; animation-duration: 7s; }
+.acc-flip svg { animation-name: acc-flip; }
+.acc-pop svg { animation-name: acc-pop; animation-duration: 7s; }
+.acc-turn svg { animation-name: acc-turn; animation-duration: 9s; }
+.acc-bob svg { animation-name: acc-bob; animation-duration: 6s; }
+.acc-spin svg { animation-name: acc-spin; animation-duration: 12s; animation-timing-function: linear; }
+.acc-shine svg { animation-name: acc-shine; animation-duration: 7s; }
+.acc-wave svg { animation-name: acc-wave; animation-duration: 8s; }
+@keyframes acc-drive { 0%, 70%, 100% { transform: translateX(0); } 78% { transform: translateX(4px); } 86% { transform: translateX(-1px); } }
+@keyframes acc-twinkle { 0%, 80%, 100% { transform: scale(1) rotate(0); } 88% { transform: scale(1.14) rotate(10deg); } }
+@keyframes acc-swing { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(12deg); } 84% { transform: rotate(-8deg); } 92% { transform: rotate(4deg); } }
+@keyframes acc-flip { 0%, 78%, 100% { transform: rotateY(0); } 92% { transform: rotateY(360deg); } }
+@keyframes acc-pop { 0%, 75%, 100% { transform: translateY(0) scale(1); } 83% { transform: translateY(-3px) scale(1.08); } 90% { transform: translateY(0) scale(.98); } }
+@keyframes acc-turn { 0%, 70%, 100% { transform: rotate(0); } 85% { transform: rotate(-40deg); } }
+@keyframes acc-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes acc-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes acc-shine { 0%, 75%, 100% { filter: none; transform: scale(1); } 85% { filter: drop-shadow(0 0 5px var(--ui-gold)); transform: scale(1.08); } }
+@keyframes acc-wave { 0%, 72%, 100% { transform: skewX(0) translateY(0); } 82% { transform: skewX(-8deg) translateY(-1px); } 90% { transform: skewX(4deg); } }
+
+/* paused: off-screen (data-play set by the tile), a hidden tab, or the admin switched the movement off */
+.tile[data-play="0"] .tile-ico svg, .tile[data-play="0"] .tile-vis img, .tile[data-play="0"]::before,
+html[data-tab-hidden] .tile .tile-ico svg, html[data-tab-hidden] .tile .tile-vis img, html[data-tab-hidden] .tile::before { animation-play-state: paused; }
+.tile.no-anim .tile-ico svg, .tile.no-anim .tile-vis img, .tile.no-anim::before { animation: none; }
+
 .tile-offer { background: linear-gradient(140deg, color-mix(in srgb, var(--ui-gold) 22%, var(--ui-surface)), var(--ui-surface) 70%); border-color: color-mix(in srgb, var(--ui-gold) 45%, var(--ui-edge)); }
 .tile-info { background: color-mix(in srgb, var(--ui-accent) 8%, var(--ui-surface)); }
 /* a product tile (also the hole fillers) */
 .tile-spot { padding: 0; justify-content: stretch; }
 .tile-spot .tile-pic { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; padding: 8px; background: var(--ui-matte); }
-.tile-spot .tile-pic img { width: 100%; height: 100%; object-fit: contain; }
+.tile-spot .tile-pic { position: relative; }
+.tile-spot .tile-pic img { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; } /* the photo stays inside its box: never over the name and price */
 .tile-spot-txt { display: flex; flex-direction: column; gap: 1px; padding: 7px 10px 9px; min-width: 0; }
 .tile-spot-txt b { font-size: 12.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-spot-price { font-size: 13px; font-weight: 800; }
@@ -252,13 +311,16 @@
 .p-stars small { color: var(--ui-muted); font-weight: 500; }
 
 /* the "By …" line under the wordmark: small, muted, never wraps or moves the header */
-.brand-byline { display: block; font-size: 10.5px; line-height: 1.1; font-weight: 500; letter-spacing: .03em; color: var(--ui-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.brand-byline { display: block; font-size: 10.5px; line-height: 1.1; font-weight: 500; letter-spacing: .02em; color: var(--ui-muted); white-space: nowrap; overflow: visible; margin-top: 1px; }
+@media (max-width: 380px) { .brand-byline { font-size: 9.5px; letter-spacing: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .tile, .tile-go { animation: none !important; transition: none !important; }
+  .tile, .tile-go, .tile::before, .tile-ico svg, .tile-vis img { animation: none !important; transition: none !important; }
+  .tile::before { display: none; }
   .tile:hover, .tile:active { transform: none; }
 }
-.brand-lock { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.05; }
+/* the lockup keeps its full width: the byline is never cut ("By Deepak Sh…"); the search / buttons give way instead */
+.brand-lock { display: flex; flex-direction: column; justify-content: center; flex: 0 0 auto; min-width: max-content; line-height: 1.05; }
 .brand-lock > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .store .brand-lock .brand-byline { color: color-mix(in srgb, var(--s-top-fg, currentColor) 62%, transparent); }
 .portal-brand .brand-byline { color: inherit; opacity: .7; }
@@ -291,3 +353,14 @@
 .rv-pick button:focus-visible { outline: 2.5px solid var(--ui-gold); outline-offset: 1px; }
 .rv-mine { display: grid; gap: 8px; }
 .rv-skel { height: 64px; border-radius: 14px; background: color-mix(in srgb, var(--ui-muted) 12%, transparent); }
+
+/* narrow phones: the header keeps logo + the full "By …" line + Login + cart on one row (nothing cut, nothing on top) */
+@media (max-width: 374px) {
+  .store-top .store-top-in { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .store-top .store-brand { gap: 6px; }
+  .store-top .store-brand img { width: 34px; height: 34px; }
+  .store-top .store-nav { gap: 2px; }
+  .store-top .store-login { padding: 6px 9px; font-size: 13px; gap: 4px; }
+}
+/* very narrow (320 px): the wishlist heart moves out of the header (it is in the footer and the account menu) */
+@media (max-width: 340px) { .store-top .store-nav .store-wish { display: none; } }

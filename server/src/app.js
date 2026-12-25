@@ -180,6 +180,17 @@ function createApp(cfg) {
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.end(buf);
   });
+  // pictures uploaded for home page tiles (Admin → Home tiles); the id never changes for a file, so cache for a year
+  api.get('/tile-art/:id', (req, res) => {
+    if (!/^[a-f0-9]{16}$/.test(req.params.id)) return res.status(404).end();
+    const f = path.join(cfg.dataDir, 'tile-art', req.params.id + '.img');
+    if (!fs.existsSync(f)) return res.status(404).end();
+    const buf = fs.readFileSync(f);
+    res.setHeader('Content-Type', require('./routes/files').sniff(buf) || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(buf);
+  });
   // festival offer picture (Admin → Offers); public, cached by its ?v=
   api.get('/festival/image', (req, res) => {
     const f = path.join(cfg.dataDir, 'festival.img');

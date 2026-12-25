@@ -4,11 +4,11 @@
    - Tiles: add, edit, reorder, switch on/off, schedule (start / end dates). Each tile has a style, a size, a title,
      an icon, a badge and what it opens. With no tiles saved, the standard tiles are used (built from the shop).
    - A live preview draws the grid with the real products. */
-import React, { useMemo, useState } from 'react';
-import { ArrowUp, ArrowDown, Plus, Pencil, Trash2, Eye, EyeOff, Save, RotateCcw, LayoutGrid } from 'lucide-react';
-import { get, put } from '../api';
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowUp, ArrowDown, Plus, Pencil, Trash2, Eye, EyeOff, Save, RotateCcw, LayoutGrid, ImagePlus, X } from 'lucide-react';
+import { get, put, post } from '../api';
 import { useApp } from '../store';
-import { Btn, Input, Sheet, Seg, Switch, Spinner, ErrorBox, useLoad, useAction, useConfirm } from '../ui';
+import { Btn, Input, Sheet, Seg, Switch, Spinner, ErrorBox, useLoad, useAction, useConfirm, useToast } from '../ui';
 import { Layout, TopBar } from '../components';
 import { TileGrid, TILE_ICONS, defaultTiles } from '../lib/Tiles';
 import { BUCKETS, bucketCtx } from '../lib/buckets';
@@ -18,7 +18,7 @@ import { photoUrl, money } from './Shop';
 const VARIANTS = [['offer', 'Offer'], ['bucket', 'Deal group'], ['collection', 'Collection'], ['spotlight', 'Product'], ['info', 'Info']];
 const SIZES = [['s', 'Small 1×1'], ['w', 'Wide 2×1'], ['t', 'Tall 1×2'], ['xl', 'Big 2×2']];
 const TARGETS = [['bucket', 'A deal group'], ['collection', 'A collection'], ['category', 'A category'], ['search', 'A search'], ['product', 'One product'], ['all', 'Full catalogue'], ['app', 'App page'], ['partner', 'Become a seller'], ['link', 'A page of this site']];
-const blank = () => ({ id: 't' + Date.now().toString(36), on: true, variant: 'bucket', size: 's', title: '', sub: '', icon: '', badge: '', target: { type: 'bucket', value: 'deal' }, start: '', end: '' });
+const blank = () => ({ id: 't' + Date.now().toString(36), on: true, variant: 'bucket', size: 's', title: '', sub: '', icon: '', badge: '', target: { type: 'bucket', value: 'deal' }, start: '', end: '', visual: 'auto', art: [], interval: 4, rotate: true, animate: true });
 
 export default function AdminTiles() {
   const { settings, loadSettings: reloadSettings } = useApp();
@@ -50,7 +50,7 @@ export default function AdminTiles() {
   const move = (k, dir) => { const n = [...tiles]; const [x] = n.splice(k, 1); n.splice(k + dir, 0, x); setList(n); };
   const saveTiles = () => run(async () => { const r = await put('/admin/tiles', { list: tiles }); setList(null); d.reload(); reloadSettings && reloadSettings(); return r; }, 'Tiles saved');
   const saveSite = () => run(async () => { await put('/admin/site', sv); setSite(null); reloadSettings && reloadSettings(); }, 'Saved');
-  const startFromStandard = () => setList(defaultTiles({ ctx, items, me: null, inApp: false, collections: colls }).map((t) => ({ ...t, on: true, start: '', end: '', badge: t.badge || '', sub: t.sub || '', icon: t.icon || '' })));
+  const startFromStandard = () => setList(defaultTiles({ ctx, items, me: null, inApp: false, collections: colls }).map((t) => ({ ...t, on: true, start: '', end: '', badge: t.badge || '', sub: t.sub || '', icon: t.icon || '', visual: 'auto', art: [], interval: 4, rotate: true, animate: true })));
   const upd = (patch) => setSite({ ...sv, ...patch });
   return (
     <Layout>
@@ -145,8 +145,71 @@ function TileSheet({ t: t0, colls, onClose, onSave }) {
           <Input label="Show from (optional)" type="date" value={t.start} onChange={(e) => set({ start: e.target.value })} />
           <Input label="Show until (optional)" type="date" value={t.end} onChange={(e) => set({ end: e.target.value })} />
         </div>
+        <TilePicture t={t} set={set} />
         <Switch checked={t.on !== false} onChange={(v) => set({ on: v })} label="Show this tile" />
       </div>
     </Sheet>
+  );
+}
+
+/* The tile's picture: photos of its own products (changing slowly), the admin's own pictures, or the icon only;
+   seconds per picture; and the movement on or off. Visitors who ask for less motion always see one still picture. */
+const shrink = async (file) => {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('This file is not a picture.')); i.src = url; });
+    const k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const webp = c.toDataURL('image/webp', 0.86); // keeps a see-through background
+    return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/jpeg', 0.86);
+  } finally { URL.revokeObjectURL(url); }
+};
+function TilePicture({ t, set }) {
+  const toast = useToast();
+  const ref = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const art = t.art || [];
+  const visual = t.visual || 'auto';
+  async function add(files) {
+    setBusy(true);
+    try {
+      const ids = [...art];
+      for (const f of [...files].slice(0, 6 - ids.length)) ids.push((await post('/admin/tiles/art', { image: await shrink(f) })).id);
+      set({ art: ids, visual: 'custom' });
+    } catch (e) { toast(e, 'err'); } finally { setBusy(false); if (ref.current) ref.current.value = ''; }
+  }
+  return (
+    <fieldset className="at-pic">
+      <legend>Picture</legend>
+      <Seg value={visual} onChange={(v) => set({ visual: v })} options={[{ value: 'auto', label: 'Product photos' }, { value: 'custom', label: 'My own pictures' }, { value: 'icon', label: 'Icon only' }]} />
+      <p className="tiny t-muted">
+        {visual === 'auto' && 'Photos of this tile’s own products, a few at a time (at most 2 per seller), in a different order on each visit.'}
+        {visual === 'custom' && 'Up to 6 pictures (JPG, PNG or WebP). A see-through background looks best.'}
+        {visual === 'icon' && 'No photos: just the icon, with its small animation.'}
+      </p>
+      {visual === 'custom' && (
+        <div className="at-art">
+          {art.map((id) => (
+            <span key={id} className="at-art-pic"><img src={`/api/tile-art/${id}`} alt="" width="72" height="72" />
+              <button type="button" className="icon-btn" aria-label="Remove this picture" onClick={() => set({ art: art.filter((x) => x !== id) })}><X size={14} /></button></span>
+          ))}
+          {art.length < 6 && (
+            <label className="at-art-add">
+              <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => add(e.target.files)} />
+              {busy ? <Spinner /> : <><ImagePlus size={20} aria-hidden="true" /><span>Add</span></>}
+            </label>
+          )}
+        </div>
+      )}
+      {visual !== 'icon' && (
+        <div className="at-grid2">
+          <label className="field"><span className="field-label">Each picture shows for</span>
+            <select value={t.interval || 4} onChange={(e) => set({ interval: Number(e.target.value) })}>{[3, 4, 5, 6, 8, 10, 15].map((n) => <option key={n} value={n}>{n} seconds</option>)}</select></label>
+          <Switch checked={t.rotate !== false} onChange={(v) => set({ rotate: v })} label="Change pictures" />
+        </div>
+      )}
+      <Switch checked={t.animate !== false} onChange={(v) => set({ animate: v })} label="Movement (slow zoom, icon animation, gold shine)" />
+    </fieldset>
   );
 }

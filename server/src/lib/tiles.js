@@ -8,7 +8,11 @@
      size     s (1×1) | w (2×1, wide) | t (1×2, tall) | xl (2×2, feature)
      target   bucket (deal, off50, under, free, gifts, continue, newest, toprated) | collection (catalog key) |
               category (name) | search (words) | product (shop/id) | all (the full catalogue) | app | partner | link (/path)
-     start/end  dates (YYYY-MM-DD, India time) between which it shows; empty = always */
+     start/end  dates (YYYY-MM-DD, India time) between which it shows; empty = always
+     visual   auto (photos of the tile's own products, changing slowly) | custom (pictures uploaded in Admin, art: ids) |
+              icon (no photos: the icon with its small animation)
+     interval seconds per picture (2–15, default 4); rotate: change pictures (default on); animate: the small icon
+              animation and the slow zoom (default on). Visitors who ask for less motion always get one still picture. */
 const v = require('./validate');
 const { bad } = require('./errors');
 
@@ -20,6 +24,8 @@ const TARGETS = ['bucket', 'collection', 'category', 'search', 'product', 'all',
 const ICONS = ['Sparkles', 'BadgePercent', 'Percent', 'IndianRupee', 'Truck', 'Gift', 'History', 'Clock3', 'Star', 'Crown', 'Hash', 'Gem',
   'Globe', 'Award', 'Coins', 'Banknote', 'LayoutGrid', 'Smartphone', 'ShieldCheck', 'Handshake', 'Tag', 'Flame', 'Heart', 'BookOpen', 'Search'];
 const MAX = 40;
+const VISUALS = ['auto', 'custom', 'icon'];
+const ART_ID = /^[a-f0-9]{16}$/;
 
 const dateOrEmpty = (x, field) => (x ? v.date(x, { field }) : '');
 
@@ -43,13 +49,18 @@ function clean(list) {
     const start = dateOrEmpty(t.start, 'Start date');
     const end = dateOrEmpty(t.end, 'End date');
     if (start && end && end < start) throw bad(`Tile "${t.title || id}": the end date is before the start date.`);
+    const visual = VISUALS.includes(t.visual) ? t.visual : 'auto';
+    const art = (Array.isArray(t.art) ? t.art : []).map(String).filter((x) => ART_ID.test(x)).slice(0, 6);
+    if (visual === 'custom' && !art.length) throw bad(`Tile "${t.title || id}": upload at least one picture, or choose "Product photos".`);
     return {
       id, on: t.on !== false, variant, size,
       title: v.str(t.title, { field: 'Tile title', max: 60, required: true }),
       sub: v.str(t.sub, { field: 'Tile text', max: 120 }),
       icon: ICONS.includes(t.icon) ? t.icon : '',
       badge: v.str(t.badge, { field: 'Badge', max: 24 }),
-      target: { type, value }, start, end
+      target: { type, value }, start, end,
+      visual, art, interval: Math.min(15, Math.max(2, Math.round(Number(t.interval)) || 4)),
+      rotate: t.rotate !== false, animate: t.animate !== false
     };
   });
 }
@@ -62,4 +73,7 @@ function live(list, now = Date.now()) {
   return (Array.isArray(list) ? list : []).filter((t) => t.on !== false && (!t.start || t.start <= d) && (!t.end || t.end >= d));
 }
 
-module.exports = { clean, live, indiaDay, VARIANTS, SIZES, BUCKETS, TARGETS, ICONS };
+/** Picture ids used by any tile (to remove uploads no tile uses any more). */
+const usedArt = (list) => new Set((Array.isArray(list) ? list : []).flatMap((t) => t.art || []));
+
+module.exports = { clean, live, indiaDay, usedArt, VARIANTS, SIZES, BUCKETS, TARGETS, ICONS, VISUALS, ART_ID };
