@@ -238,7 +238,8 @@ module.exports = function adminRoutes(cfg) {
     const homeShop = String(b.homeShop || '').trim();
     if (homeShop && !await db.one('SELECT 1 FROM businesses WHERE shop_slug = $1', [homeShop])) throw bad('Choose a business for the home page.');
     const homeSkin = ['classic', 'aurora', 'vault', 'sunrise', 'midnight', 'ivory', 'heritage', 'emerald', 'ocean', 'rose', 'navy', 'pearl', 'royal', 'luxe', 'problue', 'rheritage', 'noir', 'signature', 'royalblack', 'glass'].includes(b.homeSkin) ? b.homeSkin : undefined;
-    return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true), ...(homeSkin ? { homeSkin } : {}) });
+    const authenticity = b.authenticity === undefined ? undefined : v.str(b.authenticity, { field: 'Authenticity promise', max: 240 });
+    return settings.set('site', { homeShop, storefront: v.bool(b.storefront, true), ...(homeSkin ? { homeSkin } : {}), ...(authenticity !== undefined ? { authenticity } : {}) });
   }));
 
   /* AI Agent: keys for Claude, Google Gemini and OpenAI (captions), and the Facebook app (for "Connect with Facebook").

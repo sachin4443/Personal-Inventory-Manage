@@ -1,3 +1,5 @@
+import { t as tx } from '../lib/i18n';
+import { TrustBox } from '../lib/TrustBox';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Package, ShoppingCart, Plus, Minus, Trash2, MessageCircle, Phone, MapPin, Share2, ArrowLeft, Search, CheckCircle2, FileText, IndianRupee, Store, LogOut, User, Check, X, ChevronLeft, ChevronRight, Clock, KeyRound, Download, Truck, Mail } from 'lucide-react';
@@ -78,7 +80,7 @@ function ShopHeader({ shop, slug, count, back }) {
   const { settings } = useApp();
   return (
     <header className="shop-top">
-      {back ? <Link to={back} className="icon-btn light" aria-label="Back"><ArrowLeft size={20} /></Link>
+      {back ? <Link to={back} className="icon-btn light" aria-label={tx('Back')}><ArrowLeft size={20} /></Link>
         : <img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" className="shop-logo" />}
       <Link to={`/shop/${slug}`} className="shop-name">{shop?.name || ''}</Link>
       <Link to={`/shop/${slug}/cart`} className="icon-btn light cart-btn" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} />{count > 0 && <span className="badge-dot">{count}</span>}</Link>
@@ -119,7 +121,7 @@ export function CustomerSignIn({ note, startEmail }) {
         <p className="small">{sent ? <>Enter the 6-digit code sent to <b>{to || email}</b>.</> : 'Sending a code…'}</p>
         <OtpInput value={code} onChange={setCode} onComplete={verify} autoFocus />
         <Btn className="block mt" busy={busy} disabled={code.length !== 6} onClick={() => verify()}>Verify & sign in</Btn>
-        <button type="button" className="btn ghost block mt" onClick={() => setMode('pin')}>Back</button>
+        <button type="button" className="btn ghost block mt" onClick={() => setMode('pin')}>{tx('Back')}</button>
       </div>
     );
   }
@@ -234,8 +236,8 @@ export function ShopCart() {
     <div className="shop">
       <ShopHeader shop={shop} slug={slug} count={cart.count} back={`/shop/${slug}`} />
       <div className="shop-body narrow">
-        <h2>Your cart</h2>
-        {!cart.cart.length ? <div className="card pad center"><ShoppingCart size={36} className="t-muted" /><p>Your cart is empty.</p><Link className="btn" to={`/shop/${slug}`}>See products</Link></div> : (
+        <h2>{tx('Your cart')}</h2>
+        {!cart.cart.length ? <div className="card pad center"><ShoppingCart size={36} className="t-muted" /><p>{tx('Your cart is empty.')}</p><Link className="btn" to={`/shop/${slug}`}>{tx('See products')}</Link></div> : (
           <>
             <div className="list">
               {cart.cart.map((l) => (
@@ -249,12 +251,13 @@ export function ShopCart() {
                       <button onClick={() => cart.setQty(l.id, l.qty + 1)} disabled={l.qty >= l.stock} aria-label="More"><Plus size={14} /></button>
                     </div>
                   </div>
-                  <div className="end"><b>{money(l.qty * l.price, shop.currency)}</b><button className="icon-btn t-red" aria-label="Remove" onClick={() => cart.remove(l.id)}><Trash2 size={16} /></button></div>
+                  <div className="end"><b>{money(l.qty * l.price, shop.currency)}</b><button className="icon-btn t-red" aria-label={tx('Remove')} onClick={() => cart.remove(l.id)}><Trash2 size={16} /></button></div>
                 </div>
               ))}
             </div>
             <CartSummary sums={sums} shop={shop} />
-            <details className="card pad mt how-buy"><summary><b>How buying works</b> <span className="small t-muted">– you pay only after the invoice</span></summary><OrderSteps status="new" preview /></details>
+            <TrustBox shop={shop} />
+            <details className="card pad mt how-buy"><summary><b>{tx('How buying works')}</b> <span className="small t-muted">{tx('– you pay only after the invoice')}</span></summary><OrderSteps status="new" preview /></details>
             {soldOut.length > 0 && <div className="danger-box mt small">Please remove the sold out or reserved item(s) to continue.</div>}
             <div className="mt">
               {!me?.user ? <GuestCheckout total={total} shop={shop} blocked={soldOut.length > 0} onOrder={order} busy={busy} unknownDelivery={sums.total == null} /> : (
@@ -426,7 +429,7 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery })
   }
   return (
     <div className="card pad checkout-card">
-      <h3 style={{ marginTop: 0 }}><User size={18} /> Checkout</h3>
+      <h3 style={{ marginTop: 0 }}><User size={18} /> {tx('Checkout')}</h3>
       <div className="seg mb" role="tablist">
         <button type="button" role="tab" aria-selected={mode === 'new'} className={mode === 'new' ? 'on' : ''} onClick={() => { setMode('new'); setNote(''); }}>New customer</button>
         <button type="button" role="tab" aria-selected={mode !== 'new'} className={mode !== 'new' ? 'on' : ''} onClick={() => setMode('signin')}>I have an account</button>
@@ -467,11 +470,11 @@ function OrderDone({ shop, slug, order }) {
           <div className="mt"><StatusBadge s="new" /></div>
         </div>
         <OrderSteps status="new" title="What happens next" />
-        <div className="muted-box small mt">{shop.name} will check your order and make the invoice. You will see it in <b>My orders</b>{order.emailed ? ' and get it by email' : ''}. Please pay only after the invoice comes.</div>
+        <div className="muted-box small mt">{shop.name} will check your order and make the invoice. You will see it in <b>{tx('My orders')}</b>{order.emailed ? ' and get it by email' : ''}. Please pay only after the invoice comes.</div>
         {me?.user && !me.user.has_pin && <SetPinCard />}
         <div className="grid two mt">
-          <Link className="btn" to={`/account/orders/${order.id}`}><FileText size={18} />My orders</Link>
-          <Link className="btn ghost" to={`/shop/${slug}`}>Continue shopping</Link>
+          <Link className="btn" to={`/account/orders/${order.id}`}><FileText size={18} />{tx('My orders')}</Link>
+          <Link className="btn ghost" to={`/shop/${slug}`}>{tx('Continue shopping')}</Link>
         </div>
       </div>
     </div>
@@ -546,7 +549,7 @@ function OrderCard({ o, embedded }) {
           {inv.discount > 0 && <div><span>Discount</span><span>− {money(inv.discount, o.currency)}</span></div>}
           {inv.taxes.map(([t, a]) => <div key={t}><span>{t}</span><span>{money(a, o.currency)}</span></div>)}
           {inv.delivery > 0 && <div><span>Delivery &amp; handling</span><span>{money(inv.delivery, o.currency)}</span></div>}
-          <div className="total"><span>Total</span><span>{money(inv.total, o.currency)}</span></div>
+          <div className="total"><span>{tx('Total')}</span><span>{money(inv.total, o.currency)}</span></div>
           {inv.paid > 0.004 && <div><span>Paid</span><span>{money(inv.paid, o.currency)}</span></div>}
           {o.status !== 'cancelled' && inv.due > 0.004 && <div className="t-orange"><span>To pay</span><span>{money(inv.due, o.currency)}</span></div>}
         </div>

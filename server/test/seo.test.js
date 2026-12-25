@@ -137,3 +137,47 @@ test('speed: the largest picture starts with the page (home banner, product phot
   assert.doesNotMatch(coll.html, /rel="preload" as="image"/, 'no banner on collection pages, so nothing to preload');
   assert.doesNotMatch((await page('/help')).html, /rel="preload" as="image"/);
 });
+
+test('crawlable pages: words, photos, specs and prices in the HTML; home description; 1200×630 share pictures', async () => {
+  // product: h1, front and back photos with alt text, specs, price, availability, seller – before any script runs
+  const p = await page(`/shop/${slug}/p/${note.id}-10-rupees-786786-fancy-note`);
+  const body = p.html.slice(p.html.indexOf('<div class="ssr-page">'));
+  assert.ok(body.length > 30, 'the page words are in the HTML');
+  assert.match(body, /<h1>10 Rupees 786786 fancy note<\/h1>/);
+  assert.equal((body.match(/<img src="\/api\/shop\/[^"]+\/photo\/\d+\?w=720" alt="[^"]+– (front|back)"/g) || []).length, 2, 'front and back photos');
+  for (const t of ['<dt>Country</dt><dd>India</dd>', '<dt>Year</dt><dd>1985</dd>', '<dt>Grade</dt><dd>UNC</dd>', '<dt>Price</dt><dd>₹3,900</dd>', '<dt>Availability</dt><dd>In stock</dd>', '<dt>Seller</dt>']) assert.ok(body.includes(t), t);
+  assert.ok(p.html.indexOf('<div class="ssr-page">') > p.html.indexOf('<div id="root">'), 'inside the app root, so the app replaces it');
+  // og / twitter: a 1200×630 picture made from the product photos
+  const og = p.html.match(/<meta property="og:image" content="([^"]+)">/)[1];
+  assert.match(og, /\/og\/p\/[a-z0-9-]+\/\d+\.jpg\?v=[0-9a-f]{10}$/);
+  assert.match(p.html, /<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">/);
+  assert.match(p.html, /<meta property="twitter:card" content="summary_large_image">/);
+  assert.match(p.html, /<meta property="twitter:image" content="https:\/\/369numis\.example\/og\/p\//);
+  const img = await fetch(og.replace('https://369numis.example', srv.base));
+  assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  const meta = await sharp(Buffer.from(await img.arrayBuffer())).metadata();
+  assert.deepEqual([meta.width, meta.height], [1200, 630]);
+  assert.equal((await fetch(srv.base + `/og/p/${slug}/99999999.jpg`)).status, 404);
+
+  // home: the description says what is sold; "real photos and clear condition details" only when every product has a photo and a grade
+  const home = await page('/');
+  assert.match(home.html, /<meta name="description" content="Buy old and rare Indian banknotes, coins and collectibles online at 369numis\.">/, 'the half rupee has no photo or grade');
+  assert.match(home.html.slice(home.html.indexOf('<div class="ssr-page">')), /<h1>369numis<\/h1>[\s\S]*<a href="\/shop\/[^"]+\/p\/\d+-10-rupees-786786-fancy-note">/);
+  const cover = home.html.match(/<meta property="og:image" content="([^"]+)">/)[1];
+  assert.match(cover, /\/og\/site\.jpg\?v=/);
+  const c = await fetch(cover.replace('https://369numis.example', srv.base));
+  assert.equal(c.status, 200);
+  assert.deepEqual(Object.values((({ width, height }) => ({ width, height }))(await sharp(Buffer.from(await c.arrayBuffer())).metadata())), [1200, 630]);
+  // collection page: its own title words and products in the HTML
+  const col = await page('/collection/fancy-number-notes');
+  assert.match(col.html.slice(col.html.indexOf('<div class="ssr-page">')), /<h1>Fancy Number Banknotes[^<]*<\/h1>[\s\S]*10 Rupees 786786 fancy note/);
+  // the back office and sign-in pages carry no product words
+  assert.doesNotMatch((await page('/login')).html, /ssr-page/);
+});
+
+test('home description adds "Real photos and clear condition details" once every listed product has a photo and a grade', async () => {
+  await owner.put(`/api/items/${coin.id}`, { ...coin, inShop: false, salePrice: 800 });
+  const home = await page('/');
+  assert.match(home.html, /<meta name="description" content="Buy old and rare Indian banknotes, coins and collectibles online at 369numis\. Real photos and clear condition details\.">/);
+  await owner.put(`/api/items/${coin.id}`, { ...coin, inShop: true, salePrice: 800 });
+});

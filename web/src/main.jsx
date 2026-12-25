@@ -19,6 +19,16 @@ import './glass.css';
 import './mobile.css';
 import './ui-motion.css';
 import './admin-ux.css';
+import '@fontsource/noto-sans-devanagari/devanagari-400.css';
+import '@fontsource/noto-sans-devanagari/devanagari-700.css';
+import { getLang, onLangChange, applyHtml } from './lib/i18n';
+
+/* the chosen shop language: changing it redraws the app in that language (the address and the cart stay) */
+function LangRoot({ children }) {
+  const [lang, setLang] = React.useState(getLang);
+  React.useEffect(() => { applyHtml(); return onLangChange(setLang); }, []);
+  return <React.Fragment key={lang}>{children}</React.Fragment>;
+}
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
@@ -27,7 +37,7 @@ createRoot(document.getElementById('root')).render(
         <ConfirmProvider>
           <AppProvider>
             <React.Suspense fallback={<div className="boot"><Spinner /></div>}>
-              <App />
+              <LangRoot><App /></LangRoot>
             </React.Suspense>
             <StepUpHost />
             <UpdateNotice />

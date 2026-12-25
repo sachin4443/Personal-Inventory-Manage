@@ -39,7 +39,7 @@ const DEFAULTS = {
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14, monthlyRestoreTest: true, backupCopyDir: '' },
   // AI budget: ₹ per month (0 = no limit); rates = ₹ per 1 million tokens per service, entered by the owner from the price pages
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
-  site: { homeShop: '', storefront: true, homeSkin: 'glass' },
+  site: { homeShop: '', storefront: true, homeSkin: 'glass', authenticity: '' },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
@@ -93,7 +93,7 @@ async function publicView() {
   return {
     branding: s.branding,
     loginLook: s.loginLook,
-    site: { homeSkin: s.site.homeSkin || 'glass' },
+    site: { homeSkin: s.site.homeSkin || 'glass', authenticity: s.site.authenticity || '' },
     seo: { ga4: /^G-[A-Z0-9]{4,15}$/.test(s.seo.ga4 || '') ? s.seo.ga4 : '' },
     theme: s.theme,
     presets: THEME_PRESETS,

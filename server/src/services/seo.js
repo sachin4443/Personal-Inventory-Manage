@@ -47,7 +47,7 @@ async function catalogue() {
   }
   const byId = new Map(shops.map((b) => [Number(b.id), b]));
   const rows = shops.length ? await db.many(`SELECT i.id, i.business_id, i.code, i.name, i.description, i.sale_price, i.discount_pct, ${offers.FLOOR_SQL}, i.stock, i.created_at, i.updated_at,
-      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
+      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.mint_mark,
       COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
       EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held
     FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN categories sc ON sc.id = i.subcategory_id
@@ -88,7 +88,7 @@ const photoAlt = (i, k) => `${[i.name, i.country, i.year_series].filter((x, n) =
 
 function productLd(i, base, host) {
   const url = base + productPath(i.shop, i.id, i.name);
-  const props = [['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Grade', i.grade], ['Signature', i.governor], ['Serial number', i.serial_no], ['Fancy number', i.fancy_type]]
+  const props = [['Country', i.country], ['Denomination', i.denomination], ['Year / series', i.year_series], ['Grade', i.grade], ['Signature', i.governor], ['Mint mark', i.mint_mark], ['Serial number', i.serial_no], ['Fancy number', i.fancy_type]]
     .filter(([, x]) => x).map(([name, value]) => ({ '@type': 'PropertyValue', name, value: String(value) }));
   const cur = isoCur(i.currency);
   return {
@@ -110,6 +110,34 @@ const crumbs = (base, list) => ({ '@context': 'https://schema.org', '@type': 'Br
   itemListElement: list.map(([name, p], k) => ({ '@type': 'ListItem', position: k + 1, name, item: base + p })) });
 const itemList = (base, items) => ({ '@context': 'https://schema.org', '@type': 'ItemList',
   itemListElement: items.slice(0, 30).map((i, k) => ({ '@type': 'ListItem', position: k + 1, url: base + productPath(i.shop, i.id, i.name), name: i.name })) });
+
+/* ---------------- the page's words in the HTML (for crawlers and previews that do not run the app) ---------------- */
+const h = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const photoSrc = (i, f, w) => `/api/shop/${encodeURIComponent(i.shop)}/photo/${Number(f)}?w=${w}`;
+function cardsHtml(list, max = 24) {
+  if (!list.length) return '';
+  return `<ul class="ssr-grid">${list.slice(0, max).map((i) => `<li><a href="${h(productPath(i.shop, i.id, i.name))}">`
+    + (i.photos[0] ? `<img src="${h(photoSrc(i, i.photos[0], 240))}" alt="${h(photoAlt(i, 0))}" width="240" height="240" loading="lazy">` : '')
+    + `<span>${h(i.name)}</span>${[i.year_series, i.grade].filter(Boolean).length ? `<small>${h([i.year_series, i.grade].filter(Boolean).join(' · '))}</small>` : ''}`
+    + `<b>${h(money(i.currency, i.price))}</b>${i.inStock ? '' : ' <small>Sold out</small>'}</a></li>`).join('')}</ul>`;
+}
+const navHtml = (list) => `<nav aria-label="Breadcrumb"><ol>${list.map(([n, p], k) => `<li>${k === list.length - 1 ? h(n) : `<a href="${h(p)}">${h(n)}</a>`}</li>`).join('')}</ol></nav>`;
+function collectionsNav(cat) {
+  const live = COLLECTIONS.map((c) => [c, cat.items.filter(c.test).length]).filter(([, n]) => n > 0);
+  return live.length ? `<nav aria-label="Collections"><h2>Collections</h2><ul>${live.map(([c, n]) => `<li><a href="/collection/${h(c.slug)}">${h(c.name)}</a> (${n})</li>`).join('')}</ul></nav>` : '';
+}
+function productHtml(i, host) {
+  const specs = [['Country', i.country], ['Denomination', i.denomination], ['Year', i.year_series], ['Signature / governor', i.governor], ['Mint mark', i.mint_mark],
+    ['Grade', i.grade], ['Serial number', i.serial_no], ['Fancy number', i.fancy_type], ['Category', [i.category, i.subcategory].filter(Boolean).join(' › ')],
+    ['Price', money(i.currency, i.price) + (i.mrp && i.mrp > i.price ? ` (was ${money(i.currency, i.mrp)})` : '')], ['Availability', i.inStock ? 'In stock' : 'Sold out'],
+    ['Seller', i.platform ? host : i.seller]].filter(([, x]) => x);
+  return navHtml([['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, productPath(i.shop, i.id, i.name)]])
+    + `<article><h1>${h(i.name)}</h1>`
+    + (i.photos.length ? `<div class="ssr-photos">${i.photos.slice(0, 2).map((f, k) => `<img src="${h(photoSrc(i, f, 720))}" alt="${h(photoAlt(i, k))}" width="720" height="720">`).join('')}</div>` : '')
+    + `<dl>${specs.map(([k, x]) => `<dt>${h(k)}</dt><dd>${h(x)}</dd>`).join('')}</dl>`
+    + (String(i.description || '').trim() ? `<p>${h(String(i.description).trim())}</p>` : '')
+    + `</article>`;
+}
 
 /* ---------------- one page ---------------- */
 const PUBLIC_PREFIX = /^\/(?:$|shop\/|collection\/|learn(?:\/|$)|help$|terms$|contact$|corner$|app$)/;
@@ -135,14 +163,20 @@ async function pageMeta(p, cfg) {
   const web = { '@context': 'https://schema.org', '@type': 'WebSite', name: site, url: base + '/' };
 
   if (p === '/') {
+    // "Real photos and clear condition details" only when every listed product has a photo and a grade
+    const allShown = cat.items.length > 0 && cat.items.every((i) => i.photos.length && i.grade);
+    const homeDesc = `Buy old and rare Indian banknotes, coins and collectibles online at ${site}.${allShown ? ' Real photos and clear condition details.' : ''}`;
+    const cover = { image: `${base}/og/site.jpg?v=${ogVersion(cat)}`, imageSize: [1200, 630], imageAlt: `${site} – coins and banknotes` };
+    const intro = (name, line) => `<h1>${h(name)}</h1><p>${h(line)}</p>${collectionsNav(cat)}<h2>Products</h2>${cardsHtml(cat.items.filter((i) => i.inStock))}`;
     if (!cat.multi && cat.shops[0]) {
       const b = cat.shops[0];
-      return { ...out, title: s.seo.homeTitle || `${b.name} – Old Coins, Banknotes & Collectibles`, ogTitle: b.name, description: s.seo.homeDescription || b.shop_note || `Shop online at ${b.name}`,
-        canonical: base + '/', ld: [org, web, itemList(base, cat.items)] };
+      const d = s.seo.homeDescription || b.shop_note || homeDesc;
+      return { ...out, ...cover, title: s.seo.homeTitle || `${b.name} – Old Coins, Banknotes & Collectibles`, ogTitle: b.name, description: d,
+        canonical: base + '/', ld: [org, web, itemList(base, cat.items)], body: intro(b.name, d) };
     }
-    return { ...out, title: s.seo.homeTitle || `${site} – Rare Coins, Indian Banknotes & Numismatic Collectibles`, ogTitle: site,
-      description: s.seo.homeDescription || (s.branding.tagline ? `${s.branding.tagline} – old notes, coins & collectibles` : `Indian old coins, British India currency, rare banknotes and world coins & notes from the sellers on ${site}.`),
-      canonical: base + '/', ld: [org, web, itemList(base, cat.items)] };
+    const d = s.seo.homeDescription || homeDesc;
+    return { ...out, ...cover, title: s.seo.homeTitle || `${site} – Rare Coins, Indian Banknotes & Numismatic Collectibles`, ogTitle: site,
+      description: d, canonical: base + '/', ld: [org, web, itemList(base, cat.items)], body: intro(site, d) };
   }
   let m = /^\/collection\/([a-z0-9-]{2,60})\/?$/.exec(p);
   if (m) {
@@ -154,7 +188,8 @@ async function pageMeta(p, cfg) {
       robots: list.length ? 'index,follow' : 'noindex,follow',
       image: list[0] && list[0].photos[0] ? base + imagePath(list[0].shop, list[0].photos[0], list[0].name, 0) : logo,
       ld: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: c.title, description: intro, url: `${base}/collection/${c.slug}` },
-        itemList(base, list), crumbs(base, [['Home', '/'], [c.name, `/collection/${c.slug}`]])] };
+        itemList(base, list), crumbs(base, [['Home', '/'], [c.name, `/collection/${c.slug}`]])],
+      body: navHtml([['Home', '/'], [c.name, `/collection/${c.slug}`]]) + `<h1>${h(c.title)}</h1><p>${h(intro)}</p>${cardsHtml(list, 48)}` };
   }
   m = /^\/shop\/([a-z0-9-]{4,40})(?:\/p\/(\d{1,15})(-[a-z0-9-]*)?)?\/?$/.exec(p);
   if (m) {
@@ -166,16 +201,18 @@ async function pageMeta(p, cfg) {
       return { ...out, title: `${anyShop.name} – Coins & Banknotes${cat.multi ? ' | ' + site : ''}`, ogTitle: anyShop.name,
         description: anyShop.shop_note || `${anyShop.name}: ${list.length} coins, banknotes and collectibles${cat.multi ? ` on ${site}` : ''}.`,
         canonical: `${base}/shop/${m[1]}`, robots: b ? 'index,follow' : 'noindex,follow',
-        ld: [itemList(base, list), crumbs(base, [['Home', '/'], [anyShop.name, `/shop/${m[1]}`]])] };
+        ld: [itemList(base, list), crumbs(base, [['Home', '/'], [anyShop.name, `/shop/${m[1]}`]])],
+        body: b ? navHtml([['Home', '/'], [anyShop.name, `/shop/${m[1]}`]]) + `<h1>${h(anyShop.name)}</h1>${anyShop.shop_note ? `<p>${h(anyShop.shop_note)}</p>` : ''}${cardsHtml(list, 48)}` : '' };
     }
     const i = cat.items.find((x) => x.shop === m[1] && String(x.id) === m[2]);
     if (!i) return null; // the old preview code handles private shops; a product that is gone is a 404
     const canonical = productPath(i.shop, i.id, i.name);
     if (canonical !== p.replace(/\/$/, '')) return { redirect: canonical };
     return { ...out, type: 'product', title: productTitle(i, site), ogTitle: `${i.name} – ${i.seller}`, description: productDescription(i, host), canonical: base + canonical,
-      image: i.photos[0] ? `${base}/api/shop/${i.shop}/photo/${i.photos[0]}?full=1` : logo,
+      ...(i.photos[0] ? { image: `${base}/og/p/${i.shop}/${i.id}.jpg?v=${ogItemVersion(i)}`, imageSize: [1200, 630], imageAlt: photoAlt(i, 0) } : { image: logo }),
       firstPhoto: i.photos[0] ? { shop: i.shop, id: i.photos[0] } : null,
-      ld: [productLd(i, base, host), crumbs(base, [['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, canonical]])] };
+      ld: [productLd(i, base, host), crumbs(base, [['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, canonical]])],
+      body: productHtml(i, host) };
   }
   m = /^\/learn\/([a-z0-9-]{2,90})\/?$/.exec(p);
   if (m) {
@@ -195,6 +232,43 @@ async function pageMeta(p, cfg) {
     return { ...out, title: `${info[0]} | ${site}`, ogTitle: `${info[0]} – ${site}`, description: fill(info[1]), canonical: base + p.replace(/\/$/, ''), robots: empty ? 'noindex,follow' : 'index,follow' };
   }
   return { ...out, title: site, ogTitle: site, description: `${tagline}old coins, banknotes & collectibles`, canonical: base + p, robots: 'noindex,follow' };
+}
+
+/* ---------------- link-preview pictures (1200 × 630) ---------------- */
+const crypto = require('crypto');
+const ogItemVersion = (i) => crypto.createHash('sha1').update([i.name, i.price, i.photos.slice(0, 2).join(','), i.country, i.year_series, i.grade].join('|')).digest('hex').slice(0, 10);
+/** The cover shows the newest four in-stock products that have a photo, each from a different seller where possible. */
+function coverPicks(cat) {
+  const out = []; const seen = new Set();
+  const withPhoto = cat.items.filter((i) => i.inStock && i.photos.length);
+  for (const i of withPhoto) { if (out.length >= 4) break; if (!seen.has(i.shop)) { out.push(i); seen.add(i.shop); } }
+  for (const i of withPhoto) { if (out.length >= 4) break; if (!out.includes(i)) out.push(i); }
+  return out;
+}
+const ogVersion = (cat) => crypto.createHash('sha1').update(coverPicks(cat).map((i) => i.photos[0]).join(',')).digest('hex').slice(0, 10);
+async function photoFile(fileId) {
+  const f = await db.one(`SELECT path FROM files WHERE id = $1 AND kind = 'photo'`, [Number(fileId)]);
+  return f ? { abs: require('./files').abs(f.path), key: String(fileId) } : null;
+}
+async function ogSite() {
+  const og = require('./ogimage');
+  if (!og.available()) return null;
+  const s = await settings.all();
+  const cat = await catalogue();
+  const picks = await Promise.all(coverPicks(cat).map((i) => photoFile(i.photos[0])));
+  const logoAbs = await require('./branding').brandPath('icon-512.png');
+  return og.siteCover({ site: s.branding.appName || 'Shop', line: s.branding.tagline || 'Old & rare coins, banknotes and collectibles', logoAbs, items: picks.filter(Boolean), version: s.branding.logoVersion || 0 });
+}
+async function ogProduct(shop, id) {
+  const og = require('./ogimage');
+  if (!og.available()) return null;
+  const cat = await catalogue();
+  const i = cat.items.find((x) => x.shop === shop && String(x.id) === String(id));
+  if (!i || !i.photos.length) return null;
+  const s = await settings.all();
+  const [front, back] = await Promise.all([photoFile(i.photos[0]), i.photos[1] ? photoFile(i.photos[1]) : null]);
+  return og.productCard({ name: i.name, details: [i.country, i.year_series, i.denomination, i.grade && `Grade ${i.grade}`].filter((x) => x && !has(i.name, x)).join(' · '),
+    price: i.price > 0 ? money(i.currency, i.price) : '', site: s.branding.appName || '', front, back, version: ogItemVersion(i) });
 }
 
 /* ---------------- sitemap, robots, feed ---------------- */
@@ -281,4 +355,4 @@ async function health() {
   };
 }
 
-module.exports = { slugify, productPath, imagePath, photoAlt, COLLECTIONS, catalogue, invalidate, pageMeta, sitemap, robots, merchantFeed, health, productTitle, productDescription };
+module.exports = { ogSite, ogProduct, slugify, productPath, imagePath, photoAlt, COLLECTIONS, catalogue, invalidate, pageMeta, sitemap, robots, merchantFeed, health, productTitle, productDescription };

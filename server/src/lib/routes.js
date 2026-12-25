@@ -12,7 +12,7 @@ const PATTERNS = [
   // signed-in pages (customers and the back office); they show the login screen when signed out
   '/account', `/account/${SEG}`, `/account/${SEG}/${SEG}`, '/my-orders', `/my-orders/${SEG}`, '/notifications',
   '/items', '/items/new', '/items/review', '/items/library', '/items/places', '/items/transfers', `/items/transfers/${SEG}`, '/items/alerts', '/items/stocktake', `/items/stocktake/${SEG}`, `/items/${SEG}`, `/items/${SEG}/edit`, `/items/${SEG}/review`, '/categories', '/bills', '/bills/new', `/bills/${SEG}`, `/bills/${SEG}/edit`, '/documents', '/documents/new', `/documents/${SEG}`,
-  '/khata', '/khata/leads', `/khata/leads/${SEG}`, '/khata/chat', `/khata/chat/${SEG}`, `/khata/${SEG}`, '/reports', `/reports/${SEG}`, '/expenses', '/reminders', '/orders', `/orders/${SEG}`, '/more', '/links', '/activity', '/prices',
+  '/khata', '/khata/leads', `/khata/leads/${SEG}`, '/khata/chat', `/khata/chat/${SEG}`, `/khata/${SEG}`, '/reports', `/reports/${SEG}`, '/expenses', '/reminders', '/orders', `/orders/${SEG}`, '/more', '/links', '/activity', '/prices', '/guide', '/site-map',
   '/agent', '/agent/new', '/agent/connections', '/agent/descriptions', `/agent/${SEG}`, `/agent/${SEG}/edit`,
   '/settings/business', '/settings/data', '/settings/offers', '/settings/offers/smart', '/settings/store-account', '/settings/plan', '/settings/profile', '/settings/security', '/settings/team',
   '/admin', '/admin/activity', '/admin/deletion-requests', '/admin/ai-usage', '/admin/analytics', '/admin/businesses', '/admin/data-check', '/admin/market', `/admin/market/${SEG}`, '/admin/partners', '/admin/seo', '/admin/users'

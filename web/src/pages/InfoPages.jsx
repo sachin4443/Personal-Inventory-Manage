@@ -37,7 +37,7 @@ Short guides for new and experienced collectors. They are general information, n
 - **Repeater** – a block repeated, like 123123.
 - **Low number** – 000001 to 000100.
 - **Round** – ends in many zeros, like 500000.
-- Use the **Fancy Number Finder** on the home page to see notes by pattern.
+- Open the **Fancy numbers** collection on the home page to see notes with special serial numbers.
 
 # Coins: what to look at
 - **Metal** – silver, copper, nickel, aluminium and others; old silver coins are often weighed to check them.

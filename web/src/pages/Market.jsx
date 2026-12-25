@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n';
 import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -26,10 +27,10 @@ export function AllCartsPage() {
   const shopBy = new Map((m.data?.shops || []).map((s) => [s.slug, s]));
   return (
     <div className="shop">
-      <PlainTop title="Your cart" />
+      <PlainTop title={tx('Your cart')} />
       <div className="shop-body narrow">
         {!cart.carts.length ? (
-          <div className="card pad center"><ShoppingCart size={40} className="t-muted" /><p><b>Your cart is empty.</b></p><Link className="btn" to="/">Shop now</Link></div>
+          <div className="card pad center"><ShoppingCart size={40} className="t-muted" /><p><b>{tx('Your cart is empty.')}</b></p><Link className="btn" to="/">Shop now</Link></div>
         ) : (
           <>
             {cart.carts.length > 1 && <div className="muted-box small mb">Your cart has products from <b>{cart.carts.length} shops</b>. Each shop confirms and sends its own invoice, so place one order per shop.</div>}
@@ -53,7 +54,7 @@ export function AllCartsPage() {
                   <div className="cart-shop-sum">
                     <SumRows sums={sums} cur={s.currency} d={s.delivery} />
                   </div>
-                  <div className="cart-shop-foot"><span>{sums.total == null ? 'Total (without delivery)' : 'Total'} <b>{money(sums.total == null ? sums.subtotal + sums.gst.amount : sums.total, s.currency)}</b></span><Link className="btn" to={`/shop/${c.slug}/cart`}>Checkout<ChevronRight size={17} /></Link></div>
+                  <div className="cart-shop-foot"><span>{sums.total == null ? 'Total (without delivery)' : 'Total'} <b>{money(sums.total == null ? sums.subtotal + sums.gst.amount : sums.total, s.currency)}</b></span><Link className="btn" to={`/shop/${c.slug}/cart`}>{tx('Checkout')}<ChevronRight size={17} /></Link></div>
                 </section>
               );
             })}
@@ -64,7 +65,7 @@ export function AllCartsPage() {
               const cur = (shopBy.get(cart.carts[0].slug) || {}).currency || '₹';
               return <div className="card pad mb cs-row cs-total" role="status"><b>{unknown ? 'All shops (without some delivery)' : 'All shops together'}</b><b>{money(sum, cur)}</b></div>;
             })()}
-            <Link className="btn ghost block" to="/">Continue shopping</Link>
+            <Link className="btn ghost block" to="/">{tx('Continue shopping')}</Link>
           </>
         )}
       </div>
@@ -312,7 +313,7 @@ export function ShopLogoPicker({ biz, onChange }) {
           <div className="small t-muted">Shown with your products on the home page and on your shop page.</div>
           <div className="flex gap mt">
             <button type="button" className="btn ghost small" onClick={() => ref.current?.click()} disabled={busy}><Camera size={15} />{logo ? 'Change' : 'Add logo'}</button>
-            {logo && <button type="button" className="btn ghost small t-red" onClick={remove}><Trash2 size={15} />Remove</button>}
+            {logo && <button type="button" className="btn ghost small t-red" onClick={remove}><Trash2 size={15} />{tx('Remove')}</button>}
           </div>
         </div>
       </div>

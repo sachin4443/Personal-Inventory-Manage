@@ -108,3 +108,56 @@
 .plan-compare-wrap { max-height: none; }
 .plan-perks { display: flex; flex-wrap: wrap; gap: 6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ---- side-scrolling rows: soft edges where more is hidden, ‹ › buttons with a mouse ---- */
+.srow { position: relative; }
+.srow > :first-child { --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); }
+.srow.at-l > :first-child { --fl: 28px; }
+.srow.at-r > :first-child { --fr: 36px; }
+.srow-btn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 40px; height: 40px; border-radius: 50%; display: none; place-items: center; cursor: pointer;
+  border: 1px solid var(--g-line, var(--border)); background: var(--g-card, var(--surface)); color: var(--g-ink, var(--text)); box-shadow: 0 4px 14px rgba(0, 0, 0, .14); }
+.srow-btn.l { left: -6px; } .srow-btn.r { right: -6px; }
+.srow-btn:focus-visible { outline: 2px solid var(--ui-gold, var(--primary)); outline-offset: 2px; display: grid; }
+@media (hover: hover) and (pointer: fine) { .srow-btn { display: grid; } }
+
+/* ---- the page words sent in the HTML (seen only before the app starts, or by crawlers) ---- */
+.ssr-page { max-width: 1100px; margin: 0 auto; padding: 16px; font-size: 16px; line-height: 1.55; }
+.ssr-page ol, .ssr-page ul { list-style: none; padding: 0; }
+.ssr-page nav ol { display: flex; gap: 6px; flex-wrap: wrap; font-size: 14px; }
+.ssr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.ssr-grid a { display: flex; flex-direction: column; gap: 4px; color: inherit; }
+.ssr-grid img, .ssr-photos img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: #f4f1ea; border-radius: 10px; }
+.ssr-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 760px; }
+.ssr-page dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+.ssr-page dt { font-weight: 700; }
+
+/* ---- "Before you order" box (product page, cart) ---- */
+.trust-box { margin-top: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--g-line, var(--border)); background: var(--g-card, var(--surface)); color: var(--g-ink, var(--text)); }
+.trust-box h3 { margin: 0 0 6px; font-size: 15px; }
+.trust-box ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.trust-box li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; font-size: 14px; line-height: 1.45; }
+.trust-box li svg { margin-top: 2px; color: var(--ui-gold, var(--primary)); }
+.trust-box a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- type: one readable system. Inter for Latin; Noto Sans Devanagari (self-hosted, loaded only when Hindi
+   text is on screen thanks to its unicode-range) for हिंदी. Shop pages: 16 px body, 1.55 line height. ---- */
+:root {
+  --font-body: "Inter", "Noto Sans Devanagari", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
+  --font-hi: "Noto Sans Devanagari", "Inter", system-ui, sans-serif;
+  --fs-body: 16px; --lh-body: 1.55; --lh-read: 1.6;
+  --fs-h1: clamp(24px, 4.2vw, 34px); --fs-h2: clamp(19px, 3vw, 24px); --fs-h3: 17px; --fs-small: 14px;
+}
+.store, .shop { font-size: var(--fs-body); line-height: var(--lh-body); }
+.store .pv-desc, .store .pv-specs, .shop .pv-desc, .info-page { font-size: var(--fs-body); line-height: var(--lh-read); }
+:root[data-lang="hi"] .store, :root[data-lang="hi"] .shop { font-family: var(--font-hi); line-height: 1.6; }
+:root[data-lang="hi"] .store h1, :root[data-lang="hi"] .store h2, :root[data-lang="hi"] .store h3 { line-height: 1.35; }
+
+/* ---- language switch ---- */
+.lang-pick { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--g-line, var(--border)); color: inherit; }
+.lang-pick select { border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; min-height: 36px; cursor: pointer; }
+.lang-pick select option { color: #111; }
+.lang-seg { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.lang-seg button { min-height: 40px; min-width: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--g-line, var(--border)); background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.lang-seg button.on { background: var(--ui-gold, var(--primary)); border-color: transparent; color: var(--ui-on-gold, #111); }
+.lang-seg button:focus-visible, .lang-pick:focus-within { outline: 2px solid var(--ui-gold, var(--primary)); outline-offset: 2px; }
+@media (max-width: 600px) { .store-nav .lang-pick.hide-phone { display: none; } }

@@ -70,6 +70,20 @@ function createApp(cfg) {
     next();
   });
 
+  // link-preview pictures, 1200 × 630, from real product photos (seo.pageMeta points og:image here)
+  app.get('/og/site.jpg', h(async (req, res) => {
+    const f = await seo.ogSite(cfg);
+    if (!f) { res.redirect(302, '/brand/icon-512.png'); return; }
+    res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Cache-Control', 'public, max-age=86400');
+    await new Promise((resolve, reject) => { const st = fs.createReadStream(f); st.on('error', reject); st.on('end', resolve); st.pipe(res); });
+  }));
+  app.get('/og/p/:slug([a-z0-9-]{4,40})/:id(\\d{1,15}).jpg', h(async (req, res) => {
+    const f = await seo.ogProduct(req.params.slug, req.params.id);
+    if (!f) { res.status(404).type('text').send('Not found'); return; }
+    res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Cache-Control', 'public, max-age=86400');
+    await new Promise((resolve, reject) => { const st = fs.createReadStream(f); st.on('error', reject); st.on('end', resolve); st.pipe(res); });
+  }));
+
   /* ---------------- API ---------------- */
   const api = express.Router();
   api.use(csrfGuard);
@@ -242,7 +256,9 @@ function createApp(cfg) {
     {
       const og = meta;
       const tags = [['og:type', og.type], ['og:site_name', s.branding.appName], ['og:title', og.ogTitle || og.title], ['og:description', og.description], ['og:url', og.canonical],
-        ['og:image', og.image], ['og:image:secure_url', og.image && og.image.startsWith('https') ? og.image : null], ['twitter:card', og.image ? 'summary_large_image' : 'summary']]
+        ['og:image', og.image], ['og:image:secure_url', og.image && og.image.startsWith('https') ? og.image : null],
+        ['og:image:width', og.imageSize ? og.imageSize[0] : null], ['og:image:height', og.imageSize ? og.imageSize[1] : null], ['og:image:alt', og.imageAlt || null],
+        ['og:locale', 'en_IN'], ['twitter:card', og.image ? 'summary_large_image' : 'summary'], ['twitter:title', og.ogTitle || og.title], ['twitter:description', og.description], ['twitter:image', og.image]]
         .filter(([, val]) => val).map(([k, val]) => `<meta property="${k}" content="${esc(val)}">`).join('');
       const seoS = s.seo || {};
       const verify = (seoS.googleVerify ? `<meta name="google-site-verification" content="${esc(seoS.googleVerify)}">` : '') + (seoS.bingVerify ? `<meta name="msvalidate.01" content="${esc(seoS.bingVerify)}">` : '');
@@ -251,6 +267,9 @@ function createApp(cfg) {
         + `<link rel="canonical" href="${esc(og.canonical)}">${verify}${tags}${ld}`);
       if (og.status) res.status(og.status);
     }
+    // the page's words, photos and prices in the HTML itself, for search engines and link previews that do not run the app;
+    // the app replaces them as soon as it starts (they are removed, not moved, so nothing shifts on screen)
+    if (meta.body) html = html.replace(/<div id="root">([\s\S]*?)<\/div>\s*<\/div>/, (all, inner) => `<div id="root">${inner}</div><div class="ssr-page">${meta.body}</div></div>`);
     // a product page's largest picture is its first photo: the same sizes as the page's own <img srcset>, started with the page
     if (meta.firstPhoto) {
       const u = (w) => `/api/shop/${encodeURIComponent(meta.firstPhoto.shop)}/photo/${Number(meta.firstPhoto.id)}?w=${w}`;

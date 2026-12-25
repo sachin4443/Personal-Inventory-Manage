@@ -31,7 +31,7 @@ export const LOOK = { photo: true, glass: 35, blur: 18, shade: 45 };
 /** CSS variables for the wallpaper and the glass (Admin → Sign-in screen). */
 export function lookStyle(look, bgVersion) {
   const l = { ...LOOK, ...(look || {}) };
-  const photo = bgVersion ? `url(/api/login-bg?v=${bgVersion})` : l.photo ? 'url(/img/login-bg.jpg)' : 'none';
+  const photo = bgVersion ? `url(/api/login-bg?v=${bgVersion})` : l.photo ? 'url(/img/login-bg-760.webp)' : 'none';
   return { '--ax-photo': photo, '--ax-glass': l.glass / 100, '--ax-blur': l.blur + 'px', '--ax-shade': l.shade / 100 };
 }
 
@@ -87,7 +87,7 @@ function BioUnlock({ state, detail, onTouch, onPin, onOtp, canPin, web }) {
     <div className={'bio lk-' + bioLook() + ' st-' + state} style={ver ? { '--bio-photo': `url(/api/login-bg?v=${ver})` } : undefined}>
       <div className="bio-col">
         <div className="bio-top"><HomeLink className="bio-home" /></div>
-        <div className="bio-logo"><img src="/img/numis-coin-logo.webp" alt="369Numis" width="280" height="280" /></div>
+        <div className="bio-logo"><img src="/img/numis-coin-logo-280.webp" srcSet="/img/numis-coin-logo-280.webp 1x, /img/numis-coin-logo.webp 2x" alt="369Numis" width="280" height="280" fetchpriority="high" /></div>
         <main className="bio-glass">
           <h1>Welcome Back, Collector</h1>
           <p className="bio-sub">Your collection awaits you.</p>

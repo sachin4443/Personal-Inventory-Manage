@@ -146,7 +146,7 @@ async function tellOwner(bizId, sub, publicUrl) {
 async function marketShops({ ranks, hidden } = {}) {
   const m = await settings.get('market');
   const today = istToday();
-  const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.delivery_charge, b.free_delivery_above, b.delivery_time, b.gst_percent, b.gst_included, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency, b.offer_pct, b.offer_label, b.offer_until,
+  const rows = await db.many(`SELECT b.id, b.name, b.shop_slug, b.shop_note, b.delivery_charge, b.free_delivery_above, b.delivery_time, b.gst_percent, b.gst_included, b.logo_version, b.market_rank, b.market_visible, b.address, b.whatsapp, b.phone, b.currency, b.offer_pct, b.offer_label, b.offer_until, (COALESCE(b.upi_id, '') <> '') AS upi_ok,
       u.is_admin AS owner_admin,
       EXISTS (SELECT 1 FROM subscriptions s WHERE s.business_id = b.id AND s.status = 'active' AND s.starts_on <= $1::date AND s.ends_on >= $1::date) AS has_plan,
       (SELECT count(*)::int FROM items i WHERE i.business_id = b.id AND i.active AND i.in_shop) AS products,
@@ -192,7 +192,7 @@ async function marketItems(shops, order, max = 3000) {
 }
 
 const shopCard = (b) => ({ id: Number(b.id), slug: b.shop_slug, name: b.name, platform: !!b.owner_admin, note: b.shop_note, products: b.products, currency: b.currency, offer: offers.shopOffer(b),
-  verified: !!(b.verified || b.owner_admin || (b.perks && b.perks.verified_badge)),
+  verified: !!(b.verified || b.owner_admin || (b.perks && b.perks.verified_badge)), upiOk: !!b.upi_ok,
   logo: b.logo_version ? `/api/shop/${b.shop_slug}/logo?v=${b.logo_version}` : null,
   delivery: terms.deliveryOf(b, b.delivery_default), gst: terms.gstOf(b) });
 

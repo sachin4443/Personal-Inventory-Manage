@@ -30,6 +30,8 @@ export function CommandPalette() {
 
   useEffect(() => {
     const onKey = (e) => {
+      // pages can nest a layout inside a layout: only the first palette that sees the key reacts
+      if (e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); back.current = document.activeElement; setOpen((x) => !x); }
     };
     window.addEventListener('keydown', onKey);

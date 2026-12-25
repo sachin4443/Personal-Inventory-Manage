@@ -267,6 +267,8 @@ export default function AdminPage() {
               </div>
               <a className="small" href={'/?skin=' + (site.homeSkin || 'glass')} target="_blank" rel="noreferrer">Preview this style ↗</a>
             </div>
+            <Input label="Authenticity promise (optional)" as="textarea" maxLength={240} value={site.authenticity || ''} onChange={(e) => setSite({ ...site, authenticity: e.target.value })}
+              hint="Shown to buyers on the product page and cart, before checkout. Leave empty unless you really offer it (for example a money-back promise on items proven not genuine). Ask a lawyer about the wording." />
             <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/site', site), 'Saved')) after(); }}>Save</Btn>
           </Section>
         )}

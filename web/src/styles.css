@@ -18,7 +18,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; }
-body { font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+body { font-family: var(--font-body); background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
 a { color: var(--primary); text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 img { max-width: 100%; }
@@ -1136,7 +1136,7 @@ select.ax-input option { color: #111; }
 .range-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; margin-bottom: 12px; }
 .range-row label { font-weight: 600; font-size: 13px; } .range-row b { font-size: 12px; color: var(--primary); }
 .range-row input { grid-column: 1 / -1; width: 100%; accent-color: var(--primary); }
-.login-bg-prev { background: url(/img/login-bg.jpg) center / cover; }
+.login-bg-prev { background: url(/img/login-bg-760.webp) center / cover; }
 
 /* Admin: small icon cards; a tap opens that setting */
 .adm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-bottom: 18px; }
@@ -1227,7 +1227,7 @@ select.ax-input option { color: #111; }
 
 /* B · Vault: the notes & coins photo in the hero under dark glass (like the sign-in), warm ivory page, gold lines */
 :root:not([data-theme="dark"]) .store.sk-vault { background: #faf6ef; }
-:root:not([data-theme="dark"]) .store.sk-vault .store-hero { color: #fff; background: linear-gradient(180deg, rgba(20, 8, 40, .55), rgba(20, 8, 40, .72)), url(/img/login-bg.jpg) center 35% / cover; }
+:root:not([data-theme="dark"]) .store.sk-vault .store-hero { color: #fff; background: linear-gradient(180deg, rgba(20, 8, 40, .55), rgba(20, 8, 40, .72)), url(/img/login-bg-760.webp) center 35% / cover; }
 :root:not([data-theme="dark"]) .store.sk-vault .store-hero::after { display: none; }
 :root:not([data-theme="dark"]) .store.sk-vault .store-hero-in { padding-top: 30px; padding-bottom: 32px; }
 :root:not([data-theme="dark"]) .store.sk-vault .hero-text { background: rgba(40, 24, 66, .38); border: 1px solid rgba(255, 255, 255, .18); border-radius: 22px; padding: 18px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 18px 40px rgba(0, 0, 0, .3); }
@@ -1259,7 +1259,7 @@ select.ax-input option { color: #111; }
 .skin-opt small { color: var(--muted); font-size: 11px; }
 .skin-opt.sk-classic i { background: linear-gradient(135deg, #3B1F9E, #24124f); }
 .skin-opt.sk-aurora i { background: radial-gradient(60px 40px at 85% 10%, rgba(255, 106, 0, .55), transparent), radial-gradient(70px 50px at 10% 80%, rgba(124, 58, 237, .4), transparent), #fbf9ff; border: 1px solid #eee; }
-.skin-opt.sk-vault i { background: linear-gradient(rgba(20, 8, 40, .5), rgba(20, 8, 40, .6)), url(/img/login-bg.jpg) center / cover; }
+.skin-opt.sk-vault i { background: linear-gradient(rgba(20, 8, 40, .5), rgba(20, 8, 40, .6)), url(/img/login-bg-760.webp) center / cover; }
 .skin-opt.sk-sunrise i { background: linear-gradient(110deg, #FF6A00, #D6285A 52%, #6B1FB0 80%, #24065A); }
 .ax-foot-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding: 0 6px; }
 .ax-foot-row .ax-link { margin: 0; }
