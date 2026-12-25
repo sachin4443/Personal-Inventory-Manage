@@ -1,5 +1,6 @@
 'use strict';
 const nodemailer = require('nodemailer');
+const wordmark = require('../lib/wordmark');
 const settings = require('./settings');
 const { decrypt } = require('../lib/security');
 const { AppError } = require('../lib/errors');
@@ -36,9 +37,9 @@ async function layout(title, bodyHtml, { plain = false } = {}) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 0"><tr><td align="center">
   <table role="presentation" width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e3e7ee">
    <tr><td style="background:${primary};padding:18px 24px;color:#fff;font-size:18px;font-weight:700">
-     ${logo ? `<img src="${esc(logo)}" width="36" height="36" alt="" style="vertical-align:middle;border-radius:8px;margin-right:10px">` : ''}${esc(s.branding.appName)}</td></tr>
+     ${logo ? `<img src="${esc(logo)}" width="36" height="36" alt="" style="vertical-align:middle;border-radius:8px;margin-right:10px">` : ''}${wordmark.html(s.branding.appName, { size: 24, word: '#ffffff', num: wordmark.GOLD_LIGHT })}</td></tr>
    <tr><td style="padding:24px"><h2 style="margin:0 0 12px;font-size:20px">${esc(title)}</h2>${bodyHtml}</td></tr>
-   <tr><td style="padding:14px 24px;background:#f8f9fb;color:#6b7280;font-size:12px">${esc(s.branding.appName)} · ${esc(cfg.publicUrl)}</td></tr>
+   <tr><td style="padding:14px 24px;background:#f8f9fb;color:#6b7280;font-size:12px">${wordmark.html(s.branding.appName, { size: 16 })} · ${esc(cfg.publicUrl)}</td></tr>
   </table></td></tr></table></body></html>`;
 }
 

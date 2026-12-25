@@ -25,7 +25,7 @@
   --b-nav-bg: #FFFFFF; --b-nav-fg: #667085; --b-nav-active: #142B4A; --b-nav-mark: #C6A15B; --b-nav-line: #E8E5DD;
   --b-side-bg: #142B4A; --b-side-fg: #D5DCE6; --b-side-muted: #9FB0C6; --b-side-active-bg: rgba(198, 161, 91, .16); --b-side-active-fg: #FFFFFF; --b-side-icon: #C6A15B; --b-side-line: rgba(255, 255, 255, .08);
   --b-card-bd: #E8E5DD; --b-card-hover: #C6A15B; --b-input-bg: #FFFFFF; --b-input-bd: #DCD8CD; --b-focus: #142B4A;
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #142B4A; --b-price: #142B4A;
+  --b-head-font: var(--font-display); --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #142B4A; --b-price: #142B4A;
   --b-badge-bg: #C6A15B; --b-badge-fg: #0B1B30; --b-dot: #B42318; --b-dot-fg: #FFFFFF; --b-off-bg: #142B4A; --b-off-fg: #FFFFFF;
   --b-hero: linear-gradient(135deg, #142B4A, #0B1B30); --b-hero-fg: #FFFFFF;
   --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(11, 27, 48, .04), 0 2px 8px rgba(11, 27, 48, .05); --b-shadow-lg: 0 14px 30px rgba(11, 27, 48, .14);
@@ -59,7 +59,7 @@
   --b-nav-bg: #FFFFFF; --b-nav-fg: #666666; --b-nav-active: #191919; --b-nav-mark: #191919; --b-nav-line: #DDE3E8;
   --b-side-bg: #FFFFFF; --b-side-fg: #404040; --b-side-muted: #666666; --b-side-active-bg: #E8F3FF; --b-side-active-fg: #0A66C2; --b-side-icon: #666666; --b-side-line: #DDE3E8;
   --b-card-bd: #DDE3E8; --b-card-hover: #0A66C2; --b-input-bg: #FFFFFF; --b-input-bd: #B0B7BF; --b-focus: #0A66C2;
-  --b-head-font: "Inter", system-ui, sans-serif; --b-head-weight: 600; --b-head-size: 1em; --b-head-color: #191919; --b-price: #191919;
+  --b-head-font: var(--font-body); --b-head-weight: 600; --b-head-size: 1em; --b-head-color: #191919; --b-price: #191919;
   --b-badge-bg: #E8F3FF; --b-badge-fg: #004182; --b-dot: #CC1016; --b-dot-fg: #FFFFFF; --b-off-bg: #057642; --b-off-fg: #FFFFFF;
   --b-hero: linear-gradient(135deg, #0A66C2, #004182); --b-hero-fg: #FFFFFF;
   --b-btn-radius: 24px; --b-shadow: 0 0 0 1px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .06); --b-shadow-lg: 0 12px 28px rgba(0, 0, 0, .15);
@@ -93,7 +93,7 @@
   --b-nav-bg: #FFFFFF; --b-nav-fg: #102B49; --b-nav-active: #8A6B2E; --b-nav-mark: #B8954E; --b-nav-line: #E8DCC1;
   --b-side-bg: #102B49; --b-side-fg: #DCE3EB; --b-side-muted: #A6B4C4; --b-side-active-bg: rgba(216, 189, 123, .16); --b-side-active-fg: #FFFFFF; --b-side-icon: #D8BD7B; --b-side-line: rgba(255, 255, 255, .08);
   --b-card-bd: #E8DCC1; --b-card-hover: #D8BD7B; --b-input-bg: #FFFFFF; --b-input-bd: #E2D5B8; --b-focus: #102B49;
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #102B49; --b-price: #102B49;
+  --b-head-font: var(--font-display); --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #102B49; --b-price: #102B49;
   --b-badge-bg: #B8954E; --b-badge-fg: #102B49; --b-dot: #B8954E; --b-dot-fg: #102B49; --b-off-bg: #102B49; --b-off-fg: #F8F3E6;
   --b-hero: linear-gradient(135deg, #102B49, #263D55); --b-hero-fg: #F8F3E6;
   --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(16, 43, 73, .04), 0 2px 8px rgba(16, 43, 73, .05); --b-shadow-lg: 0 14px 30px rgba(16, 43, 73, .14);
@@ -122,7 +122,7 @@
   --blue-bg: var(--b-info-bg); --purple: var(--b-primary); --purple-bg: var(--b-info-bg); --teal: var(--b-green); --teal-bg: var(--b-green-bg);
   --shadow: var(--b-shadow); --shadow-lg: var(--b-shadow-lg);
 }
-:root[data-brand] body { background: var(--b-bg); color: var(--b-text); font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+:root[data-brand] body { background: var(--b-bg); color: var(--b-text); font-family: var(--font-body); }
 
 /* headings: serif for the royal themes, only for page and section headings */
 :root[data-brand] .section-title h2, :root[data-brand] .page > h2, :root[data-brand] .pv-name, :root[data-brand] .info-body h1, :root[data-brand] .info-body h2,
@@ -212,7 +212,7 @@
   --s-login-bg: #142B4A; --s-login-fg: #FFFFFF;
   --s-card-bd: #E8E5DD; --s-card-hover: #C6A15B; --s-img-bg: #FFFFFF; --s-name: #202B3C; --s-price: #142B4A; --s-radius: 12px;
   --s-chip-bg: #142B4A; --s-chip-fg: #FFFFFF; --s-tag-bg: #C6A15B; --s-tag-fg: #0B1B30; --s-off-bg: #142B4A; --s-off-fg: #FFFFFF;
-  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
+  --s-head-font: var(--font-display); --s-head-weight: 700;
 }
 .store.sk-problue {
   --s-bg: #F3F2EF; --s-surface: #FFFFFF; --s-text: #191919; --s-muted: #666666; --s-line: #DDE3E8;
@@ -223,7 +223,7 @@
   --s-login-bg: #FFFFFF; --s-login-fg: #0A66C2;
   --s-card-bd: #DDE3E8; --s-card-hover: #0A66C2; --s-img-bg: #F8F9FA; --s-name: #191919; --s-price: #191919; --s-radius: 8px;
   --s-chip-bg: #0A66C2; --s-chip-fg: #FFFFFF; --s-tag-bg: #E8F3FF; --s-tag-fg: #004182; --s-off-bg: #057642; --s-off-fg: #FFFFFF;
-  --s-head-font: "Inter", system-ui, sans-serif; --s-head-weight: 700; --s-btn-radius: 24px;
+  --s-head-font: var(--font-body); --s-head-weight: 700; --s-btn-radius: 24px;
 }
 .store.sk-rheritage {
   --s-bg: #F8F3E6; --s-surface: #FFFFFF; --s-text: #252B30; --s-muted: #536273; --s-line: #E8DCC1;
@@ -234,7 +234,7 @@
   --s-login-bg: #B8954E; --s-login-fg: #102B49;
   --s-card-bd: #E8DCC1; --s-card-hover: #D8BD7B; --s-img-bg: #FBF7EE; --s-name: #252B30; --s-price: #102B49; --s-radius: 12px;
   --s-chip-bg: #102B49; --s-chip-fg: #F8F3E6; --s-tag-bg: #B8954E; --s-tag-fg: #102B49; --s-off-bg: #102B49; --s-off-fg: #F8F3E6;
-  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
+  --s-head-font: var(--font-display); --s-head-weight: 700;
 }
 [data-theme="dark"] .store.sk-luxe {
   --s-bg: #0D1624; --s-surface: #152238; --s-text: #F4F1EA; --s-muted: #AEB7C4; --s-line: #2A3A55;
@@ -267,7 +267,7 @@
   --b-nav-bg: #FFFFFF; --b-nav-fg: #6B6B6B; --b-nav-active: #080808; --b-nav-mark: #C5A059; --b-nav-line: #E5E1D8;
   --b-side-bg: #080808; --b-side-fg: #D9D9D9; --b-side-muted: #9A9A9A; --b-side-active-bg: rgba(197, 160, 89, .16); --b-side-active-fg: #FFFFFF; --b-side-icon: #C5A059; --b-side-line: rgba(255, 255, 255, .08);
   --b-card-bd: #E5E1D8; --b-card-hover: #C5A059; --b-input-bg: #FFFFFF; --b-input-bd: #D9D4C8; --b-focus: #A47C35;
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #080808; --b-price: #191919;
+  --b-head-font: var(--font-display); --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #080808; --b-price: #191919;
   --b-badge-bg: #C5A059; --b-badge-fg: #080808; --b-dot: #C5A059; --b-dot-fg: #080808; --b-off-bg: #080808; --b-off-fg: #E2C47E;
   --b-hero: linear-gradient(135deg, #080808, #222222); --b-hero-fg: #FFFFFF;
   --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 2px 8px rgba(0, 0, 0, .05); --b-shadow-lg: 0 14px 30px rgba(0, 0, 0, .16);
@@ -296,7 +296,7 @@
   --s-login-bg: #C5A059; --s-login-fg: #080808;
   --s-card-bd: #E5E1D8; --s-card-hover: #C5A059; --s-img-bg: #FFFFFF; --s-name: #191919; --s-price: #191919; --s-radius: 12px;
   --s-chip-bg: #080808; --s-chip-fg: #E2C47E; --s-tag-bg: #C5A059; --s-tag-fg: #080808; --s-off-bg: #080808; --s-off-fg: #E2C47E;
-  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
+  --s-head-font: var(--font-display); --s-head-weight: 700;
 }
 [data-theme="dark"] .store.sk-noir {
   --s-bg: #080808; --s-surface: #191919; --s-text: #FFFFFF; --s-muted: #C2C2C2; --s-line: #37312A;
@@ -316,7 +316,7 @@
   --b-nav-bg: #FFFFFF; --b-nav-fg: #6B6B68; --b-nav-active: #10243A; --b-nav-mark: #C6A45C; --b-nav-line: #E9E1D2;
   --b-side-bg: #10243A; --b-side-fg: #DCE2EA; --b-side-muted: #A6B2C2; --b-side-active-bg: rgba(198, 164, 92, .16); --b-side-active-fg: #FFFFFF; --b-side-icon: #D8C18A; --b-side-line: rgba(255, 255, 255, .08);
   --b-card-bd: #E9E1D2; --b-card-hover: #C6A45C; --b-input-bg: #FFFFFF; --b-input-bd: #E0D7C5; --b-focus: #10243A;
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #10243A; --b-price: #10243A;
+  --b-head-font: var(--font-display); --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #10243A; --b-price: #10243A;
   --b-badge-bg: #C6A45C; --b-badge-fg: #10243A; --b-dot: #C6A45C; --b-dot-fg: #10243A; --b-off-bg: #10243A; --b-off-fg: #FDFBF7;
   --b-hero: linear-gradient(135deg, #10243A, #172C45); --b-hero-fg: #FDFBF7;
   --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(16, 36, 58, .04), 0 2px 8px rgba(16, 36, 58, .05); --b-shadow-lg: 0 14px 30px rgba(16, 36, 58, .14);
@@ -345,7 +345,7 @@
   --s-login-bg: #10243A; --s-login-fg: #FDFBF7;
   --s-card-bd: #E9E1D2; --s-card-hover: #C6A45C; --s-img-bg: #FFFFFF; --s-name: #253247; --s-price: #10243A; --s-radius: 12px;
   --s-chip-bg: #10243A; --s-chip-fg: #FDFBF7; --s-tag-bg: #C6A45C; --s-tag-fg: #10243A; --s-off-bg: #10243A; --s-off-fg: #FDFBF7;
-  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
+  --s-head-font: var(--font-display); --s-head-weight: 700;
 }
 [data-theme="dark"] .store.sk-signature {
   --s-bg: #0B1726; --s-surface: #12223A; --s-text: #F7F3EA; --s-muted: #B5BFCC; --s-line: #26405F;
@@ -438,7 +438,7 @@
   --b-nav-bg: #0C0C0C; --b-nav-fg: #A6A6A6; --b-nav-active: #E5C477; --b-nav-mark: #D4AF62; --b-nav-line: #2A2317;
   --b-side-bg: #0C0C0C; --b-side-fg: #E0D5B8; --b-side-muted: #8F8F8F; --b-side-active-bg: rgba(212, 175, 98, .12); --b-side-active-fg: #E5C477; --b-side-icon: #C6A04F; --b-side-line: #2A2317;
   --b-card-bd: #2E2616; --b-card-hover: #987536; --b-input-bg: #111111; --b-input-bd: #3A2F1A; --b-focus: #D4AF62;
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #E5C477; --b-price: #E5C477;
+  --b-head-font: var(--font-display); --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: #E5C477; --b-price: #E5C477;
   --b-badge-bg: #D4AF62; --b-badge-fg: #080808; --b-dot: #D4AF62; --b-dot-fg: #080808; --b-off-bg: #D4AF62; --b-off-fg: #080808;
   --b-hero: radial-gradient(600px 240px at 85% 0, rgba(212, 175, 98, .16), transparent 70%), linear-gradient(135deg, #080808, #191919); --b-hero-fg: #F5F0E5;
   --b-btn-radius: 10px; --b-shadow: 0 1px 2px rgba(0, 0, 0, .6); --b-shadow-lg: 0 16px 34px rgba(0, 0, 0, .7);
@@ -474,7 +474,7 @@
   --s-login-bg: linear-gradient(180deg, #E5C477, #C6A04F); --s-login-fg: #080808;
   --s-card-bd: #2A2317; --s-card-hover: #987536; --s-img-bg: #0E0E0E; --s-name: #F5F0E5; --s-price: #E5C477; --s-radius: 12px;
   --s-chip-bg: #D4AF62; --s-chip-fg: #080808; --s-tag-bg: #D4AF62; --s-tag-fg: #080808; --s-off-bg: #D4AF62; --s-off-fg: #080808;
-  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700;
+  --s-head-font: var(--font-display); --s-head-weight: 700;
 }
 /* broader header with a coins & notes photo behind the brand */
 .store.sk-royalblack .store-top { background: linear-gradient(90deg, rgba(8, 8, 8, .96) 0%, rgba(8, 8, 8, .78) 45%, rgba(8, 8, 8, .9) 100%), var(--hero-img) center 40% / cover no-repeat #080808; }
@@ -498,7 +498,7 @@
 /* compact cinematic welcome band above the products (home page only) */
 .rb-hero { position: relative; overflow: hidden; border-bottom: 1px solid #594728; background: linear-gradient(90deg, rgba(8, 8, 8, .94) 0%, rgba(8, 8, 8, .55) 60%, rgba(8, 8, 8, .85) 100%), var(--hero-img) center 55% / cover no-repeat #080808; }
 .rb-hero-in { max-width: 1240px; margin: 0 auto; padding: 22px 16px 20px; }
-.rb-hero h1 { margin: 6px 0 4px; font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; font-size: clamp(24px, 4.4vw, 40px); line-height: 1.1; color: #E5C477; text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
+.rb-hero h1 { margin: 6px 0 4px; font-family: var(--font-display); font-weight: 700; font-size: clamp(24px, 4.4vw, 40px); line-height: 1.1; color: #E5C477; text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
 .rb-hero p { margin: 0 0 14px; max-width: 560px; color: #D8CDB2; font-size: 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
 .rb-kicker { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: #E5C477; border: 1px solid rgba(212, 175, 98, .5); border-radius: 999px; padding: 3px 10px; background: rgba(8, 8, 8, .55); }
 .rb-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -532,7 +532,7 @@
 :root[data-brand="royalblack"] .rb-trust-in svg, :root[data-brand="royalblack"] .rb-sec-title svg, :root[data-brand="royalblack"] .rb-coll-pic, :root[data-brand="royalblack"] .rb-corner-card svg:first-child { color: #D4AF62; }
 :root[data-brand="royalblack"] .rb-trust-in b, :root[data-brand="royalblack"] .rb-coll-txt b, :root[data-brand="royalblack"] .rb-corner-card b, :root[data-brand="royalblack"] .rb-tile-name { color: #F5F0E5; }
 :root[data-brand="royalblack"] .rb-trust-in span, :root[data-brand="royalblack"] .rb-coll-txt small, :root[data-brand="royalblack"] .rb-corner-card small, :root[data-brand="royalblack"] .rb-sec-sub { color: #A6A6A6; }
-:root[data-brand="royalblack"] .rb-sec-title { color: #D4AF62; font-family: var(--s-head-font, 'Cormorant Garamond', Georgia, serif); font-size: 18px; font-weight: 600; }
+:root[data-brand="royalblack"] .rb-sec-title { color: #D4AF62; font-family: var(--font-display); font-size: 18px; font-weight: 600; }
 :root[data-brand="royalblack"] :is(.rb-tile, .rb-coll-card, .rb-corner-card) { background: #191919; border-color: #2A2317; }
 :root[data-brand="royalblack"] :is(.rb-tile, .rb-coll-card, .rb-corner-card):hover { border-color: #594728; }
 :root[data-brand="royalblack"] :is(.rb-tile-img, .rb-coll-pic) { background: radial-gradient(circle at 50% 35%, #222, #111111); }
@@ -544,11 +544,7 @@
 :root[data-brand="royalblack"] .p-tag.off { background: #D4AF62; color: #080808; }
 :root[data-brand="royalblack"] .store-util { border-bottom: 1px solid #2A2317; }
 /* Royal Black & Gold word mark: metallic gold 369, ivory-gold spaced NUMIS */
-.store.sk-royalblack .store-brand span.brand-word { font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif !important; font-size: 1em !important; letter-spacing: 0; }
-.store.sk-royalblack .brand-word b { background: linear-gradient(180deg, #F3DDA0 0%, #D4AF62 55%, #9E7A36 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; font-size: 30px; font-weight: 700; line-height: 1; }
-.store.sk-royalblack .brand-word i { color: #F5F0E5; -webkit-text-fill-color: #F5F0E5; font-size: 15px; font-weight: 600; letter-spacing: 4px; font-family: 'Cormorant Garamond', Georgia, serif; }
-@media (max-width: 400px) { .store.sk-royalblack .brand-word b { font-size: 26px; } .store.sk-royalblack .brand-word i { font-size: 13px; letter-spacing: 3px; } }
-:root[data-brand="royalblack"] .learn-h1 { color: #D4AF62; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 600; }
+:root[data-brand="royalblack"] .learn-h1 { color: #D4AF62; font-family: var(--font-display); font-weight: 600; }
 :root[data-brand="royalblack"] .learn-card { background: #191919; border-color: #2A2317; color: #F5F0E5; }
 
 /* light headers (cart, plain pages): the shop name and the round buttons take the header's own text colour

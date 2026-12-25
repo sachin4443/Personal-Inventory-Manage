@@ -51,10 +51,19 @@
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/splash_logo" />
 
+            <!-- the brand wordmark, rendered from the website's own font and style (branding/make_splash_wordmark.js) -->
+            <ImageView
+                android:layout_width="173dp"
+                android:layout_height="65dp"
+                android:layout_marginTop="14dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/splash_wordmark" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:lineSpacingExtra="2dp"
                 android:text="@string/tagline"

@@ -14,7 +14,7 @@
 }
 .hero2-in { width: 100%; max-width: 1240px; margin: 0 auto; padding: 14px 16px; display: grid; gap: 10px; justify-items: start; }
 .hero2 h1 {
-  margin: 0; max-width: 17ch; color: var(--h2-fg); font-family: var(--g-serif, var(--ed-serif, "Cormorant Garamond", Georgia, serif));
+  margin: 0; max-width: 17ch; color: var(--h2-fg); font-family: var(--font-display);
   font-weight: 700; font-size: clamp(21px, 6vw, 26px); line-height: 1.12; text-wrap: balance;
 }
 .hero2-kicker { margin: 0 0 -4px; color: var(--h2-p); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }

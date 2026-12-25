@@ -13,9 +13,9 @@ export default function Monogram({ size = 32, word = false, className = '', titl
       <circle cx="32" cy="32" r="27.5" fill="var(--mono-face)" />
       <circle cx="32" cy="32" r="24.5" fill="none" stroke="var(--mono-ring)" strokeWidth="1" strokeDasharray="1.2 2.1" opacity=".8" />
       <text x="32" y={word ? 35.5 : 39} textAnchor="middle" fill="var(--mono-ink)"
-        fontFamily="'Cormorant Garamond', 'Playfair Display', Georgia, 'Times New Roman', serif" fontWeight="700"
+        style={{ fontFamily: 'var(--font-display)' }} fontWeight="700"
         fontSize={word ? 21 : 24} textLength={word ? 32 : 36} lengthAdjust="spacingAndGlyphs">369</text>
-      {word && <text x="32" y="46" textAnchor="middle" fill="var(--mono-ink)" fontFamily="Inter, system-ui, sans-serif" fontWeight="700"
+      {word && <text x="32" y="46" textAnchor="middle" fill="var(--mono-ink)" style={{ fontFamily: 'var(--font-body)' }} fontWeight="700"
         fontSize="6.4" letterSpacing="1.6" textLength="27" lengthAdjust="spacingAndGlyphs">NUMIS</text>}
     </svg>
   );

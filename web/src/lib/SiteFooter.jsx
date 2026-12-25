@@ -9,6 +9,7 @@ import { t } from './i18n';
 import { siteGroups, LEGAL, contactOf, prettyPhone } from './siteLinks';
 import { openFeedback } from './Feedback';
 import { LangSwitch } from './LangSwitch';
+import BrandWordmark from './BrandWordmark';
 import { LookPicker } from '../components';
 import { useApp, hasLooks } from '../store';
 import { post } from '../api';
@@ -78,7 +79,7 @@ export function SiteFooter({ shop, name, tagline, market = true, app = false }) 
     <footer className="store-foot site-foot" aria-label={t('Site footer')}>
       <div className="sf-in">
         <div className="sf-brand">
-          <b className="sf-name">{name}</b>
+          <div className="sf-name">{market ? <BrandWordmark name={name} /> : <b>{name}</b>}</div>
           {tagline && <p className="sf-small">{tagline}</p>}
           <address className="sf-contact">
             {c.whatsapp && <a href={`https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer">{SOCIAL.whatsapp.icon}<span>{t('WhatsApp support')}</span></a>}
@@ -119,7 +120,7 @@ export function SiteFooter({ shop, name, tagline, market = true, app = false }) 
       </ul>
 
       <div className="sf-legal">
-        <p className="sf-copy">© {year} {name}</p>
+        <p className="sf-copy">© {year} {market ? <BrandWordmark name={name} /> : name}</p>
         <nav className="sf-legal-links store-foot-links" aria-label={t('Legal')}>
           {LEGAL.map((l) => <Link key={l.label} to={l.to}>{t(l.label)}</Link>)}
         </nav>

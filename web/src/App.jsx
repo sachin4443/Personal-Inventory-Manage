@@ -54,6 +54,7 @@ const coll = () => import('./pages/Collector'); const CollectorPage = L(coll, 'C
 const ReviewsAdmin = L(() => import('./pages/ReviewsAdmin'), 'default');
 const AdminTiles = L(() => import('./pages/AdminTiles'), 'default');
 const AdminFeedback = L(() => import('./pages/AdminFeedback'), 'default');
+const AdminAssistant = L(() => import('./pages/AdminAssistant'), 'default');
 const HelpGuide = L(() => import('./pages/HelpGuide'), 'HelpGuide');
 const SiteMap = L(() => import('./pages/HelpGuide'), 'SiteMap');
 const AdminSeo = L(() => import('./pages/Seo'), 'AdminSeo');
@@ -292,6 +293,7 @@ export default function App() {
       {me.user.is_admin && <Route path="/admin/users" element={<AdminUsers />} />}
       {me.user.is_admin && <Route path="/admin/tiles" element={<AdminTiles />} />}
       {me.user.is_admin && <Route path="/admin/feedback" element={<AdminFeedback />} />}
+      {me.user.is_admin && <Route path="/admin/assistant" element={<AdminAssistant />} />}
       {me.user.is_admin && <Route path="/admin/analytics" element={<AdminAnalytics />} />}
       {me.user.is_admin && <Route path="/admin/seo" element={<AdminSeo />} />}
       {me.user.is_admin && <Route path="/admin/data-check" element={<DataCheck />} />}

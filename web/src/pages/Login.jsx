@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone, Home, Check, X } from 'lucide-react';
 import '../bio.css';
@@ -46,7 +47,8 @@ function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look,
       <div className="ax-col">
         <header className="ax-head">
           {kicker}
-          {!noLogo && <img className="ax-logo" src={`/brand/icon-192.png?v=${b.logoVersion || 0}`} alt={b.appName || ''} />}
+          {!noLogo && <img className="ax-logo" src={`/brand/icon-192.png?v=${b.logoVersion || 0}`} alt="" />}
+          {!noLogo && <div className="ax-brand"><BrandWordmark name={b.appName} /></div>}
           <h1>{title}</h1>
           {sub && <p>{sub}</p>}
           {chips}

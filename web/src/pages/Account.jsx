@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ShoppingBag, FileText, User, ShieldCheck, Store, LogOut, KeyRound, Clock, XCircle, Handshake, Bell, ChevronRight, Download, Truck, Heart, History,
@@ -69,11 +70,11 @@ export default function Account() {
   return (
     <div className="portal">
       <header className="portal-top">
-        <Link to="/" className="portal-brand"><img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" /><div className="brand-lock"><span>{settings?.branding?.appName}</span>{settings?.site?.byline && <small className="brand-byline">{settings.site.byline}</small>}</div></Link>
+        <Link to="/" className="portal-brand"><img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" /><div className="brand-lock"><BrandWordmark name={settings?.branding?.appName} />{settings?.site?.byline && <small className="brand-byline">{settings.site.byline}</small>}</div></Link>
         <div className="portal-actions">
-          <ThemeToggle className="icon-btn light" />
+          <span className="portal-look-wide"><ThemeToggle className="icon-btn light" /></span>
           <Link to="/notifications" className="icon-btn light" aria-label={t('Notifications')}><Bell size={19} />{unread > 0 && <span className="badge-dot">{unread}</span>}</Link>
-          <Link to="/" className="btn small secondary"><Store size={15} />{t('Shop')}</Link>
+          <Link to="/" className="btn small secondary portal-shop" aria-label={t('Shop')}><Store size={15} /><span>{t('Shop')}</span></Link>
           <button type="button" className="icon-btn light" aria-label={t('Sign out')} title={t('Sign out')} onClick={signOut}><LogOut size={19} /></button>
         </div>
       </header>
@@ -84,6 +85,8 @@ export default function Account() {
             <div className="portal-hi">{t('Namaste')}, {first}</div>
             <div className="portal-mail">{u.email}</div>
           </div>
+          {/* phones: the theme picker lives here, so the brand keeps its room in the bar above */}
+          <span className="portal-look-narrow"><ThemeToggle className="icon-btn light" /></span>
         </div>
         <div className="portal-stats">
           <Link to="/account/orders"><b>{rows.length}</b><span>{t('Orders')}</span></Link>

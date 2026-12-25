@@ -46,8 +46,8 @@
   background: var(--glass); border: 1px solid var(--glass-bd); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
   box-shadow: 0 20px 50px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .14); position: relative; }
 .bio-glass::before { content: ""; position: absolute; left: 22%; right: 22%; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold2), transparent); }
-.bio-glass h1 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: clamp(23px, 3.4vh, 29px); letter-spacing: .2px; color: var(--t); }
-.bio-sub { margin: 4px 0 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 15px; color: var(--t2); }
+.bio-glass h1 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(23px, 3.4vh, 29px); letter-spacing: .2px; color: var(--t); }
+.bio-sub { margin: 4px 0 0; font-family: var(--font-display); font-style: italic; font-size: 15px; color: var(--t2); }
 
 /* the fingerprint coin */
 .bio-coin { position: relative; display: grid; place-items: center; width: clamp(128px, 20vh, 168px); aspect-ratio: 1; margin: clamp(12px, 2.4vh, 22px) auto clamp(8px, 1.6vh, 14px);

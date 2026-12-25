@@ -234,6 +234,7 @@ function createApp(cfg) {
   });
   api.use('/track', require('./routes/analytics')(cfg));
   api.use('/admin/seo', requireAuth, require('./middleware').requireAdmin, require('./routes/seo').adminRoutes(cfg));
+  api.use('/admin/assistant', requireAuth, require('./middleware').requireAdmin, require('./routes/assistantAdmin')());
   api.use('/learn', require('./routes/seo').publicRoutes());
   api.use('/admin/deletion-requests', requireAuth, require('./middleware').requireAdmin, require('./routes/storeAccount').adminDeletionRoutes());
   api.use('/admin', requireAuth, require('./routes/admin')(cfg));

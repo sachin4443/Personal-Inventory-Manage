@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import BrandWordmark from '../lib/BrandWordmark';
 import { useNavigate } from 'react-router-dom';
 import { TrendingUp, ChevronRight, Wallet, BarChart3, AlarmClock, Settings, Shield, Users, Tags, Link2, Database, History, Crown, UserCircle, Download, Bell, CheckCheck, Building2, Trash2, Copy, Share2, Pencil, ShoppingBag, Store, BookOpen, Package, ChevronDown, Plus, CornerDownRight, Bot, Percent, LifeBuoy, Search } from 'lucide-react';
 import { get, post, put, del } from '../api';
@@ -65,7 +66,7 @@ export default function MorePage() {
         <div className="list mt">
           <SignOutRow />
         </div>
-        <p className="center tiny t-muted mt2">{settings?.branding?.appName}</p>
+        <p className="center mt2 more-brand"><BrandWordmark name={settings?.branding?.appName} size={22} /></p>
       </div>
       {pickBiz && (
         <Sheet title="Switch business" onClose={() => setPickBiz(false)}>

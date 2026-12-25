@@ -758,7 +758,7 @@ body { overflow-wrap: break-word; }
 .quick-who { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 4px; }
 .quick-who .user-avatar { box-shadow: 0 0 0 4px rgba(var(--primary-rgb), .15); }
 .quick-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.secret-input { -webkit-text-security: disc; font-family: monospace; }
+.secret-input { -webkit-text-security: disc; font-family: var(--font-mono); }
 
 /* ================= marketplace: every partner on the home page ================= */
 .shop-logo { border-radius: 12px; object-fit: contain; background: #fff; flex: none; border: 1px solid var(--border); }
@@ -1034,7 +1034,7 @@ em.off.sm { font-size: 10px; padding: 1px 5px; margin-left: 4px; }
 @media (max-width: 860px) { .info-body { margin: 12px 14px 0; } }
 .rich h2 { font-size: 19px; margin: 18px 0 8px; } .rich h2:first-child { margin-top: 0; }
 .rich p { margin: 0 0 10px; color: var(--text); } .rich ul { margin: 0 0 10px; padding-left: 20px; } .rich li { margin: 4px 0; }
-.mono-area textarea, textarea.mono-area { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.mono-area textarea, textarea.mono-area { font-family: var(--font-mono); font-size: 13px; }
 
 /* ======================= sign in / sign up: glass over a photo ======================= */
 .ax { --ax-photo: none; min-height: 100vh; min-height: 100dvh; color: #fff; position: relative; isolation: isolate;
@@ -1301,7 +1301,7 @@ select.ax-input option { color: #111; }
 /* 6 · Ivory: quiet luxury, cream and gold, serif names, square cards, 3 per row on wide phones */
 :root:not([data-theme="dark"]) .store.sk-ivory { background: #fbf8f1; }
 :root:not([data-theme="dark"]) .store.sk-ivory .store-hero { background: #fbf8f1; color: #2b2118; border-bottom: 1px solid #e9dfc8; } .store.sk-ivory .store-hero::after { display: none; }
-:root:not([data-theme="dark"]) .store.sk-ivory .store-hero h1, :root:not([data-theme="dark"]) .store.sk-ivory .p-name, :root:not([data-theme="dark"]) .store.sk-ivory .store-brand span { font-family: Georgia, "Times New Roman", serif; letter-spacing: 0; }
+:root:not([data-theme="dark"]) .store.sk-ivory .store-hero h1, :root:not([data-theme="dark"]) .store.sk-ivory .p-name, :root:not([data-theme="dark"]) .store.sk-ivory .store-brand span { font-family: var(--font-display); letter-spacing: 0; }
 :root:not([data-theme="dark"]) .store.sk-ivory .store-hero h1 { background: linear-gradient(100deg, #2b2118 0%, #8c5e14 40%, #e8c675 50%, #8c5e14 60%, #2b2118 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 8s linear infinite; }
 :root:not([data-theme="dark"]) .store.sk-ivory .hero-kicker { color: #8c5e14; background: transparent; border-color: #d9c28c; }
 :root:not([data-theme="dark"]) .store.sk-ivory .hero-ghost { color: #2b2118; border-color: #d9c28c; }
@@ -1315,12 +1315,12 @@ select.ax-input option { color: #111; }
 /* 7 · Heritage: old paper, maroon and brown, stamped edges */
 :root:not([data-theme="dark"]) .store.sk-heritage { background: #f4ead6 radial-gradient(rgba(122, 31, 43, .05) 1px, transparent 1px) 0 0 / 18px 18px; }
 :root:not([data-theme="dark"]) .store.sk-heritage .store-hero { color: #f8eedb; background: radial-gradient(600px 240px at 80% 0, rgba(232, 180, 90, .3), transparent 70%), linear-gradient(135deg, #5a1a22, #3a2416); } .store.sk-heritage .store-hero::after { display: none; }
-:root:not([data-theme="dark"]) .store.sk-heritage .store-hero h1 { font-family: Georgia, serif; background: linear-gradient(100deg, #f8eedb 0%, #e8b45a 40%, #fff3d0 50%, #e8b45a 60%, #f8eedb 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 8s linear infinite; }
+:root:not([data-theme="dark"]) .store.sk-heritage .store-hero h1 { font-family: var(--font-display); background: linear-gradient(100deg, #f8eedb 0%, #e8b45a 40%, #fff3d0 50%, #e8b45a 60%, #f8eedb 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sk-shine 8s linear infinite; }
 :root:not([data-theme="dark"]) .store.sk-heritage .hero-kicker { color: #f3d08f; border-color: rgba(243, 208, 143, .5); background: rgba(0, 0, 0, .15); }
 :root:not([data-theme="dark"]) .store.sk-heritage .hero-perks > div { background: rgba(255, 255, 255, .08); border-color: rgba(243, 208, 143, .3); color: #f8eedb; }
 :root:not([data-theme="dark"]) .store.sk-heritage .p-card { background: #fffaf0; border: 1px dashed #c9a46a; border-radius: 10px; box-shadow: 0 4px 0 #e5d3ae; }
 :root:not([data-theme="dark"]) .store.sk-heritage .p-img { background: #f3e6c9; }
-:root:not([data-theme="dark"]) .store.sk-heritage .p-name { font-family: Georgia, serif; color: #3a2416; }
+:root:not([data-theme="dark"]) .store.sk-heritage .p-name { font-family: var(--font-display); color: #3a2416; }
 :root:not([data-theme="dark"]) .store.sk-heritage .store-tools, :root:not([data-theme="dark"]) .store.sk-heritage .partner-strip { background: rgba(244, 234, 214, .85); }
 
 /* 8 · Emerald: currency green and gold */
@@ -1593,7 +1593,7 @@ select.ax-input option { color: #111; }
 :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar .tb-btn:hover, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar .tb-btn:active { background: #F3E8CF; }
 :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .topbar .avatar { background: #F3E8CF; color: #14243A; box-shadow: 0 0 0 1.5px #D4AF65; }
 :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .badge-dot { border-color: #FFFEFC; }
-:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .page h2, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .sec-title { font-family: Georgia, "Times New Roman", serif; color: #14243A; letter-spacing: .1px; }
+:root[data-preset="numis-pearl"]:not([data-theme="dark"]) .page h2, :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .sec-title { font-family: var(--font-display); color: #14243A; letter-spacing: .1px; }
 :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn { background: #14243A; color: #fff; border-radius: 11px; }
 :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn.secondary { background: #FFFEFC; color: #14243A; border-color: #D4AF65; }
 :root[data-preset="numis-pearl"]:not([data-theme="dark"]) .btn.ghost { background: transparent; color: #14243A; border-color: transparent; }
@@ -1652,10 +1652,10 @@ select.ax-input option { color: #111; }
 .store.sk-pearl { --sk-o: #D4AF65; --sk-m: #B9924B; --sk-i: #14243A; --sk-grad: linear-gradient(110deg, #B9924B, #D4AF65); }
 :root:not([data-theme="dark"]) .store.sk-pearl { background: #FFFEFC radial-gradient(1000px 500px at 100% 0, rgba(212, 175, 101, .07), transparent 60%); color: #243044; }
 :root:not([data-theme="dark"]) .store.sk-pearl .store-top { background: rgba(255, 254, 252, .96); color: #14243A; border-bottom: 1px solid #D4AF65; box-shadow: none; }
-:root:not([data-theme="dark"]) .store.sk-pearl .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: #14243A; -webkit-text-fill-color: #14243A; font-family: Georgia, serif; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: #14243A; -webkit-text-fill-color: #14243A; font-family: var(--font-display); }
 :root:not([data-theme="dark"]) .store.sk-pearl .store-login { background: #FFFEFC; color: #14243A; border-color: #D4AF65; }
 :root:not([data-theme="dark"]) .store.sk-pearl .store-hero { color: #14243A; background: linear-gradient(115deg, transparent 0 46%, rgba(212, 175, 101, .1) 46.2% 46.6%, transparent 46.8% 70%, rgba(212, 175, 101, .07) 70.1% 70.4%, transparent 70.6%), linear-gradient(135deg, #FFFEFC, #F8F3E9 55%, #F5EFE3); border-bottom: 1px solid #E9D8B5; } .store.sk-pearl .store-hero::after { display: none; }
-:root:not([data-theme="dark"]) .store.sk-pearl .store-hero h1 { font-family: Georgia, "Times New Roman", serif; color: #14243A; background: none; -webkit-text-fill-color: #14243A; animation: none; letter-spacing: 0; }
+:root:not([data-theme="dark"]) .store.sk-pearl .store-hero h1 { font-family: var(--font-display); color: #14243A; background: none; -webkit-text-fill-color: #14243A; animation: none; letter-spacing: 0; }
 :root:not([data-theme="dark"]) .store.sk-pearl .store-hero p { color: #697386; }
 :root:not([data-theme="dark"]) .store.sk-pearl .hero-kicker { color: #9E793A; background: #FFFEFC; border-color: #D4AF65; }
 :root:not([data-theme="dark"]) .store.sk-pearl .hero-btn { background: #14243A; color: #fff; box-shadow: none; }
@@ -1679,7 +1679,7 @@ select.ax-input option { color: #111; }
 :root:not([data-theme="dark"]) .store.sk-royal .store-brand span { background: none; -webkit-background-clip: initial; background-clip: initial; color: #142B4A; -webkit-text-fill-color: #142B4A; }
 :root:not([data-theme="dark"]) .store.sk-royal .store-login { background: #142B4A; color: #fff; border-color: #142B4A; }
 :root:not([data-theme="dark"]) .store.sk-royal .store-hero { color: #fff; background: radial-gradient(600px 260px at 88% 0, rgba(198, 161, 91, .18), transparent 70%), linear-gradient(135deg, #142B4A, #0B1B30); border-bottom: 2px solid #C6A15B; } .store.sk-royal .store-hero::after { display: none; }
-:root:not([data-theme="dark"]) .store.sk-royal .store-hero h1 { font-family: Georgia, "Times New Roman", serif; color: #fff; background: none; -webkit-text-fill-color: #fff; animation: none; letter-spacing: 0; }
+:root:not([data-theme="dark"]) .store.sk-royal .store-hero h1 { font-family: var(--font-display); color: #fff; background: none; -webkit-text-fill-color: #fff; animation: none; letter-spacing: 0; }
 :root:not([data-theme="dark"]) .store.sk-royal .hero-kicker { color: #E8D9B5; background: rgba(198, 161, 91, .1); border-color: rgba(198, 161, 91, .5); }
 :root:not([data-theme="dark"]) .store.sk-royal .hero-btn { background: #C6A15B; color: #0B1B30; box-shadow: none; }
 :root:not([data-theme="dark"]) .store.sk-royal .hero-ghost { color: #fff; border-color: rgba(255, 255, 255, .4); }
@@ -1776,7 +1776,7 @@ select.ax-input option { color: #111; }
 .speed-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .speed-table th, .speed-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .speed-table td.mono { white-space: normal; word-break: break-all; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.mono { font-family: var(--font-mono); }
 /* The built-in logo is a round coin with a clear background: no white square, no padding, round shadow. */
 img[src^="/brand/icon-"], img[src^="/brand/logo"] { background: transparent !important; border-radius: 50% !important; padding: 0 !important; border: 0 !important; object-fit: contain; }
 .ax-logo[src^="/brand/"] { box-shadow: 0 0 0 3px rgba(216, 193, 138, .35), 0 10px 28px rgba(11, 27, 48, .35) !important; }
@@ -1872,9 +1872,6 @@ a.contact-way:hover { border-color: var(--accent); }
 @media (max-width: 640px) { .store-login.sell.hide-phone { display: none; } }
 html.in-app .store-login.sell.hide-phone { display: none; }
 /* site name as a word mark: 369 + NUMIS */
-.brand-word { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; overflow: visible !important; }
-.brand-word b { font-weight: 700; font-size: 1.25em; letter-spacing: .5px; }
-.brand-word i { font-style: normal; font-weight: 600; font-size: .78em; letter-spacing: 3px; }
 
 /* ---- inside the Android app: a calmer, cleaner shop ---- */
 html.in-app .store-util, html.in-app .rb-trust, html.in-app .rb-kicker, html.in-app .rb-hero p { display: none; }

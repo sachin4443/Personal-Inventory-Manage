@@ -142,8 +142,7 @@
 /* ---- type: one readable system. Inter for Latin; Noto Sans Devanagari (self-hosted, loaded only when Hindi
    text is on screen thanks to its unicode-range) for हिंदी. Shop pages: 16 px body, 1.55 line height. ---- */
 :root {
-  --font-body: "Inter", "Noto Sans Devanagari", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
-  --font-hi: "Noto Sans Devanagari", "Inter", system-ui, sans-serif;
+  /* families: type.css */
   --fs-body: 16px; --lh-body: 1.55; --lh-read: 1.6;
   --fs-h1: clamp(24px, 4.2vw, 34px); --fs-h2: clamp(19px, 3vw, 24px); --fs-h3: 17px; --fs-small: 14px;
 }

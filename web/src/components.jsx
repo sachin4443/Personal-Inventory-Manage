@@ -11,6 +11,7 @@ import {
 import { useApp, applyTheme, isDarkOnly, hasLooks, currentLook, LOOKS, lookName } from './store';
 import { fileUrl, get, getBlob, post, put, del as apiDel, postForm } from './api';
 import { Sheet, useToast, useConfirm, Btn, Spinner } from './ui';
+import BrandWordmark from './lib/BrandWordmark';
 import { initials, money, qty, dateTime } from './format';
 import { isApp, saveFile, share, viewPdf } from './native';
 
@@ -65,7 +66,7 @@ export function Layout({ children }) {
   return (
     <div className="shell with-nav">
       <aside className="sidebar">
-        <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b>{settings?.branding?.appName}<small>{me?.business?.name}</small></b></div>
+        <div className="brand"><img src={`/brand/icon-192.png?v=${v}`} alt="" /><b><BrandWordmark name={settings?.branding?.appName} /><small>{me?.business?.name}</small></b></div>
         <button type="button" className="side-search" onClick={openPalette} aria-keyshortcuts="Control+K Meta+K"><Search size={16} /><span className="grow">Search…</span><kbd>Ctrl K</kbd></button>
         <div className="side-scroll">
           {GROUPS.map((g) => {

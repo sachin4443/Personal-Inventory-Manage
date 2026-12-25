@@ -8,10 +8,10 @@ const v = require('../lib/validate');
 const { h } = require('../lib/http');
 const { bad, notFound, forbidden } = require('../lib/errors');
 const { requireBiz, limit } = require('../middleware');
-const chatbot = require('../services/chatbot');
+const assistant = require('../services/assistant');
 const mailer = require('../services/mailer');
 
-const MSG_COLS = 'id, at, sender, text, links';
+const MSG_COLS = 'id, at, sender, text, links, source, cards';
 const okKey = (k) => typeof k === 'string' && /^[a-f0-9]{48}$/.test(k);
 
 async function staffOf(bizId) {
@@ -23,8 +23,29 @@ async function tellStaff(t, title, body) {
   }
 }
 const messages = (threadId) => db.many(`SELECT ${MSG_COLS} FROM chat_messages WHERE thread_id = $1 ORDER BY id`, [threadId]);
-const say = (threadId, sender, text, extra = {}) => db.one(`INSERT INTO chat_messages(thread_id, sender, user_id, text, intent, links) VALUES ($1,$2,$3,$4,$5,$6) RETURNING ${MSG_COLS}`,
-  [threadId, sender, extra.userId || null, text, extra.intent || '', JSON.stringify(extra.links || [])]);
+const say = (threadId, sender, text, extra = {}) => db.one(`INSERT INTO chat_messages(thread_id, sender, user_id, text, intent, links, source, cards) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${MSG_COLS}`,
+  [threadId, sender, extra.userId || null, text, extra.intent || '', JSON.stringify(extra.links || []), extra.source || (sender === 'staff' ? 'team' : ''), JSON.stringify(extra.cards || [])]);
+const LANGS = ['en', 'hi', 'hl'];
+const WELCOME = {
+  en: (u) => `Namaste! Ask me about a note or coin, prices, delivery, payment, returns${u ? ' or your orders' : ''} – or anything about collecting. If I am not sure, the team or WhatsApp support will help.`,
+  hi: (u) => `नमस्ते! किसी नोट या सिक्के, कीमत, डिलीवरी, पेमेंट, वापसी${u ? ' या अपने ऑर्डर' : ''} के बारे में पूछें – या संग्रह के बारे में कुछ भी। मुझे पक्का पता न हो तो टीम या WhatsApp सहायता मदद करेगी।`,
+  hl: (u) => `Namaste! Kisi note ya sikke, price, delivery, payment, return${u ? ' ya apne orders' : ''} ke baare mein poochhiye – ya collecting ke baare mein kuch bhi. Mujhe pakka pata na ho to team ya WhatsApp support help karegi.`
+};
+/** Search every shop (the home page's chat) only when asked for and this is the site's home shop. */
+async function marketMode(b, wants) {
+  if (!wants) return false;
+  const m = await require('../services/settings').get('market');
+  if (m.enabled === false) return false;
+  return (await require('./shop').homeShopSlug()) === b.shop_slug;
+}
+/** The assistant's reply to one customer message (with the last messages for context). */
+async function answerFor(req, t, b, text) {
+  let aiAllowed = true;
+  try { limit(req, 'ask:' + t.id, 20, 10 * 60e3); } catch (e) { aiAllowed = false; } // past 20 a thread per 10 minutes: built-in answers only
+  const history = await db.many(`SELECT sender, text FROM chat_messages WHERE thread_id = $1 ORDER BY id DESC LIMIT 9`, [t.id]);
+  const body = req.body || {};
+  return assistant.reply({ b, userId: t.user_id ? Number(t.user_id) : null, thread: t, market: await marketMode(b, body.market === true), langHint: LANGS.includes(body.lang) ? body.lang : 'en', history: history.reverse().slice(0, -1), aiAllowed }, text);
+}
 
 /** A thread opened by its key; a thread that belongs to an account also needs that account to be signed in. */
 async function threadByKey(req) {
@@ -67,8 +88,18 @@ function chatRoutes() {
     const key = crypto.randomBytes(24).toString('hex');
     const t = await db.one(`INSERT INTO chat_threads(business_id, user_id, visitor_key, name, contact) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
       [b.id, req.user ? req.user.id : null, key, req.user ? req.user.name : v.str(body.name, { max: 80 }), req.user ? '' : v.str(body.contact, { max: 120 })]);
-    await say(t.id, 'bot', `Namaste! I am the ${b.name} assistant. Ask about a note or coin, delivery, payment, returns${req.user ? ' or your orders' : ''}. I pass anything else to the team.`);
+    const lang = LANGS.includes(body.lang) ? body.lang : 'en';
+    await say(t.id, 'bot', WELCOME[lang](!!req.user), { source: 'store' });
     return { key, ...(await view(t)) };
+  }));
+  // a signed-in customer's open chat with this shop, from any device (their history)
+  r.get('/:slug/mine', h(async (req) => {
+    if (!req.user) return { key: null };
+    const b = await db.one('SELECT id FROM businesses WHERE shop_slug = $1 AND shop_enabled', [String(req.params.slug)]);
+    if (!b) throw notFound('Chat is not available for this shop.');
+    const t = await db.one(`SELECT * FROM chat_threads WHERE business_id = $1 AND user_id = $2 AND status <> 'closed' ORDER BY updated_at DESC, id DESC LIMIT 1`, [b.id, req.user.id]);
+    if (!t) return { key: null };
+    return { key: t.visitor_key, ...(await view(t)) };
   }));
   r.get('/thread', h(async (req) => view(await threadByKey(req))));
   r.post('/thread/messages', h(async (req) => {
@@ -79,14 +110,57 @@ function chatRoutes() {
     await say(t.id, 'customer', text, { userId: req.user ? req.user.id : null });
     await db.q('UPDATE chat_threads SET updated_at = now(), customer_seen_at = now() WHERE id = $1', [t.id]);
     if (t.status === 'bot') {
-      const a = await chatbot.answer({ b, userId: t.user_id ? Number(t.user_id) : null }, text);
-      await say(t.id, 'bot', a.text, { intent: a.intent || '', links: a.links });
+      const a = await answerFor(req, t, b, text);
+      await say(t.id, 'bot', a.text, { intent: a.intent || '', links: a.links, source: a.source, cards: a.cards });
       if (a.handover) await handOver(t, b, text);
     } else {
       await tellStaff(t, `💬 New chat message`, `${t.name || 'A visitor'}: ${text}`);
     }
     return view(t);
   }));
+  /* The same as /thread/messages, but the reply streams as server-sent events: user (the saved message), thinking,
+     meta (source, cards, links), delta (text pieces), done (the saved reply and the thread status), or error.
+     The reply is checked in full before any of it is sent, so nothing unchecked ever reaches the screen. */
+  r.post('/thread/ask', async (req, res, next) => {
+    let t; let b; let text;
+    try {
+      t = await threadByKey(req);
+      if (t.status === 'closed') throw bad('This chat is closed. Start a new one.');
+      text = v.str((req.body || {}).text, { field: 'Message', max: 1000, required: true });
+      b = await db.one('SELECT * FROM businesses WHERE id = $1', [t.business_id]);
+    } catch (e) { return next(e); }
+    res.status(200).set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders();
+    let gone = false;
+    res.on('close', () => { gone = true; });
+    const send = (event, data) => { if (gone) return; res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); if (typeof res.flush === 'function') res.flush(); };
+    try {
+      const mine = await say(t.id, 'customer', text, { userId: req.user ? req.user.id : null });
+      await db.q('UPDATE chat_threads SET updated_at = now(), customer_seen_at = now() WHERE id = $1', [t.id]);
+      send('user', mine);
+      if (t.status !== 'bot') {
+        await tellStaff(t, `💬 New chat message`, `${t.name || 'A visitor'}: ${text}`);
+        send('done', { message: null, status: t.status });
+      } else {
+        send('thinking', {});
+        const a = await answerFor(req, t, b, text);
+        // saved first, so the reply is kept even if the page is closed while it streams
+        const m = await say(t.id, 'bot', a.text, { intent: a.intent || '', links: a.links, source: a.source, cards: a.cards });
+        if (a.handover) await handOver(t, b, text);
+        send('meta', { id: m.id, source: a.source, lang: a.lang });
+        const parts = a.text.match(/\S+\s*/g) || [a.text];
+        for (let k = 0; k < parts.length && !gone; k += 3) {
+          send('delta', { t: parts.slice(k, k + 3).join('') });
+          await new Promise((ok) => setTimeout(ok, 24));
+        }
+        send('done', { message: m, status: t.status });
+      }
+    } catch (e) {
+      console.error('[chat ask]', e.message);
+      send('error', { message: e.expose === false || !e.status ? 'Something went wrong. Please try again.' : e.message });
+    }
+    res.end();
+  });
   r.post('/thread/human', h(async (req) => {
     const t = await threadByKey(req);
     const b = await db.one('SELECT * FROM businesses WHERE id = $1', [t.business_id]);

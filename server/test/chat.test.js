@@ -40,13 +40,13 @@ const last = (r) => r.data.messages[r.data.messages.length - 1];
 test('the agreed questions get the right answers', async () => {
   const key = await open(visitor, { name: 'Vik', contact: 'vik@example.com' });
   const cases = [
-    ['hello', /assistant/],
+    ['hello', /Namaste/],
     ['what are the delivery charges?', /₹100 per order.*Free delivery on orders of ₹5,000 or more/],
     ['how many days for delivery', /depends on the courier/],
-    ['can I return it?', /unboxing video within 48 hours/],
-    ['how do I pay, is UPI ok', /UPI to chatcoins@upi/],
+    ['can I return it?', /unboxing video.*within 48 hours/],
+    ['how do I pay, is UPI ok', /pay only to the details on the invoice/i],
     ['do you give a GST invoice', /invoice/],
-    ['1943 anna', /1943 India One Anna – ₹450 \(reserved for an order\)/],
+    ['1943 anna', /1943 India One Anna.*reserved:450/],
     ['gandhi star note', /Gandhi 500 rupees star note/],
     ['thanks', /welcome/]
   ];
@@ -54,12 +54,16 @@ test('the agreed questions get the right answers', async () => {
     const r = await ask(visitor, key, q);
     assert.equal(r.ok, true, JSON.stringify(r));
     const m = last(r);
-    const said = m.text + ' ' + m.links.map((l) => l.label).join(' | ');
+    const said = m.text + ' ' + m.links.map((l) => l.label).join(' | ') + ' ' + (m.cards || []).map((c) => `${c.name} ${c.state}:${c.price}`).join(' | ');
+    assert.ok(!/chatcoins@upi|chat@example\.com/.test(said), `"${q}" must not show the shop's UPI id or email: ${said}`);
     assert.match(said, want, `"${q}" got: ${said}`);
   }
   const p = last(await ask(visitor, key, '1943 anna'));
-  assert.equal(p.links[0].href, `/shop/${SLUG}/p/${item.id}`);
-  assert.equal(last(await ask(visitor, key, 'what is the price')).text.includes('passed it'), true, 'nothing found: handed to staff');
+  assert.equal(p.cards[0].href, `/shop/${SLUG}/p/${item.id}`);
+  assert.equal(p.source, 'store');
+  const unsure = last(await ask(visitor, key, 'what is the price'));
+  assert.match(unsure.text, /not sure/, 'nothing found: says so');
+  assert.ok(unsure.links.some((l) => l.kind === 'team') && unsure.links.some((l) => l.kind === 'whatsapp' && /^https:\/\/wa\.me\/91\d{10}/.test(l.href)), 'and offers the team and WhatsApp');
 });
 
 test('never reveals another client\'s orders or chats', async () => {
@@ -74,7 +78,7 @@ test('never reveals another client\'s orders or chats', async () => {
   // Asha sees her own
   const ka = await open(a);
   const r3 = last(await ask(a, ka, 'order status'));
-  assert.ok(r3.text.includes(orderA.number)); assert.match(r3.text, /waiting for the shop to confirm/);
+  assert.ok(r3.text.includes(orderA.number)); assert.match(r3.text, /waiting for the seller to confirm/);
   // a thread that belongs to Asha's account cannot be opened by someone else holding the key
   assert.equal((await bCust.get('/api/chat/thread', { headers: { 'x-chat-key': ka } })).status, 403);
   assert.equal((await visitor.get('/api/chat/thread', { headers: { 'x-chat-key': ka } })).status, 403);

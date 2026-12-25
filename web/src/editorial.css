@@ -92,7 +92,7 @@
 
 /* ---------- editorial type ---------- */
 :root[data-ed="editorial"] {
-  --ed-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --ed-serif: var(--font-display);
   --ed-kicker: 600 12px/1.2 var(--font-body);
 }
 :root[data-ed="editorial"] h1, :root[data-ed="editorial"] .tb-title h1 { font-family: var(--ed-serif); font-weight: 600; letter-spacing: .005em; }
@@ -100,7 +100,7 @@
 :root[data-ed="editorial"] .store-top, :root[data-ed="editorial"] .topbar { border-bottom: 1px solid var(--g-edge); box-shadow: none; }
 
 /* ---------- shop: header ---------- */
-.store.sk-editorial .store-brand span, .store.sk-editorial .brand-word { font-family: var(--ed-serif); letter-spacing: .04em; }
+.store.sk-editorial .store-brand > span:not(.bwm):not(.brand-lock) { font-family: var(--font-display); }
 .store.sk-editorial .store-login { border-radius: 4px; }
 
 /* ---------- shop: hero (split on desktop, photo band on phones) ---------- */

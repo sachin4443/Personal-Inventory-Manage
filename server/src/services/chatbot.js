@@ -61,7 +61,8 @@ async function answer(ctx, text) {
     case 'thanks': return { intent, text: 'You are welcome! Anything else?' };
     case 'human': return { intent, handover: true, text: `Sure – I have asked the ${b.name} team to reply here.` };
     case 'contact_shop': {
-      const bits = [b.whatsapp && `WhatsApp ${b.whatsapp}`, b.phone && `phone ${b.phone}`, b.email && `email ${b.email}`].filter(Boolean);
+      // the shop's public WhatsApp only: never its email or UPI id
+      const bits = [b.whatsapp && `WhatsApp ${b.whatsapp}`].filter(Boolean);
       return { intent, text: bits.length ? `You can reach ${b.name} on ${bits.join(', ')}. Or ask here and the team will reply.` : `Ask here and the ${b.name} team will reply.` };
     }
     case 'delivery_cost': {
@@ -74,7 +75,7 @@ async function answer(ctx, text) {
     }
     case 'delivery_time': return { intent, text: b.delivery_time ? `Usual delivery time: ${b.delivery_time}. It depends on the courier and your PIN code.` : 'Delivery time depends on the courier and your PIN code. The shop shares the tracking number when it ships.' };
     case 'returns': return { intent, text: RETURNS };
-    case 'payment': return { intent, text: `Place the order first. ${b.name} confirms it and sends an invoice; then you pay${b.upi_id ? ` by UPI to ${b.upi_id}` : ' by UPI or bank transfer as shown on the invoice'}. Pay only to the details on the invoice.` };
+    case 'payment': return { intent, text: `Place the order first. ${b.name} confirms it and sends an invoice; then you pay by UPI or bank transfer to the details on the invoice. Pay only to the details on the invoice.` };
     case 'invoice': return { intent, text: 'Every order gets an invoice from the shop once it is confirmed. You can see and download it in My orders.' };
     case 'authentic': return { intent, handover: /fake|genuine|real|original|authentic|certif/i.test(text), text: 'Each listing shows the grade the shop gave it, with photos of both sides. I cannot confirm authenticity myself, so I have also asked the team to answer you here.' };
     case 'order': {

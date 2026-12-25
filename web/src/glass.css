@@ -95,7 +95,7 @@
   --b-nav-bg: var(--g-hdr); --b-nav-fg: var(--g-muted); --b-nav-active: var(--g-primary); --b-nav-mark: var(--g-gold); --b-nav-line: var(--g-edge);
   --b-side-bg: var(--g-hdr); --b-side-fg: var(--g-text); --b-side-muted: var(--g-muted); --b-side-active-bg: rgba(201, 165, 92, .16); --b-side-active-fg: var(--g-primary); --b-side-icon: var(--g-gold); --b-side-line: var(--g-line);
   --b-card-bd: var(--g-glass-bd); --b-card-hover: var(--g-gold); --b-input-bg: var(--g-input); --b-input-bd: var(--g-input-bd); --b-focus: var(--g-primary);
-  --b-head-font: "Cormorant Garamond", Georgia, "Times New Roman", serif; --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: var(--g-head); --b-price: var(--g-price);
+  --b-head-font: var(--font-display); --b-head-weight: 700; --b-head-size: 1.2em; --b-head-color: var(--g-head); --b-price: var(--g-price);
   --b-badge-bg: var(--g-gold-grad); --b-badge-fg: #111; --b-dot: var(--g-dot); --b-dot-fg: var(--g-dot-fg); --b-off-bg: var(--g-off); --b-off-fg: var(--g-off-fg);
   --b-hero: var(--g-hero); --b-hero-fg: var(--g-hero-fg);
   --b-btn-radius: 12px; --b-shadow: var(--g-shadow), var(--g-sheen); --b-shadow-lg: var(--g-shadow-hi);
@@ -140,7 +140,7 @@
 :root[data-brand="glass"] .pb-slider { background: var(--g-img); border: 1px solid var(--g-edge); }
 :root[data-brand="glass"] :is(.pv-sheet, .pv-panel, .pv-body) { background: var(--g-glass-2); color: var(--g-text); }
 :root[data-brand="glass"] .p-wish { background: var(--g-glass-2); border-color: var(--g-edge); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-:root[data-brand="glass"] .learn-h1 { color: var(--g-head); font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; }
+:root[data-brand="glass"] .learn-h1 { color: var(--g-head); font-family: var(--font-display); font-weight: 700; }
 :root[data-brand="glass"] .learn-card { color: var(--g-text); }
 
 /* ---------- home page style: 369Numis Glass ---------- */
@@ -153,7 +153,7 @@
   --s-login-bg: var(--g-btn); --s-login-fg: var(--g-btn-fg);
   --s-card-bd: var(--g-glass-bd); --s-card-hover: var(--g-gold); --s-img-bg: var(--g-img); --s-name: var(--g-text); --s-price: var(--g-price); --s-radius: 14px;
   --s-chip-bg: var(--g-chip); --s-chip-fg: var(--g-chip-fg); --s-tag-bg: var(--g-gold-grad); --s-tag-fg: #111; --s-off-bg: var(--g-off); --s-off-fg: var(--g-off-fg);
-  --s-head-font: "Cormorant Garamond", Georgia, serif; --s-head-weight: 700; --s-btn-radius: 12px;
+  --s-head-font: var(--font-display); --s-head-weight: 700; --s-btn-radius: 12px;
 }
 :root:not(.zz):not(.zy) .store.sk-glass .store-top { background: var(--g-hdr); border-bottom: 1px solid var(--g-edge); box-shadow: 0 8px 24px rgba(0, 0, 0, .06); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
 :root:not(.zz):not(.zy) .store.sk-glass .store-top-in { min-height: 68px; }
@@ -174,10 +174,6 @@
 :root:not(.zz):not(.zy) .store.sk-glass .store-foot-links a { color: var(--g-gold-ink); }
 :root:not(.zz):not(.zy) .store.sk-glass .cat-card { background: var(--g-glass); }
 /* word mark: metallic gold 369, spaced NUMIS in the look's text colour */
-:root:not(.zz):not(.zy) .store.sk-glass .store-brand span.brand-word { font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif !important; font-size: 1em !important; letter-spacing: 0; background: none; color: inherit; -webkit-text-fill-color: initial; }
-:root:not(.zz):not(.zy) .store.sk-glass .brand-word b { background: var(--g-word); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; font-size: 30px; font-weight: 700; line-height: 1; }
-:root:not(.zz):not(.zy) .store.sk-glass .brand-word i { color: var(--g-word-i); -webkit-text-fill-color: var(--g-word-i); font-size: 15px; font-weight: 600; letter-spacing: 4px; font-family: "Cormorant Garamond", Georgia, serif; }
-@media (max-width: 400px) { :root:not(.zz):not(.zy) .store.sk-glass .brand-word b { font-size: 26px; } :root:not(.zz):not(.zy) .store.sk-glass .brand-word i { font-size: 13px; letter-spacing: 3px; } }
 
 /* welcome band: the coins & notes photo under a veil in the look's colour */
 :root:not(.zz):not(.zy) .store.sk-glass .rb-hero { background: var(--g-hero-shade), var(--hero-img) center 55% / cover no-repeat var(--g-bg); border-bottom: 1px solid var(--g-edge); }
@@ -190,7 +186,7 @@
 :root:not(.zz):not(.zy) .store.sk-glass :is(.rb-trust-in svg, .rb-sec-title svg, .rb-coll-pic, .rb-corner-card svg:first-child) { color: var(--g-gold); }
 :root:not(.zz):not(.zy) .store.sk-glass :is(.rb-trust-in b, .rb-coll-txt b, .rb-corner-card b, .rb-tile-name) { color: var(--g-text); }
 :root:not(.zz):not(.zy) .store.sk-glass :is(.rb-trust-in span, .rb-coll-txt small, .rb-corner-card small, .rb-sec-sub) { color: var(--g-muted); }
-:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-sec-title, .cat-icons-title, .cat-cards-title) { color: var(--g-head); font-family: "Cormorant Garamond", Georgia, serif; font-size: 19px; font-weight: 700; }
+:root:not(.zz):not(.zy) .store.sk-glass :is(.rb-sec-title, .cat-icons-title, .cat-cards-title) { color: var(--g-head); font-family: var(--font-display); font-size: 19px; font-weight: 700; }
 :root:not(.zz):not(.zy) .store.sk-glass :is(.rb-tile, .rb-coll-card, .rb-corner-card) { background: var(--g-glass); border-color: var(--g-glass-bd); box-shadow: var(--g-shadow), var(--g-sheen); }
 :root:not(.zz):not(.zy) .store.sk-glass :is(.rb-tile, .rb-coll-card, .rb-corner-card):hover { border-color: var(--g-gold); }
 :root:not(.zz):not(.zy) .store.sk-glass :is(.rb-tile-img, .rb-coll-pic) { background: var(--g-img); }

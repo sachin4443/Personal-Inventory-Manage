@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Subresource Integrity: every script / stylesheet / module preload in index.html gets an integrity="sha384-…" hash,
@@ -29,9 +29,27 @@ function sri() {
   };
 }
 
+/** Preloads the two fonts the first screen needs (Inter 400 for text, Cormorant Garamond 700 for the wordmark and
+    headings), so they arrive with the page instead of after the CSS; the fallback faces in type.css match their size. */
+function preloadFonts() {
+  const WANT = [/^inter-latin-400-normal-[^.]+\.woff2$/, /^cormorant-garamond-latin-700-normal-[^.]+\.woff2$/];
+  return {
+    name: 'preload-fonts',
+    apply: 'build',
+    enforce: 'post',
+    writeBundle(opts) {
+      const file = join(opts.dir, 'index.html');
+      const names = readdirSync(join(opts.dir, 'assets'));
+      const links = WANT.map((re) => names.find((n) => re.test(n))).filter(Boolean)
+        .map((n) => `<link rel="preload" href="/assets/${n}" as="font" type="font/woff2" crossorigin>`).join('');
+      if (links) writeFileSync(file, readFileSync(file, 'utf8').replace('</title>', '</title>' + links));
+    }
+  };
+}
+
 // Builds straight into the server's public folder (committed, so the Windows server needs no build step).
 export default defineConfig({
-  plugins: [react(), sri()],
+  plugins: [react(), preloadFonts(), sri()],
   build: { outDir: '../server/public', emptyOutDir: true, chunkSizeWarningLimit: 900, sourcemap: false },
   server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:5310', '/brand': 'http://127.0.0.1:5310', '/manifest.webmanifest': 'http://127.0.0.1:5310' } }
 });

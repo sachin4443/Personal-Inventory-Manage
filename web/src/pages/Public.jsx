@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import BrandWordmark from '../lib/BrandWordmark';
 import { useParams } from 'react-router-dom';
 import { Package, MessageCircle, Phone, MapPin } from 'lucide-react';
 import { get } from '../api';
@@ -44,7 +45,7 @@ export default function PublicCatalog() {
             </div>
           ))}
         </div>
-        <p className="center tiny t-muted mt2">Made with {settings?.branding?.appName || '369numis'}</p>
+        <p className="center tiny t-muted mt2 made-with">Made with <BrandWordmark name={settings?.branding?.appName || '369numis'} /></p>
       </div>
       {view && (
         <Sheet title={view.name} onClose={() => setView(null)} wide>

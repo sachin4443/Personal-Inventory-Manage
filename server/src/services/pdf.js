@@ -6,6 +6,9 @@ const PDFDocument = require('pdfkit');
 
 const FONT = path.join(__dirname, '..', '..', 'assets', 'fonts', 'DejaVuSans.ttf');
 const FONT_BOLD = path.join(__dirname, '..', '..', 'assets', 'fonts', 'DejaVuSans-Bold.ttf');
+// the brand wordmark's font (SIL Open Font License, see assets/fonts/CORMORANT-OFL-LICENSE.txt)
+const FONT_BRAND = path.join(__dirname, '..', '..', 'assets', 'fonts', 'CormorantGaramond-Bold.woff');
+const wordmark = require('../lib/wordmark');
 
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
 const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
@@ -46,6 +49,7 @@ function newDoc(title) {
   const doc = new PDFDocument({ size: 'A4', margin: 36, info: { Title: title, Producer: '369numis' }, bufferPages: true });
   doc.registerFont('R', FONT);
   doc.registerFont('B', FONT_BOLD);
+  doc.registerFont('W', FONT_BRAND);
   doc.font('R');
   return doc;
 }
@@ -120,13 +124,16 @@ function table(doc, columns, rows, { primary, totalsRow }) {
   doc.x = x0;
 }
 
-function footer(doc, text) {
+/** Page footer: the brand wordmark on the left (same style as the website), the text and page number centred. */
+function footer(doc, text, brand) {
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     const y = doc.page.height - doc.page.margins.bottom - 10;
+    const x = doc.page.margins.left; const w = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+    if (brand) wordmark.pdf(doc, brand, x, y - 3, { size: 11 });
     doc.font('R').fontSize(7.5).fillColor('#9CA3AF');
-    doc.text(`${text}  ·  Page ${i + 1} of ${range.count}`, doc.page.margins.left, y, { width: doc.page.width - doc.page.margins.left - doc.page.margins.right, align: 'center', lineBreak: false });
+    doc.text(`${text}  ·  Page ${i + 1} of ${range.count}`, x, y, { width: w, align: brand ? 'right' : 'center', lineBreak: false });
   }
 }
 
@@ -201,7 +208,7 @@ async function invoicePdf({ biz, txn, brand, logoPath, primary = '#1F4FD8', draf
       doc.restore().opacity(1);
     }
   }
-  footer(doc, `${brand} · ${txn.number}${draft ? ' · preview, not sent' : ''}`);
+  footer(doc, `${txn.number}${draft ? ' · preview, not sent' : ''}`, brand);
   return toBuffer(doc);
 }
 
@@ -237,7 +244,7 @@ async function reportPdf({ biz, brand, logoPath, primary = '#1F4FD8', title, sub
   if (rows.length > 5000) rows = rows.slice(0, 5000);
   if (!rows.length) doc.font('R').fontSize(10).fillColor('#6B7280').text('No records for this period.', { align: 'center' });
   else table(doc, columns, rows, { primary, totalsRow });
-  footer(doc, `${brand} · ${title}`);
+  footer(doc, title, brand);
   return toBuffer(doc);
 }
 

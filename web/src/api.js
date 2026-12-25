@@ -60,6 +60,32 @@ async function send(method, url, body, opts) {
   return handle(res);
 }
 
+/** POSTs JSON and reads a server-sent-events reply: onEvent(name, data) for each event. A JSON reply (an error) throws. */
+export async function postStream(url, body, onEvent, opts = {}) {
+  let res;
+  try {
+    res = await fetch('/api' + url, { method: 'POST', credentials: 'same-origin', signal: opts.signal, headers: headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream', ...(opts.headers || {}) }), body: JSON.stringify(body || {}) });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    throw new ApiError(navigator.onLine === false ? 'You are offline. Check your internet connection.' : 'Could not reach the server. Please try again.', 'NETWORK', 0);
+  }
+  if (!(res.headers.get('content-type') || '').includes('text/event-stream') || !res.body) { await handle(res); throw new ApiError('Unexpected reply.', 'HTTP', res.status); }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let k;
+    while ((k = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, k); buf = buf.slice(k + 2);
+      const ev = /^event: (.*)$/m.exec(block); const da = /^data: (.*)$/m.exec(block);
+      if (ev && da) { let d; try { d = JSON.parse(da[1]); } catch (e) { d = {}; } onEvent(ev[1], d); }
+    }
+  }
+}
+
 export const get = (u) => api('GET', u);
 export const post = (u, b, opts) => api('POST', u, b === undefined ? {} : b, opts);
 export const put = (u, b) => api('PUT', u, b);

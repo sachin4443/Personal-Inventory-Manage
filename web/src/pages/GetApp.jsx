@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import BrandWordmark from '../lib/BrandWordmark';
 import { Link } from 'react-router-dom';
 import { Download, RotateCw, Copy, Smartphone, ShieldCheck, Fingerprint, Bell, Camera, ShoppingBag, Package, CheckCircle2, Settings2, FolderDown } from 'lucide-react';
 import { get } from '../api';
@@ -22,7 +23,7 @@ export function GetAppPage() {
         <section className="getapp-hero card">
           <img src="/brand/icon-192.png" alt="" width="84" height="84" className="getapp-icon" />
           <div>
-            <h1>{name} for Android</h1>
+            <h1><BrandWordmark name={name} size={32} /> <span>for Android</span></h1>
             <p className="muted">The whole website in an app: shop, orders, invoices, stock, khata – with fingerprint sign-in and notifications.</p>
             {info.loading ? <Spinner /> : a?.available ? (
               <>

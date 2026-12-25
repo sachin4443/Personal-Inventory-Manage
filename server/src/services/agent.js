@@ -1128,7 +1128,7 @@ async function marketPrice(biz, item) {
 }
 
 module.exports = {
-  DATA_RULE, asData, claudeClient, visionCall, timeLeft, passOnError: (a, b) => passOn(a, b),
+  DATA_RULE, asData, claudeClient, visionCall, callProvider, timeLeft, passOnError: (a, b) => passOn(a, b),
   checkOneItem, enhancePhotoAI, marketPrice,
   analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, resetGeminiRest: () => { geminiRest.clear(); modelCache.clear(); }, setBusyWait: (ms) => { BUSY_WAIT = ms; },
   geminiModels, tokenScopes, PAGE_PERMS, IG_PERMS, publicUrl: () => cfg.publicUrl, init, stateFromApp, setClaudeFactory, aiConfig, PROVIDERS, writeCaption, templateCaption, graph, account, publicAccount, inspectPage, savePage,

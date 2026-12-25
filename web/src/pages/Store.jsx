@@ -19,6 +19,7 @@ import { categoryIcon, collectionIcon, ALL_ICON } from '../lib/icons';
 import { share, isApp, copyText } from '../native';
 import { buildRails, loadForYou, noteView } from '../lib/forYou';
 import { AppBar } from './AppBar';
+import BrandWordmark from '../lib/BrandWordmark';
 import { SiteFooter } from '../lib/SiteFooter';
 import { CompactHero, TrustStrip } from '../lib/Hero';
 import SearchSuggest, { rememberSearch } from '../lib/SearchSuggest';
@@ -399,7 +400,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
   return (
     <div className={'store' + (skin && skin !== 'classic' ? ' sk-' + skin : '') + (ed ? ' sk-editorial' : '') + (bnav ? ' has-bnav' : '')}>
-      <Suspense fallback={null}><ShopChat shop={market ? siteShop : raw.shop} /></Suspense>
+      <Suspense fallback={null}><ShopChat shop={market ? siteShop : raw.shop} market={!!market} /></Suspense>
       <StoreHeader market={market} shop={market ? null : raw.shop} base={base} count={cart.count} cartLink={cartLink} q={q} setQ={setQ} wa={siteShop?.whatsapp} wishCount={wish.count}
         items={items} cats={cats} onOpen={open} onCat={(c) => { setQ(''); setColl(''); setCat(c); setSub(''); setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 60); }} />
       {heroShop && !wishPage && !home && <section className="store-hero">
@@ -930,10 +931,9 @@ export function ShopLogo({ shop, size = 40 }) {
 }
 
 /** The site name next to the logo: "369numis" is written as a gold 369 and spaced NUMIS. */
-function BrandWord({ name }) {
-  const m = /^(\d+)\s*([A-Za-z].*)$/.exec(String(name || '').trim());
-  if (!m) return <span>{name}</span>;
-  return <span className="brand-word" aria-label={name}><b>{m[1]}</b><i>{m[2].toUpperCase()}</i></span>;
+function BrandWord({ name, site = true }) {
+  // the site's own name: always the one shared wordmark; a seller's shop name stays as the seller wrote it
+  return site ? <BrandWordmark name={name} /> : <span className="shop-word">{name}</span>;
 }
 
 /** The WhatsApp mark (official green, any theme). */
@@ -1024,7 +1024,7 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
           {shop?.logo ? <img src={shop.logo} alt="" /> : <img src={`/brand/icon-192.png?v=${settings?.branding?.logoVersion || 0}`} alt="" />}
           {market && settings?.site?.byline
             ? <div className="brand-lock"><BrandWord name={settings?.branding?.appName || ''} /><small className="brand-byline">{settings.site.byline}</small></div>
-            : <BrandWord name={market ? settings?.branding?.appName || '' : shop?.name} />}
+            : <BrandWord name={market ? settings?.branding?.appName || '' : shop?.name} site={market} />}
         </Link>
         {setQ && <div className="store-search desktop-only"><Search size={18} /><input type="search" value={q} {...sgProps('d')} onChange={(e) => { setQ(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { rememberSearch(q); setSugg(''); e.currentTarget.blur(); toList(); } }} placeholder={tx('Search notes, coins, year, serial…')} aria-label={tx('Search')} />{panel('d')}</div>}
         <nav className="store-nav">

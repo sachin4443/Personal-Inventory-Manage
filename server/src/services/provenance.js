@@ -134,7 +134,7 @@ async function provenancePdf({ biz, bizId, itemId, version = 'internal', brand, 
   }
   doc.moveDown(0.6);
   doc.font('R').fontSize(7.5).fillColor('#6B7280').text('This record lists what the seller knows about this item. It is not a certificate of authenticity unless an expert check says so.', { width: w });
-  pdf.footer(doc, `${brand} · ${it.code}${buyer ? '' : ' · internal'}`);
+  pdf.footer(doc, `${it.code}${buyer ? "" : " · internal"}`, brand);
   return pdf.toBuffer(doc);
 }
 

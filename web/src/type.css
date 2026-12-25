@@ -1,0 +1,77 @@
+/* ONE typography system for the whole site and the Android app (which shows the site).
+   Families, scale, weights, line heights and letter spacing live here; every other stylesheet uses these tokens.
+   Fonts are self-hosted (@fontsource, font-display: swap) and the two used above the fold are preloaded (vite.config.js).
+   The "… Fallback" faces have the real fonts' metrics, so the swap moves nothing (no layout shift). */
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Helvetica"), local("Roboto"); font-display: swap; ascent-override: 90.4%; descent-override: 22.5%; line-gap-override: 0%; size-adjust: 107.2%; }
+@font-face { font-family: "Cormorant Fallback"; src: local("Georgia"), local("Times New Roman"), local("Noto Serif"); font-display: swap; ascent-override: 103%; descent-override: 32%; line-gap-override: 0%; size-adjust: 84%; }
+
+:root {
+  /* families */
+  --font-display: "Cormorant Garamond", "Cormorant Fallback", Georgia, "Times New Roman", serif;
+  --font-body: "Inter", "Noto Sans Devanagari", "Inter Fallback", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-hi: "Noto Sans Devanagari", "Inter", "Inter Fallback", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* scale (body 15 px on phones, 16 px from tablets up) */
+  --fs-2xs: 11px; --fs-xs: 12.5px; --fs-sm: 13.5px; --fs-base: 15px; --fs-md: 17px; --fs-lg: 20px; --fs-xl: 24px; --fs-2xl: 30px; --fs-3xl: 38px;
+  /* weights */
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700; --fw-heavy: 800;
+  /* line heights */
+  --lh-tight: 1.15; --lh-snug: 1.3; --lh-body: 1.5; --lh-hi: 1.7;
+  /* letter spacing */
+  --ls-tight: -.01em; --ls-normal: 0; --ls-caps: .08em; --ls-brand: .26em;
+  /* the brand wordmark (lib/BrandWordmark.jsx): figures' paint and the word's colour */
+  --bwm-num: linear-gradient(180deg, #C9A458 0%, #9E7A34 70%);
+  --bwm-word: currentColor;
+}
+@media (min-width: 768px) { :root { --fs-base: 16px; } }
+
+body { font-family: var(--font-body); font-size: var(--fs-base); line-height: var(--lh-body); }
+html[lang="hi"] body { font-family: var(--font-hi); line-height: var(--lh-hi); }
+h1, h2, h3 { line-height: var(--lh-tight); }
+code, kbd, pre, samp { font-family: var(--font-mono); }
+
+/* ---- the wordmark: one style, any size ----
+   !important on purpose: older theme rules style every span in the store header (size, colour, gradient, cut-off);
+   the brand name must never pick those up. The size still varies through --bwm. */
+.bwm { --bwm: 22px; display: inline-flex !important; align-items: baseline; gap: .14em; white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important;
+  line-height: 1 !important; font-family: var(--font-display) !important; font-weight: var(--fw-bold) !important; font-style: normal !important; font-size: var(--bwm) !important;
+  letter-spacing: 0 !important; text-transform: none !important; background: none !important; color: var(--bwm-word) !important; -webkit-text-fill-color: currentColor !important; }
+.bwm .bwm-num, .bwm .bwm-word { font-family: inherit !important; font-weight: var(--fw-bold) !important; font-style: normal !important; line-height: 1 !important; }
+.bwm .bwm-num { font-size: 1em !important; letter-spacing: .01em !important; background: var(--bwm-num) !important; -webkit-background-clip: text !important; background-clip: text !important; color: transparent !important; -webkit-text-fill-color: transparent !important; }
+.bwm .bwm-word { font-size: .5em !important; letter-spacing: var(--ls-brand) !important; margin-right: calc(-1 * var(--ls-brand) * .5); color: var(--bwm-word) !important; -webkit-text-fill-color: var(--bwm-word) !important; background: none !important; }
+.bwm:not(:has(.bwm-num)) .bwm-word { font-size: .62em !important; }
+@media (forced-colors: active) { .bwm-num { -webkit-text-fill-color: CanvasText; color: CanvasText; background: none; } }
+
+/* colours per look (same shapes everywhere) */
+:root[data-brand="glass"] { --bwm-num: var(--g-word, linear-gradient(180deg, #C9A458 0%, #9E7A34 70%)); --bwm-word: var(--g-word-i, currentColor); }
+.store.sk-royalblack { --bwm-num: linear-gradient(180deg, #F3DDA0 0%, #D4AF62 55%, #9E7A36 100%); --bwm-word: #F5F0E5; }
+/* on solid colour bands (admin sidebar on a coloured theme, email-style headers) the word follows the text colour */
+.on-band .bwm { --bwm-word: currentColor; }
+
+/* sizes by place (the figures' height) */
+.store-brand .bwm { --bwm: 30px; }
+@media (max-width: 400px) { .store-brand .bwm { --bwm: 26px; } }
+.site-foot .sf-name .bwm { --bwm: 34px; }
+.side .brand .bwm, .portal-brand .bwm { --bwm: 22px; }
+.ax-brand .bwm { --bwm: 32px; }
+.shop-chat-id .bwm { --bwm: 21px; }
+.guide-head .bwm { --bwm: 26px; }
+.made-with .bwm { --bwm: 15px; vertical-align: -1px; }
+.sf-copy .bwm, .menu-copy .bwm { --bwm: 15px; vertical-align: -1px; }
+/* the customer account bar on phones: brand + bell + shop + sign out; the theme picker moves into the hero */
+.portal-look-narrow { display: none; }
+.portal-look-wide { display: contents; }
+@media (max-width: 520px) {
+  .portal-look-wide { display: none; }
+  .portal-hero-in { flex-wrap: wrap; }
+  .portal-look-narrow { display: flex; flex-basis: 100%; justify-content: flex-end; margin-top: -4px; }
+  .portal-top .portal-shop span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .portal-top .portal-shop { min-width: 44px; min-height: 44px; padding: 0 10px; justify-content: center; }
+  .portal-top .portal-actions { gap: 4px; }
+  .portal-brand .bwm { --bwm: 20px; }
+}
+/* the help guide: the wordmark, then "User guide" on its own line */
+.guide-head .bwm + span { display: block; }
+/* the login card's head sits on a photo or a dark panel: the word is in the heading's colour */
+.ax-brand { color: #fff; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .55)); }
+.ax-brand .bwm { --bwm-word: currentColor; }

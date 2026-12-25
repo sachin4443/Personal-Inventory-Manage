@@ -1,6 +1,7 @@
 /* The app's Menu screen (bottom bar → Menu) and the website's public site map (/sitemap): the same groups and labels
    as the website footer (lib/siteLinks.js), shown as tidy lists instead of a long footer. */
 import React from 'react';
+import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Mail, MapPin, Phone, Smartphone, UserRound, Info, FileText } from 'lucide-react';
 import { t } from '../lib/i18n';
@@ -74,7 +75,7 @@ export function MenuPage() {
             <li><Link to="/app">{app ? <Info size={20} aria-hidden="true" /> : <Smartphone size={20} aria-hidden="true" />}<span>{app ? t('Version {v}', { v: settings?.version || '' }) : t('Android app (APK)')}</span><ChevronRight size={18} aria-hidden="true" /></Link></li>
           </ul>
         </section>
-        <p className="menu-copy">© {new Date().getFullYear()} {name}{settings?.site?.byline ? ` · ${settings.site.byline}` : ''}</p>
+        <p className="menu-copy">© {new Date().getFullYear()} <BrandWordmark name={name} />{settings?.site?.byline ? ` · ${settings.site.byline}` : ''}</p>
       </main>
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Home, SearchX } from 'lucide-react';
 import { useApp } from '../store';
@@ -19,7 +20,7 @@ export function NotFound({ title = 'Page not found', text = 'This link is wrong 
   const go = (e) => { e.preventDefault(); nav(q.trim() ? `/?q=${encodeURIComponent(q.trim())}` : '/'); };
   return (
     <div className="shop nf-page">
-      <header className="shop-top"><Link to="/" className="icon-btn light" aria-label="Home"><Home size={20} /></Link><Link to="/" className="shop-name">{name}</Link></header>
+      <header className="shop-top"><Link to="/" className="icon-btn light" aria-label="Home"><Home size={20} /></Link><Link to="/" className="shop-name"><BrandWordmark name={name} size={24} /></Link></header>
       <main className="shop-body narrow nf-body">
         <SearchX size={44} className="t-muted" aria-hidden="true" />
         <h1>{title}</h1>
