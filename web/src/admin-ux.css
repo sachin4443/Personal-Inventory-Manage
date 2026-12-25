@@ -352,3 +352,10 @@
 .at-hero-pick .btn { position: relative; }
 .at-hero-prev { border-radius: 12px; overflow: hidden; border: 1px solid var(--border, rgba(0,0,0,.1)); margin: 8px 0; }
 .at-hero-prev .store { min-height: 0; }
+
+/* admin top bar: Home (opens the website) — icon on phones, icon + word on wider screens; Back on every page but the dashboard */
+.topbar .tb-home { width: auto; min-width: 44px; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; }
+.topbar .tb-home-t { display: none; font: 600 14px/1 var(--font-body, inherit); }
+@media (min-width: 600px) { .topbar .tb-home { padding: 0 14px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); } .topbar .tb-home-t { display: inline; } }
+.topbar .tb-back, .topbar .tb-home { min-height: 44px; }
+.topbar .tb-home:focus-visible, .topbar .tb-back:focus-visible { outline: 2px solid var(--primary, #0f5132); outline-offset: 2px; }

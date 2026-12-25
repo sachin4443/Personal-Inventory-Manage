@@ -113,18 +113,23 @@ function Crumbs({ title }) {
 }
 
 /** Blue top bar. back=true shows ←; right = extra buttons. */
+/* Admin top bar. Every page but the dashboard has Back (the previous screen, or the dashboard when there is none),
+   and every page has Home: the website's home page as customers see it (/store). */
 export function TopBar({ title, back, right, home }) {
   const nav = useNavigate();
+  const loc = useLocation();
   const { unread, me } = useApp();
+  const goBack = () => (loc.key && loc.key !== 'default' ? nav(-1) : nav(typeof back === 'string' ? back : '/'));
   return (
     <header className="topbar">
-      {back ? (
-        <button className="tb-btn" aria-label="Back" onClick={() => (window.history.length > 1 ? nav(-1) : nav(typeof back === 'string' ? back : '/'))}><ArrowLeft size={22} /></button>
-      ) : home ? (
+      {!home ? (
+        <button className="tb-btn tb-back" aria-label="Back" title="Back" onClick={goBack}><ArrowLeft size={22} /></button>
+      ) : (
         <button className="tb-btn" aria-label="Profile" onClick={() => nav('/settings/profile')}><UserAvatar user={me?.user} size={34} className="tb-avatar" /></button>
-      ) : null}
+      )}
       <div className="tb-title"><Crumbs title={title} /><h1>{title}</h1></div>
       {right}
+      <button className="tb-btn tb-home" aria-label="Home: open the website" title="Home – open the website" onClick={() => nav('/store')}><Home size={21} /><span className="tb-home-t">Home</span></button>
       <button className="tb-btn tb-search" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" onClick={openPalette}><Search size={21} /></button>
       {home && <ThemeToggle className="tb-btn" size={21} />}
       {home && (

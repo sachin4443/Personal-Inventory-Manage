@@ -232,6 +232,8 @@ export default function App() {
       <Route path="/my-orders/:id" element={<MyOrdersPage />} />
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/" element={seesPage(me.role, '/') ? <Dashboard /> : <Navigate to="/items" replace />} />
+      {/* the website's home page as customers see it, opened from the admin top bar's Home button */}
+      <Route path="/store" element={<StoreHome fallback={<Navigate to="/" replace />} />} />
       <Route path="/items" element={<ItemsPage />} />
       <Route path="/items/new" element={<ItemForm />} />
       <Route path="/items/review" element={<AiReviewQueue />} />

@@ -249,7 +249,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   const shopBy = useMemo(() => new Map(shops.map((x) => [x.slug, x])), [shops]);
   const items = useMemo(() => (market ? raw?.items || [] : (raw?.items || []).map((i) => ({ ...i, shop: slug }))), [raw, market, slug]);
   const many = market && shops.length > 1;
-  const base = market ? '/' : homeSlug.data?.slug === slug && !me?.business ? '/' : `/shop/${slug}`;
+  // a seller or admin looking at the website: its home is /store ("/" is their dashboard)
+  const siteHome = me?.business ? '/store' : '/';
+  const base = market ? siteHome : homeSlug.data?.slug === slug && !me?.business ? '/' : `/shop/${slug}`;
 
   // one cart per shop: each shop gets its own order
   const cart = market ? all : { count: one.count, cart: one.cart.map((l) => ({ ...l, shop: slug })), carts: one.cart.length ? [{ slug, lines: one.cart }] : [], add: (i, n) => one.add(i, n), has: (i) => one.cart.some((l) => l.id === i.id), snapshot: () => one.snapshot(), restore: (x) => one.restore(x) };
@@ -522,7 +524,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           <div className="rb-sec-in">
             <nav className="crumbs" aria-label="Breadcrumb">
               <ol>
-                <li><Link to="/">{tx('Home')}</Link></li>
+                <li><Link to={siteHome}>{tx('Home')}</Link></li>
                 <li aria-current="page">{collInfo.name}</li>
               </ol>
             </nav>
@@ -538,7 +540,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           <div className="rb-sec-in">
             <nav className="crumbs" aria-label="Breadcrumb">
               <ol>
-                <li><Link to="/">{tx('Home')}</Link></li>
+                <li><Link to={siteHome}>{tx('Home')}</Link></li>
                 <li aria-current="page">{bucketWords(bk.name, bkCtx)}</li>
               </ol>
             </nav>
@@ -653,7 +655,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
       {productId && <ProductView key={`${pShop}:${productId}`} slug={pShop} shop={shopBy.get(pShop) || (market ? null : raw.shop)} id={productId} items={list.some((x) => String(x.id) === String(productId) && x.shop === pShop) ? list : items}
         cart={cart} cartLink={cartLink} market={market}
-        onClose={() => (loc.state?.fromStore ? nav(-1) : nav(market && focusShop === '' && !loc.state ? '/' : base, { replace: true }))} />}
+        onClose={() => (loc.state?.fromStore ? nav(-1) : nav(market && focusShop === '' && !loc.state ? siteHome : base, { replace: true }))} />}
     </div>
   );
 }
@@ -821,12 +823,13 @@ function EdBottomNav({ app, cats, collections, cat, me, wishCount, onCat, onColl
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setTimeout(() => { const i = document.querySelector('.store-search-m input') || document.querySelector('.store-search input'); if (i) i.focus(); }, 250);
   };
-  const here = loc.pathname === '/' && !open;
+  const siteHome = me?.business ? '/store' : '/';
+  const here = loc.pathname === siteHome && !open;
   useEffect(() => { const r = document.documentElement; r.setAttribute('data-bnav', ''); return () => r.removeAttribute('data-bnav'); }, []); // the chat button and "to top" move above the bar
   return (
     <>
       <nav className="ed-bnav" aria-label="Shop menu">
-        <button type="button" className={here ? 'on' : ''} aria-current={here ? 'page' : undefined} onClick={() => { if (loc.pathname !== '/') nav('/'); onCat(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Home size={21} aria-hidden="true" /><span>{tx('Home')}</span></button>
+        <button type="button" className={here ? 'on' : ''} aria-current={here ? 'page' : undefined} onClick={() => { if (loc.pathname !== siteHome) nav(siteHome); onCat(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Home size={21} aria-hidden="true" /><span>{tx('Home')}</span></button>
         <button type="button" className={open ? 'on' : ''} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}><LayoutGrid size={21} aria-hidden="true" /><span>{tx('Categories')}</span></button>
         <button type="button" onClick={search}><Search size={21} aria-hidden="true" /><span>{tx('Search')}</span></button>
         <Link to="/wishlist" className={loc.pathname === '/wishlist' ? 'on' : ''}><span className="ed-bnav-ico"><Heart size={21} aria-hidden="true" />{wishCount > 0 && <b className="ed-bnav-n">{wishCount}</b>}</span><span>{tx('Wishlist')}</span></Link>
