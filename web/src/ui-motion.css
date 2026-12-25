@@ -187,7 +187,7 @@
 .pb-nav { background: var(--ui-surface); color: var(--ui-text); border: 1px solid var(--ui-edge); box-shadow: var(--ui-shadow); }
 
 /* ---------------------------------------------------------------- home page tiles (bento grid) */
-.tiles-wrap { container-type: inline-size; max-width: 1180px; margin: 0 auto; padding: 6px 14px 18px; }
+.tiles-wrap { container-type: inline-size; width: 100%; box-sizing: border-box; max-width: 1180px; margin: 0 auto; padding: 6px 14px 18px; }
 .tiles {
   --cols: 2; --gap: 10px;
   display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-flow: row dense; gap: var(--gap);

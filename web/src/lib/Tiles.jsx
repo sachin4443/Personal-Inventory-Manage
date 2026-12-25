@@ -101,7 +101,7 @@ export function holesAfterPacking(tiles, cols) {
   return rows.length * cols - used;
 }
 
-function useCols(ref) {
+function useCols(ref, present) {
   const read = () => { const el = ref.current; if (!el) return 2; return Number(getComputedStyle(el).getPropertyValue('--cols')) || 2; };
   const [cols, setCols] = useState(2);
   useEffect(() => {
@@ -112,7 +112,7 @@ function useCols(ref) {
     const ro = new ResizeObserver(() => setCols(read()));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [present]); // eslint-disable-line react-hooks/exhaustive-deps -- again when the grid first appears (products load later)
   return cols;
 }
 
@@ -164,9 +164,10 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
   const ref = useRef(null);
   const cols = useCols(ref);
   const shown = useMemo(() => {
-    const base = (tiles && tiles.length ? tiles : defaultTiles({ ctx, items, me, inApp, collections })).filter((t) => t.on !== false);
-    const out = [];
-    for (const t of base) {
+    const std = () => defaultTiles({ ctx, items, me, inApp, collections });
+    const pick = (src) => {
+      const out = [];
+      for (const t of src.filter((x) => x.on !== false)) {
       const list = tileItems(t, items, ctx, me);
       // a tile whose products are gone (or a personal tile when signed out) hides, and the grid packs again
       if (list && !list.length) continue;
@@ -174,8 +175,12 @@ export function TileGrid({ tiles, items, ctx, me, inApp, collections, pool, phot
       const withPhoto = list ? list.find((i) => i.photos && i.photos[0]) : null;
       out.push({ t, count: list && t.target?.type !== 'product' ? list.length : null, pic: withPhoto,
         item: t.variant === 'spotlight' && t.target?.type === 'product' ? list[0] : null });
-    }
-    return out;
+      }
+      return out;
+    };
+    const own = tiles && tiles.length ? pick(tiles) : [];
+    // the admin's own tiles; if none of them has anything to show today, the standard tiles (never a blank home page)
+    return own.length ? own : pick(std());
   }, [tiles, items, ctx, me, inApp, collections]);
   // fill the holes the packing leaves with product tiles (fair: at most 2 per seller, not already on a tile)
   const filled = useMemo(() => {
