@@ -429,6 +429,7 @@ module.exports = function adminRoutes(cfg) {
       database: { name: dbv.name, size: Number(dbv.size), version: String(dbv.version).split(',')[0] },
       dataDir: cfg.dataDir, dataSize: dirSize(cfg.dataDir), publicUrl: cfg.publicUrl,
       mailConfigured: await mailer.isConfigured(), lastBackup: last, migrations: mig,
+      imageSizes: require('../services/imgsize').available(),
       memoryMb: Math.round(process.memoryUsage().rss / 1048576),
       speed: require('../services/monitor').report(cfg, db.pool)
     };

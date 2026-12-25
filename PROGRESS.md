@@ -201,6 +201,14 @@ Read this first in a new session. Keep it short and current.
   with source and date, ranges, own sales, similar sales, rarity and demand tags, signals, offer suggestion within
   limits); branches are places and transfers move pieces between them (missing pieces stay and the owner is told);
   Reports → Owner dashboard. Tests: `test/intel.test.js`.
+- Storefront UI pass (six items in one task): category row shows icons chosen by name (`web/src/lib/icons.js`, editable
+  rules + fallback) instead of photos; featured collections are round animated icon buttons (same links); photos sit in
+  one 1:1 box with `object-fit: contain`, a theme matte and a shimmer placeholder; real photo sizes 240–1600 with
+  AVIF/WebP/JPEG and year-long caching (installer now checks and repairs `sharp`, Admin → System shows "Photo sizes",
+  sizes are made right after upload); the product page preloads the 1600 px copy, shows a cursor magnifier on
+  mouse devices, and the zoom view has pinch, double-tap, wheel, +/−/0 keys; one `Btn` component (`web/src/ui.jsx`)
+  with primary/secondary/small/icon, busy spinner and done tick, styles in `web/src/ui-motion.css` from theme tokens,
+  all motion off under reduced motion. Tests: `test/e2e/storeui.js` (360/412/768/1366 × Pearl/Green/Black, CLS 0).
 
 ## Next
 1. Real-world checks the code cannot do by itself: labelled AI test set (exit check of Phase 1), restore test on the live

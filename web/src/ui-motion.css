@@ -1,0 +1,187 @@
+/* =====================================================================================
+   Storefront UI layer (loaded last): theme-aware buttons, category + collection icons,
+   photo boxes with placeholders, the magnifier lens and the zoom view.
+   Colours come only from theme tokens (Glass looks --g-*, other skins --s-*, base --primary …).
+   Motion uses transform / opacity (and box-shadow on buttons), 150–250 ms; all of it stops
+   under prefers-reduced-motion.
+   ===================================================================================== */
+:root {
+  --ui-accent: var(--g-primary, var(--primary));
+  --ui-gold: var(--g-gold, var(--primary));
+  --ui-on-accent: var(--g-btn-fg, var(--on-primary, #fff));
+  --ui-surface: var(--g-glass-2, var(--surface));
+  --ui-edge: var(--g-edge, var(--border));
+  --ui-text: var(--g-text, var(--text));
+  --ui-muted: var(--g-muted, var(--muted));
+  --ui-matte: var(--g-img, var(--s-img-bg, var(--surface-2)));
+  --ui-glow: color-mix(in srgb, var(--ui-gold) 45%, transparent);
+  --ui-glow-soft: color-mix(in srgb, var(--ui-gold) 22%, transparent);
+  --ui-shadow: var(--g-shadow, 0 6px 18px rgba(0, 0, 0, .08));
+  --ui-shadow-hi: var(--g-shadow-hi, 0 12px 28px rgba(0, 0, 0, .14));
+  --ui-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* ---------------------------------------------------------------- buttons (one system) */
+:where(.btn, .p-add, .store-login) { position: relative; } /* zero specificity: a placed button keeps its place */
+.btn, .p-add, .p-wish, .pv-icon, .lb-close, .lb-nav, .lb-zoombar button, .pb-nav, .store-login {
+  transition: transform .18s var(--ui-ease), box-shadow .2s var(--ui-ease), opacity .18s, background-color .18s, color .18s, border-color .18s, filter .18s;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .btn:not(:disabled):hover, .p-add:hover, .store-login:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -8px var(--ui-glow), var(--ui-shadow); }
+  .btn.ghost:not(:disabled):hover { box-shadow: none; }
+  .p-wish:hover, .pv-icon:hover, .lb-zoombar button:not(:disabled):hover { transform: scale(1.06); box-shadow: 0 0 0 4px var(--ui-glow-soft); }
+  .pb-nav:hover, .lb-nav:hover, .lb-close:hover { box-shadow: 0 0 0 4px var(--ui-glow-soft); }
+}
+.btn:not(:disabled):active, .p-add:active, .store-login:active { transform: scale(.96); transition-duration: .08s; box-shadow: none; }
+.p-wish:active, .pv-icon:active, .lb-zoombar button:active, .lb-close:active { transform: scale(.92); transition-duration: .08s; }
+.pb-nav:active, .lb-nav:active { transform: translateY(-50%) scale(.92); transition-duration: .08s; }
+:is(.btn, .p-add, .p-wish, .pv-icon, .pb-nav, .pb-slide, .cat-ico, .coll-orb, .lb-close, .lb-nav, .lb-zoombar button, .store-login):focus-visible {
+  outline: 2.5px solid var(--ui-gold); outline-offset: 3px;
+}
+/* Btn: same width while busy / done – the label stays (invisible), the state sits on top */
+.btn .btn-in, .p-add .btn-in { display: inline-flex; align-items: center; justify-content: center; gap: inherit; transition: opacity .15s; }
+.btn.is-busy .btn-in, .btn.is-done .btn-in, .p-add.is-done .btn-in { opacity: 0; }
+.btn .btn-state, .p-add .btn-state { position: absolute; inset: 0; display: grid; place-items: center; animation: ui-pop .22s var(--ui-ease); }
+.btn.is-busy { cursor: progress; }
+.btn.is-busy:disabled { opacity: .85; }
+.btn.is-done:not(.secondary) { filter: brightness(1.05); }
+.p-add.is-done { background: var(--ui-accent); color: var(--ui-on-accent); border-color: var(--ui-accent); }
+/* sheen across the solid buttons of the Btn component */
+.btn.fx:not(.secondary):not(.ghost) { overflow: hidden; isolation: isolate; }
+.btn.fx:not(.secondary):not(.ghost)::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .28) 50%, transparent 65%);
+  transform: translateX(-120%); opacity: 0;
+}
+@media (hover: hover) { .btn.fx:not(.secondary):not(.ghost):not(:disabled):hover::after { transform: translateX(120%); opacity: 1; transition: transform .6s var(--ui-ease), opacity .2s; } }
+/* icon-only: square, 46 px */
+.btn.icon { width: 46px; padding: 0; flex: 0 0 auto; }
+/* tap targets: small buttons keep their look, the touch area grows to 44 px */
+.btn.small::before, .p-add::before, .p-wish::before, .appbar-get .btn.sm::before {
+  content: ''; position: absolute; top: -5px; bottom: -5px; left: -2px; right: -2px;
+}
+.p-add { min-height: 34px; }
+.p-add::before { top: -6px; bottom: -6px; }
+.p-wish::before { top: -5px; bottom: -5px; left: -5px; right: -5px; border-radius: 50%; }
+@keyframes ui-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- category row: icons by name */
+.cat-icons-row { gap: 10px; padding: 4px 4px 10px; }
+.cat-ico { min-width: 72px; width: 76px; min-height: 44px; border-radius: 14px; padding: 2px 0; }
+.cat-ico .cat-ico-pic {
+  width: 56px; height: 56px; border-radius: 50%; overflow: visible;
+  background: var(--ui-surface); color: var(--ui-accent); border: 1.5px solid var(--ui-edge);
+  box-shadow: var(--ui-shadow), var(--g-sheen, inset 0 1px 0 rgba(255, 255, 255, .6));
+  transition: transform .2s var(--ui-ease), box-shadow .2s var(--ui-ease), background-color .2s, color .2s, border-color .2s;
+}
+.cat-ico .cat-ico-pic svg { transition: transform .2s var(--ui-ease); }
+@media (hover: hover) {
+  .cat-ico:hover .cat-ico-pic { transform: translateY(-2px); border-color: var(--ui-gold); box-shadow: 0 10px 22px -10px var(--ui-glow), var(--ui-shadow); }
+  .cat-ico:hover .cat-ico-pic svg { transform: scale(1.08); }
+}
+.cat-ico:active .cat-ico-pic { transform: scale(.94); transition-duration: .08s; }
+.cat-ico.on .cat-ico-pic { background: var(--g-btn, var(--ui-accent)); color: var(--ui-on-accent); border-color: var(--ui-gold); box-shadow: 0 0 0 3px var(--ui-glow-soft), 0 8px 18px -8px var(--ui-glow); }
+.cat-ico-name { color: var(--ui-text); max-width: 76px; }
+.cat-ico.on .cat-ico-name { color: var(--ui-accent); }
+
+/* ---------------------------------------------------------------- featured collections: round animated buttons */
+.coll-orbs { display: flex; gap: 6px 4px; overflow-x: auto; scrollbar-width: none; padding: 6px 2px 10px; scroll-snap-type: x proximity; }
+.coll-orbs::-webkit-scrollbar { display: none; }
+.coll-orb {
+  flex: 0 0 auto; width: 96px; min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 2px 6px;
+  text-decoration: none; color: var(--ui-text); border-radius: 16px; scroll-snap-align: start; text-align: center;
+  animation: orb-in .45s var(--ui-ease) both; animation-delay: calc(var(--i, 0) * 70ms);
+}
+.coll-orb-ico {
+  position: relative; width: 70px; height: 70px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; isolation: isolate;
+  color: var(--g-gold-ink, var(--ui-accent)); background: var(--ui-surface); border: 1.5px solid var(--ui-edge);
+  box-shadow: var(--ui-shadow), var(--g-sheen, inset 0 1px 0 rgba(255, 255, 255, .6));
+  animation: orb-float 5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -0.8s);
+  transition: transform .22s var(--ui-ease), box-shadow .22s var(--ui-ease), border-color .2s;
+}
+.coll-orb-ico::before { /* gold ring that brightens on hover (opacity only) */
+  content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: -1; opacity: .55;
+  background: radial-gradient(circle at 50% 30%, var(--ui-glow-soft), transparent 70%);
+  transition: opacity .22s;
+}
+.coll-orb-ico::after { /* slow sheen */
+  content: ''; position: absolute; inset: -40%; pointer-events: none;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, .35) 50%, transparent 58%);
+  transform: translateX(-70%); animation: orb-sheen 6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .9s);
+}
+.coll-orb-ico svg { position: relative; z-index: 1; }
+.coll-orb-name { font-size: 12.5px; font-weight: 700; line-height: 1.2; max-width: 96px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.coll-orb-n { font-size: 11.5px; color: var(--ui-muted); }
+@media (hover: hover) {
+  .coll-orb:hover .coll-orb-ico { transform: scale(1.08); border-color: var(--ui-gold); box-shadow: 0 0 0 4px var(--ui-glow-soft), 0 12px 26px -10px var(--ui-glow); animation-play-state: paused; }
+  .coll-orb:hover .coll-orb-ico::before { opacity: 1; }
+}
+.coll-orb:active .coll-orb-ico { transform: scale(.94); transition-duration: .08s; }
+@keyframes orb-in { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes orb-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+@keyframes orb-sheen { 0%, 70% { transform: translateX(-70%); } 100% { transform: translateX(70%); } }
+@media (min-width: 720px) {
+  .coll-orbs { flex-wrap: wrap; justify-content: flex-start; overflow: visible; gap: 14px 18px; }
+  .coll-orb { width: 112px; }
+  .coll-orb-ico { width: 82px; height: 82px; }
+}
+
+/* ---------------------------------------------------------------- photo boxes: one ratio, whole item, matte, placeholder */
+.store .p-img, :root .store[class*="sk-"] .p-img { aspect-ratio: 1 / 1; padding: 8px; background: var(--ui-matte); }
+.store .p-img img { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; object-position: center; }
+.p-img img:not(.ok), .pb-slide img:not(.ok), .sim-card .img img:not(.ok) { opacity: 0; }
+.p-img img.ok:not(.alt), .pb-slide img.ok, .sim-card .img img.ok { animation: ui-fade .25s ease both; }
+.p-img:has(img:not(.alt):not(.ok))::before, .pb-slide:has(img:not(.ok))::before, .sim-card .img:has(img:not(.ok))::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ui-surface) 70%, transparent) 50%, transparent 70%) var(--ui-matte);
+  background-size: 220% 100%; animation: ui-shimmer 1.2s linear infinite;
+}
+.sim-card .img { position: relative; aspect-ratio: 1 / 1; background: var(--ui-matte); padding: 6px; }
+.sim-card .img img { object-position: center; }
+.pb-slider { background: var(--ui-matte); }
+.pb-slide { position: relative; grid-template: minmax(0, 1fr) / minmax(0, 1fr); } /* lets max-height: 100% apply: tall photos fit, never cut */
+.pb-slide img { max-width: 100%; max-height: 100%; width: auto; height: auto; min-height: 0; }
+@keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-shimmer { from { background-position: 120% 0, 0 0; } to { background-position: -120% 0, 0 0; } }
+
+/* ---------------------------------------------------------------- magnifier lens (mouse only) */
+.pb-lens {
+  position: absolute; left: 0; top: 0; width: 190px; height: 190px; border-radius: 50%; pointer-events: none; z-index: 4;
+  background-color: var(--ui-matte); background-repeat: no-repeat;
+  border: 2px solid var(--ui-gold); box-shadow: 0 14px 34px rgba(0, 0, 0, .28), inset 0 0 0 1px rgba(255, 255, 255, .5);
+  opacity: 0; transition: opacity .12s; will-change: transform, background-position;
+}
+.pb-lens.on { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .pb-slide { cursor: zoom-in; } .pb-slide:has(~ .pb-lens.on), .pb-slider:has(~ .pb-lens.on) .pb-slide { cursor: none; } }
+@media not ((hover: hover) and (pointer: fine)) { .pb-lens { display: none; } }
+.pb-zoom-hint { margin-left: 2px; }
+@media (max-width: 520px) { .pb-zoom-hint { display: none; } }
+
+/* ---------------------------------------------------------------- zoom view: transform-based, pinch / double-tap */
+.lightbox { overflow: hidden; }
+.lb-stage { position: absolute; inset: 0; display: grid; place-items: center; touch-action: none; overscroll-behavior: contain; cursor: zoom-in; }
+.lightbox .lb-img { max-width: 96vw; max-height: 88vh; object-fit: contain; transform-origin: center center; transition: transform .22s var(--ui-ease); user-select: none; -webkit-user-drag: none; will-change: transform; cursor: zoom-in; }
+.lightbox .lb-img.zoomed { cursor: grab; }
+.lb-stage:active .lb-img.zoomed { cursor: grabbing; transition-duration: 0s; }
+.lb-zoombar { position: absolute; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 8px; z-index: 2; }
+.lb-zoombar button { width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.lb-zoombar button:disabled { opacity: .35; cursor: default; }
+
+/* ---------------------------------------------------------------- reduced motion: everything static, still usable */
+@media (prefers-reduced-motion: reduce) {
+  .btn, .p-add, .p-wish, .pv-icon, .lb-close, .lb-nav, .lb-zoombar button, .pb-nav, .store-login, .cat-ico, .cat-ico *, .coll-orb, .coll-orb *, .coll-orb-ico::before, .coll-orb-ico::after,
+  .btn .btn-in, .btn .btn-state, .p-add .btn-in, .p-add .btn-state, .lightbox .lb-img, .pb-lens, .p-img img, .pb-slide img, .sim-card .img img {
+    animation: none !important; transition: none !important;
+  }
+  .btn:hover, .btn:active, .p-add:hover, .p-add:active, .coll-orb:hover .coll-orb-ico, .cat-ico:hover .cat-ico-pic, .p-wish:hover { transform: none !important; }
+  .btn.fx::after, .coll-orb-ico::after { display: none; }
+  .p-img::before, .pb-slide::before, .sim-card .img::before { animation: none !important; }
+}
+
+/* every full-size button is at least 44 px high (the hero buttons were 42) */
+.store .rb-hero .btn { min-height: 44px; }
+
+/* photo arrows: theme colours (were white with the theme's text colour – invisible in the dark looks) */
+.pb-nav { background: var(--ui-surface); color: var(--ui-text); border: 1px solid var(--ui-edge); box-shadow: var(--ui-shadow); }

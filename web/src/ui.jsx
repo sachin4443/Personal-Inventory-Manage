@@ -159,8 +159,28 @@ export function Empty({ icon: Icon = Inbox, title, text, action, color = 'c-blue
   );
 }
 
-export function Btn({ busy, children, className = '', ...rest }) {
-  return <button {...rest} className={'btn ' + className} disabled={busy || rest.disabled}>{busy ? <span className="spin" /> : children}</button>;
+/** The one button: variant primary (default) | secondary | small | icon; busy = spinner (same width, aria-busy);
+ *  done = a short tick (e.g. after add to cart). `as` renders a link (a / Link) with the same look. */
+export const Btn = React.forwardRef(function Btn({ busy, done, variant, as: As = 'button', children, className = '', ...rest }, ref) {
+  const v = variant === 'secondary' ? ' secondary' : variant === 'small' ? ' small' : variant === 'icon' ? ' icon' : '';
+  const cls = 'btn fx' + v + (busy ? ' is-busy' : '') + (done && !busy ? ' is-done' : '') + (className ? ' ' + className : '');
+  const extra = As === 'button' ? { disabled: busy || rest.disabled } : {}; // type as given (a form's Btn submits, as before)
+  return (
+    <As ref={ref} {...rest} {...extra} className={cls} aria-busy={busy || undefined}>
+      <span className="btn-in">{children}</span>
+      {busy ? <span className="btn-state" aria-hidden="true"><span className="spin" /></span>
+        : done ? <span className="btn-state" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span> : null}
+    </As>
+  );
+});
+
+/** A short "done" flash for a button: [done, flash()]. */
+export function useDone(ms = 1400) {
+  const [done, setDone] = useState(false);
+  const t = useRef(0);
+  useEffect(() => () => clearTimeout(t.current), []);
+  const flash = useCallback(() => { setDone(true); clearTimeout(t.current); t.current = setTimeout(() => setDone(false), ms); }, [ms]);
+  return [done, flash];
 }
 
 export function Field({ label, hint, children, error, htmlFor }) {

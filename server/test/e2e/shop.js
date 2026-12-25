@@ -113,8 +113,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR
   await cp.waitForFunction(() => document.querySelector('.pb-zoom')?.textContent.includes('1/2'));
   await cp.getByRole('button', { name: 'Zoom front' }).click();
   await cp.waitForSelector('.lightbox');
-  await cp.locator('.lightbox > img').click();
-  await cp.waitForSelector('.lb-pane .lb-big');
+  await cp.locator('.lightbox .lb-img').dblclick();
+  await cp.waitForSelector('.lightbox .lb-img.zoomed');
   await shot(cp, '06c-zoomed');
   await cp.keyboard.press('Escape');
   // close the product: the whole store is behind it; select many products there

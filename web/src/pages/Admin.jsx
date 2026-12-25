@@ -294,6 +294,7 @@ export default function AdminPage() {
               <div><span>Files</span><b>{(sys.data.dataSize / 1048576).toFixed(1)} MB</b></div>
               <div><span>Data folder</span><b style={{ wordBreak: 'break-all' }}>{sys.data.dataDir}</b></div>
               <div><span>Email</span><b className={sys.data.mailConfigured ? 't-green' : 't-red'}>{sys.data.mailConfigured ? 'Configured' : 'Not set up'}</b></div>
+              <div><span>Photo sizes</span><b className={sys.data.imageSizes ? 't-green' : 't-red'}>{sys.data.imageSizes ? 'Working' : 'Not working – run the installer again'}</b></div>
               <div><span>Last backup</span><b>{sys.data.lastBackup ? dateTime(sys.data.lastBackup.created_at) : '—'}</b></div>
               <div><span>Running for</span><b>{Math.floor(sys.data.uptimeSec / 3600)} h {Math.floor((sys.data.uptimeSec % 3600) / 60)} min · {sys.data.memoryMb} MB RAM</b></div>
             </div>

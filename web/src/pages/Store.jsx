@@ -4,13 +4,14 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
-  ZoomIn, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, LayoutGrid, Coins, Banknote, Gem, Medal, Stamp, Globe2, Landmark, Crown, Hash, Layers, ChevronUp } from 'lucide-react';
+  ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp } from 'lucide-react';
 import { FestivalOffer } from './Offers';
 import { get, put } from '../api';
 import { useApp, hasLooks } from '../store';
 import { COLLECTIONS as CATALOG_COLLECTIONS, search as searchItems, closeMatches, FACETS, noFilters, matchFilters, facetOptions, yearSpan, filterCount, filtersToParams, filtersFromParams, cardTitle } from '../lib/catalog';
-import { Spinner, useLoad, useToast, useDialogKeys } from '../ui';
+import { Spinner, useLoad, useToast, useDialogKeys, Btn, useDone } from '../ui';
+import { categoryIcon, collectionIcon, ALL_ICON } from '../lib/icons';
 import { share, isApp, copyText } from '../native';
 import { AppBar } from './AppBar';
 import { LookPicker } from '../components';
@@ -40,8 +41,8 @@ function addRecent(k) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([k
 /** Home page styles with the luxury sections (welcome band, trust row, rails, collections, Collector's Corner). */
 const RB_SKINS = new Set(['royalblack', 'glass']);
 // the rules live in lib/catalog.js (the server uses the same ones for the collection pages): country, year and type fields only
-const COLL_ICON = { british: Crown, fancy: Hash, coins: Coins, notes: Banknote, foreign: Globe2, proof: Gem };
-const COLLECTIONS = CATALOG_COLLECTIONS.map((c) => [c.key, c.name, COLL_ICON[c.key], c.test, c]);
+// icons per collection: lib/icons.js
+const COLLECTIONS = CATALOG_COLLECTIONS.map((c) => [c.key, c.name, collectionIcon(c.key, c.name), c.test, c]);
 
 /* The address of a product: /shop/<shop>/p/<id>-<words from the name> (the server sends old links here with a 301). */
 export const slugWords = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
@@ -316,15 +317,14 @@ export function Storefront({ slug, productId, productShop, home, market, initial
   // the site's own shop (Admin → Home page) answers WhatsApp questions on the home page
   const siteShop = heroShop || shopBy.get(settings?.site?.homeShop) || shops.find((x) => x.whatsapp) || shops[0] || null;
   const catCards = !wishPage && !heroShop && !q && !coll && cats.length > 0 ? cats.map((c) => {
-    const inCat = items.filter((i) => i.category === c);
-    const pic = inCat.find((i) => i.photos.length);
-    return { name: c, count: inCat.length, pic };
+    const count = items.reduce((n, i) => n + (i.category === c ? 1 : 0), 0);
+    return { name: c, count, Icon: categoryIcon(c) };
   }) : [];
   const homeView = !wishPage && !heroShop && !q && !cat && !coll;
   const byKey = new Map(items.map((i) => [wishKey(i), i]));
   const recentItems = homeView ? recent.map((k) => byKey.get(k)).filter(Boolean).slice(0, 12) : [];
   const newest = homeView && items.length > 8 ? [...items].sort((a, b) => Number(b.id) - Number(a.id)).filter((i) => i.inStock).slice(0, 12) : [];
-  const collections = homeView ? COLLECTIONS.map(([k, t, Icon, f]) => { const inC = items.filter(f); return { k, t, Icon, n: inC.length, pic: inC.find((i) => i.photos.length) }; }).filter((c) => c.n > 0 && c.n < items.length) : [];
+  const collections = homeView ? COLLECTIONS.map(([k, t, Icon, f]) => ({ k, t, Icon, n: items.filter(f).length })).filter((c) => c.n > 0 && c.n < items.length) : [];
   const goProducts = () => setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 30);
   // home page style (Admin → Home page); ?skin=… tries one without saving
   const skin = new URLSearchParams(window.location.search).get('skin') || settings?.site?.homeSkin || 'glass';
@@ -370,8 +370,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
             <h1>Every note and coin holds a memory.</h1>
             <p>Discover rare banknotes, historic coins and exceptional collectibles from around the world.</p>
             <div className="rb-hero-actions">
-              <button type="button" className="btn" onClick={() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })}><Search size={16} />Explore collection</button>
-              {market && !me?.business && <Link className="btn rb-ghost" to="/partner"><Handshake size={16} />Become a seller</Link>}
+              <Btn type="button" onClick={() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })}><Search size={16} aria-hidden="true" />Explore collection</Btn>
+              {market && !me?.business && <Btn as={Link} variant="secondary" className="rb-ghost" to="/partner"><Handshake size={16} aria-hidden="true" />Become a seller</Btn>}
             </div>
           </div>
         </section>
@@ -415,20 +415,17 @@ export function Storefront({ slug, productId, productShop, home, market, initial
           <div className="cat-icons-in">
             <h2 className="cat-icons-title">Shop by category</h2>
             <div className="cat-icons-row">
-              <button className={'cat-ico' + (!cat ? ' on' : '')} onClick={() => { setCat(''); setSub(''); }}>
-                <span className="cat-ico-pic"><LayoutGrid size={22} /></span>
+              <button type="button" className={'cat-ico' + (!cat ? ' on' : '')} aria-pressed={!cat} onClick={() => { setCat(''); setSub(''); }}>
+                <span className="cat-ico-pic" aria-hidden="true"><ALL_ICON size={24} strokeWidth={1.8} /></span>
                 <span className="cat-ico-name">All</span>
               </button>
-              {catCards.map((c) => {
-                const Icon = catIcon(c.name);
-                return (
-                  <button key={c.name} className={'cat-ico' + (cat === c.name ? ' on' : '')} title={`${c.name} (${c.count})`}
-                    onClick={() => { setCat(cat === c.name ? '' : c.name); setSub(''); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }}>
-                    <span className="cat-ico-pic">{c.pic ? <img src={photoUrl(c.pic.shop, c.pic.photos[0], 160)} alt="" loading="lazy" /> : <Icon size={22} />}</span>
-                    <span className="cat-ico-name">{c.name}</span>
-                  </button>
-                );
-              })}
+              {catCards.map(({ name, count, Icon }, n) => (
+                <button type="button" key={name} className={'cat-ico' + (cat === name ? ' on' : '')} aria-pressed={cat === name} title={`${name} (${count})`} style={{ '--i': n + 1 }}
+                  onClick={() => { setCat(cat === name ? '' : name); setSub(''); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                  <span className="cat-ico-pic" aria-hidden="true"><Icon size={24} strokeWidth={1.8} /></span>
+                  <span className="cat-ico-name">{name}</span>
+                </button>
+              ))}
             </div>
           </div>
         </section>
@@ -441,11 +438,13 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         <section className="rb-coll" aria-label="Featured collections">
           <div className="rb-sec-in">
             <h2 className="rb-sec-title">Featured collections</h2>
-            <div className="rb-coll-grid">
-              {collections.map((c) => (
-                <a key={c.k} href={`/collection/${COLL_SLUG[c.k]}`} className="rb-coll-card" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); nav(`/collection/${COLL_SLUG[c.k]}`); window.scrollTo(0, 0); }}>
-                  <span className="rb-coll-pic">{c.pic ? <img src={photoUrl(c.pic.shop, c.pic.photos[0], 320)} alt="" loading="lazy" /> : <c.Icon size={30} />}</span>
-                  <span className="rb-coll-txt"><b>{c.t}</b><small>{c.n} piece{c.n === 1 ? '' : 's'}</small></span>
+            <div className="coll-orbs">
+              {collections.map((c, n) => (
+                <a key={c.k} href={`/collection/${COLL_SLUG[c.k]}`} className="coll-orb" style={{ '--i': n }} aria-label={`${c.t}, ${c.n} piece${c.n === 1 ? '' : 's'}`}
+                  onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); nav(`/collection/${COLL_SLUG[c.k]}`); window.scrollTo(0, 0); }}>
+                  <span className="coll-orb-ico" aria-hidden="true"><c.Icon size={28} strokeWidth={1.7} /></span>
+                  <span className="coll-orb-name">{c.t}</span>
+                  <small className="coll-orb-n">{c.n} piece{c.n === 1 ? '' : 's'}</small>
                 </a>
               ))}
             </div>
@@ -859,22 +858,6 @@ function Rail({ title, icon: Icon, list, shopBy, onOpen }) {
   );
 }
 
-/** A small icon for a category, from its name (the category's own photo is used when it has one). */
-function catIcon(name) {
-  const n = String(name || '').toLowerCase();
-  if (/coin|paisa|anna|rupee coin|mint/.test(n)) return Coins;
-  if (/note|bank|currency|paper/.test(n)) return Banknote;
-  if (/fancy|serial|number|786|holy/.test(n)) return Hash;
-  if (/stamp|postal|cover/.test(n)) return Stamp;
-  if (/medal|token|badge/.test(n)) return Medal;
-  if (/foreign|world|international|country/.test(n)) return Globe2;
-  if (/british|king|queen|royal|princely|mughal/.test(n)) return Crown;
-  if (/silver|gold|jewel|gem|proof/.test(n)) return Gem;
-  if (/set|lot|bundle|album|collection/.test(n)) return Layers;
-  if (/republic|india|ancient|antique|histor/.test(n)) return Landmark;
-  return Package;
-}
-
 function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCount = 0 }) {
   const { me, settings } = useApp();
   const account = !me?.user ? <Link to="/login" className="store-login" aria-label="Login"><UserRound size={17} /><span>Login</span></Link>
@@ -937,8 +920,8 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop, first }) {
       <button type="button" className="p-img" onClick={() => onOpen(i)} aria-label={`Open ${i.name}`}>
         {i.photos.length ? (
           <>
-            <img src={photoUrl(i.shop, i.photos[0])} srcSet={cardSrcSet(i.shop, i.photos[0])} sizes={CARD_SIZES} alt={`${i.name} – front`} loading={first ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : undefined} decoding="async" width="360" height="360" />
-            {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1])} srcSet={cardSrcSet(i.shop, i.photos[1])} sizes={CARD_SIZES} alt="" loading="lazy" decoding="async" width="360" height="360" />}
+            <img src={photoUrl(i.shop, i.photos[0], 480)} srcSet={cardSrcSet(i.shop, i.photos[0])} sizes={CARD_SIZES} alt={`${i.name} – front`} loading={first ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : undefined} decoding="async" width="360" height="270" onLoad={loaded} onError={loaded} />
+            {i.photos[1] && <img className="alt" src={photoUrl(i.shop, i.photos[1], 480)} srcSet={cardSrcSet(i.shop, i.photos[1])} sizes={CARD_SIZES} alt="" loading="lazy" decoding="async" width="360" height="270" onLoad={loaded} onError={loaded} />}
           </>
         ) : <Package size={42} />}
         {badge && <span className={'p-tag one-badge ' + badge[0]}>{badge[1]}</span>}
@@ -954,10 +937,24 @@ function ProductCard({ i, shop, showShop, cart, onOpen, onShop, first }) {
         {short && <span className="p-meta p-meta-short">{short}</span>}
         <div className="p-foot">
           <Price i={i} cur={shop.currency} />
-          {i.inStock && <button className="p-add" aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); toast('Added to cart', 'ok'); }}><ShoppingCart size={16} /><span className="add-short">Add</span><span className="add-long">Add to cart</span></button>}
+          {i.inStock && <AddButton i={i} cart={cart} toast={toast} />}
         </div>
       </div>
     </article>
+  );
+}
+
+/** Photo arrived: fade it in over the placeholder (no empty box, no jump: the box has a fixed ratio). */
+export const loaded = (e) => e.currentTarget.classList.add('ok');
+
+/** Add to cart on a card: icon button with a short tick when done (same width). */
+function AddButton({ i, cart, toast }) {
+  const [done, flash] = useDone();
+  return (
+    <button type="button" className={'p-add' + (done ? ' is-done' : '')} aria-label={`Add ${i.name} to cart`} onClick={() => { cart.add(i); flash(); toast('Added to cart', 'ok'); }}>
+      <span className="btn-in"><ShoppingCart size={16} aria-hidden="true" /><span className="add-short">Add</span><span className="add-long">Add to cart</span></span>
+      {done && <span className="btn-state" aria-hidden="true"><Check size={17} strokeWidth={3} /></span>}
+    </button>
   );
 }
 
@@ -1057,7 +1054,8 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
     const t = e.changedTouches[0]; const dx = t.clientX - s0.x; const dy = t.clientY - s0.y;
     if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 1.8) go(dx < 0 ? next : prev);
   };
-  const add = () => { cart.add(i, qty); toast(inCart ? 'Cart updated' : 'Added to cart', 'ok'); };
+  const [added, flashAdded] = useDone();
+  const add = () => { cart.add(i, qty); flashAdded(); toast(inCart ? 'Cart updated' : 'Added to cart', 'ok'); };
   const buy = () => { if (!inCart) cart.add(i, qty); nav(`/shop/${slug}/cart`); };
 
   return (
@@ -1095,8 +1093,8 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
                 {i.stock > 1 && (
                   <div className="qty-box"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Less"><Minus size={16} /></button><b>{qty}</b><button onClick={() => setQty(Math.min(i.stock, qty + 1))} aria-label="More"><Plus size={16} /></button></div>
                 )}
-                <button className="btn secondary grow" onClick={add}><ShoppingCart size={18} />Add to cart</button>
-                <button className="btn grow" onClick={buy}>Buy now</button>
+                <Btn variant="secondary" className="grow" done={added} onClick={add}><ShoppingCart size={18} aria-hidden="true" />Add to cart</Btn>
+                <Btn className="grow" onClick={buy}>Buy now</Btn>
               </div>
             )}
             <div className="pv-links">
@@ -1121,7 +1119,7 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
             <div className="pv-similar-row">
               {similar.map((x) => (
                 <button key={x.id} className="sim-card" onClick={() => go(x)}>
-                  <span className="img">{x.photos.length ? <img src={photoUrl(x.shop, x.photos[0])} alt="" loading="lazy" /> : <Package size={28} />}</span>
+                  <span className="img">{x.photos.length ? <img src={photoUrl(x.shop, x.photos[0], 240)} alt="" loading="lazy" decoding="async" width="120" height="120" onLoad={loaded} onError={loaded} /> : <Package size={28} />}</span>
                   <span className="tiny bold clamp2">{x.name}</span>
                   <b className="small">{money(x.price, shop.currency)}{x.off ? <em className="off sm">{x.off}%</em> : null}</b>
                 </button>
@@ -1132,8 +1130,8 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
         {i.inStock && (
           <div className="pv-buybar mobile-only">
             <div><div className="tiny t-muted">Price</div><b>{money(i.price * qty, shop.currency)}</b></div>
-            <button className="btn secondary" onClick={add} aria-label={inCart ? 'Update cart' : 'Add to cart'} title={inCart ? 'Update cart' : 'Add to cart'}><ShoppingCart size={18} aria-hidden="true" /></button>
-            <button className="btn" onClick={buy}>Buy now</button>
+            <Btn variant="secondary" className="icon" done={added} onClick={add} aria-label={inCart ? 'Update cart' : 'Add to cart'} title={inCart ? 'Update cart' : 'Add to cart'}><ShoppingCart size={18} aria-hidden="true" /></Btn>
+            <Btn onClick={buy}>Buy now</Btn>
           </div>
         )}
       </div>
@@ -1142,13 +1140,36 @@ function ProductView({ slug, shop: shop0, id, items, cart, cartLink, market, onC
   );
 }
 
-/** Every photo shown whole. One or two photos (front and back of a note) are shown together; more get a main photo and all thumbnails. */
-/** One photo at a time, always shown whole (never cut, no page scroll needed); swipe / arrows / dots / thumbnails for the next one. */
+/* High-resolution copy used for the magnifier and the zoom view: loaded as soon as the gallery shows, so zoom never waits. */
+const HI = 1600;
+const hiUrl = (slug, id) => photoUrl(slug, id, HI);
+const warmed = new Set();
+function warm(url) {
+  if (warmed.has(url)) return;
+  warmed.add(url);
+  const im = new Image(); im.decoding = 'async'; im.src = url;
+}
+const canHover = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+const ZOOM = 2.6;
+
+/** One photo at a time, always shown whole (never cut, no page scroll needed); swipe / arrows / dots / thumbnails for the next one.
+ *  Mouse: a lens follows the cursor at 2.6×. Tap / Enter: the zoom view. */
 function PhotoBoard({ slug, photos, name, onZoom }) {
   const [at, setAt] = useState(0);
   const track = useRef(null);
+  const lens = useRef(null);
+  const raf = useRef(0);
   const n = photos.length;
   useEffect(() => { setAt(0); if (track.current) track.current.scrollLeft = 0; }, [photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the shown photo first, the others when the browser is idle
+  useEffect(() => {
+    if (!n) return undefined;
+    warm(hiUrl(slug, photos[at]));
+    const rest = () => photos.forEach((p) => warm(hiUrl(slug, p)));
+    const id = window.requestIdleCallback ? window.requestIdleCallback(rest, { timeout: 1500 }) : setTimeout(rest, 400);
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id));
+  }, [slug, at, photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
   if (!n) return <div className="pb-empty"><Package size={64} /><span className="small">No photo yet</span></div>;
   const go = (k) => {
     const t = track.current; const to = (k + n) % n;
@@ -1157,17 +1178,40 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
   };
   const onScroll = () => { const t = track.current; if (t && t.clientWidth) { const k = Math.round(t.scrollLeft / t.clientWidth); if (k !== at) setAt(k); } };
   const label = (k) => (k === 0 ? 'front' : k === 1 ? 'back' : `photo ${k + 1}`);
+  // the lens: moved with transform and background-position only (no React redraw while the mouse moves)
+  const hide = () => { cancelAnimationFrame(raf.current); lens.current?.classList.remove('on'); };
+  const move = (e, k) => {
+    if (e.pointerType !== 'mouse' || !canHover()) return;
+    const img = e.currentTarget.querySelector('img'); const L = lens.current; const wrap = L && L.parentElement;
+    if (!img || !L || !wrap) return;
+    const x0 = e.clientX; const y0 = e.clientY;
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(() => {
+      const r = img.getBoundingClientRect(); const w = wrap.getBoundingClientRect();
+      const x = x0 - r.left; const y = y0 - r.top;
+      if (x < 0 || y < 0 || x > r.width || y > r.height) { L.classList.remove('on'); return; }
+      const size = L.offsetWidth || 180;
+      const url = hiUrl(slug, photos[k]);
+      if (L.dataset.src !== url) { L.dataset.src = url; L.style.backgroundImage = `url("${url}")`; }
+      L.style.backgroundSize = `${r.width * ZOOM}px ${r.height * ZOOM}px`;
+      L.style.backgroundPosition = `${-(x * ZOOM - size / 2)}px ${-(y * ZOOM - size / 2)}px`;
+      L.style.transform = `translate3d(${x0 - w.left - size / 2}px, ${y0 - w.top - size / 2}px, 0)`;
+      L.classList.add('on');
+    });
+  };
   return (
     <div className="pb-slider-wrap">
       <div className="pb-slider" ref={track} onScroll={onScroll} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
         {photos.map((p, k) => (
-          <button key={p} className="pb-slide" onClick={() => onZoom(k)} aria-label={`Zoom ${label(k)}`}>
+          <button type="button" key={p} className="pb-slide" onClick={() => { hide(); onZoom(k); }} aria-label={`Zoom ${label(k)}`}
+            onPointerMove={(e) => move(e, k)} onPointerLeave={hide}>
             <img src={photoUrl(slug, p, 720)} srcSet={[480, 720, 1080, 1600].map((w) => `${photoUrl(slug, p, w)} ${w}w`).join(', ')} sizes="(max-width: 900px) 92vw, 55vw"
-              alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} fetchpriority={k ? 'low' : 'high'} decoding="async" draggable={false} />
+              alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} fetchpriority={k ? 'low' : 'high'} decoding="async" draggable={false} onLoad={loaded} onError={loaded} />
           </button>
         ))}
       </div>
-      <span className="pb-zoom"><ZoomIn size={15} />{n > 1 ? ` ${at + 1}/${n}` : ''}</span>
+      <span className="pb-lens" ref={lens} aria-hidden="true" />
+      <span className="pb-zoom"><ZoomIn size={15} aria-hidden="true" /><span className="pb-zoom-hint">{canHover() ? 'Hover to magnify · click to zoom' : 'Tap to zoom'}</span>{n > 1 ? ` ${at + 1}/${n}` : ''}</span>
       {n === 2 && (
         <div className="pb-side-seg" role="group" aria-label="Side">
           <button className={at === 0 ? 'on' : ''} aria-pressed={at === 0} onClick={() => go(0)}>Front</button>
@@ -1192,52 +1236,110 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
   );
 }
 
+/** Zoom view. Opens with the already-loaded high-res copy (instant). Pinch, double-tap / double-click, wheel and +/− keys zoom;
+ *  drag pans when zoomed; swipe / arrows change photo; Esc closes. The photo as uploaded replaces it once zoomed far in. */
 function Lightbox({ slug, photos, at, name, onClose }) {
   const [k, setK] = useState(at);
-  const [big, setBig] = useState(null); // zoomed in: where it was tapped (0–1)
-  const pane = useRef(null);
-  const touch = useRef(null);
+  const [view, setView] = useState({ s: 1, x: 0, y: 0 });
+  const [orig, setOrig] = useState(false); // the photo as uploaded has arrived
+  const img = useRef(null);
   const lb = useRef(null);
+  const pts = useRef(new Map());
+  const g = useRef(null); // gesture: start values
+  const lastTap = useRef(0);
   useDialogKeys(lb);
   const n = photos.length;
-  const [hi, setHi] = useState(false); // the photo as uploaded has arrived (full detail for zoom)
-  useEffect(() => { setBig(null); setHi(false); }, [k]);
-  useEffect(() => {
-    if (!big || hi) return undefined;
+  const MAX = 5;
+  const clamp = (v) => {
+    const el = img.current; const s = Math.min(MAX, Math.max(1, v.s));
+    if (!el || s === 1) return { s: 1, x: 0, y: 0 };
+    const w = el.offsetWidth; const h = el.offsetHeight;
+    const mx = Math.max(0, (w * s - window.innerWidth) / 2 + 40); const my = Math.max(0, (h * s - window.innerHeight) / 2 + 40);
+    return { s, x: Math.min(mx, Math.max(-mx, v.x)), y: Math.min(my, Math.max(-my, v.y)) };
+  };
+  // zoom to scale s keeping the point (cx, cy) on screen where it is
+  const zoomAt = (s, cx, cy, from = view) => {
+    const el = img.current; if (!el) return;
+    const r = el.getBoundingClientRect();
+    const ox = r.left + r.width / 2; const oy = r.top + r.height / 2; // centre now
+    const f = s / from.s;
+    setView(clamp({ s, x: from.x + (cx - ox) * (1 - f), y: from.y + (cy - oy) * (1 - f) }));
+  };
+  useEffect(() => { setView({ s: 1, x: 0, y: 0 }); setOrig(false); }, [k]);
+  useEffect(() => { // nearby photos ready for swiping
+    photos.forEach((p) => warm(hiUrl(slug, p)));
+  }, [slug, photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // far in: fetch the photo as uploaded and swap when it is there
+    if (view.s < 2.4 || orig) return undefined;
     const im = new Image(); let on = true;
-    im.onload = () => { if (on) setHi(true); };
+    im.onload = () => { if (on) setOrig(true); };
     im.src = photoUrl(slug, photos[k], true);
     return () => { on = false; };
-  }, [big, hi, k]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const el = pane.current;
-    if (!big || !el) return;
-    requestAnimationFrame(() => { el.scrollLeft = big.x * el.scrollWidth - el.clientWidth / 2; el.scrollTop = big.y * el.scrollHeight - el.clientHeight / 2; });
-  }, [big]);
+  }, [view.s > 2.4, orig, k]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-      if (e.key === 'ArrowRight') setK((x) => (x + 1) % n);
-      if (e.key === 'ArrowLeft') setK((x) => (x - 1 + n) % n);
+      else if (e.key === 'ArrowRight' && view.s === 1) setK((x) => (x + 1) % n);
+      else if (e.key === 'ArrowLeft' && view.s === 1) setK((x) => (x - 1 + n) % n);
+      else if (e.key === '+' || e.key === '=') setView((v) => clamp({ ...v, s: v.s * 1.5 }));
+      else if (e.key === '-') setView((v) => clamp({ ...v, s: v.s / 1.5 }));
+      else if (e.key === '0') setView({ s: 1, x: 0, y: 0 });
     };
     window.addEventListener('keydown', on, true);
     return () => window.removeEventListener('keydown', on, true);
-  }, [n, onClose]);
+  }, [n, onClose, view.s]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const down = (e) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = [...pts.current.values()];
+    if (p.length === 2) g.current = { pinch: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2, v: view };
+    else g.current = { x: e.clientX, y: e.clientY, v: view, moved: false, t: Date.now(), bg: e.target === e.currentTarget };
+  };
+  const moveP = (e) => {
+    if (!pts.current.has(e.pointerId) || !g.current) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = [...pts.current.values()]; const s0 = g.current;
+    if (p.length === 2 && s0.pinch) {
+      const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      zoomAt(Math.min(MAX, Math.max(1, s0.v.s * (d / s0.pinch))), s0.cx, s0.cy, s0.v);
+    } else if (p.length === 1 && s0.v) {
+      const dx = e.clientX - s0.x; const dy = e.clientY - s0.y;
+      if (Math.abs(dx) + Math.abs(dy) > 6) s0.moved = true;
+      if (s0.v.s > 1) setView(clamp({ s: s0.v.s, x: s0.v.x + dx, y: s0.v.y + dy }));
+    }
+  };
+  const up = (e) => {
+    const s0 = g.current; pts.current.delete(e.pointerId);
+    if (pts.current.size) { const q = [...pts.current.values()][0]; g.current = { x: q.x, y: q.y, v: view, moved: true }; return; }
+    g.current = null;
+    if (!s0 || s0.pinch) return;
+    const dx = e.clientX - (s0.x ?? e.clientX);
+    if (s0.v.s === 1 && s0.moved && Math.abs(dx) > 60 && n > 1) { setK((x) => (x + (dx < 0 ? 1 : -1) + n) % n); return; }
+    if (s0.moved) return;
+    if (s0.bg && s0.v.s === 1) { onClose(); return; } // a tap on the dark background closes
+    const now = Date.now();
+    if (now - lastTap.current < 300) { lastTap.current = 0; view.s > 1 ? setView({ s: 1, x: 0, y: 0 }) : zoomAt(2.5, e.clientX, e.clientY); }
+    else lastTap.current = now;
+  };
+  const wheel = (e) => { e.preventDefault(); zoomAt(Math.min(MAX, Math.max(1, view.s * (e.deltaY < 0 ? 1.25 : 0.8))), e.clientX, e.clientY); };
+  useEffect(() => { // wheel needs a non-passive listener
+    const el = lb.current; if (!el) return undefined;
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+  const src = orig ? photoUrl(slug, photos[k], true) : hiUrl(slug, photos[k]);
   return (
-    <div className="lightbox" ref={lb} role="dialog" aria-modal="true" aria-label={`${name} – photos`} onClick={(e) => { e.stopPropagation(); onClose(); }}
-      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
-      onTouchEnd={(e) => { if (big) return; const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60 && n > 1) setK((x) => (x + (dx < 0 ? 1 : -1) + n) % n); }}>
-      {big ? (
-        <div className="lb-pane" ref={pane} role="button" tabIndex={0} aria-label="Zoom out" onClick={(e) => { e.stopPropagation(); setBig(null); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setBig(null); } }}>
-          <img className="lb-big" src={photoUrl(slug, photos[k], hi ? true : 1600)} decoding="async" alt={`${name} – photo ${k + 1}, zoomed in`} draggable={false} />
-        </div>
-      ) : (
-        <img src={photoUrl(slug, photos[k], 1600)} alt={`${name} – photo ${k + 1}`} title="Tap to zoom in" role="button" tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setBig({ x: 0.5, y: 0.5 }); } }}
-          onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setBig({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }); }} />
-      )}
-      <span className="lb-hint">{big ? (hi ? 'Full detail · tap to zoom out' : 'Loading full detail…') : 'Tap the photo to zoom in'}</span>
+    <div className="lightbox" ref={lb} role="dialog" aria-modal="true" aria-label={`${name} – photos`}>
+      <div className="lb-stage" onPointerDown={down} onPointerMove={moveP} onPointerUp={up} onPointerCancel={up} onClick={(e) => e.stopPropagation()}>
+        <img ref={img} className={'lb-img' + (view.s > 1 ? ' zoomed' : '')} src={src} alt={`${name} – photo ${k + 1}`} draggable={false} decoding="sync"
+          style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }} />
+      </div>
+      <span className="lb-hint">{view.s > 1 ? (orig ? 'Full detail · double-tap to zoom out' : 'Double-tap to zoom out · drag to look around') : canHover() ? 'Double-click or scroll to zoom' : 'Double-tap or pinch to zoom'}</span>
+      <div className="lb-zoombar">
+        <button type="button" onClick={() => setView((v) => clamp({ ...v, s: v.s / 1.5 }))} aria-label="Zoom out" disabled={view.s === 1}><ZoomOut size={20} /></button>
+        <button type="button" onClick={() => setView((v) => clamp({ ...v, s: v.s * 1.5 }))} aria-label="Zoom in" disabled={view.s >= MAX}><ZoomIn size={20} /></button>
+      </div>
       <button className="lb-close" onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Close"><X size={26} /></button>
       {n > 1 && (
         <>

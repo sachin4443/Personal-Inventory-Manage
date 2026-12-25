@@ -122,6 +122,19 @@ Pop-Location
 if ($code -ne 0) { Fail 'npm ci failed. Check the internet connection and try again.' }
 Ok 'Packages installed'
 
+# Photo sizes for the shop need the "sharp" image library. It is optional, so npm can skip it silently;
+# without it every photo size is sent as the full photo (slow pages, slow zoom). Check it and repair once.
+Push-Location $App
+& node -e "require('sharp')" 2>$null
+if ($LASTEXITCODE -ne 0) {
+  Warn 'Image library (sharp) missing - installing it for Windows'
+  & $NpmCmd install --no-save --no-audit --no-fund --loglevel=error --os=win32 --cpu=x64 sharp | Out-Null
+  & node -e "require('sharp')" 2>$null
+}
+if ($LASTEXITCODE -eq 0) { Ok 'Image library (sharp) works: photos are sent in the right size' }
+else { Warn 'Image library (sharp) does not load: photos are sent full size. Send this window to support.' }
+Pop-Location
+
 # ------------------------------------------------------------------ 3. config.env
 Step 'Settings (config.env)'
 if ((Test-Path $ConfigFile) -and -not $Reconfigure) {

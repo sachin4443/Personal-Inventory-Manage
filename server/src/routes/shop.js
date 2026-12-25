@@ -237,6 +237,7 @@ module.exports = function shopRoutes(cfg) {
       if (p) mime = imgsize.MIME[fmt];
       res.setHeader('Vary', 'Accept');
     }
+    const sizedCopy = !!p;
     if (!p) {
       // no copy could be made: the small thumbnail for small sizes, else the photo as uploaded
       const useFull = full || w > 480 || !f.thumb_path;
@@ -245,7 +246,9 @@ module.exports = function shopRoutes(cfg) {
     }
     if (!fs.existsSync(p)) throw notFound();
     res.setHeader('Content-Type', mime);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    // a sized copy and the original never change (a new photo gets a new id): cache for a year; the fallback only a day
+    res.setHeader('Cache-Control', sizedCopy || full ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
+    res.setHeader('X-Image-Size', sizedCopy ? String(imgsize.pick(w)) : full ? 'original' : 'fallback');
     await new Promise((resolve, reject) => { const s = fs.createReadStream(p); s.on('error', reject); s.on('end', resolve); s.pipe(res); });
   }));
 

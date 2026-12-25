@@ -46,6 +46,7 @@ async function sized(rel, w, format = 'webp') {
       else if (fmt === 'webp') img = img.webp({ quality: width >= 1080 ? 90 : 84, smartSubsample: true, effort: 4 });
       else img = img.jpeg({ quality: 88, mozjpeg: true, chromaSubsampling: '4:4:4' });
       await img.toFile(tmp);
+      if (!fs.existsSync(files.abs(rel))) { fs.unlinkSync(tmp); return null; } // the photo was deleted meanwhile: keep no copy
       fs.renameSync(tmp, out);
       return out;
     } catch (e) {
@@ -56,6 +57,13 @@ async function sized(rel, w, format = 'webp') {
   return job;
 }
 
+/** Makes the sizes the shop asks for most (cards, product page, zoom) in the background, one at a time. */
+function warm(rel) {
+  if (!sharp || !rel) return;
+  const jobs = [[480, 'avif'], [720, 'avif'], [1600, 'avif'], [240, 'avif'], [480, 'webp'], [720, 'webp'], [1600, 'webp']];
+  (async () => { for (const [w, f] of jobs) { if (!fs.existsSync(files.abs(rel))) return; try { await sized(rel, w, f); } catch (e) { /* made on request instead */ } } })();
+}
+
 /** Removes the copies of a photo (when the photo is deleted). */
 function drop(rel) {
   if (!rel) return;
@@ -63,4 +71,4 @@ function drop(rel) {
   for (const w of WIDTHS) for (const x of FORMATS) { try { fs.unlinkSync(path.join(cacheDir(), `${k}-${w}.${x}`)); } catch (e) { /* none */ } }
 }
 
-module.exports = { sized, drop, available: () => !!sharp, WIDTHS, formatFor, MIME };
+module.exports = { sized, warm, drop, available: () => !!sharp, WIDTHS, formatFor, MIME, pick };

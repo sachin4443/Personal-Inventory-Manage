@@ -92,6 +92,7 @@ module.exports = function fileRoutes() {
       });
       if (ownerType === 'grade_guide') await db.q(`UPDATE grade_guide SET status = 'draft', approved_by = NULL, approved_at = NULL WHERE id = $1`, [ownerId]); // new photo: approve again
       await activity.log(req, 'file.upload', `${ownerType}:${ownerId}`, name + (o ? ' (+ original)' : ''));
+      if (kind === 'photo' && ownerType === 'item') imgsize.warm(rel); // shop sizes made now, so the first visitor never waits
       return row;
     } catch (e) {
       for (const rel of written) files.removeQuiet(rel);
