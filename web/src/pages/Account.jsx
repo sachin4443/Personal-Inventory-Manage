@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PH } from '../lib/placeholders';
 import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -311,8 +312,8 @@ function ProfileTab() {
       <p className="small t-muted" style={{ marginTop: 0 }}>{t('These fill the checkout for your next order.')}</p>
       <div className="profile-head"><AvatarPicker size={84} /></div>
       <p className="tiny t-muted center" style={{ marginTop: 4 }}>{t('JPG, PNG or WebP. We crop it to a square and keep it small. Without a photo your initials show.')}</p>
-      <Input label={t('Name')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" />
-      <Input label={t('Mobile number')} type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" />
+      <Input label={t('Name')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" placeholder={PH.name()} />
+      <Input label={t('Mobile number')} type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" placeholder={PH.phone()} />
       <UsernameInput value={f.username} onChange={(x) => setF({ ...f, username: x })} />
       <Input label={t('Email')} value={u.email} readOnly disabled hint={t('Your account email cannot be changed.')} />
       <Link to="/account/addresses" className="row card mb"><MapPin size={18} aria-hidden="true" /><span className="grow">{u.address ? <><b>{t('Default address')}</b><br /><span className="small t-muted">{u.address}</span></> : <b>{t('Add a delivery address')}</b>}</span><ChevronRight size={17} aria-hidden="true" /></Link>
@@ -381,8 +382,8 @@ function AddressSheet({ a, first, onClose, onSaved }) {
       <div className="field"><span className="lbl">{t('Save as')}</span>
         <div className="chips">{['Home', 'Office', 'Other'].map((x) => <button key={x} type="button" className={'chip' + (f.label === x ? ' on' : '')} aria-pressed={f.label === x} onClick={() => setF({ ...f, label: x })}>{t(x)}</button>)}</div>
       </div>
-      <Input label={t('Name of the person')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" />
-      <Input label={t('Mobile number')} type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" />
+      <Input label={t('Name of the person')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} autoComplete="name" placeholder={PH.name()} />
+      <Input label={t('Mobile number')} type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} autoComplete="tel" placeholder={PH.phone()} />
       <div onBlur={(e) => { const k = { 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
         <AddressFields a={parts} setA={setParts} errs={errs} show={show} />
       </div>
@@ -526,9 +527,9 @@ export function PartnerSheet({ onClose, planId: plan0 = '', billing = 'custom' }
     <Sheet title="Become a partner" onClose={onClose} footer={
       <Btn className="block" busy={busy} disabled={!f.name.trim() || !f.consent} onClick={async () => { const m = await run(() => post('/auth/businesses', { ...f, planId: f.planId ? Number(f.planId) : undefined, billing: f.planId ? billing : undefined, consent: !!f.consent }), 'Request sent to the admin'); if (m) { acceptMe(m); onClose(); } }}>{p ? 'Update request' : 'Send request'}</Btn>}>
       <p className="small t-muted" style={{ marginTop: 0 }}>Your business opens after the main admin approves it. You will get an email.</p>
-      <Input label="Business / shop name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoFocus />
-      <Input label="Mobile number" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} />
-      <Input label="City" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} maxLength={80} />
+      <Input label="Business / shop name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoFocus placeholder={PH.shop()} />
+      <Input label="Mobile number" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} placeholder={PH.phone()} />
+      <Input label="City" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} maxLength={80} placeholder={PH.city()} />
       <Input label="What do you sell? (optional)" as="textarea" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={300} />
       {(plans.data?.plans || []).length > 0 && (
         <div className="field"><label htmlFor="ps-plan">Plan</label>

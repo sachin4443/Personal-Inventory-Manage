@@ -1,4 +1,5 @@
 import { ROLES, INVITE_ROLES } from '../lib/roles';
+import { PH } from '../lib/placeholders';
 import { ShopLogoPicker } from './Market';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -28,9 +29,9 @@ export function ProfilePage() {
       <div className="page narrow">
         <div className="card pad">
           <div className="profile-head"><AvatarPicker /><div><div className="bold">{u.email}</div><div className="small t-muted">Member since {dateTime(u.created_at).split(',')[0]}</div></div></div>
-          <Input label="Your name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} />
+          <Input label="Your name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} placeholder={PH.name()} />
           <UsernameInput value={f.username} onChange={(x) => setF({ ...f, username: x })} />
-          <Input label="Mobile" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} />
+          <Input label="Mobile" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={20} placeholder={PH.phone()} />
           <Btn busy={busy} disabled={!f.name.trim()} onClick={() => save(f)}>Save</Btn>
         </div>
         <div className="section-title"><h2>Appearance</h2></div>
@@ -249,8 +250,8 @@ export function BusinessPage() {
             <div className="card pad">
               <Input label="Business / shop name *" value={f.name} onChange={set('name')} maxLength={120} />
               <Input label="Address" as="textarea" value={f.address} onChange={set('address')} maxLength={300} hint="Printed on invoices." />
-              <div className="row2"><Input label="Phone" type="tel" value={f.phone} onChange={set('phone')} maxLength={20} /><Input label="WhatsApp number" type="tel" value={f.whatsapp} onChange={set('whatsapp')} maxLength={20} hint="With country code, e.g. 919876543210" /></div>
-              <div className="row2"><Input label="Email" type="email" value={f.email} onChange={set('email')} maxLength={120} /><Input label="GSTIN" value={f.gstin} onChange={set('gstin')} maxLength={20} /></div>
+              <div className="row2"><Input label="Phone" type="tel" value={f.phone} onChange={set('phone')} maxLength={20} /><Input label="WhatsApp number" type="tel" value={f.whatsapp} onChange={set('whatsapp')} maxLength={20} hint="With country code (91 for India), digits only" placeholder={PH.whatsapp()} /></div>
+              <div className="row2"><Input label="Email" type="email" value={f.email} onChange={set('email')} maxLength={120} placeholder={PH.email()} /><Input label="GSTIN" value={f.gstin} onChange={set('gstin')} maxLength={20} /></div>
             </div>
             <div className="section-title"><h2>Bills & stock</h2></div>
             <div className="card pad">
@@ -277,7 +278,7 @@ export function BusinessPage() {
               <Switch label="Shop is open" hint="Customers can see your active items with a photo link and order online." checked={f.shopEnabled} onChange={(x) => setF({ ...f, shopEnabled: x })} />
               <Input label="Shop link" value={f.shopSlug} onChange={(e) => setF({ ...f, shopSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} maxLength={40} hint={`${location.origin}/shop/${f.shopSlug}`} />
               <Input label="Message on the shop page" as="textarea" value={f.shopNote} onChange={set('shopNote')} maxLength={500} placeholder="e.g. Free delivery above ₹999. Payment by UPI." />
-              <Input label="UPI ID for payments" value={f.upiId} onChange={set('upiId')} maxLength={60} placeholder="name@okbank" hint="Shown to the customer after an order, with a Pay button." />
+              <Input label="UPI ID for payments" value={f.upiId} onChange={set('upiId')} maxLength={60} placeholder="e.g. yourname@upi" hint="Shown to the customer after an order, with a Pay button." />
               <div className="section-title"><h2>Delivery &amp; handling (shown before ordering)</h2></div>
               <p className="small t-muted">Buyers see this on every product and in the cart. Leave the charge empty to use the site's default{b.data?.delivery_default != null ? ` (₹${Number(b.data.delivery_default)})` : ''}.</p>
               <div className="grid two">

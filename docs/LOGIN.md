@@ -38,3 +38,8 @@ The "Continue with Google" button appears on the sign-in screen (customers and d
 - A real Google account, and the real Google consent screen.
 - A real phone going from the browser back to the app.
 - The Windows server.
+
+## Form placeholders and the home-page Sign up
+- Every field that asks for someone's own details uses a generic, translated prompt from `web/src/lib/placeholders.js`: "Enter your name", "Enter your email (e.g. you@example.com)", "Enter your mobile number", "Enter 6-digit PIN code", "Enter your address" (sign-in, sign-up, checkout, address book, profile, become a seller, contact form). Never a realistic sample person. Each field keeps its own label. `server/test/placeholders.test.js` fails if a realistic sample comes back.
+- Signed-out visitors see a "New here? Create a free account · Sign up" bar on the home page (app and web). It opens the sign-up form straight away (`/login?signup=1`) and is gone once signed in. Tested by `server/test/e2e/signupbar.js`.
+- Other styles exist for comparison (header button, welcome card, bar above the bottom menu). The bar is the default; the others can be previewed by setting `localStorage.sh_su_style` to `header`, `card` or `sticky`.

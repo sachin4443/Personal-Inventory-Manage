@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PH } from '../lib/placeholders';
 import { useNavigate } from 'react-router-dom';
 import { Download, PencilLine, PauseCircle, PlayCircle, Trash2, Undo2 } from 'lucide-react';
 import { get, post, getBlob } from '../api';
@@ -130,7 +131,7 @@ export function DeleteRequestPage() {
           try { await post('/deletion-requests', f); setDone(true); } catch (e2) { setErr(e2.message || 'Could not send. Please try again.'); } finally { setBusy(false); }
         }}>
           <p className="small">Use this if you cannot use the app. If you can sign in, a store owner can do it in Settings → Store account, and a customer can ask in the shop chat.</p>
-          <Input label="Email of the account *" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} required />
+          <Input label="Email of the account *" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} required placeholder={PH.email()} />
           <Input label="Store name (if you are a partner)" value={f.storeName} onChange={(e) => setF({ ...f, storeName: e.target.value })} maxLength={120} />
           <Input label="Anything we should know" as="textarea" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={1000} />
           {err && <div className="danger-box small mb" role="alert">{err}</div>}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PH } from '../lib/placeholders';
 import { Link } from 'react-router-dom';
 import { HelpCircle, FileText, MessageCircle, Mail, RotateCcw, Phone, MapPin, Send, CheckCircle2, BookOpen } from 'lucide-react';
 import { get, put, post } from '../api';
@@ -192,9 +193,9 @@ function ContactUs() {
         ) : (
           <form onSubmit={send} noValidate>
             <h2>Send a message</h2>
-            <Input label="Your name" value={f.name} onChange={set('name')} autoComplete="name" required maxLength={80} />
-            <Input label="Email" type="email" value={f.email} onChange={set('email')} autoComplete="email" required maxLength={120} />
-            <Input label="Mobile (optional)" type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" maxLength={20} />
+            <Input label="Your name" value={f.name} onChange={set('name')} autoComplete="name" required maxLength={80} placeholder={PH.name()} />
+            <Input label="Email" type="email" value={f.email} onChange={set('email')} autoComplete="email" required maxLength={120} placeholder={PH.email()} />
+            <Input label="Mobile (optional)" type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" maxLength={20} placeholder={PH.phone()} />
             <Input label="Subject" value={f.subject} onChange={set('subject')} required maxLength={120} />
             <Input as="textarea" rows={5} label="Message" value={f.message} onChange={set('message')} required maxLength={3000} />
             <input className="hp-field" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={set('website')} name="website" />

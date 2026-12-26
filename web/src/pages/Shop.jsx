@@ -1,4 +1,5 @@
 import { t as tx } from '../lib/i18n';
+import { PH } from '../lib/placeholders';
 import { TrustBox } from '../lib/TrustBox';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -65,7 +66,7 @@ export function CustomerSignIn({ note, startEmail }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); pinLogin(); }}>
       {note && <div className="muted-box small mb">{note}</div>}
-      <Input label="Email or username" type="text" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value.trim())} required autoComplete="username" />
+      <Input label="Email or username" type="text" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value.trim())} required autoComplete="username" placeholder={PH.login()} />
       <Input label="6-digit PIN" type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} />
       <Btn className="block" busy={busy} type="submit" disabled={!okLogin(email) || pin.length !== 6}><KeyRound size={17} />Sign in</Btn>
       <button type="button" className="btn ghost block mt" disabled={!okLogin(email) || busy} onClick={() => { setMode('code'); sendCode(); }}><Mail size={16} />No PIN / old 4-digit PIN? Get a code by email</button>
@@ -79,11 +80,11 @@ function CustomerFields({ f, setF, withAddress, addressRequired }) {
   return (
     <>
       <div className="grid two-sm">
-        <Input label="Your name *" value={f.name} onChange={set('name')} required maxLength={80} autoComplete="name" />
-        <Input label="Mobile number *" type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} maxLength={20} required autoComplete="tel" />
+        <Input label="Your name *" value={f.name} onChange={set('name')} required maxLength={80} autoComplete="name" placeholder={PH.name()} />
+        <Input label="Mobile number *" type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} maxLength={20} required autoComplete="tel" placeholder={PH.phone()} />
       </div>
-      <Input label="Email *" type="email" inputMode="email" value={f.email} onChange={set('email')} required autoComplete="email" placeholder="you@gmail.com" hint="Your account is made with this email. Order updates and invoices come here." />
-      {withAddress && <Input label={`Full address with PIN code${addressRequired ? ' *' : ''}`} as="textarea" value={f.address} onChange={set('address')} maxLength={500} required={addressRequired} autoComplete="street-address" />}
+      <Input label="Email *" type="email" inputMode="email" value={f.email} onChange={set('email')} required autoComplete="email" placeholder={PH.email()} hint="Your account is made with this email. Order updates and invoices come here." />
+      {withAddress && <Input label={`Full address with PIN code${addressRequired ? ' *' : ''}`} as="textarea" value={f.address} onChange={set('address')} maxLength={500} required={addressRequired} autoComplete="street-address" placeholder={PH.address()} />}
       <Input label="Create a PIN (optional)" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} hint="6 digits, to sign in again on any phone. You can also set it later." />
       <p className="tiny t-muted mt">{tx('We will email you about new stock, price drops on your wishlist and offers. Turn this off any time in My account.')}</p>
     </>
@@ -222,8 +223,8 @@ export function ShopCart() {
                   onBlur={(e) => { const k = { 'co-name': 'name', 'co-phone': 'phone', 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
                   <div className="flex gap" style={{ alignItems: 'center' }}><h3 style={{ margin: 0, flex: 1 }}>Delivery details</h3><button type="button" className="btn ghost small" onClick={logout}><LogOut size={14} />{me.user.email}</button></div>
                   <div className="grid two-sm">
-                    <Input label="Name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoComplete="name" error={show.name && errs.name} valid={show.name && !errs.name} required />
-                    <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={16} autoComplete="tel" placeholder="+91 98765 43210" error={show.phone && errs.phone} valid={show.phone && !errs.phone} required />
+                    <Input label="Name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} autoComplete="name" error={show.name && errs.name} valid={show.name && !errs.name} required placeholder={PH.name()} />
+                    <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} maxLength={16} autoComplete="tel" placeholder={PH.phone()} error={show.phone && errs.phone} valid={show.phone && !errs.phone} required />
                   </div>
                   <SavedAddressPick onPick={(x) => { setA(splitAddress(x.address)); setF((v) => ({ ...v, name: x.name || v.name, phone: x.phone || v.phone })); }} />
                   <AddressFields a={a} setA={setA} errs={errs} show={show} />
@@ -374,8 +375,8 @@ export function AddressFields({ a, setA, errs, show }) {
     <fieldset className="addr-fields">
       <legend>Delivery address</legend>
       <div className="grid two-sm">
-        <Input label="PIN code *" id="addr-pin" value={a.pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[1-8][0-9]{5}" placeholder="6 digits" error={err('pin')} hint={pinHint} valid={look === 'found' && !errs.pin} required />
-        <Input label="City / district *" id="addr-city" value={a.city} onChange={set('city')} autoComplete="address-level2" maxLength={80} error={err('city')} valid={(show.city || look === 'found') && !!a.city && !errs.city} required />
+        <Input label="PIN code *" id="addr-pin" value={a.pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[1-8][0-9]{5}" placeholder={PH.pin()} error={err('pin')} hint={pinHint} valid={look === 'found' && !errs.pin} required />
+        <Input label="City / district *" id="addr-city" value={a.city} onChange={set('city')} autoComplete="address-level2" maxLength={80} error={err('city')} valid={(show.city || look === 'found') && !!a.city && !errs.city} required placeholder={PH.city()} />
       </div>
       <div className={'field' + (err('state') ? ' has-err' : '')}>
         <label htmlFor="addr-state">State *</label>
@@ -385,8 +386,8 @@ export function AddressFields({ a, setA, errs, show }) {
         </select>
         {err('state') && <div className="hint t-red" id="addr-state-msg" role="alert">{err('state')}</div>}
       </div>
-      <Input label="House / flat, street, area *" id="addr-line" value={a.line} onChange={set('line')} autoComplete="address-line1" maxLength={300} placeholder="e.g. 12, MG Road, Shastri Nagar" error={err('line')} valid={show.line && !errs.line} required />
-      <Input label="Landmark (optional)" id="addr-landmark" value={a.landmark} onChange={set('landmark')} autoComplete="address-line2" maxLength={120} placeholder="e.g. near City Mall" />
+      <Input label="House / flat, street, area *" id="addr-line" value={a.line} onChange={set('line')} autoComplete="address-line1" maxLength={300} placeholder={PH.address()} error={err('line')} valid={show.line && !errs.line} required />
+      <Input label="Landmark (optional)" id="addr-landmark" value={a.landmark} onChange={set('landmark')} autoComplete="address-line2" maxLength={120} placeholder={PH.landmark()} />
     </fieldset>
   );
 }
@@ -440,10 +441,10 @@ function GuestCheckout({ total, shop, blocked, onOrder, busy, unknownDelivery })
       {mode === 'new' ? (
         <form noValidate onSubmit={(e) => { e.preventDefault(); go(); }}>
           <div className="grid two-sm">
-            <Input label="Your name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} onBlur={blur('name')} maxLength={80} autoComplete="name" error={show.name && errs.name} />
-            <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} onBlur={blur('phone')} maxLength={16} autoComplete="tel" placeholder="+91 98765 43210" error={show.phone && errs.phone} />
+            <Input label="Your name *" id="co-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} onBlur={blur('name')} maxLength={80} autoComplete="name" error={show.name && errs.name} placeholder={PH.name()} />
+            <Input label="Mobile number *" id="co-phone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} onBlur={blur('phone')} maxLength={16} autoComplete="tel" placeholder={PH.phone()} error={show.phone && errs.phone} />
           </div>
-          <Input label="Email *" id="co-email" type="email" inputMode="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} onBlur={blur('email')} autoComplete="email" placeholder="you@gmail.com" error={show.email && errs.email} hint="Order updates and the invoice come here." />
+          <Input label="Email *" id="co-email" type="email" inputMode="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} onBlur={blur('email')} autoComplete="email" placeholder={PH.email()} error={show.email && errs.email} hint="Order updates and the invoice come here." />
           <div onBlur={(e) => { const k = { 'addr-pin': 'pin', 'addr-city': 'city', 'addr-state': 'state', 'addr-line': 'line' }[e.target.id]; if (k) setShow((s) => ({ ...s, [k]: true })); }}>
             <AddressFields a={a} setA={setA} errs={errs} show={show} />
           </div>

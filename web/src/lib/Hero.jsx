@@ -4,7 +4,7 @@
    Admin → Home tiles & deals → Home banner can switch it to an offer banner (own pictures, words, button, dates). */
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, ShieldCheck, Truck, Users } from 'lucide-react';
+import { ArrowRight, BadgeCheck, ShieldCheck, Truck, Users, UserPlus, Heart, Package, BellRing, X } from 'lucide-react';
 import { t as tx, getLang } from './i18n';
 
 const DEF = { kicker: 'Every note and coin holds a memory.', title: 'Own a piece of history', text: 'Rare banknotes, historic coins and collectibles from trusted sellers.', cta: 'Explore collection' };
@@ -62,6 +62,54 @@ export function TrustStrip({ many }) {
         <li><Truck size={15} aria-hidden="true" />{tx('Packed with care')}</li>
         <li><Users size={15} aria-hidden="true" />{tx('Collector community')}</li>
       </ul>
+    </section>
+  );
+}
+
+/* Sign-up style (preview switch while choosing): bar | header | card | sticky */
+export const signupStyle = () => { try { return localStorage.getItem('sh_su_style') || 'bar'; } catch (e) { return 'bar'; } };
+
+/** For visitors who are not signed in: a clear way to create an account straight from the home page (web and app).
+   It opens the sign-up form directly. */
+export function SignupBar() {
+  const v = signupStyle();
+  const [hide, setHide] = React.useState(false);
+  if (v === 'header' || hide) return null;
+  if (v === 'card') {
+    return (
+      <section className="signup-card" aria-label={tx('Create a free account')}>
+        <img src="/img/numis-coin-logo-280.webp" alt="" width="56" height="56" />
+        <h2>{tx('Join 369NUMIS. It\'s free')}</h2>
+        <ul>
+          <li><Heart size={15} aria-hidden="true" />{tx('Save a wishlist')}</li>
+          <li><Package size={15} aria-hidden="true" />{tx('Track orders')}</li>
+          <li><BellRing size={15} aria-hidden="true" />{tx('Price-drop alerts')}</li>
+        </ul>
+        <div className="signup-card-btns">
+          <Link to="/login?signup=1" className="btn signup-go">{tx('Sign up free')}</Link>
+          <Link to="/login" className="btn ghost">{tx('Login')}</Link>
+        </div>
+      </section>
+    );
+  }
+  if (v === 'sticky') {
+    return (
+      <div className="signup-sticky" role="region" aria-label={tx('Create a free account')}>
+        <UserPlus size={18} aria-hidden="true" />
+        <span>{tx('New here? Create a free account')}</span>
+        <Link to="/login?signup=1" className="btn signup-go">{tx('Sign up')}</Link>
+        <button type="button" className="signup-x" aria-label={tx('Close')} onClick={() => setHide(true)}><X size={18} /></button>
+      </div>
+    );
+  }
+  return (
+    <section className="signup-bar" aria-label={tx('Create a free account')}>
+      <span className="signup-ic" aria-hidden="true"><UserPlus size={19} /></span>
+      <div className="signup-txt">
+        <b>{tx('New here? Create a free account')}</b>
+        <small>{tx('Save your wishlist, track your orders and get price-drop alerts.')}</small>
+      </div>
+      <Link to="/login?signup=1" className="btn signup-go">{tx('Sign up')}</Link>
     </section>
   );
 }

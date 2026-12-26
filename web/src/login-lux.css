@@ -46,7 +46,7 @@
 :root .ax.lux .ax-label { color: var(--lx-tx); font-size: 13px; font-weight: 600; }
 :root .ax.lux .ax-label small { color: var(--lx-mut); }
 :root .ax.lux .ax-input { height: 50px; border-radius: 12px; background: var(--lx-in); border: 1.5px solid var(--lx-inl); color: var(--lx-tx); font-size: 16px; }
-:root .ax.lux .ax-input::placeholder { color: var(--lx-mut); opacity: .8; }
+:root .ax.lux .ax-input::placeholder { color: var(--lx-mut); opacity: 1; }
 :root .ax.lux .ax-input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(198, 161, 91, .28); background: var(--lx-in); }
 :root .ax.lux .ax-field > svg { color: var(--lx-acc); }
 :root .ax.lux select.ax-input option { color: #1E293B; }
@@ -160,3 +160,9 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root .ax.lux .ax-card, .bio.glassy .bio-glass { background: rgba(28, 26, 36, .92); } :root .ax.lux.lk-pearl .ax-card, .bio.glassy.lk-pearl .bio-glass { background: rgba(255, 255, 255, .95); }
 }
+
+/* generic placeholders ("Enter your email (e.g. you@example.com)") fit on phones: Mobile and PIN on their own rows,
+   placeholder text a notch smaller than what the person types */
+:root .ax.lux .ax-input::placeholder { font-size: 14px; }
+@media (max-width: 480px) { :root .ax.lux .ax-two { grid-template-columns: 1fr; } }
+@media (max-width: 380px) { :root .ax.lux .ax-input::placeholder { font-size: 13px; } }

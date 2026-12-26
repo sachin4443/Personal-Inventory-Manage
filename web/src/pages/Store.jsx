@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Menu, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag, Languages } from 'lucide-react';
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag, Languages, UserPlus } from 'lucide-react';
 import { ScrollRow } from '../lib/ScrollRow';
 import { TrustBox } from '../lib/TrustBox';
 import { LangSwitch } from '../lib/LangSwitch';
@@ -21,7 +21,7 @@ import { AppBar } from './AppBar';
 import BrandWordmark from '../lib/BrandWordmark';
 import { SiteFooter, SocialIcons } from '../lib/SiteFooter';
 import { useMedia, DESKTOP } from '../lib/useMedia';
-import { CompactHero, TrustStrip } from '../lib/Hero';
+import { CompactHero, TrustStrip, SignupBar, signupStyle } from '../lib/Hero';
 import SearchSuggest, { rememberSearch } from '../lib/SearchSuggest';
 import { TileGrid } from '../lib/Tiles';
 import { ProductReviews } from '../lib/Reviews';
@@ -446,6 +446,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
 
       {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && !(productId && landedOnProduct.current) && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} />}
       {RB_SKINS.has(skin) && homeView && <TrustStrip many={many} />}
+      {homeView && !me?.user && settings?.auth?.registrationOpen !== false && !settings?.setup && <SignupBar />}
 
       {wishPage && (
         <section className="wish-head">
@@ -1081,6 +1082,7 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
           {market && !me?.business && <Link to="/partner" className="store-login sell hide-phone" title="Sell your notes & coins on this site" aria-label={tx('Sell with us')}><Handshake size={17} /><span className="sell-long">{tx('Sell with us')}</span><span className="sell-short">Sell</span></Link>}
           {/* phones with the bottom menu: Login / Account and Wishlist are there, so not here as well (the app keeps
               the account here: its bottom menu has Menu instead) */}
+          {!me?.user && signupStyle() === 'header' && <Link to="/login?signup=1" className="store-login store-signup" aria-label={tx('Sign up')}><UserPlus size={17} aria-hidden="true" /><span>{tx('Sign up')}</span></Link>}
           {!(phoneBar && !isApp()) && account}
           {!phoneBar && <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title={tx('Wishlist')}><Heart size={20} /><Count n={wishCount} /></Link>}
           <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} /><Count n={count} /></Link>

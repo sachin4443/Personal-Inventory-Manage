@@ -6,6 +6,7 @@
    - Settings: use the AI service (when one is set up in Admin → AI) or only the built-in answers; WhatsApp support number.
    - Try it: ask a question as a visitor would (nothing is logged). */
 import React, { useState } from 'react';
+import { PH } from '../lib/placeholders';
 import { Bot, Plus, Pencil, Trash2, Inbox, BookOpen, MessageCircleQuestion, Settings2, Send, XCircle, RotateCcw } from 'lucide-react';
 import { get, post, put, del } from '../api';
 import { Btn, Input, Sheet, Seg, ErrorBox, useLoad, useToast, Empty, SkelList, Switch } from '../ui';
@@ -158,7 +159,7 @@ function AssistantSettings({ h, onSaved }) {
     <div className="card pad mt" style={{ maxWidth: 640 }}>
       <h3><Settings2 size={18} aria-hidden /> {tx('Settings')}</h3>
       <Switch checked={ai} onChange={setAi} label={tx('Use the AI service to word answers')} hint={h.aiReady ? tx('Answers still come only from your products, policies and the guide; every price, product and contact in an AI reply is checked before it is shown. Off: only the built-in answers.') : tx('No AI service is set up yet (Admin → AI). Until then the built-in answers are used.')} />
-      <Input className="mt" label={tx('WhatsApp support number')} hint={tx('Shown on "WhatsApp us" when the assistant hands over. Empty: the footer\'s WhatsApp or phone number.') + ` (+${h.supportWhatsapp})`} value={wa} onChange={(e) => setWa(e.target.value)} inputMode="tel" maxLength={16} placeholder="7775811068" />
+      <Input className="mt" label={tx('WhatsApp support number')} hint={tx('Shown on "WhatsApp us" when the assistant hands over. Empty: the footer\'s WhatsApp or phone number.') + ` (+${h.supportWhatsapp})`} value={wa} onChange={(e) => setWa(e.target.value)} inputMode="tel" maxLength={16} placeholder={PH.whatsapp()} />
       <Btn className="mt" busy={busy} onClick={save}>{tx('Save')}</Btn>
     </div>
   );

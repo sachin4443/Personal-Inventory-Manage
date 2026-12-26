@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { PH } from '../lib/placeholders';
 import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone, Home, Check, X } from 'lucide-react';
@@ -189,12 +190,14 @@ export default function Login() {
   const auth = settings?.auth || {};
   const qs = new URLSearchParams(window.location.search);
   const partnerLink = !!(qs.get('partner') || qs.get('plan'));
+  // the home page's "Sign up" opens the collector sign-up form straight away
+  const signupLink = !partnerLink && qs.get('signup') === '1' && auth.registrationOpen !== false;
   // collector = customer, partner = dealer / staff
-  const [who, setWhoState] = useState(() => (setup || partnerLink ? 'partner' : ls('sh_login_who') === 'partner' ? 'partner' : 'collector'));
+  const [who, setWhoState] = useState(() => (setup || partnerLink ? 'partner' : signupLink ? 'collector' : ls('sh_login_who') === 'partner' ? 'partner' : 'collector'));
   const setWho = (w) => { setWhoState(w); lsSet('sh_login_who', w); };
-  const bioFirst = !setup && !partnerLink && auth.allowBiometric !== false && !signedOutNow()
+  const bioFirst = !setup && !partnerLink && !signupLink && auth.allowBiometric !== false && !signedOutNow()
     && ((isApp() && ls('sh_bio_hint') === '1') || (!isApp() && webauthnSupported() && ls('sh_last_passkey') === '1'));
-  const [view, setView] = useState(() => (setup || partnerLink ? 'register' : bioFirst ? 'bio' : quickReady(auth) ? 'quick' : (!lastEmail() && auth.registrationOpen !== false && who === 'collector' ? 'login' : 'login'))); // quick | login | register | otp | pin | reset
+  const [view, setView] = useState(() => (setup || partnerLink || signupLink ? 'register' : bioFirst ? 'bio' : quickReady(auth) ? 'quick' : (!lastEmail() && auth.registrationOpen !== false && who === 'collector' ? 'login' : 'login'))); // quick | login | register | otp | pin | reset
   const [tab, setTab] = useState('otp'); // otp | pin
   const [email, setEmail] = useState(lastEmail());
   const [f, setF] = useState({ name: '', phone: '', bizName: '', city: '', pin: '', agree: false });
@@ -431,7 +434,7 @@ export default function Login() {
         foot={<button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <form onSubmit={(e) => { e.preventDefault(); sendCode('login'); }}>
           <label className="ax-label" htmlFor="ax-reset">Registered email address</label>
-          <input id="ax-reset" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username" placeholder="you@gmail.com or username" value={email} onChange={(e) => setEmail(e.target.value.trim())} required />
+          <input id="ax-reset" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username" placeholder={PH.login()} value={email} onChange={(e) => setEmail(e.target.value.trim())} required />
           <Btn className="ax-go block" busy={busy} type="submit" disabled={!email}>Send Email Code</Btn>
         </form>
       </Screen>
@@ -453,15 +456,15 @@ export default function Login() {
           {note && view === 'register' && <div className="ax-note" role="alert">{note}</div>}
           {isPartner && !setup && <div className="ax-note"><Clock size={15} /><span>A new business opens <b>after the admin approves it</b>. Staff invited by a business join it at once.</span></div>}
           <label className="ax-label" htmlFor="ax-name">Full name</label>
-          <div className="ax-field"><User size={16} /><input id="ax-name" className="ax-input" autoComplete="name" value={f.name} onChange={set('name')} maxLength={80} placeholder="Aarav Sharma" required /></div>
+          <div className="ax-field"><User size={16} /><input id="ax-name" className="ax-input" autoComplete="name" value={f.name} onChange={set('name')} maxLength={80} placeholder={PH.name()} required /></div>
           {isPartner && <>
             <label className="ax-label" htmlFor="ax-biz">Business / shop name</label>
             <div className="ax-field"><Store size={16} /><input id="ax-biz" className="ax-input" value={f.bizName} onChange={set('bizName')} maxLength={120} placeholder="Empty if you were invited to a business" /></div>
           </>}
           <label className="ax-label" htmlFor="ax-email">Email address</label>
-          <div className="ax-field"><Mail size={16} /><input id="ax-email" className="ax-input" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} placeholder="you@gmail.com" required /></div>
+          <div className="ax-field"><Mail size={16} /><input id="ax-email" className="ax-input" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} placeholder={PH.email()} required /></div>
           <div className="ax-two">
-            <div><label className="ax-label" htmlFor="ax-phone">Mobile</label><div className="ax-field"><Phone size={16} /><input id="ax-phone" className="ax-input" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set('phone')} maxLength={20} placeholder="98xxxxxxxx" required={!isPartner} /></div></div>
+            <div><label className="ax-label" htmlFor="ax-phone">Mobile</label><div className="ax-field"><Phone size={16} /><input id="ax-phone" className="ax-input" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set('phone')} maxLength={20} placeholder={PH.phone()} required={!isPartner} /></div></div>
             {isPartner
               ? <div><label className="ax-label" htmlFor="ax-city">City</label><div className="ax-field"><MapPin size={16} /><input id="ax-city" className="ax-input" value={f.city} onChange={set('city')} maxLength={80} /></div></div>
               : <div><label className="ax-label" htmlFor="ax-pin">PIN <small>6 digits, optional</small></label><div className="ax-field"><KeyRound size={16} /><input id="ax-pin" className="ax-input" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={set('pin')} placeholder="Create a PIN" /></div></div>}
@@ -503,7 +506,7 @@ export default function Login() {
       {note && <div className="ax-note" role="alert">{note}</div>}
       <form onSubmit={(e) => { e.preventDefault(); if (tab === 'otp' || !pinOk) sendCode('login'); else { setPin(''); setView('pin'); } }}>
         <label className="ax-label" htmlFor="ax-login">{isPartner ? t('Email or username') : t('Email address')}</label>
-        <div className="ax-field"><Mail size={16} /><input id="ax-login" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username webauthn" placeholder={isPartner ? 'dealer@gmail.com or username' : 'you@gmail.com'} value={email} onChange={(e) => setEmail(e.target.value.trim())} required /></div>
+        <div className="ax-field"><Mail size={16} /><input id="ax-login" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username webauthn" placeholder={PH.login()} value={email} onChange={(e) => setEmail(e.target.value.trim())} required /></div>
         <Btn className={(canBio ? 'ax-ghost' : 'ax-go') + ' block'} busy={busy} type="submit" disabled={!email}>{tab === 'otp' || !pinOk ? <>{t('Continue with Email OTP')} <ArrowRight size={17} /></> : <>{t('Continue with PIN')} <ArrowRight size={17} /></>}</Btn>
       </form>
       <div className="ax-row-links">
@@ -525,7 +528,7 @@ export function LoginLookPreview({ look, bgVersion }) {
         foot={<div className="ax-pill"><em>Partner</em><span>Dealer &amp; Consignor Login</span><ChevronRight size={16} /></div>}>
         <div className="ax-seg"><button type="button" className="on">Email OTP</button><button type="button">PIN</button></div>
         <label className="ax-label">Email address</label>
-        <div className="ax-field"><Mail size={16} /><input className="ax-input" readOnly placeholder="you@gmail.com" tabIndex={-1} /></div>
+        <div className="ax-field"><Mail size={16} /><input className="ax-input" readOnly placeholder={PH.email()} tabIndex={-1} /></div>
         <div className="btn ax-go block">Continue with Email OTP <ArrowRight size={17} /></div>
         <div className="ax-ghost block"><Fingerprint size={18} />Fingerprint Login</div>
       </Screen>
