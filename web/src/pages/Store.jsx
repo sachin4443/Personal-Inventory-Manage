@@ -444,7 +444,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
       </section>}
 
-      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && !(productId && landedOnProduct.current) && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} />}
+      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && !(productId && landedOnProduct.current) && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} signup={!me?.user && settings?.auth?.registrationOpen !== false} />}
       {RB_SKINS.has(skin) && homeView && <TrustStrip many={many} />}
       {homeView && !me?.user && settings?.auth?.registrationOpen !== false && !settings?.setup && <SignupBar />}
 
@@ -843,6 +843,7 @@ function EdBottomNav({ app, cats, collections, cat, me, wishCount, onCat, onColl
       <nav className="ed-bnav" aria-label="Shop menu">
         <button type="button" className={here ? 'on' : ''} aria-current={here ? 'page' : undefined} onClick={() => { if (loc.pathname !== siteHome) nav(siteHome); onCat(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Home size={21} aria-hidden="true" /><span>{tx('Home')}</span></button>
         <button type="button" className={open ? 'on' : ''} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}><LayoutGrid size={21} aria-hidden="true" /><span>{tx('Categories')}</span></button>
+        {!me?.user && signupStyle() === 'tab' && <Link to="/login?signup=1" className="ed-bnav-signup"><span className="ed-bnav-plus"><UserPlus size={21} aria-hidden="true" /></span><span>{tx('Sign up')}</span></Link>}
         <Link to="/wishlist" className={loc.pathname === '/wishlist' ? 'on' : ''}><span className="ed-bnav-ico"><Heart size={21} aria-hidden="true" />{wishCount > 0 && <b className="ed-bnav-n">{wishCount}</b>}</span><span>{tx('Wishlist')}</span></Link>
         {app
           ? <Link to="/menu" className={loc.pathname === '/menu' ? 'on' : ''}><Menu size={21} aria-hidden="true" /><span>{tx('Menu')}</span></Link>

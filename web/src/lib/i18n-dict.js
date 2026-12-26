@@ -2,6 +2,9 @@
    languages (English visitors never load it). */
 /* [hindi, hinglish] for each English text */
 const D = {
+  'Welcome to 369NUMIS': ['369NUMIS में आपका स्वागत है', '369NUMIS mein aapka swagat hai'],
+  'Create a free account to save your wishlist, track your orders and get price-drop alerts.': ['विशलिस्ट सहेजने, ऑर्डर ट्रैक करने और दाम घटने की सूचना पाने के लिए मुफ़्त खाता बनाएँ।', 'Wishlist save karne, orders track karne aur price-drop alerts ke liye free account banayein.'],
+  'Maybe later': ['बाद में', 'Baad mein'],
   "Join 369NUMIS. It's free": ['369NUMIS से जुड़ें, यह मुफ़्त है', '369NUMIS join karein, bilkul free'],
   'Save a wishlist': ['विशलिस्ट सहेजें', 'Wishlist save karein'],
   'Track orders': ['ऑर्डर ट्रैक करें', 'Orders track karein'],

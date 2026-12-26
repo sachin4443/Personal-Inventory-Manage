@@ -11,7 +11,7 @@ const DEF = { kicker: 'Every note and coin holds a memory.', title: 'Own a piece
 
 const pickLang = (o) => { const l = getLang(); return (o && (o[l] || o.en)) || ''; };
 
-export function CompactHero({ hero, market, seller }) {
+export function CompactHero({ hero, market, seller, signup = false }) {
   const h = hero || {};
   const kicker = h.promo ? pickLang(h.kicker) : (pickLang(h.kicker) || tx(DEF.kicker));
   const title = pickLang(h.title) || tx(DEF.title);
@@ -46,6 +46,7 @@ export function CompactHero({ hero, market, seller }) {
         {text && <p className="hero2-text">{text}</p>}
         <div className="hero2-act">
           <Btn className="btn hero2-cta" {...btnProps}>{cta}<ArrowRight size={17} aria-hidden="true" /></Btn>
+          {signup && signupStyle() === 'hero' && <Link to="/login?signup=1" className="btn hero2-signup"><UserPlus size={17} aria-hidden="true" />{tx('Sign up free')}</Link>}
         </div>
       </div>
     </section>
@@ -66,7 +67,7 @@ export function TrustStrip({ many }) {
   );
 }
 
-/* Sign-up style (preview switch while choosing): bar | header | card | sticky */
+/* Sign-up style (preview switch while choosing): bar | header | card | sticky | hero | tab | sheet | chip */
 export const signupStyle = () => { try { return localStorage.getItem('sh_su_style') || 'bar'; } catch (e) { return 'bar'; } };
 
 /** For visitors who are not signed in: a clear way to create an account straight from the home page (web and app).
@@ -74,7 +75,35 @@ export const signupStyle = () => { try { return localStorage.getItem('sh_su_styl
 export function SignupBar() {
   const v = signupStyle();
   const [hide, setHide] = React.useState(false);
-  if (v === 'header' || hide) return null;
+  const [sheet, setSheet] = React.useState(false);
+  React.useEffect(() => {
+    if (v !== 'sheet') return undefined;
+    let seen = false; try { seen = localStorage.getItem('sh_su_seen') === '1'; } catch (e) { /* private mode */ }
+    if (seen) return undefined;
+    const id = setTimeout(() => setSheet(true), 2500);
+    return () => clearTimeout(id);
+  }, [v]);
+  const closeSheet = () => { setSheet(false); try { localStorage.setItem('sh_su_seen', '1'); } catch (e) { /* private mode */ } };
+  if (v === 'sheet') {
+    if (!sheet) return null;
+    return (
+      <div className="su-sheet-back" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSheet(); }}>
+        <div className="su-sheet" role="dialog" aria-modal="true" aria-labelledby="su-sheet-h">
+          <button type="button" className="signup-x su-sheet-x" aria-label={tx('Close')} onClick={closeSheet}><X size={18} /></button>
+          <img src="/img/numis-coin-logo-280.webp" alt="" width="64" height="64" />
+          <h2 id="su-sheet-h">{tx('Welcome to 369NUMIS')}</h2>
+          <p>{tx('Create a free account to save your wishlist, track your orders and get price-drop alerts.')}</p>
+          <Link to="/login?signup=1" className="btn signup-go block" onClick={closeSheet}>{tx('Sign up free')}</Link>
+          <button type="button" className="btn ghost block" onClick={closeSheet}>{tx('Maybe later')}</button>
+        </div>
+      </div>
+    );
+  }
+  if (v === 'chip') {
+    if (hide) return null;
+    return <Link to="/login?signup=1" className="su-chip"><UserPlus size={17} aria-hidden="true" />{tx('Sign up free')}</Link>;
+  }
+  if (v === 'header' || v === 'hero' || v === 'tab' || hide) return null;
   if (v === 'card') {
     return (
       <section className="signup-card" aria-label={tx('Create a free account')}>

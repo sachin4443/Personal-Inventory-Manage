@@ -90,3 +90,35 @@
 
 /* style: header button */
 .store .store-login.store-signup { font-weight: 700; }
+
+/* style: second button in the top banner */
+.hero2-act { display: flex; flex-wrap: wrap; gap: 10px; }
+.hero2-signup { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--g-card, #fff) 82%, transparent); color: var(--g-text, var(--text)); border: 1px solid var(--g-edge, rgba(0, 0, 0, .12));
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); text-decoration: none; }
+
+/* style: Sign up tab in the phone bottom menu (gold circle so it stands out) */
+.ed-bnav > a.ed-bnav-signup { color: var(--g-text, var(--text)); }
+.ed-bnav-plus { display: grid; place-items: center; width: 34px; height: 34px; margin-top: -14px; border-radius: 50%;
+  background: var(--g-gold, #C6A15B); color: #1A1407; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
+
+/* style: one-time welcome sheet */
+.su-sheet-back { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .42); }
+.su-sheet { position: relative; width: 100%; max-width: 480px; padding: 22px 20px calc(18px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; text-align: center;
+  color: var(--g-text, var(--text)); background: var(--g-hdr, var(--card, #fff)); display: grid; gap: 10px; justify-items: center; }
+.su-sheet img { width: 64px; height: 64px; border-radius: 50%; }
+.su-sheet h2 { margin: 4px 0 0; font-size: 20px; }
+.su-sheet p { margin: 0 0 6px; font-size: 15px; line-height: 1.45; opacity: .85; }
+.su-sheet .btn { width: 100%; min-height: 48px; border-radius: 999px; font-weight: 700; }
+.su-sheet-x { position: absolute; top: 6px; right: 6px; }
+@media (min-width: 900px) { .su-sheet-back { align-items: center; } .su-sheet { border-radius: 22px; } }
+@media (prefers-reduced-motion: no-preference) { .su-sheet { animation: su-up .3s ease-out both; } }
+
+/* style: small floating pill, bottom-left (the chat button is bottom-right) */
+.su-chip { position: fixed; left: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 55; display: inline-flex; align-items: center; gap: 7px;
+  min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none;
+  background: var(--g-gold, #C6A15B); color: #1A1407; box-shadow: 0 8px 22px rgba(0, 0, 0, .22); }
+@media (min-width: 900px) { .su-chip { bottom: 24px; left: 24px; } }
+.su-sheet { background: #FBF8F2; box-shadow: 0 -10px 40px rgba(0, 0, 0, .25); }
+:root[data-look="green"] .su-sheet { background: #0E3A2C; color: #F5F0E5; }
+:root[data-look="black"] .su-sheet { background: #16141B; color: #F5F0E5; }
