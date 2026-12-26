@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PH } from '../lib/placeholders';
 import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone, Home, Check, X } from 'lucide-react';
+import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone, Home, Check, X, UserRound } from 'lucide-react';
 import '../bio.css';
 import '../login-lux.css';
 import { startAuthentication } from '@simplewebauthn/browser';
@@ -114,6 +114,20 @@ function Screen({ kicker, title, sub, chips, children, foot, wide, look, bgVersi
         <div className="ax-space2" />
         {foot}
       </div>
+    </div>
+  );
+}
+
+/** Bottom of the sign-in and create-account screens (same layout on both): "Back to shop" on the left, the switch
+   ("New here? Create Account" / "Already have an account? Login") on the right, then the Dealer & Consignor button. */
+function AuthFoot({ text, label, onSwitch, children }) {
+  return (
+    <div className="ax-foot">
+      <div className="ax-foot-line">
+        <a href="/" className="ax-back"><Home size={15} aria-hidden="true" /><span>{t('Back to shop')}</span></a>
+        {onSwitch && <span className="ax-foot-switch">{text} <button type="button" onClick={onSwitch}>{label}</button></span>}
+      </div>
+      {children}
     </div>
   );
 }
@@ -413,7 +427,7 @@ export default function Login() {
       <Screen low vault title={quick ? (lastName() ? t('Welcome back, {n}', { n: lastName().split(' ')[0] }) : t('Welcome back')) : t('Quick PIN Vault')}
         sub={<>{quick ? t('Quick PIN Vault') : t('Enter your PIN')}{(email || lastEmail()) && <span className="ax-who">{mask(email || lastEmail())}</span>}</>}
         foot={quick
-          ? <div className="ax-foot-row"><HomeLink /><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>{t('Use another account')}</button></div>
+          ? <div className="ax-foot-btns"><a href="/" className="ax-chip"><Home size={16} aria-hidden="true" /><span>{t('Back to shop')}</span></a><button type="button" className="ax-chip" onClick={() => { setEmail(''); setView('login'); setPin(''); }}><UserRound size={16} aria-hidden="true" /><span>{t('Use another account')}</span></button></div>
           : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
         <p className="ax-hint" aria-live="polite">{busy ? <><span className="spin ax-spin" /> Signing in…</> : t('Enter your {n}-digit PIN', { n: goal })}</p>
@@ -450,7 +464,7 @@ export default function Login() {
       <Screen kicker={partnerKicker} wide side
         title={setup ? 'Set up 369numis' : isPartner ? 'Become a Partner' : 'Create Collector Account'}
         sub={setup ? 'First account on this server: you become the site admin.' : isPartner ? 'Sell your notes & coins on the marketplace' : 'Build your verified numismatic collection'}
-        foot={<>{!setup && <p className="ax-foot-text">Already have an account? <button type="button" onClick={toLogin}>Login</button></p>}{!setup && !partnerLink && switchFoot}</>}>
+        foot={!setup && <AuthFoot text={t('Already have an account?')} label={t('Login')} onSwitch={toLogin}>{!partnerLink && switchFoot}</AuthFoot>}>
         <form onSubmit={(e) => { e.preventDefault(); if (isPartner || setup) sendCode('register'); else collectorSignUp(); }}>
           {!isPartner && !setup && auth.google && <><GoogleButton onError={setNote} /><p className="ax-or"><span>{t('or fill in your details')}</span></p></>}
           {note && view === 'register' && <div className="ax-note" role="alert">{note}</div>}
@@ -493,7 +507,8 @@ export default function Login() {
     <Screen kicker={partnerKicker} side
       title={isPartner ? t('Dealer & Consignor Portal') : lastName() && email === lastEmail() ? t('Welcome back, {n}', { n: lastName().split(' ')[0] }) : t('Welcome, Collector')}
       sub={isPartner ? t('Stock, bills & khata for certified coin and banknote sellers') : t('Buy & sell rare coins, vintage notes & world currency')}
-      foot={<>{!isPartner && <HomeLink />}{!isApp() && <a href="/app" className="ax-link center ax-getapp"><Smartphone size={15} /> Get the Android app</a>}{switchFoot}</>}>
+      foot={<AuthFoot text={isPartner ? '' : t('New here?')} label={isPartner ? t('Register as partner') : t('Create Account')}
+        onSwitch={auth.registrationOpen !== false || !isPartner ? () => { setNote(''); setView('register'); } : null}>{switchFoot}</AuthFoot>}>
       {canBio && <>
         <Btn className="ax-go block ax-passkey" busy={busy} onClick={fingerprint}><Fingerprint size={18} />{isApp() ? t('Sign in with fingerprint') : t('Sign in with passkey')}</Btn>
       </>}
@@ -509,10 +524,9 @@ export default function Login() {
         <div className="ax-field"><Mail size={16} /><input id="ax-login" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username webauthn" placeholder={PH.login()} value={email} onChange={(e) => setEmail(e.target.value.trim())} required /></div>
         <Btn className={(canBio ? 'ax-ghost' : 'ax-go') + ' block'} busy={busy} type="submit" disabled={!email}>{tab === 'otp' || !pinOk ? <>{t('Continue with Email OTP')} <ArrowRight size={17} /></> : <>{t('Continue with PIN')} <ArrowRight size={17} /></>}</Btn>
       </form>
-      <div className="ax-row-links">
-        {auth.allowPin !== false && pinOk ? <button type="button" onClick={() => setView('reset')}><Lock size={13} /> {t('Forgot PIN?')}</button> : <span />}
-        {(auth.registrationOpen !== false || !isPartner) && <button type="button" className="hl" onClick={() => { setNote(''); setView('register'); }}>{isPartner ? t('Register as partner') : t('Create Account')}</button>}
-      </div>
+      {auth.allowPin !== false && pinOk && <div className="ax-row-links">
+        <button type="button" onClick={() => setView('reset')}><Lock size={13} /> {t('Forgot PIN?')}</button>
+      </div>}
       <KeepSignedIn />
       {isPartner && <p className="ax-tiny"><BadgeCheck size={13} /> Partner accounts are checked and approved by 369numis.</p>}
     </Screen>

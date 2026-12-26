@@ -2,6 +2,8 @@
    languages (English visitors never load it). */
 /* [hindi, hinglish] for each English text */
 const D = {
+  'New here?': ['नए हैं?', 'Naye hain?'],
+  'Already have an account?': ['पहले से खाता है?', 'Pehle se account hai?'],
   'Logout': ['लॉग आउट', 'Logout'],
   'Sign out?': ['साइन आउट करें?', 'Sign out karein?'],
   'Sign out': ['साइन आउट', 'Sign out'],

@@ -42,3 +42,9 @@ The "Continue with Google" button appears on the sign-in screen (customers and d
 ## Form placeholders and the home-page Sign up
 - Every field that asks for someone's own details uses a generic, translated prompt from `web/src/lib/placeholders.js`: "Enter your name", "Enter your email (e.g. you@example.com)", "Enter your mobile number", "Enter 6-digit PIN code", "Enter your address" (sign-in, sign-up, checkout, address book, profile, become a seller, contact form). Never a realistic sample person. Each field keeps its own label. `server/test/placeholders.test.js` fails if a realistic sample comes back.
 - The header (top right) carries the account controls on every screen, web and app: signed out, a Login icon and a gold Sign up icon (opens the sign-up form straight away, `/login?signup=1`); signed in, Account (or Dashboard for sellers) and Logout, which asks before signing out. Sign up appears once per screen, so the phone bottom menu's last slot is Menu. Tested by `server/test/e2e/signupbar.js`.
+
+## One screen, no scrolling
+- Sign-in and create-account share one layout: header, glass card, then one bottom bar ("Back to shop" · "New here? Create Account" or "Already have an account? Login") and the Dealer & Consignor button.
+- Sign-in, create-account and the PIN screen fit the window without scrolling on desktop (1366×768, 1280×720), and on phones in the app (412×800, 390×844, 375×667, 360×720). Short screens use tighter spacing, a smaller logo and smaller PIN keys; the desktop PIN keys grow with the window height (up to 80px).
+- After logout, the PIN screen shows "Back to shop" and "Use another account" as two equal buttons whose text stays on one line.
+- Tested by `server/test/e2e/loginfit.js` (fails on any scroll, or on cut or wrapped button text).
