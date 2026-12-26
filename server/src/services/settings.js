@@ -68,6 +68,8 @@ const DEFAULTS = {
   // post captions: Claude, Google Gemini and OpenAI (ChatGPT), tried in "order"; a ready-made caption when none works
   // the shop assistant: use the AI service (when one is set up) or only the built-in answers; its WhatsApp support number
   assistant: { ai: true, whatsapp: '' },
+  // Reference Library (369 Numis price guides): on, readable by signed-in users only unless public, used by the assistant
+  library: { enabled: true, public: false, chat: true },
   ai: { keyEnc: '', model: 'claude-opus-5-5', effort: 'low', geminiKeyEnc: '', geminiMoreEnc: [], geminiModel: 'gemini-4-hydrogen', openaiKeyEnc: '', openaiModel: 'gpt-4o-mini', order: ['claude', 'gemini', 'openai'] },
   meta: { appId: '', secretEnc: '', graphVersion: 'v24.0', configId: '' }
 };
@@ -167,6 +169,7 @@ async function publicView() {
     auth: { registrationOpen: !!s.auth.registrationOpen, allowPin: !!s.auth.allowPin, allowBiometric: !!s.auth.allowBiometric, otpMinutes: s.auth.otpMinutes, verifySignup: s.auth.verifySignup !== false,
       turnstile: s.auth.turnstileSiteKey && s.auth.turnstileSecretEnc ? s.auth.turnstileSiteKey : '',
       google: !!(s.auth.google && s.auth.googleClientId && s.auth.googleSecretEnc) },
+    library: { enabled: !s.library || s.library.enabled !== false, public: !!(s.library && s.library.public) },
     // no account yet: the first visitor sets up the site (admin + first business)
     setup: !(await db.one('SELECT 1 FROM users LIMIT 1'))
   };

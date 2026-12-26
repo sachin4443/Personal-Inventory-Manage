@@ -150,16 +150,22 @@ function AssistantSettings({ h, onSaved }) {
   const toast = useToast();
   const [ai, setAi] = useState(h.settings.ai);
   const [wa, setWa] = useState(h.settings.whatsapp || '');
+  const [lib, setLib] = useState(h.library || { enabled: true, public: false, chat: true, books: [] });
   const [busy, setBusy] = useState(false);
   async function save() {
     setBusy(true);
-    try { await put('/admin/assistant/settings', { ai, whatsapp: wa }); toast(tx('Saved'), 'ok'); onSaved(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); }
+    try { await put('/admin/assistant/settings', { ai, whatsapp: wa, library: { enabled: lib.enabled, public: lib.public, chat: lib.chat } }); toast(tx('Saved'), 'ok'); onSaved(); } catch (e) { toast(e, 'err'); } finally { setBusy(false); }
   }
   return (
     <div className="card pad mt" style={{ maxWidth: 640 }}>
       <h3><Settings2 size={18} aria-hidden /> {tx('Settings')}</h3>
       <Switch checked={ai} onChange={setAi} label={tx('Use the AI service to word answers')} hint={h.aiReady ? tx('Answers still come only from your products, policies and the guide; every price, product and contact in an AI reply is checked before it is shown. Off: only the built-in answers.') : tx('No AI service is set up yet (Admin → AI). Until then the built-in answers are used.')} />
       <Input className="mt" label={tx('WhatsApp support number')} hint={tx('Shown on "WhatsApp us" when the assistant hands over. Empty: the footer\'s WhatsApp or phone number.') + ` (+${h.supportWhatsapp})`} value={wa} onChange={(e) => setWa(e.target.value)} inputMode="tel" maxLength={16} placeholder={PH.whatsapp()} />
+      <h4 className="mt2">{tx('Price guides (Reference Library)')}</h4>
+      <p className="small t-muted">{(lib.books || []).map((b) => `${b.title} (${b.pages} ${tx('pages')})`).join(' · ') || tx('No books found on the server.')}</p>
+      <Switch checked={lib.enabled} onChange={(x) => setLib({ ...lib, enabled: x })} label={tx('Show the price guides')} hint={tx('Users read them at /library: search, contents, zoom.')} />
+      <Switch checked={lib.public} onChange={(x) => setLib({ ...lib, public: x })} label={tx('Let everyone read them, without signing in')} hint={tx('Off: only signed-in users. Search engines never index the pages.')} />
+      <Switch checked={lib.chat} onChange={(x) => setLib({ ...lib, chat: x })} label={tx('The assistant uses them for price questions')} hint={tx('It quotes the guide\'s estimate with the book and page, and links to the page.')} />
       <Btn className="mt" busy={busy} onClick={save}>{tx('Save')}</Btn>
     </div>
   );

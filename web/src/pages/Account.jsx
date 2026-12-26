@@ -33,7 +33,8 @@ const MENU = [
   ['Collector', [
     ['/collector/collection', 'My Collection', Gem],
     ['/collector/watches', 'Saved searches & wantlist', Bell],
-    ['/collector/offers', 'My offers', HandCoins]
+    ['/collector/offers', 'My offers', HandCoins],
+    ['/library', 'Price guides', BookOpen]
   ]],
   ['Account', [
     ['profile', 'Profile', User],
@@ -469,7 +470,7 @@ function SiteMapTab() {
   const groups = [
     [t('Shop'), [['/', t('Home')], ['/cart', t('Cart')], ['/wishlist', t('Wishlist')], ['/learn', t('Learn')], ['/partner', t('Sell with us')], ['/app', t('Android app')]]],
     [t('My account'), MENU.flatMap(([, rows]) => rows).filter(([k]) => !/^[/#]/.test(k)).map(([k, l]) => [hrefOf(k), t(l)])],
-    [t('Collector'), [['/collector/collection', t('My Collection')], ['/collector/watches', t('Saved searches & wantlist')], ['/collector/offers', t('My offers')], ['/glossary', t('Glossary')]]],
+    [t('Collector'), [['/collector/collection', t('My Collection')], ['/collector/watches', t('Saved searches & wantlist')], ['/collector/offers', t('My offers')], ['/library', t('Price guides')], ['/glossary', t('Glossary')]]],
     [t('Support'), [['/corner', t("Collector's Corner")], ['/help', t('Help')], ['/contact', t('Contact us')], ['/terms', t('Terms & Conditions')]]]
   ];
   return (

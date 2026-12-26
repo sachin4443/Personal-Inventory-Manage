@@ -107,7 +107,8 @@ test('the collector\'s guide answers general questions, without valuations or ve
   m = await ask(visitor, key, 'what do mint marks mean on Indian coins');
   assert.match(m.text, /Hyderabad – a star/);
   m = await ask(visitor, key, 'how much is my 1947 one rupee coin worth?');
-  assert.match(m.text, /cannot give a valuation/);
+  assert.match(m.text, /cannot give a valuation of your own piece/);
+  assert.match(m.text, /369 Numis Price Guide/, 'the guide estimates are given, with the note');
   assert.ok(m.links.some((l) => l.kind === 'whatsapp') && m.links.some((l) => l.kind === 'team'));
   m = await ask(visitor, key, 'is this note genuine or fake?');
   assert.match(m.text, /cannot confirm/);

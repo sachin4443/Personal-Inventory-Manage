@@ -371,3 +371,7 @@
 :root:not(.zz) .mfa-nudge { background: #FFF4DC; color: #3D2E0A; border-bottom-color: rgba(61, 46, 10, .18); }
 :root:not(.zz) .mfa-nudge .mfa-x { color: #3D2E0A; background: transparent; }
 :root:not(.zz) .mfa-nudge .mfa-x:hover { background: rgba(61, 46, 10, .08); }
+.guide-lib { display: flex; align-items: center; gap: 14px; color: var(--text); text-decoration: none; }
+.guide-lib img { width: 62px; height: auto; aspect-ratio: 1240 / 1754; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); flex: 0 0 auto; }
+.guide-lib span { flex: 1; display: grid; gap: 4px; }
+.guide-lib small { color: var(--muted); }

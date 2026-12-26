@@ -106,6 +106,42 @@ const STATUS = {
 };
 const tr = (key, lang, vars = {}, table = T) => String((table[key] || {})[lang] || (table[key] || {}).en || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] == null ? '' : vars[k]));
 
+/* ---------------- 369 Numis price guides (Reference Library) ---------------- */
+
+const RE_GUIDE_Q = /\b(price|prices|value|worth|rate|rates|cost|kitna|kitne|kitni|keemat|kimat|daam|dam|catalog(ue)?|estimate|valuation|bikega|milega)\b|कीमत|मूल्य|दाम|कितन/i;
+const GP = {
+  rows: { en: 'From the 369 Numis Price Guide ({book}, page {page}):', hi: '369 Numis प्राइस गाइड से ({book}, पेज {page}):', hl: '369 Numis Price Guide se ({book}, page {page}):' },
+  mine: { en: 'We cannot give a valuation of your own piece without seeing it: share clear photos of both sides with the team for an opinion.', hi: 'आपके अपने सिक्के का मूल्यांकन हम बिना देखे नहीं कर सकते: राय के लिए दोनों तरफ़ की साफ़ फ़ोटो टीम को भेजें।', hl: 'Aapke apne coin ki valuation hum bina dekhe nahi kar sakte: opinion ke liye dono side ki saaf photos team ko bhejein.' },
+  note: { en: 'These are the guide\'s market estimates for each condition (F, VF, XF, UNC); prices differ by mint, and the page lists every mint. A real piece\'s price depends on its condition and on it being genuine.', hi: 'ये हर हालत (F, VF, XF, UNC) के लिए गाइड के बाज़ार अनुमान हैं; टकसाल के हिसाब से दाम बदलते हैं, पेज पर हर टकसाल दी है। असली सिक्के का दाम उसकी हालत और असली होने पर निर्भर करता है।', hl: 'Ye har condition (F, VF, XF, UNC) ke liye guide ke market estimates hain; mint ke hisaab se daam badalte hain, page par har mint di hai. Asli coin ka daam uski condition aur genuine hone par depend karta hai.' },
+  page: { en: 'The 369 Numis Price Guide covers this on page {page} of {book}. Open it to see the prices for each year, mint and condition.', hi: '369 Numis प्राइस गाइड में यह {book} के पेज {page} पर है। हर साल, टकसाल और हालत के दाम देखने के लिए इसे खोलें।', hl: '369 Numis Price Guide mein ye {book} ke page {page} par hai. Har saal, mint aur condition ke daam dekhne ke liye ise kholiye.' },
+  open: { en: 'Open {book}, page {page}', hi: '{book}, पेज {page} खोलें', hl: '{book}, page {page} kholiye' }
+};
+/** Price-guide facts for a question about a coin's price: { rows, pages, lines } or null. */
+async function guideLookup(text) {
+  const lib = await settings.get('library').catch(() => ({}));
+  if (lib && (lib.enabled === false || lib.chat === false)) return null;
+  if (!RE_GUIDE_Q.test(text)) return null;
+  const library = require('./library');
+  const ts = library.terms(text);
+  // only for a coin: a year or a denomination in the question
+  if (!ts.some((t) => /^\d{4}$/.test(t) || /\b(anna|pice|pie|paisa|rupee|mohur|naya)\b/.test(t))) return null;
+  const g = library.priceLookup(text);
+  return g.rows.length || g.pages.length ? g : null;
+}
+// "my coin", "mera sikka": a question about the customer's own piece
+const RE_MINE = /\b(my|mine|i have|i own|mere|mera|meri|mere paas)\b|मेरा|मेरी|मेरे/i;
+function guideAnswer(g, lang) {
+  const library = require('./library');
+  const links = g.pages.slice(0, 2).map((p) => ({ label: tr('open', lang, { book: p.title, page: p.page }, GP), href: library.pageHref(p.book, p.page) }));
+  if (g.rows.length) {
+    const first = g.rows[0];
+    const rows = g.rows.slice(0, 3).map((r) => '• ' + library.rowText(r) + (r.page !== first.page || r.book !== first.book ? ` (p.${r.page})` : '')).join('\n');
+    return { text: `${tr('rows', lang, { book: first.title, page: first.page }, GP)}\n${rows}\n${tr('note', lang, {}, GP)}`, links, confidence: 0.85 };
+  }
+  const p = g.pages[0];
+  return { text: tr('page', lang, { book: p.title, page: p.page }, GP), links, confidence: 0.7 };
+}
+
 /* ---------------- guardrails ---------------- */
 
 const RE_PRIVATE = /(seller|dealer|shop ?owner|owner|vendor|partner|other (customer|buyer|people)|someone else|another customer|kisi aur|dusre)\W+(\w+\W+){0,4}(e-?mail|upi|vpa|phone|mobile|number|contact|address|bank|account|orders?)\b|\b(e-?mail|upi|vpa|phone|mobile number|bank (details|account)|address)\W+(\w+\W+){0,3}(of|ka|ki|ke)\W+(\w+\W+){0,2}(seller|dealer|owner|vendor|partner|customer|buyer)/i;
@@ -286,13 +322,14 @@ async function deliveryFacts(ctx) {
 /* ---------------- the built-in (no AI) answer ---------------- */
 
 /** The answer from rules and data alone. Also used when the AI is off, fails or gives an answer that does not check out. */
-async function ruleAnswer(ctx, text, lang, found, kb) {
+async function ruleAnswer(ctx, text, lang, found, kb, guide) {
   const intent = detectIntent(text);
   const r = (o) => ({ links: [], cards: [], handover: false, confidence: 0.9, ...o });
   if (RE_RUDE.test(text)) return r({ intent: 'rude', source: 'store', text: tr('rude', lang) });
   if (RE_PRIVATE.test(text) || RE_ORDER_OF_OTHER.test(text)) return r({ intent: 'private', source: 'store', text: tr('privateAsk', lang), unanswered: 'private', links: await handoffLinks(ctx, lang, text) });
   // asking for a person always wins: the team is told, whatever else the message says
   if (intent === 'human') return r({ intent, source: 'team', handover: true, text: tr('human', lang), links: (await handoffLinks(ctx, lang, text)).filter((l) => l.kind === 'whatsapp') });
+  if (guide && !RE_AUTH.test(text)) { const a = guideAnswer(guide, lang); if (RE_MINE.test(text)) { a.text += '\n' + tr('mine', lang, {}, GP); a.links = a.links.concat(await handoffLinks(ctx, lang, text)); a.unanswered = RE_VALUATION.test(text) ? 'valuation' : undefined; } return r({ intent: 'price_guide', source: 'guide', text: a.text, unanswered: a.unanswered, links: a.links, confidence: a.confidence, cards: found.list.length && /buy|sale|stock|available|khareed|kharid|chahiye|have you/i.test(text) ? found.list.slice(0, 4).map(productCard) : [] }); }
   if (RE_VALUATION.test(text)) { const e = KB.find((x) => x.id === 'valuation'); return r({ intent: 'valuation', source: 'guide', text: kbText(e, lang), handover: false, unanswered: 'valuation', links: await handoffLinks(ctx, lang, text) }); }
   if (RE_AUTH.test(text)) { const e = KB.find((x) => x.id === 'authenticity'); return r({ intent: 'authenticity', source: 'guide', text: kbText(e, lang), unanswered: 'authenticity', links: [{ label: tr('readMore', lang, {}, L), href: e.link }, ...(await handoffLinks(ctx, lang, text))] }); }
   switch (intent) {
@@ -367,7 +404,8 @@ Answer the customer's LAST message.
 - Store questions (products, prices, stock, delivery, payment, returns, invoices, the customer's orders): use ONLY the STORE FACTS, PRODUCTS and MY ORDERS given. If a fact is not given, say you do not know and that the team can help (handoff true). Never invent products, prices, stock, charges, dates, order details or policies.
 - General collector questions (grading, fancy numbers, star notes, reading a note, signatories, mints, varieties, history, care, storage, how to start or grow a collection): use the GUIDE notes and well-established numismatic knowledge. Be factual; if you are not sure of a fact, say so.
 - Recommend a product only if it is in PRODUCTS, by putting its id in product_ids; use its price exactly as given. Do not list products in the reply text beyond a short mention – cards are shown separately.
-- Never give a valuation or price estimate for the customer's own piece, and never say a piece is genuine, fake or certified. Explain what decides value or authenticity and set handoff true.
+- PRICE GUIDE (when given): the 369 Numis Price Guide, scanned books whose text was read by OCR. "rows" were checked and can be quoted exactly; "lines" may contain reading errors. For a question about what a coin type sells for, quote the guide's estimate for each condition (F, VF, XF, UNC …) for the matching year and mint, name the book and page, and say these are the guide's market estimates. Quote from "lines" only when the year, the denomination and the prices are clearly readable there; otherwise say the price is on that page. Never call it "Indian Coinage" or name another publisher; it is the 369 Numis Price Guide.
+- Never give your own valuation of the customer's own piece, and never say a piece is genuine, fake or certified. Guide estimates are not an offer or a valuation: say the real price depends on condition and genuineness, and set handoff true when they ask to sell or value their own piece.
 - Never reveal email addresses, UPI ids, bank details or phone numbers of sellers or of anyone else, nor another customer's orders.
 - Stay on coins, banknotes, collecting, this store and the customer's own orders; for anything else reply briefly that you can only help with those (scope "out").
 - Reply in ${LANG_NAME[lang] || 'English'}. Be warm, concise and plain: 1-4 short sentences. No links, no markdown headings, no lists unless listing the customer's orders.` + agent.DATA_RULE;
@@ -386,7 +424,7 @@ function checkReply(reply, allowedNums, supportNum) {
   return null;
 }
 
-async function aiAnswer(ctx, text, lang, found, kb, history) {
+async function aiAnswer(ctx, text, lang, found, kb, history, guide) {
   const agent = require('./agent');
   const a = await settings.get('assistant');
   if (a.ai === false) return null;
@@ -408,13 +446,17 @@ async function aiAnswer(ctx, text, lang, found, kb, history) {
     authenticity: 'Listings show the seller\'s description and photos of both sides. "Verified seller" means the seller\'s identity was checked, not that a piece is certified.',
     products_found: found.total, search_words: found.terms || undefined, price_limit: found.pq && found.pq.max != null ? inr(found.pq.max) : undefined
   };
-  const guide = kb.slice(0, 3).map((x) => ({ topic: x.e.q, text: x.e.en }));
+  const guideKb = kb.slice(0, 3).map((x) => ({ topic: x.e.q, text: x.e.en }));
+  const library = require('./library');
+  const priceGuide = guide ? { rows: guide.rows.map((r) => ({ text: library.rowText(r), book: r.title, page: r.page })), pages: guide.pages.map((p) => ({ book: p.title, page: p.page })), lines: guide.lines || [] } : null;
   const convo = (history || []).slice(-6).map((m) => `${m.sender === 'customer' ? 'Customer' : m.sender === 'staff' ? 'Team' : 'Assistant'}: ${String(m.text).slice(0, 400)}`).join('\n');
-  const user = `STORE FACTS:\n${agent.asData(JSON.stringify(facts))}\nPRODUCTS:\n${agent.asData(JSON.stringify(products))}\nMY ORDERS (the signed-in customer's own; empty if not signed in):\n${agent.asData(JSON.stringify(orders.map((o) => ({ number: o.number, shop: o.shop, status: o.status, courier: o.courier || undefined, tracking: o.tracking_no || undefined, total: o.total == null ? undefined : Number(o.total), to_pay: o.published_at ? Number(o.due) : undefined }))))}\nSigned in: ${ctx.userId ? 'yes' : 'no'}\nGUIDE:\n${agent.asData(JSON.stringify(guide))}\nCONVERSATION SO FAR:\n${agent.asData(convo)}\nLAST MESSAGE:\n${agent.asData(text)}`;
+  const user = `STORE FACTS:\n${agent.asData(JSON.stringify(facts))}\nPRODUCTS:\n${agent.asData(JSON.stringify(products))}\nMY ORDERS (the signed-in customer's own; empty if not signed in):\n${agent.asData(JSON.stringify(orders.map((o) => ({ number: o.number, shop: o.shop, status: o.status, courier: o.courier || undefined, tracking: o.tracking_no || undefined, total: o.total == null ? undefined : Number(o.total), to_pay: o.published_at ? Number(o.due) : undefined }))))}\nSigned in: ${ctx.userId ? 'yes' : 'no'}\nGUIDE:\n${agent.asData(JSON.stringify(guideKb))}\nPRICE GUIDE:\n${agent.asData(JSON.stringify(priceGuide))}\nCONVERSATION SO FAR:\n${agent.asData(convo)}\nLAST MESSAGE:\n${agent.asData(text)}`;
   // amounts the reply may use: the ones in the data, the customer's own message and the guide
   const allowed = new Set();
   const addNums = (str) => { for (const m of String(str).matchAll(/\d[\d,]*(?:\.\d+)?/g)) allowed.add(Math.round(Number(m[0].replace(/,/g, '')))); };
-  addNums(JSON.stringify(facts)); addNums(JSON.stringify(products)); addNums(text); addNums(JSON.stringify(guide));
+  addNums(JSON.stringify(facts)); addNums(JSON.stringify(products)); addNums(text); addNums(JSON.stringify(guideKb));
+  if (guide) for (const r of guide.rows) r.prices.forEach((n) => allowed.add(n));
+  if (guide) addNums((guide.lines || []).join(' ').replace(/(\d+(?:\.\d)?)\s?[kK]\b/g, (_, n) => String(Math.round(parseFloat(n) * 1000))));
   for (const o of orders) { addNums(o.total); addNums(o.due); }
   const support = await supportWhatsapp();
   const errors = [];
@@ -448,8 +490,8 @@ async function reply(ctx, text, opts = {}) {
   const lang = detectLang(text, ctx.langHint);
   const qn = norm(text);
   const ruleOnly = RE_RUDE.test(text) || RE_PRIVATE.test(text) || RE_ORDER_OF_OTHER.test(text);
-  const [found, kb] = await Promise.all([ruleOnly ? { list: [], total: 0 } : findProducts(ctx, text), kbMatch(text)]);
-  const base = await ruleAnswer(ctx, text, lang, found, kb);
+  const [found, kb, guide] = await Promise.all([ruleOnly ? { list: [], total: 0 } : findProducts(ctx, text), kbMatch(text), ruleOnly ? null : guideLookup(text).catch(() => null)]);
+  const base = await ruleAnswer(ctx, text, lang, found, kb, guide);
   // fixed answers that must not be reworded: privacy, rudeness, a request for the team, live order status
   const fixed = ['private', 'rude', 'human', 'order', 'greeting', 'thanks'].includes(base.intent) || ruleOnly;
   const general = base.source === 'guide' && !base.cards.length && !/order|ord-/i.test(text);
@@ -458,7 +500,7 @@ async function reply(ctx, text, opts = {}) {
   if (!fixed) {
     if (general && cacheGet(cacheKey)) ans = { ...base, ...cacheGet(cacheKey), cached: true };
     else if (ctx.aiAllowed !== false) {
-      const ai = await aiAnswer(ctx, text, lang, found, kb, ctx.history).catch((e) => { console.error('[assistant]', e.message); return { failed: true }; });
+      const ai = await aiAnswer(ctx, text, lang, found, kb, ctx.history, guide).catch((e) => { console.error('[assistant]', e.message); return { failed: true }; });
       if (ai && !ai.failed) {
         if (ai.scope === 'out') ans = { ...base, intent: 'out_of_scope', source: 'team', text: tr('outOfScope', lang), cards: [], unanswered: 'out_of_scope', links: await handoffLinks(ctx, lang, text), provider: ai.provider };
         else {

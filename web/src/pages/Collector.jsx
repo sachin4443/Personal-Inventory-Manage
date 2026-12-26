@@ -342,6 +342,7 @@ export function GlossaryPage() {
         <Link to="/corner"><BookOpen size={16} aria-hidden="true" />{tx("Collector's Corner")}</Link>
         <Link to="/learn">{tx('Learn')}</Link>
         <Link to="/glossary" className="on" aria-current="page">{tx('Glossary')}</Link>
+        <Link to="/library">{tx('Price guides')}</Link>
       </nav>
       <main className="info-body card pad">
         <dl className="cl-gloss">{GLOSSARY.map(([k, v]) => <div key={k} id={k.toLowerCase().replace(/[^a-z0-9]+/g, '-')}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

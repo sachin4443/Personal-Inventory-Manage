@@ -52,7 +52,8 @@ const MorePage = L(more); const NotificationsPage = L(more, 'NotificationsPage')
 const ProfilePage = L(sett, 'ProfilePage'); const SecurityPage = L(sett, 'SecurityPage'); const BusinessPage = L(sett, 'BusinessPage'); const TeamPage = L(sett, 'TeamPage'); const DataPage = L(sett, 'DataPage');
 const AdminPage = L(admin); const AdminUsers = L(admin, 'AdminUsers'); const AdminBusinesses = L(admin, 'AdminBusinesses'); const AdminAnalytics = L(admin, 'AdminAnalytics'); const AdminPartners = L(admin, 'AdminPartners');
 const AdminMarket = L(() => import('./pages/AdminMarket'), 'AdminMarket');
-const coll = () => import('./pages/Collector'); const CollectorPage = L(coll, 'CollectorPage'); const SeriesPage = L(coll, 'SeriesPage'); const ShowcasePage = L(coll, 'ShowcasePage'); const GlossaryPage = L(coll, 'GlossaryPage'); const BidsPage = L(coll, 'BidsPage');
+const coll = () => import('./pages/Collector'); const CollectorPage = L(coll, 'CollectorPage'); const SeriesPage = L(coll, 'SeriesPage'); const ShowcasePage = L(coll, 'ShowcasePage'); const GlossaryPage = L(coll, 'GlossaryPage');
+const libp = () => import('./pages/PriceGuides'); const LibraryHome = L(libp, 'LibraryHome'); const BookReader = L(libp, 'BookReader'); const BidsPage = L(coll, 'BidsPage');
 const ReviewsAdmin = L(() => import('./pages/ReviewsAdmin'), 'default');
 const AdminTiles = L(() => import('./pages/AdminTiles'), 'default');
 const AdminFeedback = L(() => import('./pages/AdminFeedback'), 'default');
@@ -170,7 +171,7 @@ function MfaNudge() {
 }
 
 export default function App() {
-  const { ready, me, mfaMe } = useApp();
+  const { ready, me, mfaMe, settings } = useApp();
   const loc = useLocation();
   useAndroidBack();
   useTrack();
@@ -205,6 +206,8 @@ export default function App() {
   if (loc.pathname.startsWith('/q/')) return <Routes><Route path="/q/:token" element={<QrOpen />} /></Routes>;
   // collector pages: a series is public (owned / missing need an account); My Collection, wantlist and offers need one
   if (loc.pathname.startsWith('/series/')) return <Routes><Route path="/series/:by/:value" element={<SeriesPage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>;
+  // the price guides: signed-in users (the server also lets everyone in when Admin makes them public)
+  if (loc.pathname === '/library' || loc.pathname.startsWith('/library/')) return me?.user || settings?.library?.public ? <Routes><Route path="/library" element={<LibraryHome />} /><Route path="/library/:book" element={<BookReader />} /><Route path="*" element={<Navigate to="/library" replace />} /></Routes> : <Login />;
   if (loc.pathname.startsWith('/collector')) return me?.user ? <Routes><Route path="/collector" element={<CollectorPage />} /><Route path="/collector/:tab" element={<CollectorPage />} /></Routes> : <Login />;
   if (mfaMe) return <SecondStep />; // admin / seller: email code done, passkey, fingerprint or PIN still to come
   if (!me?.user) {

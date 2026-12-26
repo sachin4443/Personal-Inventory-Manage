@@ -107,6 +107,7 @@ export const NAV_ITEMS = [
   { to: '/admin?s=system', label: 'System', group: 'platform', icon: Server, desc: 'Version, database, photo sizes', keys: 'version database', show: admin, sub: true },
 
   // help
+  { to: '/library', label: 'Price guides', group: 'help', icon: Library, desc: '369 Numis coin price guides: British India and Republic India, searchable', keys: 'price guide book catalogue catalog library ebook rate value' },
   { to: '/guide', label: 'User guide', group: 'help', icon: BookOpen, desc: 'How to use every feature (English, हिंदी, Hinglish)', keys: 'guide manual how to' },
   { to: '/site-map', label: 'Site map', group: 'help', icon: Network, desc: 'Every screen, as a tree', keys: 'sitemap navigation tree' },
   { to: '/contact', label: 'Help & contact us', group: 'help', icon: LifeBuoy, desc: 'Questions, support, terms', keys: 'support contact', external: true }

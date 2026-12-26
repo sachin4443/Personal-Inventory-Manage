@@ -38,13 +38,15 @@ module.exports = function assistantAdminRoutes() {
     const a = await settings.get('assistant');
     const counts = await db.one(`SELECT count(*) FILTER (WHERE status = 'open')::int AS open, count(*)::int AS total FROM assistant_unanswered`);
     const ai = await require('../services/agent').aiConfig();
-    return { settings: { ai: a.ai !== false, whatsapp: a.whatsapp || '' }, aiReady: ai.providers.length > 0, supportWhatsapp: await assistant.supportWhatsapp(), unanswered: counts };
+    const lib = (await settings.get('library')) || {};
+    return { settings: { ai: a.ai !== false, whatsapp: a.whatsapp || '' }, library: { enabled: lib.enabled !== false, public: !!lib.public, chat: lib.chat !== false, books: require('../services/library').books() }, aiReady: ai.providers.length > 0, supportWhatsapp: await assistant.supportWhatsapp(), unanswered: counts };
   }));
   r.put('/settings', h(async (req) => {
     const b = req.body || {};
     const wa = v.str(b.whatsapp, { field: 'WhatsApp number', max: 20 }).replace(/[^\d+]/g, '');
     if (wa && !/^\+?\d{10,13}$/.test(wa)) throw bad('WhatsApp number: 10 digits, or with the country code.');
     await settings.set('assistant', { ai: v.bool(b.ai), whatsapp: wa });
+    if (b.library && typeof b.library === 'object') await settings.set('library', { enabled: v.bool(b.library.enabled), public: v.bool(b.library.public), chat: v.bool(b.library.chat) });
     assistant.clearCache();
     return { ok: true };
   }));

@@ -393,7 +393,7 @@ async function llmsTxt(cfg, full = false) {
 function robots(cfg) {
   const base = cfg.publicUrl.replace(/\/$/, '');
   return ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Allow: /api/shop/*/photo/', 'Allow: /api/shop/*/logo', 'Allow: /api/festival/image',
-    'Disallow: /admin', 'Disallow: /account', 'Disallow: /login', 'Disallow: /shop/*/cart', 'Disallow: /download/', '', `Sitemap: ${base}/sitemap.xml`, ''].join('\n');
+    'Disallow: /admin', 'Disallow: /account', 'Disallow: /login', 'Disallow: /library', 'Disallow: /shop/*/cart', 'Disallow: /download/', '', `Sitemap: ${base}/sitemap.xml`, ''].join('\n');
 }
 
 /** Google Merchant Center feed (RSS 2.0 with g: fields): products with a photo and a price in rupees. */

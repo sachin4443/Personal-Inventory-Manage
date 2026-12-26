@@ -11,6 +11,7 @@ export function siteGroups(settings, { market = true, full = false } = {}) {
   const site = (settings && settings.site) || {};
   const under = Number(site.underPrice) > 0 ? Number(site.underPrice) : 500;
   const has = (x) => !!x.to;
+  const library = !settings || !settings.library || settings.library.enabled !== false;
   const only = (x) => full || !x.more;
   return [
     { key: 'shop', title: 'Shop', links: [
@@ -23,13 +24,14 @@ export function siteGroups(settings, { market = true, full = false } = {}) {
     ].filter(has).filter(only) },
     { key: 'collectors', title: 'Collectors', links: [
       { to: '/corner', label: "Collector's Corner" },
+      library ? { to: '/library', label: 'Price guides' } : {},
       { to: '/corner#grades-from-best-to-worn', label: 'How grading works' },
       { to: '/corner#fancy-numbers', label: 'Fancy numbers guide' },
       { to: '/glossary', label: 'Glossary' },
       { to: '/learn', label: 'Learn', more: true },
       { to: '/collector/collection', label: 'My Collection', more: true },
       { to: '/corner#buying-wisely', label: 'Authenticity', more: true }
-    ].filter(only) },
+    ].filter(has).filter(only) },
     { key: 'help', title: 'Company & help', links: [
       { to: '/contact', label: 'Contact us' },
       { to: '/help', label: 'Help & FAQ' },

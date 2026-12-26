@@ -29,6 +29,14 @@ export function HelpGuide() {
           <a className="btn small secondary" href="/docs/user-guide.pdf" target="_blank" rel="noopener"><ExternalLink size={15} />PDF guide</a>
         </div>
         <div className="input-icon mb"><Search size={16} aria-hidden="true" /><input className="input" aria-label="Search the guide" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === 'hi' ? 'गाइड में खोजें…' : lang === 'hl' ? 'Guide mein search karein…' : 'Search the guide…'} /></div>
+        {settings?.library?.enabled !== false && (
+          <Link to="/library" className="card pad mb guide-lib">
+            <img src="/api/library/british-india/page/1" alt="" width="62" height="88" loading="lazy" />
+            <span><b>{lang === 'hi' ? '369 Numis प्राइस गाइड' : lang === 'hl' ? '369 Numis Price Guides' : '369 Numis price guides'}</b>
+              <small>{lang === 'hi' ? 'ब्रिटिश इंडिया और रिपब्लिक इंडिया सिक्के: हर साल, टकसाल और हालत के दाम। खोजें या पढ़ें।' : lang === 'hl' ? 'British India aur Republic India coins: har saal, mint aur condition ke daam. Search kijiye ya padhiye.' : 'British India and Republic India coins: prices for every year, mint and condition. Search or read.'}</small></span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </Link>
+        )}
         <nav className="guide-toc card pad mb" aria-label="Topics">
           {list.map((g) => <a key={g.id} href={'#g-' + g.id}>{g.title[lang]}</a>)}
         </nav>
