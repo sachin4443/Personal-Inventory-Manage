@@ -6,7 +6,7 @@ import { LabelSheet } from './Labels';
 import { seesCost } from '../lib/roles';
 import React, { useEffect, useMemo, useRef, useState , Suspense, lazy} from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck, ScanLine, AlertTriangle, FileText , LineChart } from 'lucide-react';
+import { BookOpen, Check, Package, CheckSquare, Download, SlidersHorizontal, Trash2, Link2, X, Pencil, ShoppingCart, Tag, Share2, PackagePlus, PackageMinus, AlarmClock, Copy, Upload, Images, Camera, MoreVertical, Eye, EyeOff, ChevronDown, ChevronRight, FileSpreadsheet, Store, Plus, Globe, Lock, LayoutList, Table2, Sparkles, Wand2, Hash, History, MapPin, QrCode, ClipboardCheck, ScanLine, AlertTriangle, FileText, LineChart, ChevronLeft, LayoutGrid, UploadCloud, TrendingUp, RotateCcw } from 'lucide-react';
 import { get, post, put, del, getBlob, fileUrl } from '../api';
 import { useApp } from '../store';
 import { Layout, TopBar, TbBtn, Fab, SearchBox, FileGallery, PdfSheet, uploadFile, uploadSmart, resizeImage } from '../components';
@@ -31,7 +31,7 @@ export function useItemMeta() {
 
 const QUICK = [
   { label: 'No photo', p: { photo: '0' } }, { label: '1 photo', p: { photo: '1' } }, { label: 'No price', p: { price: 'none' } },
-  { label: 'No category', p: { category: 'none' } }, { label: 'Private', p: { shop: '0' } }, { label: 'Low stock', p: { stock: 'low' } },
+  { label: 'No category', p: { category: 'none' } }, { label: 'Private', p: { shop: '0' } }, { label: 'Drafts to review', p: { status: 'under_review' } }, { label: 'Low stock', p: { stock: 'low' } },
   { label: 'Added this week', p: { from: new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10) } }, { label: 'Inactive', p: { show: 'inactive' } }
 ];
 const PAGE = 100;
@@ -200,6 +200,7 @@ export function ItemsPage() {
         <Sheet title="Import & photos" onClose={() => setMenu(false)}>
           <div className="list">
             {can('staff', 'import-items') && <button className="row" onClick={() => { setMenu(false); setImp(true); }}><div className="icon-circle c-green"><FileSpreadsheet size={18} /></div><div className="grow"><div className="title">Import items from Excel / CSV</div><div className="sub">Your NUMISPRO template works directly (also a sub_category column)</div></div></button>}
+            {can('staff') && <button className="row" onClick={() => { setMenu(false); nav('/items/bulk-smart'); }}><div className="icon-circle c-purple"><Sparkles size={18} /></div><div className="grow"><div className="title">AI Bulk Smart Listing</div><div className="sub">20–100 photos → private drafts with AI details, reviewed one by one</div></div></button>}
             <button className="row" onClick={() => { setMenu(false); setMatch(true); }}><div className="icon-circle c-blue"><Images size={18} /></div><div className="grow"><div className="title">Add many photos at once</div><div className="sub">Matched by file name: IND-000001.jpg → item IND-000001</div></div></button>
             <button className="row" onClick={() => { setMenu(false); setParams({ photo: '0' }); }}><div className="icon-circle c-orange"><Camera size={18} /></div><div className="grow"><div className="title">Items without a photo</div></div></button>
             <button className="row" onClick={() => { setMenu(false); nav('/categories'); }}><div className="icon-circle c-teal"><Tag size={18} /></div><div className="grow"><div className="title">Categories & sub categories</div></div></button>
@@ -317,7 +318,16 @@ const EMPTY = { name: '', code: '', categoryId: '', subcategoryId: '', unit: 'pc
   itemType: '', status: '', issuer: '', printer: '', prefix: '', insetLetter: '', signatoryTitle: '', ruler: '', mintMark: '', metal: '', variety: '',
   weightG: '', diameterMm: '', highlights: [], summary: '', expertFlag: '', expertNote: '',
   catalogRef: '', conditionNote: '', provenance: '', genuine: false, oneOfAKind: false, offersOk: false,
-  placeId: '', acquiredFrom: '', acquiredOn: '', consignorPartyId: '', consignTerms: '', quantityItem: false, hsn: '' };
+  placeId: '', acquiredFrom: '', acquiredOn: '', consignorPartyId: '', consignTerms: '', quantityItem: false, hsn: '',
+  seoTitle: '', seoDescription: '', altText: '', tags: [] };
+
+/* ---------------- 369numis AI Smart Listing: Capture → Enhance → Recognise → Details → Condition → Description & SEO → Price → Preview → Publish ---------------- */
+const STEPS = [['photos', 'Photos'], ['enhance', 'Enhance'], ['recognise', 'Recognise'], ['details', 'Details'], ['condition', 'Condition'], ['text', 'Description & SEO'], ['price', 'Price & stock'], ['preview', 'Preview'], ['publish', 'Publish']];
+const FIELD_LABEL = { name: 'Name', categoryId: 'Category', region: 'Region', country: 'Country', denomination: 'Denomination', yearSeries: 'Year / series', governor: 'Signatory',
+  serialNo: 'Serial no.', prefix: 'Prefix', grade: 'Grade', description: 'Description', summary: 'Short summary', itemType: 'Type', ruler: 'Ruler', issuer: 'Issuer',
+  mintMark: 'Mint mark', metal: 'Metal', conditionNote: 'Condition notes', seoTitle: 'Search title', seoDescription: 'Search description', altText: 'Photo alt text', tags: 'Search tags' };
+const DEF_CONF = { recognition: true, descriptions: true, seo: true, condition: true, pricing: true, enhancement: true, watermark: 'on', watermarkText: '369NUMIS', maxPhotos: 10, aiPhotos: 6 };
+const showValue = (k, v, cats) => (k === 'categoryId' ? cats.name(v) || v : Array.isArray(v) ? v.join(', ') : String(v));
 
 export function ItemForm() {
   const { id } = useParams();
@@ -329,13 +339,24 @@ export function ItemForm() {
   const isNew = !id;
   const cats = useCategories();
   const existing = useLoad(() => (isNew ? Promise.resolve(null) : get('/items/' + id)), [id]);
+  const confLoad = useLoad(() => get('/items/ai-listing-config').catch(() => DEF_CONF), []);
+  const conf = { ...DEF_CONF, ...(confLoad.data || {}) };
   const [f, setF] = useState(EMPTY);
   const [numis, setNumis] = useState(false);
   const [photos, setPhotos] = useState([]); // gallery: photos (full quality) kept until the product is saved, then uploaded
   const [savedId, setSavedId] = useState(null); // a new product already saved while some photo still failed to upload
+  const [ai, setAi] = useState(null); // the AI's reading: { confidence, checks, maybe, extra, by, filled }
+  const [step, setStep] = useState(0);
+  const [focus, setFocus] = useState(() => { try { return localStorage.getItem('sl-focus') === '1'; } catch (e) { return false; } });
+  const [editing, setEditing] = useState(-1);
+  const [collaging, setCollaging] = useState(false);
+  const [draft, setDraft] = useState(null); // a draft found on this device: { at, form, photos, step }
+  const [draftReady, setDraftReady] = useState(!isNew);
+  const [seen, setSeen] = useState(() => new Set([0]));
   const aiRef = useRef(null);
   const [progress, setProgress] = useState('');
   const [busy, run] = useAction();
+  const slot = 'new:' + (biz?.id || '');
   useEffect(() => {
     if (existing.data) {
       const i = existing.data;
@@ -345,24 +366,57 @@ export function ItemForm() {
         signatoryTitle: i.signatory_title || '', ruler: i.ruler || '', mintMark: i.mint_mark || '', metal: i.metal || '', variety: i.variety || '',
         weightG: i.weight_g ?? '', diameterMm: i.diameter_mm ?? '', highlights: i.highlights || [], summary: i.summary || '', expertFlag: i.expert_flag || '', expertNote: i.expert_note || '',
         catalogRef: i.catalog_ref || '', conditionNote: i.condition_note || '', provenance: i.provenance || '', genuine: !!i.genuine, oneOfAKind: !!i.one_of_a_kind, offersOk: !!i.offers_ok,
-        placeId: i.place_id ? String(i.place_id) : '', acquiredFrom: i.acquired_from || '', acquiredOn: i.acquired_on ? String(i.acquired_on).slice(0, 10) : '', consignorPartyId: i.consignor_party_id ? String(i.consignor_party_id) : '', consignTerms: i.consign_terms || '', quantityItem: !!i.quantity_item, hsn: i.hsn || '' });
+        placeId: i.place_id ? String(i.place_id) : '', acquiredFrom: i.acquired_from || '', acquiredOn: i.acquired_on ? String(i.acquired_on).slice(0, 10) : '', consignorPartyId: i.consignor_party_id ? String(i.consignor_party_id) : '', consignTerms: i.consign_terms || '', quantityItem: !!i.quantity_item, hsn: i.hsn || '',
+        seoTitle: i.seo_title || '', seoDescription: i.seo_description || '', altText: i.alt_text || '', tags: i.tags || [] });
       setNumis(!!(i.region || i.country || i.denomination || i.serial_no || i.grade));
     } else if (isNew && biz?.low_stock_default) setF((x) => ({ ...x, minStock: biz.low_stock_default }));
   }, [existing.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const photosRef = useRef(photos); photosRef.current = photos;
   useEffect(() => () => photosRef.current.forEach((p) => releaseShot(p.shot)), []);
+  // a new listing left unsaved on this device can be resumed (details and photos)
+  useEffect(() => {
+    if (!isNew || !biz?.id) return;
+    import('../lib/draftStore').then(({ loadDraft }) => loadDraft(slot)).then((d) => {
+      if (d && Date.now() - d.at < 14 * 86400e3 && (d.photos?.length || d.form?.name || d.form?.denomination)) setDraft(d); else setDraftReady(true);
+    });
+  }, [biz?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!isNew || !draftReady || savedId) return undefined;
+    const tm = setTimeout(() => {
+      import('../lib/draftStore').then(({ saveDraft }) => saveDraft(slot, {
+        form: f, step, photos: photosRef.current.filter((p) => p.status !== 'done').map((p) => ({ key: p.shot.key, display: p.shot.display, original: p.shot.original, thumb: p.shot.thumb, meta: p.shot.meta || {}, role: p.role, hash: p.hash || '', warn: p.warn || '' }))
+      }));
+    }, 700);
+    return () => clearTimeout(tm);
+  }, [f, photos, step, draftReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  function resume() {
+    const d = draft;
+    setF({ ...EMPTY, ...d.form });
+    setPhotos((d.photos || []).map((p) => { const shot = { key: p.key, display: p.display, original: p.original || null, thumb: p.thumb, meta: p.meta || {}, checks: [], warnings: [], url: URL.createObjectURL(p.display) }; return { shot, url: shot.url, role: p.role || '', status: 'ready', pct: 0, error: '', hash: p.hash, warn: p.warn }; }));
+    setStep(Math.min(d.step || 0, STEPS.length - 1)); setNumis(true); setDraft(null); setDraftReady(true);
+    toast(t('Your unsaved listing is back.'), 'ok');
+  }
+  function discard() { import('../lib/draftStore').then(({ clearDraft }) => clearDraft(slot)); setDraft(null); setDraftReady(true); }
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const catName = cats.name(f.categoryId);
   const prefix = meta && meta.prefixes[`${catName}|${f.region}`];
   const margin = Number(f.salePrice) - Number(f.costPrice);
   const autoName = [f.denomination, f.country, f.yearSeries].filter(Boolean).join(' · ');
-  /** Uploads one gallery photo to the product (same upload key on a retry: never a duplicate). */
+  /** Uploads one gallery photo to the product (same upload key on a retry: never a duplicate). The shop copy gets the 369NUMIS mark (setting); the original never does. */
   async function uploadOne(itemId, key) {
-    const p = photosRef.current.find((x) => x.shot.key === key);
+    let p = photosRef.current.find((x) => x.shot.key === key);
     if (!p || p.status === 'done') return true;
     const upd = (ch) => setPhotos((ps) => ps.map((x) => (x.shot.key === key ? { ...x, ...ch } : x)));
     upd({ status: 'uploading', pct: 0, error: '', retry: null });
     try {
+      if (conf.watermark !== 'off' && !p.shot.meta?.watermark) {
+        const { withWatermark } = await import('../lib/PhotoStudio');
+        const marked = await withWatermark(p.shot, conf.watermarkText);
+        marked.key = p.shot.key; // the same upload key: a retry never makes a second copy
+        p = { ...p, shot: marked };
+        photosRef.current = photosRef.current.map((x) => (x.shot.key === key ? p : x));
+        upd({ shot: marked });
+      }
       await uploadSmart({ ownerType: 'item', ownerId: itemId, shot: p.shot, onProgress: ({ pct, waiting }) => upd({ pct: waiting ? 0 : pct }) });
       upd({ status: 'done', pct: 1 });
       return true;
@@ -381,9 +435,13 @@ export function ItemForm() {
     }
     return failed;
   }
-  async function save(e) {
-    e.preventDefault();
+  /** how: undefined (the Save button: as set), 'draft' (private, waiting for review) or 'publish' (on the website). */
+  async function save(e, how) {
+    if (e) e.preventDefault();
+    if (!String(f.name || '').trim() && !(numis && f.denomination)) { goTo(3); toast(t('Add the item name (or the denomination) first.'), 'err'); return; }
     const body = { ...f, categoryId: f.categoryId || null, subcategoryId: f.subcategoryId || null, placeId: f.placeId || null, consignorPartyId: f.consignorPartyId || null, acquiredOn: f.acquiredOn || null };
+    if (how === 'draft') { body.inShop = false; body.status = 'under_review'; }
+    if (how === 'publish') { body.inShop = true; body.active = true; if (body.status === 'under_review') body.status = ''; }
     if (!seesCost(me?.role)) { delete body.acquiredFrom; delete body.consignorPartyId; delete body.consignTerms; }
     if (!isNew) delete body.openingStock;
     else if (Number(f.openingStock) > 1) body.quantityItem = true; // more than one = counted by quantity
@@ -394,176 +452,412 @@ export function ItemForm() {
       const failed = await uploadAll(item.id);
       setProgress('');
       if (failed) { toast(t('Product saved. {n} photo(s) did not upload – tap Retry on them.', { n: failed }), 'err'); return null; }
+      if (isNew) import('../lib/draftStore').then(({ clearDraft }) => clearDraft(slot));
       return item;
-    }, isNew ? 'Item added' : 'Saved');
+    }, how === 'draft' ? 'Saved as a draft' : how === 'publish' ? 'Published' : isNew ? 'Item added' : 'Saved');
     if (r) nav(isNew ? '/items/' + r.id : -1, { replace: isNew });
   }
   async function addTemplateCategories() {
     try { for (const n of meta.categories) if (!cats.tops.find((c) => c.name.toLowerCase() === n.toLowerCase())) await post('/categories', { name: n }); await cats.reload(); toast('Categories added', 'ok'); } catch (e) { toast(e, 'err'); }
   }
   const opts = (list) => [{ value: '', label: '—' }, ...(list || []).map((x) => ({ value: x, label: x }))];
+  function goTo(k) {
+    setStep(k); setSeen((s) => new Set([...s, k]));
+    setTimeout(() => { const el = document.getElementById('sl-' + STEPS[k][0]); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }, 0);
+  }
+  const toggleFocus = () => { const v = !focus; setFocus(v); try { localStorage.setItem('sl-focus', v ? '1' : '0'); } catch (e) { /* ignore */ } };
+  const edited = photos.some((p) => p.shot.meta?.studio || p.role === 'collage');
+  const fNow = useRef(f); fNow.current = f;
+  const done = [photos.length > 0 || Number(existing.data?.photo_count) > 0, edited, !!ai, !!(String(f.name).trim() || autoName) && !!f.categoryId, !!(f.grade || f.conditionNote),
+    !!String(f.description || '').trim(), Number(f.salePrice) > 0, seen.has(7), false];
   if (!isNew && !existing.data) return <Layout><TopBar title="Edit item" back /><div className="page"><ErrorBox error={existing.error} />{existing.loading && <Spinner />}</div></Layout>;
+  const section = (k, children) => (
+    <section id={'sl-' + STEPS[k][0]} className="sl-sec" hidden={focus && step !== k} aria-labelledby={'sl-h-' + k}>
+      <h2 className="sl-h" id={'sl-h-' + k}><span className="sl-n" aria-hidden="true">{k + 1}</span>{t(STEPS[k][1])}{done[k] && <Check size={16} className="sl-ok" aria-label={t('done')} />}</h2>
+      {children}
+      {focus && <div className="sl-nav">
+        <button type="button" className="btn secondary small" disabled={k === 0} onClick={() => goTo(k - 1)}><ChevronLeft size={16} aria-hidden="true" />{t('Back')}</button>
+        {k < STEPS.length - 1 && <button type="button" className="btn small" onClick={() => goTo(k + 1)}>{t('Next: {s}', { s: t(STEPS[k + 1][1]) })}<ChevronRight size={16} aria-hidden="true" /></button>}
+      </div>}
+    </section>
+  );
+  // which empty fields the AI fills, worked out now (not inside the state update, which React may run later)
+  const fill = (x) => {
+    const cur = fNow.current; const filled = [];
+    for (const [k, val] of Object.entries(x || {})) if (val && (Array.isArray(val) ? !(cur[k] || []).length : !String(cur[k] ?? '').trim())) filled.push(k);
+    if (filled.length) setF((p) => { const n = { ...p }; for (const k of filled) n[k] = x[k]; return n; });
+    setNumis(true); return filled;
+  };
   return (
     <Layout>
       <TopBar title={isNew ? 'Add Item' : 'Edit Item'} back />
-      <form className="page narrow" onSubmit={save}>
-        <div className="card pad mb ai-smart">
-          {(() => {
-            const gallery = <PhotoGallery photos={photos} setPhotos={setPhotos} busy={busy} onError={(m) => toast(m, 'err')}
-              onAdded={() => { if (aiRef.current) aiRef.current.auto(); }} />;
-            return aiOn ? (
-              <SmartListing photos={photos} cats={cats} ref={aiRef}
-                onFill={(x) => { const filled = []; setF((p) => { const n = { ...p }; for (const [k, val] of Object.entries(x)) if (val && !String(p[k] || '').trim()) { n[k] = val; filled.push(k); } return n; }); setNumis(true); return filled; }}
-                onClear={(k) => setF((p) => ({ ...p, [k]: '' }))}>{gallery}</SmartListing>
-            ) : <><div className="label">{t('Photos')}</div>{gallery}</>;
-          })()}
-          {!isNew && <p className="small t-muted" style={{ margin: '8px 0 0' }}>{t('New photos are added to the ones already saved (manage those on the product page).')}</p>}
-          <p className="small t-muted" style={{ margin: '8px 0 0' }}>{t('Photos are saved exactly as your phone took them, in full quality (at least 400×400 px). Hidden location and camera details are removed.')}</p>
-        </div>
+      <form className="page narrow sl" onSubmit={save} noValidate={focus}>
+        {draft && (
+          <div className="card pad mb sl-draft" role="status">
+            <b>{t('You have an unsaved listing from {time}.', { time: dateTime(new Date(draft.at)) })}</b>
+            <span className="small t-muted">{t('{n} photo(s), saved on this device.', { n: (draft.photos || []).length })}</span>
+            <div className="flex gap"><button type="button" className="btn small" onClick={resume}>{t('Resume')}</button><button type="button" className="btn small secondary" onClick={discard}>{t('Start fresh')}</button></div>
+          </div>
+        )}
+        <nav className="sl-steps" aria-label={t('AI Smart Listing steps')}>
+          <ol>
+            {STEPS.map(([k, l], n) => (
+              <li key={k}><button type="button" className={'sl-step' + (n === step ? ' on' : '') + (done[n] ? ' done' : '')} aria-current={n === step ? 'step' : undefined} onClick={() => goTo(n)}>
+                <span className="sl-dot" aria-hidden="true">{done[n] ? <Check size={12} /> : n + 1}</span>{t(l)}</button></li>
+            ))}
+          </ol>
+          <div className="sl-progress" role="progressbar" aria-label={t('Listing progress')} aria-valuemin="0" aria-valuemax="8" aria-valuenow={done.filter(Boolean).length}><i style={{ transform: `scaleX(${done.filter(Boolean).length / 8})` }} /></div>
+          <button type="button" className="mini-btn sl-mode" aria-pressed={focus} onClick={toggleFocus}>{focus ? t('Show all steps') : t('One step at a time')}</button>
+        </nav>
 
-        <div className="card pad">
-          <Input label={numis ? 'Item name (empty = made from the details)' : 'Item name *'} value={f.name} onChange={set('name')} required={!numis || !f.denomination} maxLength={150} autoFocus={isNew && !numis} placeholder={numis && autoName ? autoName : 'e.g. 10 Rupees note 1986'} />
-          <div className="row2">
-            <Input label="Item code" value={f.code} onChange={set('code')} maxLength={40} placeholder={isNew ? (prefix ? `Auto: ${prefix}-000…` : 'Auto') : ''} />
-            <Select label="Unit" value={f.unit} onChange={set('unit')} options={UNITS.concat(f.unit && !UNITS.includes(f.unit) ? [f.unit] : [])} />
+        {section(0, (
+          <div className="card pad ai-smart">
+            <div className="ai-smart-row">
+              <div className="ai-smart-ico"><Sparkles size={22} /></div>
+              <div className="ai-smart-txt"><b>369numis AI Smart Listing</b>
+                <small>{t('Add photos of the front, back and details – the AI reads them all and suggests the details. You check them before saving.')}</small></div>
+            </div>
+            <PhotoGallery photos={photos} setPhotos={setPhotos} busy={busy} max={conf.maxPhotos} onError={(m) => toast(m, 'err')}
+              onEdit={(n) => setEditing(n)} onCollage={() => setCollaging(true)}
+              onAdded={() => { if (aiRef.current) aiRef.current.auto(); }} />
+            {!isNew && <p className="small t-muted" style={{ margin: '8px 0 0' }}>{t('New photos are added to the ones already saved (manage those on the product page).')}</p>}
+            <p className="small t-muted" style={{ margin: '8px 0 0' }}>{t('Photos are saved exactly as your phone took them, in full quality (at least 400×400 px). Hidden location and camera details are removed.')}</p>
           </div>
-          <CategoryPicker categoryId={f.categoryId} onChange={(x) => setF((p) => ({ ...p, categoryId: x.categoryId || '', subcategoryId: '' }))} />
-          {meta && cats.ready && !meta.categories.every((n) => cats.tops.find((c) => c.name.toLowerCase() === n.toLowerCase())) && (
-            <button type="button" className="mini-btn mb" onClick={addTemplateCategories}><Plus size={14} />Add categories Banknote, Coin, Set, Other</button>
-          )}
-          <div className="row2">
-            {seesCost(me?.role) && <Input label="Purchase (cost) price" type="number" inputMode="decimal" step="0.01" min="0" value={f.costPrice} onChange={set('costPrice')} />}
-            <Input label="Sale price" type="number" inputMode="decimal" step="0.01" min="0" value={f.salePrice} onChange={set('salePrice')} hint={f.salePrice && f.costPrice ? `Margin ${money(margin)}` : ''} />
-          </div>
-          <div className="offer-field">
-            <Input label="Offer % off (optional)" type="number" inputMode="decimal" step="0.5" min="0" max="90" value={f.discountPct} onChange={set('discountPct')} placeholder="e.g. 10"
-              hint={Number(f.discountPct) > 0 && Number(f.salePrice) > 0 ? `Customers pay ${money(Math.round(Number(f.salePrice) * (100 - Number(f.discountPct)) / 100))} instead of ${money(f.salePrice)}` : 'Shown on the website as “10% OFF” with the old price struck through'} />
-            <div className="flex gap wrap">{[5, 10, 15, 20].map((x) => <button key={x} type="button" className={'chip' + (Number(f.discountPct) === x ? ' on' : '')} onClick={() => setF((p) => ({ ...p, discountPct: Number(p.discountPct) === x ? '' : x }))}>{x}%</button>)}</div>
-            <Input label="MRP / list price (optional)" type="number" inputMode="decimal" min="0" value={f.mrp} onChange={set('mrp')} placeholder="e.g. 2000"
-              hint={Number(f.mrp) > Number(f.salePrice) && Number(f.salePrice) > 0 ? `Shown struck through: ${money(f.mrp)} → ${money(f.salePrice)} (${Math.round((1 - Number(f.salePrice) / Number(f.mrp)) * 100)}% off)` : 'Only if there is a real earlier or printed price. It must be higher than the sale price.'} />
-            <label className="flex gap" style={{ alignItems: 'center', minHeight: 44 }}><input type="checkbox" checked={!!f.gift} onChange={(e) => setF((p) => ({ ...p, gift: e.target.checked }))} /> <span><b>Good as a gift</b> <span className="small t-muted">– shows in “Gifts for your well-wishers”</span></span></label>
-          </div>
-          <div className="row2">
-            {isNew ? <Input label="Opening stock (qty)" type="number" inputMode="decimal" step="any" min="0" value={f.openingStock} onChange={set('openingStock')} hint="Stock you already have" /> : <div className="field"><label>Stock</label><div className="muted-box">{qty(existing.data.stock)} {existing.data.unit} — change it with “Adjust stock”, a purchase or a sale.</div></div>}
-            <Input label="Low-stock alert at" type="number" inputMode="decimal" step="any" min="0" value={f.minStock} onChange={set('minStock')} />
-          </div>
-          <InventoryFields f={f} setF={setF} cost={seesCost(me?.role)} />
-        </div>
+        ))}
 
-        <div className="card pad mt">
-          <button type="button" className="collapse-head" onClick={() => setNumis(!numis)} aria-expanded={numis}>{numis ? <ChevronDown size={18} /> : <ChevronRight size={18} />}Coin / note details</button>
-          {numis && meta && (
-            <>
-              <div className="row2">
-                <Select label="Region" value={f.region} onChange={set('region')} options={opts(meta.regions.concat(f.region && !meta.regions.includes(f.region) ? [f.region] : []))} />
-                <Input label="Country" value={f.country} onChange={set('country')} maxLength={60} placeholder="India" />
+        {section(1, (
+          <div className="card pad">
+            <p className="small t-muted" style={{ marginTop: 0 }}>{t('Tap the slider icon on a photo to open the studio: auto studio (find, straighten, crop, white background), brightness, contrast, background colour and AI enhance. Every change makes a copy – the original stays untouched.')}</p>
+            {photos.length ? (
+              <div className="sl-enh">
+                {photos.map((p, n) => (
+                  <button key={p.shot.key} type="button" className="sl-enh-one" disabled={busy || p.status === 'done' || p.role === 'collage'} onClick={() => setEditing(n)} aria-label={t('Edit photo {n} in the studio', { n: n + 1 })}>
+                    <img src={p.url} alt="" width="96" height="96" /><span>{p.shot.meta?.studio ? t('Edited') : p.role === 'collage' ? t('Collage') : t('Edit')}</span>
+                  </button>
+                ))}
               </div>
-              <div className="row2">
-                <Input label="Denomination" value={f.denomination} onChange={set('denomination')} maxLength={60} placeholder="10 Rupees" />
-                <Input label="Year / series" value={f.yearSeries} onChange={set('yearSeries')} maxLength={60} placeholder="1986-1990" />
-              </div>
-              <Select label="Governor (signature)" value={f.governor} onChange={set('governor')} options={opts(meta.governors.concat(f.governor && !meta.governors.includes(f.governor) ? [f.governor] : []))} />
-              <div className="row2">
-                <Input label={/note/i.test(catName) ? 'Serial no. *' : 'Serial no.'} value={f.serialNo} onChange={set('serialNo')} maxLength={60} placeholder="78A 000786" hint={/note/i.test(catName) && !f.serialNo ? 'Needed for banknotes' : ''} />
-                <Select label="Fancy number" value={f.fancyType} onChange={set('fancyType')} options={opts(meta.fancyTypes.filter((x) => x !== 'None').concat(f.fancyType && !meta.fancyTypes.includes(f.fancyType) ? [f.fancyType] : []))} />
-              </div>
-              <div className="row2">
-                <Select label="Grade" value={f.grade} onChange={set('grade')} options={opts(meta.grades.concat(f.grade && !meta.grades.includes(f.grade) ? [f.grade] : []))} />
+            ) : <p className="small">{t('Add photos first.')}</p>}
+            <div className="flex gap wrap mt">
+              <button type="button" className="btn small secondary" disabled={photos.length < 2 || busy} onClick={() => setCollaging(true)}><LayoutGrid size={16} aria-hidden="true" />{t('Make a collage')}</button>
+            </div>
+            <p className="small t-muted">{conf.watermark !== 'off' ? t('The {w} mark is added at the bottom-left of the shop copy of each photo when you save. Originals are never marked.', { w: conf.watermarkText }) : t('The watermark is turned off by the admin.')}</p>
+          </div>
+        ))}
+
+        {section(2, aiOn && conf.recognition ? (
+          <SmartListing ref={aiRef} photos={photos} cats={cats} f={f} conf={conf} ai={ai} setAi={setAi} onFill={fill}
+            onSet={(k, v) => { setF((p) => ({ ...p, [k]: v })); setNumis(true); }} onClear={(k) => setF((p) => ({ ...p, [k]: Array.isArray(p[k]) ? [] : '' }))} />
+        ) : <div className="card pad small t-muted">{aiOn ? t('AI recognition is turned off by the admin. Fill in the details yourself.') : t('AI is not turned on for your account. Fill in the details yourself – everything else works the same.')}</div>)}
+
+        {section(3, (
+          <div className="card pad">
+            <Input label={numis ? 'Item name (empty = made from the details)' : 'Item name *'} value={f.name} onChange={set('name')} required={!focus && (!numis || !f.denomination)} maxLength={150} placeholder={numis && autoName ? autoName : 'e.g. 10 Rupees note 1986'} />
+            <div className="row2">
+              <Input label="Item code" value={f.code} onChange={set('code')} maxLength={40} placeholder={isNew ? (prefix ? `Auto: ${prefix}-000…` : 'Auto') : ''} />
+              <Select label="Unit" value={f.unit} onChange={set('unit')} options={UNITS.concat(f.unit && !UNITS.includes(f.unit) ? [f.unit] : [])} />
+            </div>
+            <CategoryPicker categoryId={f.categoryId} onChange={(x) => setF((p) => ({ ...p, categoryId: x.categoryId || '', subcategoryId: '' }))} />
+            {meta && cats.ready && !meta.categories.every((n) => cats.tops.find((c) => c.name.toLowerCase() === n.toLowerCase())) && (
+              <button type="button" className="mini-btn mb" onClick={addTemplateCategories}><Plus size={14} />Add categories Banknote, Coin, Set, Other</button>
+            )}
+            <button type="button" className="collapse-head" onClick={() => setNumis(!numis)} aria-expanded={numis}>{numis ? <ChevronDown size={18} /> : <ChevronRight size={18} />}Coin / note details</button>
+            {numis && meta && (
+              <>
+                <div className="row2">
+                  <Select label="Region" value={f.region} onChange={set('region')} options={opts(meta.regions.concat(f.region && !meta.regions.includes(f.region) ? [f.region] : []))} />
+                  <Input label="Country" value={f.country} onChange={set('country')} maxLength={60} placeholder="India" />
+                </div>
+                <div className="row2">
+                  <Input label="Denomination" value={f.denomination} onChange={set('denomination')} maxLength={60} placeholder="10 Rupees" />
+                  <Input label="Year / series" value={f.yearSeries} onChange={set('yearSeries')} maxLength={60} placeholder="1986-1990" />
+                </div>
+                <Select label="Governor (signature)" value={f.governor} onChange={set('governor')} options={opts(meta.governors.concat(f.governor && !meta.governors.includes(f.governor) ? [f.governor] : []))} />
+                <div className="row2">
+                  <Input label={/note/i.test(catName) ? 'Serial no. *' : 'Serial no.'} value={f.serialNo} onChange={set('serialNo')} maxLength={60} placeholder="78A 000786" hint={/note/i.test(catName) && !f.serialNo ? 'Needed for banknotes' : ''} />
+                  <Select label="Fancy number" value={f.fancyType} onChange={set('fancyType')} options={opts(meta.fancyTypes.filter((x) => x !== 'None').concat(f.fancyType && !meta.fancyTypes.includes(f.fancyType) ? [f.fancyType] : []))} />
+                </div>
                 <Input label="Image file name" value={f.imageRef} onChange={set('imageRef')} maxLength={150} placeholder="IND-000001.jpg" />
-              </div>
-            </>
-          )}
-          <CatalogDetails f={f} setF={setF} set={set} catName={catName} />
-        </div>
+              </>
+            )}
+            <CatalogDetails f={f} setF={setF} set={set} catName={catName} smart />
+          </div>
+        ))}
 
-        <div className="card pad mt">
-          <Input label="Description (shown in the shop)" as="textarea" value={f.description} onChange={set('description')} maxLength={2000} />
-          {aiOn && <AiItemCheck form={f} onUse={(text) => setF((p) => ({ ...p, description: text }))} />}
-          <Input label="Private notes" as="textarea" value={f.notes} onChange={set('notes')} maxLength={2000} />
-          <Switch label="Active" hint="Inactive items are hidden from lists, bills and the shop, but not deleted." checked={f.active} onChange={(x) => setF({ ...f, active: x })} />
-          <Switch label="Published on website" hint="On: everyone can see and order it on the website. Off: private (only you see it)." checked={f.inShop} onChange={(x) => setF({ ...f, inShop: x })} />
-        </div>
+        {section(4, (
+          <div className="card pad">
+            {meta && <Select label="Grade" value={f.grade} onChange={set('grade')} options={opts(meta.grades.concat(f.grade && !meta.grades.includes(f.grade) ? [f.grade] : []))} hint={t('Only you set the grade. The AI never grades or certifies.')} />}
+            {ai?.extra?.condition?.length > 0 && <div className="sl-cond"><span className="small t-muted">{t('The AI saw (please confirm):')}</span>{ai.extra.condition.map((x) => <span key={x} className="chip">{t(x)}</span>)}</div>}
+            <Input label="Condition notes" as="textarea" value={f.conditionNote} onChange={set('conditionNote')} maxLength={400} hint={t('Honest words shown to buyers: pinholes, folds, stains, cleaning. A visual impression, not a certified grade.')} />
+          </div>
+        ))}
+
+        {section(5, (
+          <div className="card pad">
+            <Input label="Short summary (product cards)" as="textarea" value={f.summary} onChange={set('summary')} maxLength={600} hint="Facts only, 1–2 lines." />
+            <Input label="Description (shown in the shop)" as="textarea" value={f.description} onChange={set('description')} maxLength={2000} />
+            {aiOn && <AiItemCheck form={f} onUse={(text) => setF((p) => ({ ...p, description: text }))} />}
+            <div className="sl-seo">
+              <div className="label">{t('Search engines (SEO)')}</div>
+              <Input label="Search title" value={f.seoTitle} onChange={set('seoTitle')} maxLength={70} hint={`${(f.seoTitle || '').length}/70 · ${t('Empty = made from the name')}`} />
+              <Input label="Search description" as="textarea" value={f.seoDescription} onChange={set('seoDescription')} maxLength={170} hint={`${(f.seoDescription || '').length}/170`} />
+              <Input label="Main photo alt text" value={f.altText} onChange={set('altText')} maxLength={150} hint={t('What the photo shows, for blind visitors and image search.')} />
+              <Input label="Search tags (comma separated)" value={(f.tags || []).join(', ')} onChange={(e) => setF((p) => ({ ...p, tags: e.target.value.split(',').map((x) => x.trimStart()).slice(0, 15) }))} hint={t('Words buyers type: country, denomination, year, signature.')} />
+            </div>
+            {aiOn && conf.recognition && <RegenRow aiRef={aiRef} photos={photos} conf={conf} />}
+            <Input label="Private notes" as="textarea" value={f.notes} onChange={set('notes')} maxLength={2000} />
+          </div>
+        ))}
+
+        {section(6, (
+          <div className="card pad">
+            <div className="row2">
+              {seesCost(me?.role) && <Input label="Purchase (cost) price" type="number" inputMode="decimal" step="0.01" min="0" value={f.costPrice} onChange={set('costPrice')} />}
+              <Input label="Sale price" type="number" inputMode="decimal" step="0.01" min="0" value={f.salePrice} onChange={set('salePrice')} hint={f.salePrice && f.costPrice ? `Margin ${money(margin)}` : ''} />
+            </div>
+            {conf.pricing && <PriceSuggest f={f} exclude={id || savedId} cost={seesCost(me?.role) ? f.costPrice : ''} onUse={(v) => setF((p) => ({ ...p, salePrice: v }))} />}
+            <div className="offer-field">
+              <Input label="Offer % off (optional)" type="number" inputMode="decimal" step="0.5" min="0" max="90" value={f.discountPct} onChange={set('discountPct')} placeholder="e.g. 10"
+                hint={Number(f.discountPct) > 0 && Number(f.salePrice) > 0 ? `Customers pay ${money(Math.round(Number(f.salePrice) * (100 - Number(f.discountPct)) / 100))} instead of ${money(f.salePrice)}` : 'Shown on the website as “10% OFF” with the old price struck through'} />
+              <div className="flex gap wrap">{[5, 10, 15, 20].map((x) => <button key={x} type="button" className={'chip' + (Number(f.discountPct) === x ? ' on' : '')} onClick={() => setF((p) => ({ ...p, discountPct: Number(p.discountPct) === x ? '' : x }))}>{x}%</button>)}</div>
+              <Input label="MRP / list price (optional)" type="number" inputMode="decimal" min="0" value={f.mrp} onChange={set('mrp')} placeholder="e.g. 2000"
+                hint={Number(f.mrp) > Number(f.salePrice) && Number(f.salePrice) > 0 ? `Shown struck through: ${money(f.mrp)} → ${money(f.salePrice)} (${Math.round((1 - Number(f.salePrice) / Number(f.mrp)) * 100)}% off)` : 'Only if there is a real earlier or printed price. It must be higher than the sale price.'} />
+              <label className="flex gap" style={{ alignItems: 'center', minHeight: 44 }}><input type="checkbox" checked={!!f.gift} onChange={(e) => setF((p) => ({ ...p, gift: e.target.checked }))} /> <span><b>Good as a gift</b> <span className="small t-muted">– shows in “Gifts for your well-wishers”</span></span></label>
+            </div>
+            <div className="row2">
+              {isNew ? <Input label="Opening stock (qty)" type="number" inputMode="decimal" step="any" min="0" value={f.openingStock} onChange={set('openingStock')} hint="Stock you already have" /> : <div className="field"><label>Stock</label><div className="muted-box">{qty(existing.data.stock)} {existing.data.unit} — change it with “Adjust stock”, a purchase or a sale.</div></div>}
+              <Input label="Low-stock alert at" type="number" inputMode="decimal" step="any" min="0" value={f.minStock} onChange={set('minStock')} />
+            </div>
+            <InventoryFields f={f} setF={setF} cost={seesCost(me?.role)} />
+          </div>
+        ))}
+
+        {section(7, <ListingPreview f={f} photos={photos} existing={existing.data} ai={ai} cats={cats} autoName={autoName} id={id || savedId} visible={!focus || step === 7} onGo={goTo} />)}
+
+        {section(8, (
+          <div className="card pad">
+            <Switch label="Active" hint="Inactive items are hidden from lists, bills and the shop, but not deleted." checked={f.active} onChange={(x) => setF({ ...f, active: x })} />
+            <Switch label="Published on website" hint="On: everyone can see and order it on the website. Off: private (only you see it)." checked={f.inShop} onChange={(x) => setF({ ...f, inShop: x })} />
+            <div className="sl-pub">
+              <Btn variant="secondary" busy={busy} onClick={() => save(null, 'draft')}><FileText size={16} aria-hidden="true" />{t('Save as draft')}</Btn>
+              <Btn busy={busy} onClick={() => save(null, 'publish')}><UploadCloud size={16} aria-hidden="true" />{t('Publish now')}</Btn>
+            </div>
+            <p className="small t-muted">{t('A draft stays private (only you see it) and appears under “Drafts to review” in the product list. Nothing is published by the AI.')}</p>
+          </div>
+        ))}
 
         <div className="sticky-bar">
           <button type="button" className="btn secondary" onClick={() => nav(-1)}>Cancel</button>
           <Btn className="spacer" busy={busy} type="submit" style={{ flex: 1 }}>{progress || (isNew ? 'Save item' : 'Save changes')}</Btn>
         </div>
       </form>
+      {editing >= 0 && photos[editing] && (
+        <Suspense fallback={null}><PhotoStudio photo={photos[editing]} aiOn={aiOn} conf={conf} onClose={() => setEditing(-1)}
+          onSave={(shot) => {
+            const n = editing; setEditing(-1);
+            if (!shot) return;
+            setPhotos((ps) => ps.map((p, k) => { if (k !== n) return p; if (p.shot.display !== p.shot.original) { try { URL.revokeObjectURL(p.shot.url); } catch (e) { /* ignore */ } } return { ...p, shot, url: shot.url, status: 'ready', error: '', warn: '' }; }));
+            toast(t('Edited copy saved. The original is kept.'), 'ok');
+          }} /></Suspense>
+      )}
+      {collaging && (
+        <Suspense fallback={null}><CollageMaker photos={photos.filter((p) => p.status !== 'done' && p.role !== 'collage')} onClose={() => setCollaging(false)}
+          onAdd={(shot) => { setCollaging(false); setPhotos((ps) => [...ps, { shot, url: shot.url, role: 'collage', status: 'ready', pct: 0, error: '' }].slice(0, conf.maxPhotos)); toast(t('Collage added to the photos.'), 'ok'); }} /></Suspense>
+      )}
     </Layout>
   );
 }
+const PhotoStudio = lazy(() => import('../lib/PhotoStudio').then((m) => ({ default: m.PhotoStudio })));
+const CollageMaker = lazy(() => import('../lib/PhotoStudio').then((m) => ({ default: m.CollageMaker })));
 
-/* ---------------- 369numis AI Smart Listing ---------------- */
-const AI_FIELD = { name: 'Name', categoryId: 'Category', region: 'Region', country: 'Country', denomination: 'Denomination', yearSeries: 'Year / series',
-  governor: 'Signatory', serialNo: 'Serial no.', prefix: 'Prefix', grade: 'Grade', description: 'Description' };
-/** Reads ALL the gallery photos (front, back, details – up to 6) and fills only the empty fields; the seller checks
-    each one (✕ clears it). Nothing is saved or published by the AI. Without AI the gallery and the form still work. */
-const SmartListing = React.forwardRef(function SmartListing({ photos, cats, onFill, onClear, children }, ref) {
+/* ---------------- 369numis AI Smart Listing: recognition ---------------- */
+/** Reads ALL the gallery photos (front, back, details – up to 6) and fills only the empty fields; anything the AI is unsure
+    of is NOT filled but listed as "Needs verification" (the seller uses or dismisses it). Nothing is saved or published by the AI. */
+const SmartListing = React.forwardRef(function SmartListing({ photos, cats, f, conf, ai, setAi, onFill, onSet, onClear }, ref) {
   const toast = useToast();
-  const [state, setState] = useState({ step: '', msg: '', by: '', suggest: '' });
-  const [filled, setFilled] = useState([]);
+  const [state, setState] = useState({ step: '', msg: '' });
   const readOnce = useRef(false);
   const photosNow = useRef(photos); photosNow.current = photos;
-  async function readDetails() {
-    const use = photosForAi(photosNow.current);
-    if (!use.length) { setState({ step: 'error', msg: t('Add a photo first.') }); return; }
-    readOnce.current = true;
-    setState({ step: 'ai', msg: t('AI is reading {n} photo(s)…', { n: use.length }) });
-    try {
-      const images = [];
-      for (const p of use) {
+  const fNow = useRef(f); fNow.current = f;
+  const b64 = useRef(new Map()); // the small copy sent to the AI, made once per photo (unchanged photos are not re-encoded)
+  async function images() {
+    const use = photosForAi(photosNow.current.filter((p) => p.role !== 'collage'), conf.aiPhotos || 6);
+    const out = [];
+    for (const p of use) {
+      let s = b64.current.get(p.shot.key);
+      if (!s) {
         const small = await resizeImage(p.shot.display, 1280, 0.86);
-        const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(small); });
-        images.push({ mime: 'image/jpeg', image: b64, role: p === photosNow.current[0] && !p.role ? 'front' : p.role });
+        s = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(small); });
+        b64.current.set(p.shot.key, s);
       }
-      const r = await post('/items/ai-listing', { images });
-      const got = onFill(r.fields) || [];
-      setFilled((was) => [...new Set([...was, ...got])]);
+      out.push({ mime: 'image/jpeg', image: s, role: p === photosNow.current[0] && !p.role ? 'front' : p.role });
+    }
+    return out;
+  }
+  async function readDetails() {
+    if (!photosNow.current.length) { setState({ step: 'error', msg: t('Add a photo first.') }); return; }
+    readOnce.current = true;
+    const imgs = await images();
+    setState({ step: 'ai', msg: t('AI is reading {n} photo(s)…', { n: imgs.length }) });
+    try {
+      const r = await post('/items/ai-listing', { images: imgs });
+      const got = onFill(r.fields) || []; r.extra = r.extra || {}; r.maybe = r.maybe || {};
+      setAi({ ...r, filled: [...new Set([...((ai && ai.filled) || []), ...got])] });
       const unsure = r.confidence === 'low';
-      setState({ step: unsure ? 'error' : 'done', by: r.by,
-        msg: (unsure ? t('The AI is not sure about this item – check every field, or fill them yourself.') : t('AI-suggested from {n} photo(s) – review each field before saving.', { n: r.photos || use.length }))
-          + (got.length ? '' : ' ' + t('No empty fields were changed.')),
-        suggest: r.fields.categoryName || '' });
+      setState({ step: unsure ? 'error' : 'done',
+        msg: (unsure ? t('The AI is not sure about this item – check every field, or fill them yourself.') : t('AI-suggested from {n} photo(s) – review each field before saving.', { n: r.photos || imgs.length }))
+          + (got.length ? '' : ' ' + t('No empty fields were changed.')) + (r.cached ? ' ' + t('(same photos – the earlier reading was reused)') : '') });
     } catch (e) {
       setState({ step: 'error', msg: (e.message || String(e)) + ' ' + t('Your photos are kept; fill in the details yourself.') });
     }
   }
-  React.useImperativeHandle(ref, () => ({ auto: () => { if (!readOnce.current) setTimeout(readDetails, 0); } }));
-  async function addCategory() {
-    try { const c = await post('/categories', { name: state.suggest }); await cats.reload(); onFill({ categoryId: c.id }); setState((s) => ({ ...s, suggest: '' })); toast(`Category “${c.name}” added`, 'ok'); } catch (e) { toast(e, 'err'); }
+  async function regenerate(kind) {
+    if (!photosNow.current.length) { toast(t('Add a photo first.'), 'err'); return null; }
+    const c = fNow.current;
+    const context = { name: c.name, country: c.country, denomination: c.denomination, yearSeries: c.yearSeries, governor: c.governor, grade: c.grade, serialNo: c.serialNo, ruler: c.ruler, metal: c.metal, description: c.description };
+    try {
+      const r = await post('/items/ai-listing', { images: await images(), regenerate: kind, context });
+      for (const [k, v] of Object.entries(r.fields || {})) onSet(k, v);
+      toast(t('New wording added – check it before saving.'), 'ok');
+      return r;
+    } catch (e) { toast(e, 'err'); return null; }
   }
+  React.useImperativeHandle(ref, () => ({ auto: () => { if (!readOnce.current) setTimeout(readDetails, 0); }, regenerate }));
+  async function addCategory() {
+    try { const c = await post('/categories', { name: ai.extra.categoryName }); await cats.reload(); onSet('categoryId', c.id); setAi({ ...ai, extra: { ...ai.extra, categoryName: '' } }); toast(`Category “${c.name}” added`, 'ok'); } catch (e) { toast(e, 'err'); }
+  }
+  const useMaybe = (k) => { onSet(k, ai.maybe[k]); const m = { ...ai.maybe }; delete m[k]; setAi({ ...ai, maybe: m, filled: [...new Set([...(ai.filled || []), k])] }); };
+  const dropMaybe = (k) => { const m = { ...ai.maybe }; delete m[k]; setAi({ ...ai, maybe: m }); };
   const busy = state.step === 'ai';
-  const n = Math.min(photos.length, 6);
+  const n = Math.min(photos.filter((p) => p.role !== 'collage').length, conf.aiPhotos || 6);
+  const maybe = Object.entries((ai && ai.maybe) || {});
+  const facts = ai ? [['Period', (ai.extra || {}).period], ['Currency', (ai.extra || {}).currency], ['Language / script', (ai.extra || {}).script], ['Front shows', (ai.extra || {}).obverse], ['Back shows', (ai.extra || {}).reverse]].filter(([, v]) => v) : [];
   return (
-    <>
+    <div className="card pad ai-smart">
       <div className="ai-smart-row">
         <div className="ai-smart-ico"><Sparkles size={22} /></div>
-        <div className="ai-smart-txt">
-          <b>369numis AI Smart Listing</b>
-          <small>{t('Add photos of the front, back and details – the AI reads them all and suggests the details. You check them before saving.')}</small>
-        </div>
+        <div className="ai-smart-txt"><b>{t('AI recognition')}</b>
+          <small>{t('Country, period, ruler, denomination, year, signature, mint mark – only what the photos show. Unsure answers are not filled in.')}</small></div>
         <button type="button" className="btn small ai-smart-btn" disabled={busy || !photos.length} onClick={readDetails}>
           {busy ? <span className="spin sm" /> : <Wand2 size={16} />}{busy ? t('Reading…') : readOnce.current ? t('Read again') : n > 1 ? t('Read {n} photos', { n }) : t('Read with AI')}
         </button>
       </div>
-      {children}
-      {/* the AI's answer goes under the photos, in space kept from the moment there are photos: nothing jumps when it arrives */}
       <div className={'ai-result' + (photos.length || state.msg ? ' kept' : '')}>
-      <p className={'ai-smart-msg ' + state.step} role="status">{state.msg}</p>
-      {filled.length > 0 && (
-        <div className="ai-filled">
-          <span className="small t-muted">{t('AI-suggested – review before publishing:')}</span>
-          {filled.map((k) => (
-            <button type="button" key={k} className="chip ai-chip" aria-label={t('Clear the AI suggestion for {f}', { f: t(AI_FIELD[k] || k) })}
-              onClick={() => { onClear(k); setFilled((was) => was.filter((x) => x !== k)); }}>{t(AI_FIELD[k] || k)}<X size={12} aria-hidden="true" /></button>
-          ))}
-        </div>
-      )}
-      {state.suggest && <button type="button" className="mini-btn" onClick={addCategory}><Plus size={14} />AI suggests category “{state.suggest}” – add it</button>}
+        <p className={'ai-smart-msg ' + state.step} role="status">{state.msg}</p>
+        {ai && <p className="small"><span className={'sl-conf ' + ai.confidence}>{t('Confidence: {c}', { c: t(ai.confidence) })}</span> <span className="t-muted">· {ai.by}</span></p>}
+        {ai && ai.checks && ai.checks.length > 0 && <ul className="sl-checks">{ai.checks.map((c) => <li key={c.key}><AlertTriangle size={14} aria-hidden="true" />{t(c.msg)}</li>)}</ul>}
+        {ai && ai.filled && ai.filled.length > 0 && (
+          <div className="ai-filled">
+            <span className="small t-muted">{t('AI-suggested – review before publishing:')}</span>
+            {ai.filled.map((k) => (
+              <button type="button" key={k} className="chip ai-chip" aria-label={t('Clear the AI suggestion for {f}', { f: t(FIELD_LABEL[k] || k) })}
+                onClick={() => { onClear(k); setAi({ ...ai, filled: ai.filled.filter((x) => x !== k) }); }}>{t(FIELD_LABEL[k] || k)}<X size={12} aria-hidden="true" /></button>
+            ))}
+          </div>
+        )}
+        {maybe.length > 0 && (
+          <div className="sl-verify">
+            <div className="label">{t('Needs verification')} <span className="small t-muted">({t('not filled in – check against the item')})</span></div>
+            <ul>{maybe.map(([k, v]) => (
+              <li key={k}><span><b>{t(FIELD_LABEL[k] || k)}:</b> {showValue(k, v, cats)}</span>
+                <span className="flex gap"><button type="button" className="mini-btn" aria-label={t('Use {f}', { f: t(FIELD_LABEL[k] || k) })} onClick={() => useMaybe(k)}><Check size={13} aria-hidden="true" />{t('Use')}</button>
+                  <button type="button" className="mini-btn" aria-label={t('Dismiss {f}', { f: t(FIELD_LABEL[k] || k) })} onClick={() => dropMaybe(k)}><X size={13} aria-hidden="true" /></button></span></li>
+            ))}</ul>
+          </div>
+        )}
+        {facts.length > 0 && <dl className="sl-facts">{facts.map(([l, v]) => <React.Fragment key={l}><dt>{t(l)}</dt><dd>{v}</dd></React.Fragment>)}</dl>}
+        {ai?.extra?.categoryName && <button type="button" className="mini-btn" onClick={addCategory}><Plus size={14} />AI suggests category “{ai.extra.categoryName}” – add it</button>}
       </div>
-    </>
+    </div>
   );
 });
+
+/** Fresh AI wording for one part of the listing, without starting again. */
+function RegenRow({ aiRef, photos }) {
+  const [busy, setBusy] = useState('');
+  const go = async (k) => { if (!aiRef.current) return; setBusy(k); try { await aiRef.current.regenerate(k); } finally { setBusy(''); } };
+  return (
+    <div className="sl-regen" role="group" aria-label={t('New AI wording')}>
+      <span className="small t-muted">{t('New AI wording:')}</span>
+      {[['title', 'Title'], ['description', 'Description'], ['keywords', 'Tags'], ['seo', 'SEO']].map(([k, l]) => (
+        <button key={k} type="button" className="mini-btn" disabled={!!busy || !photos.length} onClick={() => go(k)}>{busy === k ? <span className="spin sm" /> : <RotateCcw size={13} aria-hidden="true" />}{t(l)}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Price suggestion from similar items only (your sales, your listings, other 369numis sellers) – with sources and dates. */
+function PriceSuggest({ f, exclude, cost, onUse }) {
+  const [r, setR] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    setBusy(true);
+    try { setR(await get('/items/price-suggest?' + new URLSearchParams({ country: f.country || '', denomination: f.denomination || '', yearSeries: f.yearSeries || '', grade: f.grade || '', exclude: exclude || '' }))); } catch (e) { setR({ count: 0, sources: [], note: e.message }); } finally { setBusy(false); }
+  }
+  return (
+    <div className="sl-price">
+      <button type="button" className="mini-btn" disabled={busy} onClick={load}>{busy ? <span className="spin sm" /> : <TrendingUp size={14} aria-hidden="true" />}{t('Suggest a price from similar items')}</button>
+      {r && (
+        <div className="sl-price-box" role="status">
+          {r.count > 0 ? (
+            <>
+              <p><b>{money(r.low)} – {money(r.high)}</b> · {t('middle')} <b>{money(r.median)}</b> <span className="small t-muted">({t(r.basis)}, {r.count} {t('items')})</span>
+                <button type="button" className="mini-btn" onClick={() => onUse(r.median)}>{t('Use {p}', { p: money(r.median) })}</button></p>
+              {Number(cost) > 0 && <p className="small">{t('Your cost')}: {money(cost)}</p>}
+              <details><summary className="small">{t('Sources')}</summary>
+                <ul className="sl-src">{r.sources.map((s, n) => <li key={n}><span>{t(s.label)} · {s.name}{s.grade ? ` · ${s.grade}` : ''}</span><span>{money(s.price)} · {s.date}</span></li>)}</ul></details>
+            </>
+          ) : null}
+          <p className="small t-muted">{t(r.note)}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Final preview: the product as buyers will see it, a checklist and a duplicate warning. */
+function ListingPreview({ f, photos, existing, ai, cats, autoName, id, visible, onGo }) {
+  const [dups, setDups] = useState(null);
+  const key = [f.serialNo, f.denomination, f.yearSeries, f.country, f.grade, f.prefix].join('|');
+  useEffect(() => {
+    if (!visible || (!f.serialNo && !(f.denomination && f.yearSeries))) { setDups(null); return undefined; }
+    const tm = setTimeout(() => get('/items/dup-check?' + new URLSearchParams({ serialNo: f.serialNo || '', denomination: f.denomination || '', yearSeries: f.yearSeries || '', country: f.country || '', grade: f.grade || '', prefix: f.prefix || '', exclude: id || '' }))
+      .then((r) => setDups(r.matches)).catch(() => setDups(null)), 500);
+    return () => clearTimeout(tm);
+  }, [key, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cover = photos[0]?.url || (existing && existing.photo_count ? null : null);
+  const price = Number(f.salePrice) || 0; const off = Number(f.discountPct) || 0;
+  const pay = off ? Math.round(price * (100 - off) / 100) : price;
+  const nPhotos = photos.length + (Number(existing?.photo_count) || 0);
+  const hasBack = photos.some((p) => p.role === 'back') || nPhotos >= 2;
+  const pending = Object.keys((ai && ai.maybe) || {}).length;
+  const list = [
+    [nPhotos > 0, t('At least one photo'), 0], [hasBack, t('Front and back photos'), 0], [!!(String(f.name).trim() || autoName), t('Item name'), 3],
+    [!!f.categoryId, t('Category'), 3], [!!(f.grade || f.conditionNote), t('Grade or condition notes'), 4], [!!String(f.description || '').trim(), t('Description'), 5],
+    [price > 0, t('Sale price'), 6], [!pending, pending ? t('{n} AI suggestion(s) still need verification', { n: pending }) : t('AI suggestions checked'), 2]
+  ];
+  return (
+    <div className="card pad">
+      <div className="sl-prev">
+        <div className="sl-prev-pic">{cover ? <img src={cover} alt={f.altText || f.name || autoName} /> : <Package size={40} aria-hidden="true" />}</div>
+        <div className="sl-prev-txt">
+          <div className="sl-prev-name">{f.name || autoName || t('Item name')}</div>
+          <div className="small t-muted">{[cats.name(f.categoryId), f.country, f.yearSeries, f.grade].filter(Boolean).join(' · ')}</div>
+          {f.summary && <p className="small">{f.summary}</p>}
+          <div className="sl-prev-price">{price > 0 ? <>{money(pay)}{off ? <s className="t-muted small"> {money(price)}</s> : null}</> : <span className="t-muted small">{t('No price yet')}</span>}</div>
+          <div className="small t-muted">{f.inShop ? t('Will be on the website') : t('Private (only you see it)')}</div>
+        </div>
+      </div>
+      <ul className="sl-check">{list.map(([ok, l, k]) => <li key={l} className={ok ? 'ok' : 'todo'}>{ok ? <Check size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />}<span>{l}</span>{!ok && <button type="button" className="mini-btn" onClick={() => onGo(k)}>{t('Fix')}</button>}</li>)}</ul>
+      {dups && dups.length > 0 && (
+        <div className="sl-dups" role="alert">
+          <b>{t('This may already be in your stock:')}</b>
+          <ul>{dups.map((d) => <li key={d.id}><a href={'/items/' + d.id} target="_blank" rel="noopener noreferrer">{d.code} · {d.name}</a> <span className="small t-muted">({t(d.why)}{d.strong ? '' : ''})</span></li>)}</ul>
+          <span className="small t-muted">{t('Check before publishing, so the same item is not listed twice.')}</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ItemDetail() {
   const { id } = useParams();

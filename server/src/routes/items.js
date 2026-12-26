@@ -28,6 +28,7 @@ const ITEM_COLS = `i.id, i.code, i.legacy_code, i.name, i.category_id, c.name AS
     WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now() ORDER BY h.until DESC LIMIT 1) AS hold,
   i.issuer, i.printer, i.prefix, i.inset_letter, i.signatory_title, i.ruler, i.mint_mark, i.metal, i.variety, i.weight_g, i.diameter_mm,
   i.highlights, i.summary, i.expert_flag, i.expert_note, i.catalog_ref, i.condition_note, i.provenance, i.genuine, i.one_of_a_kind, i.offers_ok, i.listed_at,
+  i.seo_title, i.seo_description, i.alt_text, i.tags,
   i.place_id, place_path(i.place_id) AS place, i.acquired_from, i.acquired_on, i.consignor_party_id, (SELECT pa.name FROM parties pa WHERE pa.id = i.consignor_party_id) AS consignor, i.consign_terms, i.quantity_item, i.hsn,
   (SELECT count(*)::int FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo') AS photo_count,
   (SELECT f.id FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo' ORDER BY f.position, f.id LIMIT 1) AS thumb_id`;
@@ -62,6 +63,7 @@ function listFilter(bizId, q) {
   if (q.active === '0') where.push('NOT i.active');
   if (q.shop === '0') where.push('NOT i.in_shop');
   if (q.shop === '1') where.push('i.in_shop');
+  if (q.status === 'under_review') where.push("i.status = 'under_review'"); // AI Smart Listing drafts waiting for the seller's review
   // photos: 0 = none, 1 = exactly one, many = two or more, has = at least one
   if (q.photo === '0') where.push(`${PHOTO_COUNT} = 0`);
   if (q.photo === '1') where.push(`${PHOTO_COUNT} = 1`);
@@ -129,7 +131,8 @@ const EXPERT = ['doubtful', 'sent', 'cleared'];
 const CATALOG_TEXT = [['issuer', 'issuer', 120], ['printer', 'printer', 120], ['prefix', 'prefix', 20], ['inset_letter', 'insetLetter', 10],
   ['signatory_title', 'signatoryTitle', 80], ['ruler', 'ruler', 120], ['mint_mark', 'mintMark', 40], ['metal', 'metal', 60], ['variety', 'variety', 120],
   ['summary', 'summary', 600], ['expert_note', 'expertNote', 500],
-  ['catalog_ref', 'catalogRef', 160], ['condition_note', 'conditionNote', 400], ['provenance', 'provenance', 400]];
+  ['catalog_ref', 'catalogRef', 160], ['condition_note', 'conditionNote', 400], ['provenance', 'provenance', 400],
+  ['seo_title', 'seoTitle', 70], ['seo_description', 'seoDescription', 170], ['alt_text', 'altText', 150]];
 const oneOf = (x, list, field) => {
   const s = String(x == null ? '' : x).trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (s && !list.includes(s)) throw bad(`${field}: choose one of ${list.join(', ')}.`);
@@ -159,6 +162,11 @@ function catalogInput(b, partial, o) {
   // list price (MRP) shown struck through on the shop; empty = none. Gift: shows in "Gifts for your well-wishers"
   if (b.mrp !== undefined) o.mrp = b.mrp === '' || b.mrp === null ? null : v.round2(v.num(b.mrp, { field: 'MRP (list price)', min: 0 }));
   if (b.gift !== undefined) o.gift = v.bool(b.gift, false);
+  // search tags: short words, at most 15 (shop search and agents; never shown as claims)
+  if (b.tags !== undefined) {
+    const arr = Array.isArray(b.tags) ? b.tags : String(b.tags || '').split(',');
+    o.tags = [...new Set(arr.map((x) => String(x || '').replace(/[\u0000-\u001F<>]/g, '').trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 15);
+  }
   return o;
 }
 /** The place and the consignor must belong to this business. */
@@ -168,7 +176,8 @@ async function checkRefs(c, bizId, o) {
 }
 const CATALOG_COLS = ['catalog_ref', 'condition_note', 'provenance', 'genuine', 'one_of_a_kind', 'offers_ok', 'item_type', 'status', 'issuer', 'printer', 'prefix', 'inset_letter', 'signatory_title', 'ruler', 'mint_mark', 'metal', 'variety',
   'weight_g', 'diameter_mm', 'highlights', 'summary', 'expert_flag', 'expert_note',
-  'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item', 'hsn', 'mrp', 'gift'];
+  'place_id', 'acquired_from', 'acquired_on', 'consignor_party_id', 'consign_terms', 'quantity_item', 'hsn', 'mrp', 'gift',
+  'seo_title', 'seo_description', 'alt_text', 'tags'];
 /** banknote / coin / set / other from the category name, when it is one of those. */
 const typeFromCategory = (name) => { const t = String(name || '').trim().toLowerCase(); return ITEM_TYPES.includes(t) ? t : ''; };
 
@@ -431,6 +440,19 @@ module.exports = function itemRoutes(cfg = {}) {
 
   r.get('/meta', requireBiz('viewer'), h(() => numis.meta()));
 
+  // AI Smart Listing: price suggestion from similar items (your sales, your listings, other 369numis sellers) – never invented
+  // the AI Smart Listing settings the product form needs (watermark, photo limit, which AI steps are on)
+  r.get('/ai-listing-config', requireBiz('staff'), h(async () => { const settings = require('../services/settings'); return settings.listingView(await settings.get('aiListing')); }));
+
+  r.get('/price-suggest', requireBiz('staff'), h(async (req) => {
+    const settings = require('../services/settings');
+    if (!settings.listingView(await settings.get('aiListing')).pricing) return { count: 0, sources: [], off: true, note: 'Price suggestions are turned off by the admin.' };
+    return require('../services/smartlisting').priceSuggest(req.biz.id, req.query);
+  }));
+
+  // AI Smart Listing: is this item already in stock? (same serial, or same denomination + year)
+  r.get('/dup-check', requireBiz('staff'), h(async (req) => require('../services/smartlisting').dupCheck(req.biz.id, req.query)));
+
   r.get('/:id', requireBiz('viewer'), h(async (req) => {
     const id = v.id(req.params.id);
     const item = await getItem(req.biz.id, id);
@@ -466,13 +488,20 @@ module.exports = function itemRoutes(cfg = {}) {
     }
   }));
 
-  // 369numis AI Smart Listing: the details of a product from its photo (a small JPEG, base64)
+  // 369numis AI Smart Listing: the details of a product from its photos (small JPEGs, base64). Settings: Admin → AI Smart Listing.
+  // { images: [{ mime, image, role }] } (or one { mime, image }); optional regenerate: 'title' | 'description' | 'keywords' | 'seo' with context
   r.post('/ai-listing', require('../middleware').requireAi, requireBiz('staff'), h(async (req) => {
-    require('../middleware').limit(req, 'ai-listing:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const { limit } = require('../middleware');
+    const settings = require('../services/settings');
+    const smart = require('../services/smartlisting');
+    const conf = settings.listingView(await settings.get('aiListing'));
+    if (!conf.recognition) throw bad('AI recognition is turned off by the admin (Admin → AI Smart Listing). Fill in the details yourself.');
+    limit(req, 'ai-listing:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
     // one photo ({ mime, image }) or a gallery ({ images: [{ mime, image, role }] }, up to 6: front, back, details)
     const list = Array.isArray(req.body.images) ? req.body.images : [{ mime: req.body.mime, image: req.body.image }];
     if (!list.length) throw bad('Add at least one photo.');
-    if (list.length > AI_MAX_PHOTOS) throw bad(`The AI reads up to ${AI_MAX_PHOTOS} photos at a time.`);
+    const most = Math.min(AI_MAX_PHOTOS, conf.aiPhotos);
+    if (list.length > most) throw bad(`The AI reads up to ${most} photos at a time.`);
     const images = list.map((x, n) => {
       const mime = String((x && x.mime) || 'image/jpeg');
       const base64 = String((x && x.image) || '').replace(/^data:[^,]*,/, '');
@@ -485,30 +514,51 @@ module.exports = function itemRoutes(cfg = {}) {
       return { mime, base64, role };
     });
     if (images.reduce((t, x) => t + x.base64.length, 0) > 7_000_000) throw bad('The photos are too large together. Try fewer photos.');
+    const regen = smart.REGEN_KEYS.includes(req.body.regenerate) ? req.body.regenerate : '';
+    const context = regen && req.body.context && typeof req.body.context === 'object' ? Object.fromEntries(Object.entries(req.body.context).slice(0, 30).map(([k, val]) => [String(k).slice(0, 30), String(val == null ? '' : val).slice(0, 300)])) : {};
     const rows = await db.many('SELECT id, name, parent_id FROM categories WHERE business_id = $1 ORDER BY name', [req.biz.id]);
-    const tops = rows.filter((c) => !c.parent_id);
-    const categories = tops.map((c) => ({ id: c.id, name: c.name })); // sub categories are not used any more
+    let tops = rows.filter((c) => !c.parent_id).map((c) => ({ id: c.id, name: c.name })); // sub categories are not used any more
+    if (conf.categories.length) tops = tops.filter((c) => conf.categories.some((x) => x.toLowerCase() === c.name.toLowerCase()));
+    const ck = smart.keyOf(images, JSON.stringify({ b: req.biz.id, c: tops.map((x) => x.id), t: conf.template, th: conf.threshold }));
+    const hit = !regen && smart.cached(ck);
     let out;
-    try {
-      const agent = require('../services/agent');
-      // inside the website's 2-minute limit, so a slow AI gives a clear message instead of a broken page
-      out = await agent.withDeadline(80_000, () => agent.analyzeItemPhoto(images.length === 1 ? images[0] : images, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) }), who(req));
-    } catch (e) { throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient }); }
-    const f = out.fields;
-    const low = (x) => String(x || '').toLowerCase().trim();
-    const cat = tops.find((c) => low(c.name) === low(f.category));
-    const pick = (list, val) => { const c = numis.canon(list, val); return list.includes(c) ? c : ''; };
-    await activity.log(req, 'item.ai_listing', f.name, out.by, null);
-    return {
-      by: out.by, photos: images.length,
-      confidence: ['high', 'medium', 'low'].includes(low(f.confidence)) ? low(f.confidence) : 'medium',
-      fields: {
-        name: f.name, categoryId: cat ? cat.id : '', categoryName: cat ? '' : f.category,
-        region: pick(numis.REGIONS, f.region), country: f.country, denomination: f.denomination, yearSeries: f.yearSeries,
-        governor: pick(numis.GOVERNORS, f.governor), serialNo: f.serialNo, prefix: f.prefix, grade: pick(numis.GRADES, f.grade),
-        description: [f.description, f.metal && !low(f.description).includes(low(f.metal)) ? `Metal: ${f.metal}.` : ''].filter(Boolean).join(' ')
-      }
-    };
+    if (hit) out = hit;
+    else {
+      limit(req, 'ai-listing-day:' + req.user.id, conf.perUserDaily, 24 * 60 * 60e3, `You have used today's ${conf.perUserDaily} AI Smart Listing readings. Try again tomorrow, or ask the admin to raise the limit.`);
+      try {
+        const agent = require('../services/agent');
+        // inside the website's 2-minute limit, so a slow AI gives a clear message instead of a broken page
+        out = await agent.withDeadline(80_000, () => agent.analyzeItemPhoto(images.length === 1 ? images[0] : images,
+          { categories: tops, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) },
+          { regenerate: regen ? agent.REGEN[regen] : null, context }), who(req));
+      } catch (e) { throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient }); }
+      if (!regen) smart.remember(ck, out);
+    }
+    const built = smart.build(out.fields, { conf, tops, roles: images.map((x) => x.role) });
+    if (!hit) await activity.log(req, regen ? 'item.ai_regenerate' : 'item.ai_listing', built.fields.name || out.fields.name, out.by + (regen ? ` (${regen})` : ''), null);
+    if (regen) {
+      const want = { title: ['name', 'seoTitle'], description: ['description', 'summary'], keywords: ['tags'], seo: ['seoTitle', 'seoDescription', 'altText'] }[regen];
+      return { by: out.by, regenerate: regen, fields: Object.fromEntries(want.filter((k) => built.fields[k] !== undefined).map((k) => [k, built.fields[k]])) };
+    }
+    return { by: out.by, photos: images.length, cached: !!hit, ...built };
+  }));
+
+  // AI Smart Listing photo studio: "AI enhance" for a photo that is not saved yet (a copy is returned; the original stays on the phone untouched)
+  r.post('/ai-enhance-photo', require('../middleware').requireAi, requireBiz('staff'), h(async (req) => {
+    const settings = require('../services/settings');
+    if (!settings.listingView(await settings.get('aiListing')).enhancement) throw bad('AI enhancement is turned off by the admin.');
+    require('../middleware').limit(req, 'ai-hd:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
+    const mime = String(req.body.mime || 'image/jpeg');
+    const base64 = String(req.body.image || '').replace(/^data:[^,]*,/, '');
+    if (!/^image\/(jpeg|png|webp)$/.test(mime) || base64.length < 2000 || base64.length > 4_000_000 || !/^[A-Za-z0-9+/=]+$/.test(base64)) throw bad('The photo could not be read. Try another one.');
+    if (photoType(Buffer.from(base64.slice(0, 24), 'base64')) !== mime) throw bad('This is not a JPG, PNG or WebP photo.');
+    const agent = require('../services/agent');
+    let out;
+    try { out = await agent.withDeadline(100_000, () => agent.enhancePhotoAI({ mime, base64 }), who(req)); } catch (e) { throw bad(e.message, { transient: !!e.transient }); }
+    const got = photoType(out.buf.slice(0, 24));
+    if (!got) throw bad('The AI did not return a picture. Try again.');
+    await activity.log(req, 'item.ai_enhance_photo', '', out.by, null);
+    return { mime: got, image: out.buf.toString('base64'), by: out.by };
   }));
 
   r.post('/', requireBiz('staff'), h(async (req) => {

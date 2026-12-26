@@ -40,6 +40,7 @@ const SmartOffers = L(() => import('./pages/SmartOffers'));
 const intel = () => import('./pages/Intel'); const TransfersPage = L(intel, 'TransfersPage'); const TransferDetail = L(intel, 'TransferDetail'); const OwnerDashboard = L(intel, 'OwnerDashboard');
 const storeAcc = () => import('./pages/StoreAccount'); const StoreAccountPage = L(storeAcc, 'StoreAccountPage'); const DeleteRequestPage = L(storeAcc, 'DeleteRequestPage'); const DeletionRequestsPage = L(storeAcc, 'DeletionRequestsPage');
 const stock = () => import('./pages/Stocktake'); const Stocktakes = L(stock); const StocktakePage = L(stock, 'StocktakePage');
+const BulkListingPage = L(() => import('./pages/BulkListing'), 'BulkListingPage');
 const ItemsPage = L(items, 'ItemsPage'); const ItemForm = L(items, 'ItemForm'); const ItemDetail = L(items, 'ItemDetail');
 const docs = () => import('./pages/Documents'); const DocumentsPage = L(docs, 'DocumentsPage'); const DocumentForm = L(docs, 'DocumentForm'); const DocumentDetail = L(docs, 'DocumentDetail');
 const BillsPage = L(bills, 'BillsPage'); const BillForm = L(bills, 'BillForm'); const BillDetail = L(bills, 'BillDetail');
@@ -254,6 +255,7 @@ export default function App() {
       <Route path="/store" element={<StoreHome fallback={<Navigate to="/" replace />} />} />
       <Route path="/items" element={<ItemsPage />} />
       <Route path="/items/new" element={<ItemForm />} />
+      <Route path="/items/bulk-smart" element={<BulkListingPage />} />
       <Route path="/items/review" element={<AiReviewQueue />} />
       <Route path="/items/library" element={<Library />} />
       <Route path="/items/places" element={<Places />} />

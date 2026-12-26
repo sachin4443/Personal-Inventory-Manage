@@ -453,6 +453,27 @@ module.exports = function adminRoutes(cfg) {
     return { capInr: out.capInr, warnPct: out.warnPct, rates: out.rates };
   }));
 
+  // 369numis AI Smart Listing configuration: which steps run, limits, watermark, template, categories + the last 30 days of use
+  r.get('/ai-listing', h(async () => {
+    const conf = settings.listingView(await settings.get('aiListing'));
+    const usage = await db.many(`SELECT a.action, count(*)::int AS n, count(DISTINCT a.user_id)::int AS users FROM activity_log a
+      WHERE a.action LIKE 'item.ai\\_%' AND a.created_at > now() - interval '30 days' GROUP BY a.action ORDER BY n DESC`);
+    return { ...conf, usage };
+  }));
+  r.put('/ai-listing', h(async (req) => {
+    const b = req.body || {};
+    const clean = settings.listingView({
+      recognition: v.bool(b.recognition, true), descriptions: v.bool(b.descriptions, true), seo: v.bool(b.seo, true), condition: v.bool(b.condition, true),
+      pricing: v.bool(b.pricing, true), enhancement: v.bool(b.enhancement, true), watermark: b.watermark, watermarkText: b.watermarkText,
+      maxPhotos: b.maxPhotos, aiPhotos: b.aiPhotos, perUserDaily: b.perUserDaily, threshold: b.threshold,
+      template: v.str(b.template || '', { field: 'Description template', max: 400 }),
+      categories: Array.isArray(b.categories) ? b.categories : String(b.categories || '').split(',')
+    });
+    const out = await settings.set('aiListing', clean);
+    await activity.log(req, 'admin.ai_listing', '', JSON.stringify({ watermark: out.watermark, threshold: out.threshold }), null);
+    return settings.listingView(out);
+  }));
+
   r.put('/features', h(async (req) => {
     const b = req.body || {};
     return settings.set('features', {

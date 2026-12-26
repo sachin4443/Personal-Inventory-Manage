@@ -4,35 +4,44 @@
    remove it. Photos upload when the product is saved, each with its own progress, and a failed one can be retried
    (same upload key: never a duplicate). Instant previews; fixed square tiles, so nothing jumps. */
 import React, { useRef, useState } from 'react';
-import { Camera, Images, X, ChevronLeft, ChevronRight, Star, RotateCcw, Check, UploadCloud } from 'lucide-react';
+import { Camera, Images, X, ChevronLeft, ChevronRight, Star, RotateCcw, Check, UploadCloud, SlidersHorizontal, LayoutGrid, AlertTriangle } from 'lucide-react';
 import { plainShot, releaseShot } from '../smartphoto';
 import { t } from './i18n';
 
 export const GALLERY_MAX = 10;
-const ROLES = [['', 'Photo'], ['front', 'Front'], ['back', 'Back'], ['detail', 'Detail']];
+const ROLES = [['', 'Photo'], ['front', 'Front'], ['back', 'Back'], ['detail', 'Detail'], ['collage', 'Collage']];
+const WARN = { blurry: 'Looks blurred', dark: 'Too dark', same: 'Same as another photo' };
 
 /** Turns picked or dropped files into gallery photos (checked for size; a bad one is reported, the rest are kept). */
-export async function shotsFrom(files, room, onError) {
+export async function shotsFrom(files, room, onError, have = []) {
   const out = [];
+  const { quickCheck, sameHash, loadImage } = await import('./studio');
   for (const file of Array.from(files || [])) {
     if (out.length >= room) { onError(t('Only {n} photos per product. The rest were not added.', { n: GALLERY_MAX })); break; }
     if (file.type && !/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) { onError(`${file.name}: ${t('use a JPG, PNG or WebP photo.')}`); continue; }
-    try { const shot = await plainShot(file); out.push({ shot, url: shot.url, role: '', status: 'ready', pct: 0, error: '' }); } catch (e) { onError(`${file.name}: ${e.message || e}`); }
+    try {
+      const shot = await plainShot(file);
+      // quick checks (blur, dark, the same photo twice) – a warning only, the seller decides
+      let check = {};
+      try { check = quickCheck(await loadImage(shot.display)); } catch (e) { /* not readable here: no warning */ }
+      const warn = check.blurry ? 'blurry' : check.dark ? 'dark' : [...have, ...out].some((p) => sameHash(p.hash, check.hash)) ? 'same' : '';
+      out.push({ shot, url: shot.url, role: '', status: 'ready', pct: 0, error: '', hash: check.hash || '', warn });
+    } catch (e) { onError(`${file.name}: ${e.message || e}`); }
   }
   return out;
 }
 
-export function PhotoGallery({ photos, setPhotos, onError, busy, onAdded }) {
+export function PhotoGallery({ photos, setPhotos, onError, busy, onAdded, onEdit, onCollage, max = GALLERY_MAX }) {
   const galleryRef = useRef(null);
   const camRef = useRef(null);
   const [over, setOver] = useState(false);
   const [live, setLive] = useState(''); // read out by screen readers after each change
-  const room = GALLERY_MAX - photos.length;
+  const room = max - photos.length;
   async function add(files) {
-    if (room <= 0) { onError(t('Only {n} photos per product. Remove one to add another.', { n: GALLERY_MAX })); return; }
-    const more = await shotsFrom(files, room, onError);
+    if (room <= 0) { onError(t('Only {n} photos per product. Remove one to add another.', { n: max })); return; }
+    const more = await shotsFrom(files, room, onError, photos);
     if (!more.length) return;
-    setPhotos((ps) => [...ps, ...more].slice(0, GALLERY_MAX));
+    setPhotos((ps) => [...ps, ...more].slice(0, max));
     setLive(t('{n} photo(s) added.', { n: more.length }));
     onAdded && onAdded(more);
   }
@@ -55,7 +64,8 @@ export function PhotoGallery({ photos, setPhotos, onError, busy, onAdded }) {
       </div>
       <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = e.target.files; add(f).finally(() => { e.target.value = ''; }); }} />
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files; add(f).finally(() => { e.target.value = ''; }); }} />
-      <div className="pg-count small t-muted" aria-hidden="true">{t('{n} of {max} photos', { n: photos.length, max: GALLERY_MAX })}{room <= 0 ? ' · ' + t('limit reached') : ''}</div>
+      <div className="pg-bar"><span className="pg-count small t-muted" aria-hidden="true">{t('{n} of {max} photos', { n: photos.length, max })}{room <= 0 ? ' · ' + t('limit reached') : ''}</span>
+        {(onCollage && photos.length >= 2) && <button type="button" className="mini-btn pg-collage" disabled={busy || room <= 0} onClick={onCollage}><LayoutGrid size={14} aria-hidden="true" />{t('Make a collage')}</button>}</div>
       {photos.length > 0 && (
         <ol className="pg-grid" aria-label={t('Product photos')}>
           {photos.map((p, n) => (
@@ -63,6 +73,8 @@ export function PhotoGallery({ photos, setPhotos, onError, busy, onAdded }) {
               <div className="pg-pic">
                 <img src={p.url} alt={t('Photo {n}', { n: n + 1 }) + (p.role ? ` (${t(ROLES.find((r) => r[0] === p.role)[1])})` : '')} width="160" height="160" decoding="async" />
                 {n === 0 && <span className="pg-cover"><Star size={11} aria-hidden="true" />{t('Cover')}</span>}
+                {p.warn && p.status !== 'done' && <span className="pg-warn" title={t(WARN[p.warn])}><AlertTriangle size={11} aria-hidden="true" />{t(WARN[p.warn])}</span>}
+                {p.shot.meta?.studio && <span className="pg-edited">{t('Edited')}</span>}
                 {p.status === 'uploading' && <span className="pg-bar" role="progressbar" aria-label={t('Uploading photo {n}', { n: n + 1 })} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(p.pct * 100)}><i style={{ transform: `scaleX(${p.pct})` }} /></span>}
                 {p.status === 'done' && <span className="pg-ok" title={t('Uploaded')}><Check size={14} aria-hidden="true" /><span className="sr-only">{t('Uploaded')}</span></span>}
                 <button type="button" className="pg-x" aria-label={t('Remove photo {n}', { n: n + 1 })} disabled={locked(p)} onClick={() => remove(n)}><X size={14} /></button>
@@ -75,6 +87,7 @@ export function PhotoGallery({ photos, setPhotos, onError, busy, onAdded }) {
               <div className="pg-tools">
                 <button type="button" aria-label={t('Move photo {n} earlier', { n: n + 1 })} disabled={locked(p) || n === 0} onClick={() => move(n, -1)}><ChevronLeft size={16} /></button>
                 <button type="button" aria-label={t('Make photo {n} the cover', { n: n + 1 })} aria-pressed={n === 0} disabled={locked(p) || n === 0} onClick={() => cover(n)}><Star size={15} /></button>
+                {onEdit && <button type="button" aria-label={t('Edit photo {n} in the studio', { n: n + 1 })} disabled={locked(p) || p.role === 'collage'} onClick={() => onEdit(n)}><SlidersHorizontal size={15} /></button>}
                 <button type="button" aria-label={t('Move photo {n} later', { n: n + 1 })} disabled={locked(p) || n === photos.length - 1} onClick={() => move(n, 1)}><ChevronRight size={16} /></button>
               </div>
               <select className="pg-role" aria-label={t('What photo {n} shows', { n: n + 1 })} value={p.role} disabled={locked(p)} onChange={(e) => role(n, e.target.value)}>

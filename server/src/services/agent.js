@@ -721,8 +721,31 @@ const LISTING_FIELDS = {
   grade: 'Visible condition, one of the given grades, or ""',
   metal: 'For coins: the metal if clear (Silver, Copper, Nickel…), or ""',
   description: 'Two or three plain sentences for buyers: what it is, notable features, condition. No price, no hype.',
-  confidence: 'high, medium or low: how sure you are about the identification'
+  confidence: 'high, medium or low: how sure you are about the identification',
+  // 369numis AI Smart Listing (recognition, listing text, condition, photo checks)
+  itemType: 'banknote, coin or other',
+  period: 'Historical period if clear, e.g. "British India", "Republic India", "Mughal", or ""',
+  ruler: 'For coins: the ruler or monarch named or shown, if readable, or ""',
+  issuer: 'Issuing authority printed on the item (e.g. "Reserve Bank of India", "Government of India"), or ""',
+  currency: 'Currency, e.g. "Indian Rupee", or ""',
+  script: 'Languages / scripts visible, e.g. "English, Hindi", or ""',
+  mintMark: 'For coins: a mint mark you can actually see (describe it, e.g. "dot below date"), or ""',
+  obverse: 'One sentence: what the front shows, only what is visible',
+  reverse: 'One sentence: what the back shows, only what is visible, or "" if no back photo',
+  title: 'Search-friendly product title, max 70 characters, e.g. "India 10 Rupees 1986 Banknote – R.N. Malhotra – UNC"',
+  summary: 'One short sentence for product cards (max 160 characters)',
+  history: 'Two sentences of widely documented background about this type of item (series, period). Only facts you are sure of; no rarity, value, metal purity or authenticity claims. "" if unsure.',
+  conditionNotes: 'Comma list of what you can SEE, only from: light wear, heavy wear, scratches, corrosion, toning, tarnish, creases, folds, tears, pinholes, stains, edge damage, cleaning marks, fading, handling marks. "" if none visible',
+  conditionSummary: 'One sentence describing the visible condition (a visual impression, not a grade)',
+  keywords: 'Comma list of 5 to 10 search words buyers would type (country, denomination, year, signature, type)',
+  seoTitle: 'Meta title for search engines, max 60 characters',
+  seoDescription: 'Meta description for search engines, max 155 characters, factual',
+  altText: 'Alt text for the main photo, max 120 characters, describing what it shows',
+  lowFields: 'Comma list of the field names above you are NOT sure about (e.g. "yearSeries, governor"), or ""',
+  photoChecks: 'Comma list of photo problems, only from: blurry, dark, glare, cut_off, no_item, same_photo_twice, back_missing. "" if none'
 };
+/** Fields a regeneration may ask for (the rest of the listing is kept as it is). */
+const REGEN = { title: ['title', 'name'], description: ['description', 'summary'], keywords: ['keywords'], seo: ['seoTitle', 'seoDescription', 'altText'] };
 const LISTING_SCHEMA = {
   type: 'object',
   properties: Object.fromEntries(Object.entries(LISTING_FIELDS).map(([k, d]) => [k, { type: 'string', description: d }])),
@@ -802,7 +825,7 @@ async function visionCall(p, system, prompt, image, schema = LISTING_SCHEMA) {
  * Looks at a product photo and suggests the listing details.
  * lists: { categories: [{name, subs: [..]}], regions, grades, governors }. Returns { fields, by, tried }.
  */
-async function analyzeItemPhoto(image, lists) {
+async function analyzeItemPhoto(image, lists, opts = {}) {
   usage.feature('listing');
   await usage.checkBudget();
   const conf = await aiConfig();
@@ -824,7 +847,11 @@ async function analyzeItemPhoto(image, lists) {
     `Regions: ${(lists.regions || []).join(', ')}.`,
     `Grades: ${(lists.grades || []).join(', ')}.`,
     `RBI governors: ${(lists.governors || []).join(', ')}.`,
-    'Use English. Keep empty strings for anything you cannot see or are unsure about.'
+    'Use English. Keep empty strings for anything you cannot see or are unsure about.',
+    'Never certify authenticity, never assign a certified grade, never call an item rare or an investment, and never say gold or silver unless it is printed on the item.',
+    ...(opts.regenerate && opts.regenerate.length ? [
+      `The seller wants a fresh, different wording only for: ${opts.regenerate.join(', ')}. Current details (keep them true): ${JSON.stringify(opts.context || {}).slice(0, 1500)}.`
+    ] : [])
   ].join('\n');
   const tried = []; let allTransient = true;
   for (const p of conf.providers) {
@@ -832,7 +859,7 @@ async function analyzeItemPhoto(image, lists) {
     try {
       const out = await visionCall(p, system, prompt, imgs.map((x) => ({ mime: x.mime, base64: x.base64 })));
       const fields = {};
-      for (const k of Object.keys(LISTING_FIELDS)) fields[k] = String(out[k] == null ? '' : out[k]).trim().slice(0, k === 'description' ? 1500 : 150);
+      for (const k of Object.keys(LISTING_FIELDS)) fields[k] = String(out[k] == null ? '' : out[k]).trim().slice(0, ['description', 'history'].includes(k) ? 1500 : k === 'summary' || k === 'seoDescription' ? 200 : 150);
       return { fields, by: p.name + (p.usedModel ? ` (${p.usedModel})` : ''), tried };
     } catch (e) { tried.push(e.message); if (!e.transient) allTransient = false; }
   }
@@ -1131,7 +1158,7 @@ async function marketPrice(biz, item) {
   err.transient = allTransient; throw err;
 }
 
-module.exports = {
+module.exports = { REGEN,
   DATA_RULE, asData, claudeClient, visionCall, callProvider, timeLeft, passOnError: (a, b) => passOn(a, b),
   checkOneItem, enhancePhotoAI, marketPrice,
   analyzeItemPhoto, checkDescriptions, withDeadline, isTransient, setRequestLimit: (ms) => { REQUEST_LIMIT = ms; }, resetGeminiRest: () => { geminiRest.clear(); modelCache.clear(); }, setBusyWait: (ms) => { BUSY_WAIT = ms; },

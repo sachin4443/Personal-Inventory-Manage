@@ -57,7 +57,7 @@ export function searchFields(i, shopName) {
   return [
     [i.name, 4],
     [[i.country, i.denomination, i.year_series, i.governor, i.ruler, i.grade, i.fancy_type, i.catalog_ref].join(' '), 2],
-    [[i.serial_no, i.code, i.category, i.subcategory, i.region, i.metal, i.mint_mark, shopName || ''].join(' '), 1]
+    [[i.serial_no, i.code, i.category, i.subcategory, i.region, i.metal, i.mint_mark, shopName || '', ...(Array.isArray(i.tags) ? i.tags : [])].join(' '), 1]
   ];
 }
 

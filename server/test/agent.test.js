@@ -39,7 +39,7 @@ const graph = http.createServer((req, res) => {
       aiCalls.push({ who: 'gemini', path: u.pathname, key: req.headers['x-goog-api-key'], body: JSON.parse(body.toString()) });
       if (fake.gemini === 'quota') return send(429, { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } });
       if (/inline_data/.test(body.toString())) {
-        return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ name: '10 Rupees 1986 Banknote', category: 'banknote', subcategory: 'Republic India', region: 'indian', country: 'India', denomination: '10 Rupees', yearSeries: '1986', governor: 'R.N. Malhotra', serialNo: '', grade: 'unc', metal: '', description: 'An Indian 10 Rupees note.', confidence: 'High' }) }] } }] });
+        return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(fake.listing || { name: '10 Rupees 1986 Banknote', category: 'banknote', subcategory: 'Republic India', region: 'indian', country: 'India', denomination: '10 Rupees', yearSeries: '1986', governor: 'R.N. Malhotra', serialNo: '', grade: 'unc', metal: '', description: 'An Indian 10 Rupees note.', confidence: 'High' }) }] } }] });
       }
       return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ headline: 'Gemini headline', caption: 'Written by Gemini', hashtags: ['coins'] }) }] } }] });
     }
@@ -394,7 +394,8 @@ test('AI Smart Listing: product details from a photo', async () => {
   const f = r.data.fields;
   assert.equal(f.categoryId, cat.id);
   assert.equal(f.subcategoryId, undefined, 'sub categories are not used any more');
-  assert.equal(f.grade, 'UNC');
+  assert.equal(f.grade, undefined, 'the AI never fills in the grade');
+  assert.equal(r.data.maybe.grade, 'UNC', 'it is offered for the seller to confirm');
   assert.equal(f.region, 'Indian');
   assert.equal(f.governor, 'R.N. Malhotra');
   assert.equal(f.denomination, '10 Rupees');
@@ -407,7 +408,7 @@ test('AI Smart Listing: product details from a photo', async () => {
   // Gemini busy ("high demand"): wait a moment, then another Gemini model reads it; the saved model is kept
   agent.setBusyWait(10);
   fake.gemini = 'busy'; aiCalls.length = 0; require('../src/services/agent').resetGeminiRest();
-  r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: img });
+  r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: jpg(77) }); // a new photo (the same one is not read twice)
   assert.equal(r.status, 200, JSON.stringify(r.error));
   assert.equal(aiCalls.filter((c) => c.busy).length, 2, 'tried the saved model twice');
   assert.match(r.data.by, /Gemini \(gemini-/);
@@ -432,6 +433,107 @@ test('AI Smart Listing: product details from a photo', async () => {
   assert.equal((await owner.post('/api/items/ai-listing', { images: [] })).status, 400);
   // staff of another shop cannot use it without a business
   assert.equal((await new Client2(srv.base).post('/api/items/ai-listing', { mime: 'image/jpeg', image: img })).status, 401);
+  await owner.put('/api/admin/agent', { clearGeminiKey: true });
+});
+
+test('AI Smart Listing: authenticity rules, needs-verification, cache, new wording, admin settings, price, duplicates, SEO fields', async () => {
+  const jpg = (fill) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(3000, fill)]).toString('base64');
+  fake.gemini = 'ok'; require('../src/services/agent').resetGeminiRest();
+  await owner.put('/api/admin/agent', { geminiKey: 'AIzaSy' + 'h'.repeat(33), geminiModel: 'gemini-2.5-flash', order: ['gemini', 'openai', 'claude'] });
+  await owner.put('/api/admin/ai-listing', { template: 'Ships in a protective sleeve ({country}).' });
+  fake.listing = {
+    name: 'x', title: 'Rare Silver India 1 Rupee 1918 George V – Genuine', category: 'Coin', region: 'British India', country: 'India', denomination: '1 Rupee',
+    yearSeries: '1918', governor: '', serialNo: '', prefix: '', grade: 'VF', metal: 'Silver', confidence: 'high', itemType: 'coin', period: 'British India',
+    ruler: 'George V', issuer: '', currency: 'Indian Rupee', script: 'English', mintMark: '', obverse: 'Bust of King George V.', reverse: 'Value in a wreath.',
+    description: 'A genuine and certified coin. One Rupee of King George V dated 1918. Struck in pure silver.', summary: 'One Rupee 1918, King George V. A great investment.',
+    history: 'Issued during the reign of George V. Very rare today.', conditionNotes: 'light wear, toning, sparkly', conditionSummary: 'Even wear on the high points.',
+    keywords: 'india, 1 rupee, 1918, george v, rare coin', seoTitle: 'India 1 Rupee 1918 George V', seoDescription: 'India 1 Rupee coin of 1918 with King George V.',
+    altText: 'India 1 Rupee 1918 coin, front', lowFields: 'ruler', photoChecks: 'blurry, made_up'
+  };
+  const front = jpg(41);
+  aiCalls.length = 0;
+  let r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: front, role: 'front' }] });
+  assert.equal(r.status, 200, JSON.stringify(r.error));
+  const d = r.data;
+  // claims the photos cannot prove never reach the listing
+  assert.equal(d.fields.name, 'India 1 Rupee 1918 George V');
+  assert.doesNotMatch(d.fields.description, /genuine|certified|silver/i);
+  assert.match(d.fields.description, /One Rupee of King George V dated 1918\./);
+  assert.match(d.fields.description, /Front: Bust of King George V\./);
+  assert.match(d.fields.description, /Background: Issued during the reign of George V\./);
+  assert.doesNotMatch(d.fields.description, /rare/i);
+  assert.match(d.fields.description, /Ships in a protective sleeve \(India\)\./, 'the admin template is added');
+  assert.equal(d.fields.summary, 'One Rupee 1918, King George V.');
+  // unsure, grade and a precious metal from looks: offered, never filled in
+  assert.equal(d.fields.ruler, undefined); assert.equal(d.maybe.ruler, 'George V');
+  assert.equal(d.fields.metal, undefined); assert.equal(d.maybe.metal, 'Silver');
+  assert.equal(d.fields.grade, undefined); assert.equal(d.maybe.grade, 'VF');
+  assert.match(d.maybe.conditionNote, /Even wear.*Visible: light wear, toning\..*not a certified grade/);
+  assert.deepEqual(d.extra.condition, ['light wear', 'toning']);
+  assert.equal(d.fields.country, 'India'); assert.equal(d.fields.itemType, 'coin');
+  assert.deepEqual(d.fields.tags, ['india', '1 rupee', '1918', 'george v'], 'claim words are not tags');
+  assert.equal(d.fields.seoTitle, 'India 1 Rupee 1918 George V');
+  assert.deepEqual(d.checks.map((c) => c.key), ['blurry', 'back_missing'], 'only known checks; the missing back is noticed');
+  assert.equal(d.extra.categoryName, 'Coin', 'unknown category is suggested, not invented');
+  // the same photos are not read twice
+  const calls = aiCalls.length;
+  r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: front, role: 'front' }] });
+  assert.equal(r.data.cached, true); assert.equal(aiCalls.length, calls);
+  // new wording for one part only
+  fake.listing = { ...fake.listing, title: 'India One Rupee 1918 – King George V' };
+  r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: front, role: 'front' }], regenerate: 'title', context: { name: 'India 1 Rupee 1918' } });
+  assert.equal(r.status, 200, JSON.stringify(r.error));
+  assert.deepEqual(Object.keys(r.data.fields).sort(), ['name', 'seoTitle']);
+  assert.equal(r.data.fields.name, 'India One Rupee 1918 – King George V');
+  assert.match(JSON.stringify(aiCalls[aiCalls.length - 1].body), /fresh, different wording only for: title, name/);
+  assert.equal((await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: front, role: 'front' }], regenerate: 'everything' })).data.cached, true, 'unknown regenerate = a normal reading');
+  // below the admin's confidence level: nothing is identified for sure
+  await owner.put('/api/admin/ai-listing', { threshold: 'high', template: '' });
+  fake.listing = { ...fake.listing, confidence: 'medium', lowFields: '' };
+  r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: jpg(42) }] });
+  assert.equal(r.data.fields.country, undefined); assert.equal(r.data.maybe.country, 'India'); assert.equal(r.data.maybe.denomination, '1 Rupee');
+  // admin switches and limits
+  await owner.put('/api/admin/ai-listing', { threshold: 'medium', seo: false, descriptions: false, condition: false });
+  r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: jpg(43) }] });
+  assert.equal(r.data.fields.seoTitle, undefined); assert.equal(r.data.fields.description, undefined); assert.equal(r.data.maybe.conditionNote, undefined);
+  await owner.put('/api/admin/ai-listing', { recognition: false });
+  assert.match((await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: jpg(44) }] })).error.message, /turned off by the admin/);
+  await owner.put('/api/admin/ai-listing', { recognition: true, perUserDaily: 1, aiPhotos: 2 });
+  assert.match((await owner.post('/api/items/ai-listing', { images: [1, 2, 3].map((n) => ({ mime: 'image/jpeg', image: jpg(50 + n) })) })).error.message, /up to 2 photos/);
+  r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: jpg(45) }] });
+  assert.equal(r.status, 429); assert.match(r.error.message, /today's 1 AI Smart Listing readings/);
+  const conf = (await owner.get('/api/admin/ai-listing')).data;
+  assert.equal(conf.perUserDaily, 1); assert.ok(conf.usage.find((u) => u.action === 'item.ai_listing' && u.n >= 3));
+  assert.equal((await owner.put('/api/admin/ai-listing', { maxPhotos: 99, watermark: 'x', watermarkText: '<b>X</b>' })).data.maxPhotos, 10);
+  const cfg = (await owner.get('/api/items/ai-listing-config')).data;
+  assert.equal(cfg.watermark, 'on'); assert.equal(cfg.watermarkText, 'bX/b', 'no markup in the watermark');
+  await owner.put('/api/admin/ai-listing', { perUserDaily: 100, aiPhotos: 6, seo: true, descriptions: true, condition: true, watermarkText: '369NUMIS' });
+  assert.equal((await new Client2(srv.base).get('/api/admin/ai-listing')).status, 401);
+  // AI photo enhancement: checked like every upload, and the admin can turn it off
+  assert.equal((await owner.post('/api/items/ai-enhance-photo', { mime: 'image/jpeg', image: 'abc' })).status, 400);
+  await owner.put('/api/admin/ai-listing', { enhancement: false });
+  assert.match((await owner.post('/api/items/ai-enhance-photo', { mime: 'image/jpeg', image: jpg(60) })).error.message, /turned off/);
+  await owner.put('/api/admin/ai-listing', { enhancement: true });
+  delete fake.listing;
+  // SEO fields and tags are saved with the product; a draft waits in "Drafts to review"
+  const it = (await owner.post('/api/items', { name: 'India 1 Rupee 1918', country: 'India', denomination: '1 Rupee', yearSeries: '1918', grade: 'VF', serialNo: '12A 345678', salePrice: 1500,
+    seoTitle: 'India 1 Rupee 1918 George V', seoDescription: 'A 1918 rupee.', altText: 'Coin front', tags: ['India', ' 1918 ', 'india', '<x>'], inShop: false, status: 'under_review' })).data;
+  const got = (await owner.get('/api/items/' + it.id)).data;
+  assert.equal(got.seo_title, 'India 1 Rupee 1918 George V'); assert.equal(got.alt_text, 'Coin front'); assert.deepEqual(got.tags, ['india', '1918', 'x']);
+  const drafts = (await owner.get('/api/items?status=under_review')).data;
+  assert.ok((drafts.items || drafts).some((x) => x.id === it.id));
+  // price suggestion: only from real items, with sources and dates; nothing similar = no number
+  await owner.post('/api/items', { name: 'India 1 Rupee 1918 b', country: 'India', denomination: '1 rupee', yearSeries: '1918', salePrice: 2500 });
+  let p = (await owner.get('/api/items/price-suggest?denomination=1%20Rupee&country=India&yearSeries=1918&exclude=' + it.id)).data;
+  assert.equal(p.count, 1); assert.equal(p.median, 2500); assert.equal(p.sources[0].label, 'Your listing'); assert.match(p.sources[0].date, /^\d{4}-\d{2}-\d{2}$/);
+  p = (await owner.get('/api/items/price-suggest?denomination=7%20Annas')).data;
+  assert.equal(p.count, 0); assert.match(p.note, /No similar items/); assert.equal(p.median, undefined);
+  // duplicates: the same serial number (spaces ignored) or the same denomination + year
+  let dup = (await owner.get('/api/items/dup-check?serialNo=12A345678')).data.matches;
+  assert.equal(dup[0].id, it.id); assert.equal(dup[0].strong, true);
+  dup = (await owner.get('/api/items/dup-check?denomination=1%20Rupee&yearSeries=1918&grade=VF&exclude=' + it.id)).data.matches;
+  assert.equal(dup.length, 1); assert.equal(dup[0].why, 'same denomination and year');
+  assert.equal((await owner.get('/api/items/dup-check?serialNo=12A345678&exclude=' + it.id)).data.matches.length, 0);
   await owner.put('/api/admin/agent', { clearGeminiKey: true });
 });
 

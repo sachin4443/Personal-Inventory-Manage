@@ -58,7 +58,7 @@ async function catalogue() {
   }
   const byId = new Map(shops.map((b) => [Number(b.id), b]));
   const rows = shops.length ? await db.many(`SELECT i.id, i.business_id, i.code, i.name, i.description, i.sale_price, i.discount_pct, i.mrp AS list_mrp, ${offers.RATING_SQL}, ${offers.FLOOR_SQL}, i.stock, i.created_at, i.updated_at,
-      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.mint_mark, i.gift, i.listed_at,
+      c.name AS category, sc.name AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade, i.mint_mark, i.gift, i.listed_at, i.seo_title, i.seo_description, i.alt_text, i.tags,
       COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
       EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held
     FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN categories sc ON sc.id = i.subcategory_id
@@ -80,6 +80,7 @@ const isoCur = (cur) => (cur === '₹' || /inr/i.test(cur) ? 'INR' : cur === '$'
 
 /** "<name> – <country> <year> <denomination> | <site>", leaving out what the name already says. */
 function productTitle(i, site) {
+  if (String(i.seo_title || '').trim()) return `${String(i.seo_title).trim()} | ${site}`; // the seller's own search title (AI Smart Listing)
   const extra = [i.country, i.year_series, i.denomination].filter((x) => x && !has(i.name, x));
   return `${i.name}${extra.length ? ' – ' + extra.join(' ') : ''} | ${site}`;
 }
@@ -90,12 +91,14 @@ function productDescription(i, host) {
     i.grade && `Grade ${i.grade}`, i.country && `${i.country}`, i.year_series && `${i.year_series}`, i.denomination,
     i.governor && `Signature: ${i.governor}`, i.serial_no && `Serial ${i.serial_no}`
   ].filter(Boolean).join(', ');
-  const lead = `${i.name}${facts ? ' – ' + facts : ''}. ${money(i.currency, i.price)}, ${i.inStock ? 'in stock' : 'sold out'}. ${sellerLine(i, host)}.`;
+  const lead = String(i.seo_description || '').trim()
+    ? `${String(i.seo_description).trim().replace(/\.?$/, '.')} ${money(i.currency, i.price)}, ${i.inStock ? 'in stock' : 'sold out'}. ${sellerLine(i, host)}.`
+    : `${i.name}${facts ? ' – ' + facts : ''}. ${money(i.currency, i.price)}, ${i.inStock ? 'in stock' : 'sold out'}. ${sellerLine(i, host)}.`;
   const more = String(i.description || '').replace(/\s+/g, ' ').trim();
   const out = more ? `${lead} ${more}` : lead;
   return out.length > 300 ? out.slice(0, 297).replace(/\s+\S*$/, '') + '…' : out;
 }
-const photoAlt = (i, k) => `${[i.name, i.country, i.year_series].filter((x, n) => n === 0 || (x && !has(i.name, x))).join(', ')} – ${k === 0 ? 'front' : k === 1 ? 'back' : 'photo ' + (k + 1)}`;
+const photoAlt = (i, k) => (k === 0 && String(i.alt_text || '').trim() ? String(i.alt_text).trim() : `${[i.name, i.country, i.year_series].filter((x, n) => n === 0 || (x && !has(i.name, x))).join(', ')} – ${k === 0 ? 'front' : k === 1 ? 'back' : 'photo ' + (k + 1)}`);
 
 function productLd(i, base, host) {
   const url = base + productPath(i.shop, i.id, i.name);

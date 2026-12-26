@@ -11,7 +11,7 @@ import { useApp } from '../store';
 import { seesCost } from '../lib/roles';
 
 /* ---------------- filters ---------------- */
-export const FILTER_KEYS = ['show', 'shop', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'region', 'country', 'grade', 'year', 'stock', 'place', 'alert', 'from', 'to', 'sort'];
+export const FILTER_KEYS = ['show', 'shop', 'status', 'photo', 'price', 'minPrice', 'maxPrice', 'category', 'region', 'country', 'grade', 'year', 'stock', 'place', 'alert', 'from', 'to', 'sort'];
 const DEFAULTS = { show: 'active', sort: 'name' };
 export const fval = (sp, k) => sp.get(k) || DEFAULTS[k] || '';
 

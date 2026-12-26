@@ -29,7 +29,7 @@ const SHOTS = process.env.SHOTS || '';
     if (it.printer !== 'Nasik' || it.prefix !== '78A' || !(it.highlights || []).includes('star')) fails.push(`${w}: saved ${JSON.stringify([it.printer, it.prefix, it.highlights])}`);
     await pg.waitForURL('about:blank', { timeout: 3000 }).catch(() => {});
     await pg.goto(`${srv.base}/items/${id}`, { waitUntil: 'networkidle' });
-    await pg.getByRole('button', { name: 'History' }).click();
+    await pg.getByRole('button', { name: 'History', exact: true }).click();
     await pg.getByText('Nasik').first().waitFor({ timeout: 5000 }).catch(() => fails.push(`${w}: history does not show the change`));
     const histText = await pg.locator('.item-history').innerText();
     if (!/Edited/.test(histText) || !/Boss/.test(histText)) fails.push(`${w}: history lacks who/how`);

@@ -5,7 +5,7 @@ import { dateTime } from '../format';
 import { HIGHLIGHTS, HIGHLIGHT_LABEL, NOTE_FIELDS, COIN_FIELDS, STATUS_LABEL, EXPERT_LABEL, typeOf } from '../lib/catalogFields';
 
 /** Banknote / coin details, highlights, status and expert check in the item form. Note fields for notes, coin fields for coins. */
-export function CatalogDetails({ f, setF, set, catName }) {
+export function CatalogDetails({ f, setF, set, catName, smart }) { // smart: the condition and summary are in their own AI Smart Listing steps
   const type = typeOf(f.itemType, catName);
   const filled = [...NOTE_FIELDS, ...COIN_FIELDS].some(([, , k]) => f[k]) || f.weightG !== '' || f.diameterMm !== '' || f.highlights.length || f.summary || f.expertFlag || f.status || f.catalogRef || f.conditionNote || f.provenance || f.genuine || f.oneOfAKind || f.offersOk;
   const toggle = (h) => setF((p) => ({ ...p, highlights: p.highlights.includes(h) ? p.highlights.filter((x) => x !== h) : [...p.highlights, h] }));
@@ -32,7 +32,7 @@ export function CatalogDetails({ f, setF, set, catName }) {
         <div className="chips">{HIGHLIGHTS.map(([k, l]) => <button key={k} type="button" className={'chip ' + (f.highlights.includes(k) ? 'on' : '')} aria-pressed={f.highlights.includes(k)} onClick={() => toggle(k)}>{l}</button>)}</div>
       </div>
       <Input label="Catalogue no." value={f.catalogRef} onChange={set('catalogRef')} maxLength={160} hint="Pick no. for notes, KM no. for coins, SPMC… e.g. “Pick 60a”." />
-      <Input label="Condition notes" as="textarea" value={f.conditionNote} onChange={set('conditionNote')} maxLength={400} hint="Honest words shown to buyers: pinholes, folds, stains, cleaning." />
+ {!smart && <Input label="Condition notes" as="textarea" value={f.conditionNote} onChange={set('conditionNote')} maxLength={400} hint="Honest words shown to buyers: pinholes, folds, stains, cleaning." />}
       <Input label="Provenance (shown to buyers)" value={f.provenance} onChange={set('provenance')} maxLength={400} hint="Only what you know. Who you bought it from stays private in “Acquired from”." />
       <div className="field"><span className="label">Collector details</span>
         <div className="chips">
@@ -42,7 +42,7 @@ export function CatalogDetails({ f, setF, set, catName }) {
         </div>
         <span className="hint">Shown on the product page as your own statement. “Takes offers” lets signed-in buyers offer a price (Sales → Offers &amp; questions).</span>
       </div>
-      <Input label="Short summary" as="textarea" value={f.summary} onChange={set('summary')} maxLength={600} hint="Facts only, 1–2 lines." />
+      {!smart && <Input label="Short summary" as="textarea" value={f.summary} onChange={set('summary')} maxLength={600} hint="Facts only, 1–2 lines." />}
       <div className="row2">
         <Select label="Status" value={f.status} onChange={set('status')} options={[{ value: '', label: 'Automatic (stock and shop)' }, ...['incoming', 'under_review', 'reserved', 'returned'].map((x) => ({ value: x, label: STATUS_LABEL[x] }))]} />
         <Select label="Expert check" value={f.expertFlag} onChange={set('expertFlag')} options={[{ value: '', label: '—' }, ...Object.entries(EXPERT_LABEL).map(([value, label]) => ({ value, label }))]} />

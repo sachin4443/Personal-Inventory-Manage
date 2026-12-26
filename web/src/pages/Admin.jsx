@@ -4,7 +4,7 @@ import { Sparkles, Image as ImageIcon, Palette, Mail, ShieldCheck, Sliders, User
 import { get, post, put, del } from '../api';
 import { useApp, applyTheme } from '../store';
 import { Layout, TopBar, loadImage } from '../components';
-import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, Seg, useAction, Sheet } from '../ui';
+import { Spinner, ErrorBox, useLoad, useConfirm, useToast, Btn, Input, Switch, Seg, useAction, Sheet, Select } from '../ui';
 import { dateTime, relTime } from '../format';
 import { AdminAgentSettings } from './Agent';
 import { FestivalAdmin } from './Offers';
@@ -152,6 +152,7 @@ export default function AdminPage() {
     { g: 'Website', id: 'seo', icon: Search, c: 'c-green', t: 'SEO & Google', sub: 'Search Console, health, backlinks', go: '/admin/seo' },
     { g: 'Website', id: 'datacheck', icon: ClipboardCheck, c: 'c-orange', t: 'Data check', sub: 'Products with missing country, year or grade', go: '/admin/data-check' },
     { g: 'Website', id: 'ai', icon: Bot, c: 'c-purple', t: 'AI Agent', sub: 'AI keys, Facebook' },
+    { g: 'Website', id: 'ailisting', icon: Sparkles, c: 'c-purple', t: 'AI Smart Listing', sub: 'Steps, limits, watermark' },
     { g: 'Website', id: 'aiusage', icon: Gauge, c: 'c-orange', t: 'AI usage', sub: 'Cost, monthly budget', go: '/admin/ai-usage' },
     { g: 'System', id: 'email', icon: Mail, c: 'c-blue', t: 'Email (SMTP)', sub: s.data?.mailConfigured ? 'Working' : 'Not set up', warn: !s.data?.mailConfigured },
     { g: 'System', id: 'rules', icon: ShieldCheck, c: 'c-green', t: 'Sign-in rules', sub: 'PIN, logout time' },
@@ -182,6 +183,8 @@ export default function AdminPage() {
             </div>
           </div>
         ))}
+
+        <Section icon={Sparkles} c="c-purple" title="AI Smart Listing" id="ailisting"><AiListingConfig /></Section>
 
         <Section icon={ImageIcon} c="c-purple" title="Logo & name" id="logo">
           <div className="flex gap" style={{ alignItems: 'center' }}>
@@ -697,3 +700,48 @@ function LoginLook({ version, look, after }) {
   );
 }
 
+
+/* 369numis AI Smart Listing configuration: which AI steps run, limits, watermark, description template, categories + use in the last 30 days */
+function AiListingConfig() {
+  const toast = useToast();
+  const s = useLoad(() => get('/admin/ai-listing'), []);
+  const [c, setC] = useState(null);
+  const [busy, run] = useAction();
+  useEffect(() => { if (s.data) setC({ ...s.data, categories: (s.data.categories || []).join(', ') }); }, [s.data]);
+  if (s.error) return <ErrorBox error={s.error} onRetry={s.reload} />;
+  if (!c) return <Spinner />;
+  const sw = (k, label, hint) => <Switch key={k} label={label} hint={hint} checked={!!c[k]} onChange={(x) => setC({ ...c, [k]: x })} />;
+  const save = async () => { const r = await run(() => put('/admin/ai-listing', c), 'Saved'); if (r) { setC({ ...r, categories: (r.categories || []).join(', ') }); s.reload(); } else toast && null; };
+  return (
+    <>
+      {sw('recognition', 'AI recognition', 'Reads the photos and suggests country, denomination, year, signature… (off: sellers fill in everything themselves)')}
+      {sw('descriptions', 'Descriptions', 'Short summary, detailed description and background')}
+      {sw('seo', 'SEO', 'Search title, search description, photo alt text and search tags')}
+      {sw('condition', 'Condition assistant', 'A preliminary visual note the seller confirms (never a certified grade)')}
+      {sw('pricing', 'Price suggestions', 'Only from real data: your sales, your listings, other 369numis listings')}
+      {sw('enhancement', 'AI photo enhancement', 'AI enhance in the photo studio (glare, shadows, clarity); the original is always kept')}
+      <div className="row2">
+        <Select label="Watermark on shop photos" value={c.watermark} onChange={(e) => setC({ ...c, watermark: e.target.value })} options={[{ value: 'on', label: 'On – bottom-left mark' }, { value: 'off', label: 'Off' }]} hint="Originals are never marked." />
+        <Input label="Watermark text" value={c.watermarkText} onChange={(e) => setC({ ...c, watermarkText: e.target.value })} maxLength={30} />
+      </div>
+      <div className="row2">
+        <Input label="Photos per product" type="number" min="1" max="10" value={c.maxPhotos} onChange={(e) => setC({ ...c, maxPhotos: e.target.value })} />
+        <Input label="Photos the AI reads" type="number" min="1" max="6" value={c.aiPhotos} onChange={(e) => setC({ ...c, aiPhotos: e.target.value })} />
+      </div>
+      <div className="row2">
+        <Input label="AI readings per user per day" type="number" min="1" max="1000" value={c.perUserDaily} onChange={(e) => setC({ ...c, perUserDaily: e.target.value })} />
+        <Select label="Fill in fields when the AI is at least" value={c.threshold} onChange={(e) => setC({ ...c, threshold: e.target.value })}
+          options={[{ value: 'low', label: 'Low confidence' }, { value: 'medium', label: 'Medium confidence' }, { value: 'high', label: 'High confidence' }]} hint="Below this, every answer is only offered as “needs verification”." />
+      </div>
+      <Input label="Description template (added at the end)" as="textarea" value={c.template} onChange={(e) => setC({ ...c, template: e.target.value })} maxLength={400} hint="Optional. You can use {country}, {denomination} and {year}. e.g. “Ships in a protective sleeve.”" />
+      <Input label="Categories the AI may choose (comma separated)" value={c.categories} onChange={(e) => setC({ ...c, categories: e.target.value })} hint="Empty = all your categories." />
+      <Btn busy={busy} onClick={save}>Save</Btn>
+      <div className="label mt2">Use in the last 30 days</div>
+      {(s.data.usage || []).length ? (
+        <table className="tbl small"><thead><tr><th>Action</th><th>Times</th><th>Users</th></tr></thead>
+          <tbody>{s.data.usage.map((u) => <tr key={u.action}><td>{({ 'item.ai_listing': 'Photo readings', 'item.ai_regenerate': 'New wording', 'item.ai_enhance_photo': 'Photo enhancements', 'item.ai_check': 'Description checks' })[u.action] || u.action.replace('item.ai_', '')}</td><td>{u.n}</td><td>{u.users}</td></tr>)}</tbody></table>
+      ) : <p className="small t-muted">Not used yet.</p>}
+      <p className="small t-muted">Costs: see AI usage (monthly budget and the cost of each AI service). Which users may use AI: Users → AI on/off.</p>
+    </>
+  );
+}

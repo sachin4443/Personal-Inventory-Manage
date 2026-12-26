@@ -49,6 +49,9 @@ const DEFAULTS = {
   footer: { phone: '7775811068', whatsapp: '', email: '', address: '', instagram: 'https://www.instagram.com/369numis/', facebook: 'https://www.facebook.com/369numis/', youtube: 'https://www.youtube.com/@369numis', x: '' },
   // home page tiles (lib/tiles.js); empty = the standard tiles
   tiles: { list: [] },
+  // 369numis AI Smart Listing (Admin → AI Smart Listing): which AI steps run, limits, watermark and the description template
+  aiListing: { recognition: true, descriptions: true, seo: true, condition: true, pricing: true, enhancement: true,
+    watermark: 'on', watermarkText: '369NUMIS', maxPhotos: 10, aiPhotos: 6, perUserDaily: 100, threshold: 'medium', template: '', categories: [] },
   seo: { homeTitle: '', homeDescription: '', googleVerify: '', bingVerify: '', ga4: '', feed: true },
   // home page with every partner's products: order = 'partner' (admin's partner order), 'newest', 'mixed' (one from each partner in turn)
   // defaultLimit: products a partner without a plan may add (0 = no limit); hideExpired: hide a partner's products when their plan has ended
@@ -102,6 +105,22 @@ function festivalNow(f) {
     image: f.imageVersion ? `/api/festival/image?v=${f.imageVersion}` : null };
 }
 
+/** AI Smart Listing settings, cleaned: every value inside its allowed range whatever was stored. */
+function listingView(x = {}) {
+  const d = DEFAULTS.aiListing;
+  const b = (k) => (x[k] === undefined ? d[k] : x[k] !== false);
+  const n = (k, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(x[k]) || d[k])));
+  return {
+    recognition: b('recognition'), descriptions: b('descriptions'), seo: b('seo'), condition: b('condition'), pricing: b('pricing'), enhancement: b('enhancement'),
+    watermark: x.watermark === 'off' ? 'off' : 'on', // on: the 369NUMIS mark on the shop copy of every photo; originals are never marked
+    watermarkText: String(x.watermarkText == null ? d.watermarkText : x.watermarkText).replace(/[\u0000-\u001F<>]/g, '').trim().slice(0, 30) || d.watermarkText,
+    maxPhotos: n('maxPhotos', 1, 10), aiPhotos: n('aiPhotos', 1, 6), perUserDaily: n('perUserDaily', 1, 1000),
+    threshold: ['low', 'medium', 'high'].includes(x.threshold) ? x.threshold : d.threshold,
+    template: String(x.template || '').slice(0, 400),
+    categories: (Array.isArray(x.categories) ? x.categories : []).map((c) => String(c).trim().slice(0, 60)).filter(Boolean).slice(0, 30)
+  };
+}
+
 /** Footer contact and social links for everyone: only filled-in fields, social links only as https addresses. */
 function footerView(f = {}) {
   const url = (x) => (/^https:\/\/[^\s"'<>]+$/.test(String(x || '').trim()) ? String(x).trim() : '');
@@ -150,4 +169,4 @@ async function publicView() {
   };
 }
 
-module.exports = { footerView, heroView, festivalNow, all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };
+module.exports = { listingView, footerView, heroView, festivalNow, all, get, set, invalidate, publicView, DEFAULTS, THEME_PRESETS };

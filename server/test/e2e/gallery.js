@@ -14,6 +14,7 @@ const OUT = process.env.SHOTS || os.tmpdir();
   const srv = await startServer();
   const owner = new Client2(srv.base);
   await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
+  await owner.put('/api/admin/ai-listing', { watermark: 'off' }); // these checks compare the shop copy with the photo taken (the watermark has its own test: smartlisting.js)
   await owner.post('/api/categories', { name: 'Banknote' });
   const errors = [];
   const browser = await chromium.launch();
@@ -54,6 +55,7 @@ const OUT = process.env.SHOTS || os.tmpdir();
     // the photos the seller just picked appear (that is their own action); from then on, the photos decoding and the
     // AI's answer must not move anything
     await page.waitForFunction(() => document.querySelectorAll('.pg-tile').length === 2);
+    await page.waitForTimeout(150); // the shift of the photos appearing is reported a moment later: let it arrive first
     await page.evaluate(() => { window.__cls = 0; });
     // added at once: the AI reads them by itself
     await page.waitForSelector('.ai-filled');

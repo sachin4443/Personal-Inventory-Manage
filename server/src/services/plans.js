@@ -236,7 +236,7 @@ async function marketShops({ ranks, hidden } = {}) {
 
 const MARKET_ITEM = `i.id, i.business_id, i.code, i.name, i.sale_price, i.discount_pct, i.mrp AS list_mrp, i.gift, ${offers.RATING_SQL}, ${offers.FLOOR_SQL}, i.stock, i.unit, i.created_at, c.name AS category,
   (SELECT sc.name FROM categories sc WHERE sc.id = i.subcategory_id) AS subcategory, i.region, i.country, i.denomination, i.year_series, i.governor, i.serial_no, i.fancy_type, i.grade,
-  i.item_type, i.ruler, i.metal, i.mint_mark, i.catalog_ref, i.genuine, i.one_of_a_kind, i.offers_ok, i.listed_at,
+  i.item_type, i.ruler, i.metal, i.mint_mark, i.catalog_ref, i.genuine, i.one_of_a_kind, i.offers_ok, i.listed_at, i.tags,
   COALESCE((SELECT json_agg(f.id ORDER BY f.position, f.id) FROM files f WHERE f.business_id = i.business_id AND f.owner_type = 'item' AND f.owner_id = i.id AND f.kind = 'photo'), '[]') AS photos,
   EXISTS (SELECT 1 FROM order_holds h WHERE h.item_id = i.id AND h.released_at IS NULL AND h.until > now()) AS held, i.featured, length(COALESCE(i.description, '')) AS desc_len`;
 

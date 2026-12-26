@@ -53,6 +53,7 @@ const gemini = http.createServer((req, res) => {
   const srv = await startServer({ GEMINI_BASE: `http://127.0.0.1:${gemini.address().port}` });
   const owner = new Client2(srv.base);
   await register(srv, owner, 'owner@example.com', 'Sita Ram', 'Sita Coins');
+  await owner.put('/api/admin/ai-listing', { watermark: 'off' }); // these checks compare the shop copy with the photo taken (the watermark has its own test: smartlisting.js)
   await owner.put('/api/admin/agent', { geminiKey: 'AIzaSy' + 'g'.repeat(33), order: ['gemini', 'claude', 'openai'] });
   await owner.post('/api/categories', { name: 'Banknote' });
   const errors = [];
@@ -85,6 +86,8 @@ const gemini = http.createServer((req, res) => {
   if ((await page.getByLabel(/Item name/).inputValue()) !== '10 Rupees 1986 Banknote') errors.push('name not filled');
   if (await page.locator('.pg-tile img').count() !== 1) errors.push('photo not kept for the new item');
   await page.screenshot({ path: `${OUT}/smart-5-filled.png`, fullPage: true });
+  // the AI only offers a grade; the seller confirms it
+  await page.getByRole('button', { name: 'Use Grade', exact: true }).click();
   await page.getByRole('button', { name: 'Save item' }).click();
   await page.waitForURL(/\/items\/\d+$/);
   const id = Number(/\/items\/(\d+)$/.exec(page.url())[1]);
