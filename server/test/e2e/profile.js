@@ -78,12 +78,12 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.waitForSelector('text=Only your PIN');
   await shot('03-security');
 
-  // sign out → only the PIN is asked, with the photo and name
+  // sign out → only the PIN is asked, with the name and the official 369numis logo (not the profile photo)
   await page.waitForTimeout(800); // the small photo copy is saved on the device
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }));
   await page.goto(srv.base + '/login');
   await page.waitForSelector('text=Welcome back, Sachin');
-  if (!(await page.locator('.ax-me img').count())) errors.push('quick screen has no photo');
+  if (!(await page.locator('img.ax-logo[src*="numis-coin-logo"]').count()) || (await page.locator('.ax .user-avatar').count())) errors.push('quick screen should show the 369numis logo, not the photo');
   await shot('04-quick-pin');
   for (const d of '482613') await page.locator('.ax-keys button', { hasText: d }).first().click();
   await page.waitForSelector('text=Quick Actions');

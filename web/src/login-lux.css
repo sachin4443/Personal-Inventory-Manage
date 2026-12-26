@@ -1,0 +1,112 @@
+/* 369numis LUXURY EDITORIAL sign-in: every sign-in screen (sign in, email code, PIN Vault, forgot PIN, create
+   account, dealer & consignor) follows the look the shopper picked on the site – Pearl White, Royal Green or Luxury
+   Black – through these tokens. The wallpaper and glass strength still come from Admin → Sign-in screen. */
+:root .ax.lux { --gold: #C6A15B; --gold-hi: #E9D8B5; --gold-deep: #9E793A;
+  --lx-shade: rgba(5, 5, 8, .62); --lx-glass: rgba(18, 18, 22, .74); --lx-line: rgba(212, 175, 101, .42); --lx-tx: #F5F1E8; --lx-mut: #C9C3B6;
+  --lx-in: rgba(255, 255, 255, .07); --lx-inl: rgba(233, 216, 181, .26); --lx-pri: linear-gradient(180deg, #E5C477, #C6A04F); --lx-prit: #141414;
+  --lx-acc: #E9D8B5; --lx-key: rgba(255, 255, 255, .07); --lx-ok: #8FE0B5; --lx-err: #FFB4A8; color: var(--lx-tx); }
+:root .ax.lux.lk-green { --lx-shade: rgba(6, 40, 29, .7); --lx-glass: rgba(10, 46, 35, .74); --lx-line: rgba(212, 175, 101, .45); --lx-tx: #F6F1E6; --lx-mut: #CFDcD4;
+  --lx-in: rgba(255, 255, 255, .08); --lx-inl: rgba(233, 216, 181, .3); --lx-prit: #13261D; --lx-key: rgba(255, 255, 255, .08); }
+:root .ax.lux.lk-pearl { --lx-shade: rgba(250, 246, 238, .86); --lx-glass: rgba(255, 254, 252, .84); --lx-line: rgba(158, 121, 58, .38); --lx-tx: #1E293B; --lx-mut: #4E5868;
+  --lx-in: #FFFFFF; --lx-inl: rgba(36, 48, 66, .22); --lx-pri: linear-gradient(180deg, #1C3150, #14243A); --lx-prit: #F7E7C1; --lx-acc: #7A5A22;
+  --lx-key: #FFFFFF; --lx-ok: #1F6B4D; --lx-err: #A33A2E; }
+
+/* backdrop: the wallpaper under a theme shade (strong enough that text always reads) */
+:root .ax.lux, :root .ax.lux.has-photo { background: linear-gradient(160deg, var(--lx-shade), var(--lx-shade)), var(--ax-photo) center / cover no-repeat, var(--lx-shade); }
+:root .ax.lux.lk-pearl, :root .ax.lux.lk-pearl.has-photo { background-color: #F8F3E9; }
+:root .ax.lux.lk-green { background-color: #0E3A2C; } :root .ax.lux.lk-black { background-color: #0B0B0D; }
+:root .ax.lux::before { display: none; }
+
+/* brand */
+:root .ax.lux .ax-logo { width: 84px; height: 84px; border-radius: 50%; padding: 0; background: transparent; box-shadow: 0 8px 26px rgba(0, 0, 0, .28) !important; }
+:root .ax.lux .ax-brand { color: var(--lx-tx); filter: none; }
+:root .ax.lux .ax-brand .bwm { --bwm: 36px; --bwm-word: currentColor; }
+:root .ax.lux .ax-head h1 { color: var(--lx-tx); font-size: 22px; font-weight: 700; text-shadow: none; }
+:root .ax.lux .ax-head p { color: var(--lx-mut); font-size: 14px; text-shadow: none; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 360px; }
+:root .ax.lux .ax-hl { color: var(--lx-acc); }
+:root .ax.lux .ax-edit { color: var(--lx-acc); }
+.ax-who { display: inline-block; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--lx-line); color: var(--lx-mut); font-size: 13px; letter-spacing: .02em; }
+
+/* the glass card: readable first, glass second (different strength for light and dark looks) */
+:root .ax.lux .ax-card { background: var(--lx-glass); border: 1px solid var(--lx-line); border-radius: 22px; padding: 20px;
+  backdrop-filter: blur(min(var(--ax-blur), 20px)) saturate(1.2); -webkit-backdrop-filter: blur(min(var(--ax-blur), 20px)) saturate(1.2);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .22); color: var(--lx-tx); }
+
+/* buttons */
+:root .ax.lux .btn.ax-go { min-height: 50px; height: auto; border-radius: 14px; background: var(--lx-pri) !important; color: var(--lx-prit) !important; border: 0; font-weight: 700; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+:root .ax.lux .btn.ax-go:disabled { opacity: .55; box-shadow: none; }
+:root .ax.lux .ax-ghost { min-height: 48px; height: auto; border-radius: 14px; border: 1.5px solid var(--lx-line); background: transparent; color: var(--lx-tx); }
+:root .ax.lux :is(.btn, button, a, input):focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+:root .ax.lux .ax-or { color: var(--lx-mut); } :root .ax.lux .ax-or::before, :root .ax.lux .ax-or::after { background: var(--lx-inl); }
+:root .ax.lux .ax-seg { background: var(--lx-in); border: 1px solid var(--lx-inl); }
+:root .ax.lux .ax-seg button { color: var(--lx-mut); min-height: 40px; font-size: 14px; }
+:root .ax.lux .ax-seg button.on { background: var(--lx-pri); color: var(--lx-prit); box-shadow: none; }
+
+/* fields */
+:root .ax.lux .ax-label { color: var(--lx-tx); font-size: 13px; font-weight: 600; }
+:root .ax.lux .ax-label small { color: var(--lx-mut); }
+:root .ax.lux .ax-input { height: 50px; border-radius: 12px; background: var(--lx-in); border: 1.5px solid var(--lx-inl); color: var(--lx-tx); font-size: 16px; }
+:root .ax.lux .ax-input::placeholder { color: var(--lx-mut); opacity: .8; }
+:root .ax.lux .ax-input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(198, 161, 91, .28); background: var(--lx-in); }
+:root .ax.lux .ax-field > svg { color: var(--lx-acc); }
+:root .ax.lux select.ax-input option { color: #1E293B; }
+
+/* links, notes, small print */
+:root .ax.lux :is(.ax-row-links button, .ax-link, .ax-foot-text, .ax-tiny, .ax-resend, .ax-agree, .keep-signed) { color: var(--lx-mut); }
+:root .ax.lux :is(.ax-row-links button.hl, .ax-foot-text button, .ax-resend b, .ax-resend button, .ax-agree a, .ax-hint) { color: var(--lx-acc); }
+:root .ax.lux .ax-row-links button { font-size: 14px; min-height: 44px; }
+:root .ax.lux .keep-signed small { color: var(--lx-mut); }
+:root .ax.lux :is(.ax-agree, .keep-signed) input { accent-color: var(--gold-deep); }
+:root .ax.lux .ax-note { color: var(--lx-tx); background: rgba(198, 161, 91, .14); border-color: var(--lx-line); }
+:root .ax.lux .ax-badge { color: var(--lx-acc); border-color: var(--lx-line); }
+:root .ax.lux .ax-pill { border: 1.5px solid var(--lx-line); background: var(--lx-glass); color: var(--lx-tx); min-height: 48px; height: auto; }
+:root .ax.lux .ax-pill em { background: var(--gold); color: #141414; }
+:root .ax.lux .ax-home small { color: var(--lx-tx); }
+:root .ax.lux .ax-home-ico { color: var(--lx-acc); border-color: var(--lx-line); background: var(--lx-glass); }
+:root .ax.lux .ax-link { min-height: 44px; font-size: 14px; }
+
+/* email code */
+:root .ax.lux .otp input { width: 46px; height: 54px; border-radius: 12px; background: var(--lx-in); border: 1.5px solid var(--lx-inl); color: var(--lx-tx); font-size: 22px; font-weight: 600; }
+:root .ax.lux .otp input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(198, 161, 91, .28); }
+
+/* PIN Vault: round keys, gold dots */
+:root .ax.lux .ax-dots { gap: 14px; margin: 6px 0 8px; }
+:root .ax.lux .ax-dots i { width: 16px; height: 16px; border: 2px solid var(--gold); transition: background .15s, transform .15s; }
+:root .ax.lux .ax-dots i.on { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 10px rgba(212, 175, 101, .55); transform: scale(1.08); }
+:root .ax.lux .ax-keys { grid-template-columns: repeat(3, var(--key, 68px)); justify-content: center; gap: 14px 24px; margin-top: 16px; }
+:root .ax.lux .ax-keys button { width: var(--key, 68px); height: var(--key, 68px); border-radius: 50%; border: 1.5px solid var(--lx-line); background: var(--lx-key); color: var(--lx-tx); font-size: 26px; font-weight: 500; }
+:root .ax.lux .ax-keys button:active { background: rgba(198, 161, 91, .3); }
+:root .ax.lux .ax-keys button[aria-label="Delete"], :root .ax.lux .ax-keys button[aria-label="Clear"] { border-color: transparent; background: transparent; }
+:root .ax.lux .ax-keys .ax-finger { background: linear-gradient(145deg, #E9D8B5, #C6A15B); color: #14241C; border: 0; }
+:root .ax.lux .ax-keys > span { width: var(--key, 68px); }
+:root .ax.lux .ax-pin-under { text-align: center; }
+:root .ax.lux .ax-pin-under .hl { color: var(--lx-acc); font-weight: 600; font-size: 14px; min-height: 44px; background: none; border: 0; cursor: pointer; }
+@media (max-width: 360px), (max-height: 680px) { :root .ax.lux { --key: 60px; } :root .ax.lux .ax-keys { gap: 10px 18px; } :root .ax.lux .ax-logo { width: 64px; height: 64px; } }
+
+/* Google: the standard white button, the same in every look (Google's brand rules) */
+.ax-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 10px; border-radius: 14px; border: 1px solid #747775; background: #fff; color: #1F1F1F; font: 500 15px/1 Roboto, Inter, system-ui, sans-serif; cursor: pointer; }
+.ax-google:hover { background: #F8F9FA; } .ax-google:disabled { opacity: .6; cursor: default; }
+.ax-google svg { flex: none; }
+
+/* desktop: a brand side and the card, centred; the PIN Vault gets a larger card and keys */
+.ax-side { display: none; }
+@media (min-width: 1024px) {
+  :root .ax.lux.split { display: flex; align-items: center; justify-content: center; gap: clamp(40px, 6vw, 96px); padding: 32px; }
+  :root .ax.lux.split .ax-side { display: block; max-width: 440px; color: var(--lx-tx); }
+  .ax-side-logo { width: 150px; height: 150px; border-radius: 50%; box-shadow: 0 12px 34px rgba(0, 0, 0, .3); }
+  .ax-side .ax-brand { margin-top: 14px; } :root .ax-side .ax-brand .bwm { --bwm: 52px; }
+  .ax-side-tag { margin: 6px 0 0; letter-spacing: .12em; text-transform: uppercase; font-size: 12px; color: var(--lx-mut); }
+  .ax-side ul { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 12px; color: var(--lx-mut); font-size: 16px; }
+  .ax-side li { display: flex; gap: 12px; align-items: flex-start; } .ax-side li svg { color: var(--gold); flex: none; margin-top: 2px; }
+  :root .ax.lux.split .ax-col { margin: 0; max-width: 460px; min-height: 0; }
+  :root .ax.lux.split .ax-head :is(.ax-logo, .ax-brand) { display: none; }
+  :root .ax.lux.split .ax-card { padding: 28px; }
+  :root .ax.lux.vault { --key: 78px; }
+  :root .ax.lux.vault .ax-col { max-width: 500px; justify-content: center; }
+  :root .ax.lux.vault .ax-logo { width: 110px; height: 110px; }
+  :root .ax.lux.vault .ax-brand .bwm { --bwm: 44px; }
+  :root .ax.lux.vault .ax-head h1 { font-size: 28px; }
+  :root .ax.lux.vault .ax-card { padding: 30px 28px; }
+  :root .ax.lux.vault .ax-dots i { width: 18px; height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { :root .ax.lux .ax-dots i { transition: none; } }

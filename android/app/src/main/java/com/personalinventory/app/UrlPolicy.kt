@@ -55,7 +55,16 @@ class UrlPolicy(private val appHost: String, legacyHosts: Collection<String> = e
     }
 
     /** The URL to load for an incoming VIEW / SEND intent, or null. */
-    fun urlForIntent(data: String?): String? = extractAppLink(data)
+    fun urlForIntent(data: String?): String? = googleReturn(data) ?: extractAppLink(data)
+
+    /** numis369://login?gt=<ticket> (back from Google sign-in in the phone's browser) → https://host/login?gt=<ticket>.
+        Only a well-formed ticket is passed on; anything else is ignored. */
+    fun googleReturn(data: String?): String? {
+        val u = parse(data) ?: return null
+        if (!u.scheme.equals("numis369", true) || !u.host.equals("login", true)) return null
+        val gt = Regex("(?:^|&)gt=([A-Za-z0-9_-]{16,128})(?:&|$)").find(u.rawQuery ?: "")?.groupValues?.get(1) ?: return null
+        return "https://$appHost/login?gt=$gt"
+    }
 
     /** "/reminders" → "https://host/reminders" (only paths of this app). */
     fun pathUrl(path: String?): String? {

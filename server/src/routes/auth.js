@@ -15,6 +15,8 @@ const activity = require('../services/activity');
 const biz = require('../services/business');
 const partners = require('../services/partners');
 const guard = require('../services/authguard');
+const gauth = require('../services/googleauth');
+const { decrypt } = require('../lib/security');
 
 module.exports = function authRoutes(cfg) {
   const r = express.Router();
@@ -78,7 +80,7 @@ module.exports = function authRoutes(cfg) {
     const a = await settings.get('auth');
     // an admin or seller who used only an email code and has a second factor set up must pass it before the business opens
     const f = await secondFactors(user.id);
-    const mfaPending = method === 'otp' && a.adminMfa !== false && !!f.staff && !!(f.pin || f.passkey || f.fingerprint);
+    const mfaPending = (method === 'otp' || method === 'google') && a.adminMfa !== false && !!f.staff && !!(f.pin || f.passkey || f.fingerprint);
     const days = Math.max(1, Math.min(365, Number(a.sessionDays) || 60));
     // "Keep me signed in" (ticked on the sign-in screen): a lasting cookie; otherwise it ends with the browser / app
     const remember = req.headers['x-remember'] === '1' || (req.body && req.body.remember === true);
@@ -302,6 +304,120 @@ module.exports = function authRoutes(cfg) {
     });
     await activity.log({ ...req, user }, 'auth.register', email, 'shop customer, no email code', null);
     return startSession(req, res, user, 'signup');
+  }));
+
+  /* ---------------- Google sign-in (Admin → Sign-in & security) ----------------
+     1. POST /google/begin: a one-time state, PKCE verifier and nonce are kept on the server; this browser (or the app's
+        web view) gets a short "binding" cookie; the answer is Google's consent page address.
+     2. Google sends the person back to GET /google/callback: the code is exchanged on the server with the client
+        secret, the ID token is checked here (signature, issuer, audience, expiry, nonce) and the account is found:
+        by its Google id, else by the same VERIFIED email (linked, never a second account), else a new shop account.
+     3. A one-time ticket (2 minutes) comes back to /login; POST /google/ticket turns it into the usual session, but only
+        in the browser or app that started (the binding cookie), so a ticket in a link cannot sign anyone else in.
+     In the app, Google's page opens in the phone's browser (Google does not allow sign-in inside app web views); a
+     button there brings the ticket back to the app. */
+  const gFlows = gauth.store(10 * 60e3);
+  const gTickets = gauth.store(2 * 60e3);
+  const GB = 'sh_gb';
+  const gConf = async () => {
+    const a = await settings.get('auth');
+    if (!a.google || !a.googleClientId || !a.googleSecretEnc) return null;
+    const secret = decrypt(a.googleSecretEnc, cfg.secretKey);
+    return secret ? { clientId: a.googleClientId, secret, registrationOpen: a.registrationOpen !== false } : null;
+  };
+  const gRedirect = () => cfg.publicUrl + '/api/auth/google/callback';
+  r.gFlows = gFlows; r.gTickets = gTickets; // tests
+
+  r.post('/google/begin', h(async (req, res) => {
+    limit(req, 'gbegin-ip:' + req.ip, 30, 15 * 60e3);
+    const c = await gConf();
+    if (!c) throw forbidden('Google sign-in is turned off.');
+    const state = randomToken(24);
+    const nonce = randomToken(16);
+    const bind = randomToken(24);
+    const { verifier, challenge } = gauth.pkce();
+    gFlows.put(state, { verifier, nonce, bind: sha256(bind), app: req.body && req.body.app === true });
+    res.append('Set-Cookie', `${GB}=${bind}; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=900${cfg.cookieSecure ? '; Secure' : ''}`);
+    const q = new URLSearchParams({ client_id: c.clientId, redirect_uri: gRedirect(), response_type: 'code', scope: 'openid email profile',
+      state, nonce, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account' });
+    return { url: cfg.googleAuthUrl + '?' + q.toString() };
+  }));
+
+  /** Finds or makes the account for checked Google claims; throws an error code for /login?gerr= */
+  async function googleUser(claims, c) {
+    const fail = (code) => Object.assign(new Error(code), { gerr: code });
+    let user = await db.one('SELECT * FROM users WHERE google_sub = $1', [claims.sub]);
+    if (!user) {
+      // Google says the address belongs to this person; only then may it match (and link) an existing account
+      if (claims.email_verified !== true && claims.email_verified !== 'true') throw fail('unverified');
+      const email = String(claims.email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw fail('unverified');
+      user = await findUser(email);
+      if (user) {
+        if (user.google_sub && user.google_sub !== claims.sub) throw fail('conflict');
+        await db.q('UPDATE users SET google_sub = $2, email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1', [user.id, claims.sub]);
+        user.google_sub = claims.sub;
+        await activity.log({ user }, 'auth.google.linked', email, '', null);
+      } else {
+        if (!c.registrationOpen) throw fail('closed');
+        if (Number((await db.one('SELECT count(*)::int AS n FROM users')).n) === 0) throw fail('setup');
+        user = await db.tx(async (t) => {
+          const u = await t.one(`INSERT INTO users(email, name, phone, address, is_admin, account_type, marketing_consent, marketing_consent_at, email_verified_at, google_sub)
+            VALUES ($1,$2,'','',false,'customer',true,now(),now(),$3) RETURNING *`, [email, String(claims.name || '').slice(0, 80), claims.sub]);
+          await biz.acceptInvites(t, u);
+          return u;
+        });
+        await activity.log({ user }, 'auth.register', email, 'Google sign-in', null);
+      }
+    }
+    if (user.status !== 'active') throw fail('disabled');
+    return user;
+  }
+
+  r.get('/google/callback', async (req, res) => {
+    const back = (code) => res.redirect(302, '/login?gerr=' + code);
+    try {
+      limit(req, 'gcb-ip:' + req.ip, 30, 15 * 60e3);
+    } catch (e) { return back('busy'); }
+    const flow = gFlows.take(String(req.query.state || ''));
+    if (!flow) return back('state');
+    if (req.query.error) return back(req.query.error === 'access_denied' ? 'cancelled' : 'failed');
+    let user;
+    try {
+      const c = await gConf();
+      if (!c) return back('off');
+      const tr = await fetch(cfg.googleTokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(10000),
+        body: new URLSearchParams({ code: String(req.query.code || ''), client_id: c.clientId, client_secret: c.secret, redirect_uri: gRedirect(), grant_type: 'authorization_code', code_verifier: flow.verifier }) });
+      const tj = await tr.json().catch(() => ({}));
+      if (!tr.ok || !tj.id_token) return back('failed');
+      const claims = await gauth.verifyIdToken(tj.id_token, { clientId: c.clientId, nonce: flow.nonce, certsUrl: cfg.googleCertsUrl });
+      user = await googleUser(claims, c);
+    } catch (e) {
+      if (!e.gerr) console.warn('[google] sign-in failed:', e.message);
+      return back(e.gerr || 'failed');
+    }
+    const ticket = randomToken(24);
+    gTickets.put(ticket, { userId: user.id, bind: flow.bind });
+    if (!flow.app) return res.redirect(302, '/login?gt=' + ticket);
+    // started in the app: this page is in the phone's browser; the button opens the app with the ticket
+    const pkg = process.env.APP_PACKAGE || 'com.personalinventory.app';
+    const intent = `intent://login?gt=${ticket}#Intent;scheme=numis369;package=${pkg};end`;
+    res.set('Cache-Control', 'no-store').type('html').send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signed in – 369numis</title>
+<link rel="stylesheet" href="/google-return.css"></head><body><main><img src="/img/numis-coin-logo-280.webp" alt="369Numis" width="96" height="96">
+<h1>Signed in with Google</h1><p>Go back to the 369numis app to finish.</p><a class="go" href="${intent}">Open the 369numis app</a>
+<p class="small">The button works for 2 minutes. You can close this tab afterwards.</p></main></body></html>`);
+  });
+
+  r.post('/google/ticket', h(async (req, res) => {
+    limit(req, 'gticket-ip:' + req.ip, 30, 15 * 60e3);
+    const t = gTickets.take(String((req.body && req.body.ticket) || ''));
+    const bind = parseCookies(req.headers.cookie)[GB] || '';
+    if (!t || !bind || !safeEqual(sha256(bind), t.bind)) throw unauthorized('This Google sign-in link has expired. Please try again.');
+    res.append('Set-Cookie', `${GB}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0${cfg.cookieSecure ? '; Secure' : ''}`);
+    const user = await db.one('SELECT * FROM users WHERE id = $1', [t.userId]);
+    if (!user || user.status !== 'active') throw forbidden('This account cannot sign in.');
+    await db.tx((c) => biz.acceptInvites(c, user));
+    return startSession(req, res, user, 'google');
   }));
 
   /* ---------------- PIN ---------------- */

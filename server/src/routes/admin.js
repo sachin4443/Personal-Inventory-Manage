@@ -51,7 +51,7 @@ module.exports = function adminRoutes(cfg) {
     const { passEnc, webhookSecretEnc, ...smtp } = s.smtp;
     const envSmtp = !s.smtp.host && !!cfg.smtp.host;
     return {
-      branding: s.branding, loginLook: s.loginLook, theme: s.theme, presets: settings.THEME_PRESETS, auth: (({ turnstileSecretEnc, ...a }) => ({ ...a, hasTurnstileSecret: !!turnstileSecretEnc }))(s.auth), features: s.features, site: s.site,
+      branding: s.branding, loginLook: s.loginLook, theme: s.theme, presets: settings.THEME_PRESETS, auth: (({ turnstileSecretEnc, googleSecretEnc, ...a }) => ({ ...a, hasTurnstileSecret: !!turnstileSecretEnc, hasGoogleSecret: !!googleSecretEnc }))(s.auth), features: s.features, site: s.site,
       shops: await db.many(`SELECT id, name, shop_slug, shop_enabled FROM businesses ORDER BY id`),
       smtp: { ...smtp, hasPassword: !!passEnc, hasWebhookSecret: !!webhookSecretEnc, fromConfigFile: envSmtp, fileHost: envSmtp ? cfg.smtp.host : '', fileUser: envSmtp ? cfg.smtp.user : '' },
       mailConfigured: await mailer.isConfigured(),
@@ -258,6 +258,10 @@ module.exports = function adminRoutes(cfg) {
     if (site && !/^[0-9A-Za-z_-]{10,100}$/.test(site)) throw bad('The Turnstile site key does not look right.');
     const secret = String(b.turnstileSecret || '').trim();
     if (secret && !/^[0-9A-Za-z_.-]{10,200}$/.test(secret)) throw bad('The Turnstile secret key does not look right.');
+    const gId = b.googleClientId === undefined ? cur.googleClientId || '' : String(b.googleClientId || '').trim();
+    if (gId && !/^[0-9]+-[0-9a-z]+\.apps\.googleusercontent\.com$/.test(gId)) throw bad('The Google client ID should end with .apps.googleusercontent.com');
+    const gSecret = String(b.googleSecret || '').trim();
+    if (gSecret && !/^[0-9A-Za-z_-]{10,100}$/.test(gSecret)) throw bad('The Google client secret does not look right.');
     return settings.set('auth', {
       registrationOpen: v.bool(b.registrationOpen, true),
       // codes last 5 minutes by default; at most 10 (shorter is safer)
@@ -271,8 +275,11 @@ module.exports = function adminRoutes(cfg) {
       verifySignup: b.verifySignup === undefined ? cur.verifySignup !== false : v.bool(b.verifySignup, true),
       blockDisposable: b.blockDisposable === undefined ? cur.blockDisposable !== false : v.bool(b.blockDisposable, true),
       turnstileSiteKey: site,
-      turnstileSecretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearTurnstile ? '' : cur.turnstileSecretEnc || '')
-    }).then((a) => { const { turnstileSecretEnc, ...rest } = a; return { ...rest, hasTurnstileSecret: !!turnstileSecretEnc }; });
+      turnstileSecretEnc: secret ? encrypt(secret, cfg.secretKey) : (b.clearTurnstile ? '' : cur.turnstileSecretEnc || ''),
+      google: b.google === undefined ? !!cur.google : v.bool(b.google, false),
+      googleClientId: gId,
+      googleSecretEnc: gSecret ? encrypt(gSecret, cfg.secretKey) : (b.clearGoogle ? '' : cur.googleSecretEnc || '')
+    }).then((a) => { const { turnstileSecretEnc, googleSecretEnc, ...rest } = a; return { ...rest, hasTurnstileSecret: !!turnstileSecretEnc, hasGoogleSecret: !!googleSecretEnc }; });
   }));
 
   r.put('/site', h(async (req) => {

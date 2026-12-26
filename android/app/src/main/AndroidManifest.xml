@@ -65,6 +65,13 @@
                     android:scheme="https"
                     android:host="${legacyHost}" />
             </intent-filter>
+            <!-- Back from Google sign-in (opened in the phone's browser): numis369://login?gt=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="numis369" android:host="login" />
+            </intent-filter>
             <!-- "Share" a copied invite/share link to the app. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

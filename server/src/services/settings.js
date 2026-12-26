@@ -37,7 +37,9 @@ const DEFAULTS = {
   smtp: { host: '', port: 587, secure: false, user: '', passEnc: '', fromName: '', from: '' },
   // adminMfa: admins and sellers need a second step (passkey, fingerprint or PIN) after an email code; verifySignup: quick shop
   // sign-ups confirm their email with a code; turnstile*: optional Cloudflare Turnstile bot check on sign-up (off until keys are added)
-  auth: { registrationOpen: true, otpMinutes: 5, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true, stepUpMinutes: 10, adminMfa: true, verifySignup: true, blockDisposable: true, turnstileSiteKey: '', turnstileSecretEnc: '' },
+  auth: { registrationOpen: true, otpMinutes: 5, sessionDays: 60, idleMinutes: 30, allowPin: true, allowBiometric: true, stepUpMinutes: 10, adminMfa: true, verifySignup: true, blockDisposable: true, turnstileSiteKey: '', turnstileSecretEnc: '',
+    // Google sign-in (Admin → Sign-in & security): off until the client ID and secret are saved
+    google: false, googleClientId: '', googleSecretEnc: '' },
   features: { reminderEmails: true, dailyBackup: true, backupKeep: 14, monthlyRestoreTest: true, backupCopyDir: '' },
   // AI budget: ₹ per month (0 = no limit); rates = ₹ per 1 million tokens per service, entered by the owner from the price pages
   aiBudget: { capInr: 3000, warnPct: 80, rates: {}, warnedMonth: '' },
@@ -163,7 +165,8 @@ async function publicView() {
     presets: THEME_PRESETS,
     festival: festivalNow(s.festival),
     auth: { registrationOpen: !!s.auth.registrationOpen, allowPin: !!s.auth.allowPin, allowBiometric: !!s.auth.allowBiometric, otpMinutes: s.auth.otpMinutes, verifySignup: s.auth.verifySignup !== false,
-      turnstile: s.auth.turnstileSiteKey && s.auth.turnstileSecretEnc ? s.auth.turnstileSiteKey : '' },
+      turnstile: s.auth.turnstileSiteKey && s.auth.turnstileSecretEnc ? s.auth.turnstileSiteKey : '',
+      google: !!(s.auth.google && s.auth.googleClientId && s.auth.googleSecretEnc) },
     // no account yet: the first visitor sets up the site (admin + first business)
     setup: !(await db.one('SELECT 1 FROM users LIMIT 1'))
   };

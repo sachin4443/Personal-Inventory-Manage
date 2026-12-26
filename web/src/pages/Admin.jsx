@@ -303,6 +303,17 @@ export default function AdminPage() {
             </div>
             {auth.hasTurnstileSecret && <Switch checked={!!auth.clearTurnstile} onChange={(x) => setAuth({ ...auth, clearTurnstile: x })} label="Remove the saved secret key (turns the check off)" />}
           </details>
+          <details className="mt2" open={!!auth.google}>
+            <summary>Continue with Google (optional)</summary>
+            <p className="muted small">Free. In Google Cloud Console → APIs &amp; Services → Credentials: create an OAuth client ID of type “Web application”. Add the authorised redirect URI <code>{window.location.origin}/api/auth/google/callback</code>. On the OAuth consent screen keep only the scopes email, profile and openid. Paste the client ID and secret here. A Google account with the same verified email is linked to the existing account; no second account is made. Passkey stays the first choice on the sign-in screen.</p>
+            <Switch checked={!!auth.google} onChange={(x) => setAuth({ ...auth, google: x })} label="Show “Continue with Google” on sign-in and sign-up" />
+            <div className="row2">
+              <Input label="Client ID" value={auth.googleClientId || ''} placeholder="123…apps.googleusercontent.com" onChange={(e) => setAuth({ ...auth, googleClientId: e.target.value.trim() })} />
+              <Input label={auth.hasGoogleSecret ? 'Client secret (saved — leave empty to keep)' : 'Client secret'} type="password" value={auth.googleSecret || ''} onChange={(e) => setAuth({ ...auth, googleSecret: e.target.value.trim() })} />
+            </div>
+            {auth.google && !(auth.googleClientId && (auth.hasGoogleSecret || auth.googleSecret)) && <p className="muted small">The button shows once both the client ID and the secret are saved.</p>}
+            {auth.hasGoogleSecret && <Switch checked={!!auth.clearGoogle} onChange={(x) => setAuth({ ...auth, clearGoogle: x })} label="Remove the saved client secret (turns Google sign-in off)" />}
+          </details>
           <Btn busy={busy} onClick={async () => { if (await run(() => put('/admin/auth', auth), 'Saved')) after(); }}>Save</Btn>
         </Section>
 

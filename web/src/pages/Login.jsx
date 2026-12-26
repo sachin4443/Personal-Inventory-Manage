@@ -3,13 +3,14 @@ import BrandWordmark from '../lib/BrandWordmark';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, User, Store, Phone, Fingerprint, ArrowLeft, ArrowRight, Delete, ShieldCheck, MapPin, Clock, Lock, KeyRound, ChevronRight, BadgeCheck, Smartphone, Home, Check, X } from 'lucide-react';
 import '../bio.css';
+import '../login-lux.css';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { post, get } from '../api';
-import { useApp } from '../store';
+import { useApp, currentLook } from '../store';
+import { t } from '../lib/i18n';
 import { Btn, OtpInput, useToast, KeepSignedIn, useLoad } from '../ui';
 import { ConsentLetter } from './InfoPages';
 import { bio, isApp, webauthnSupported } from '../native';
-import { UserAvatar } from '../components';
 
 /* ======================================================================
    Sign in / sign up — glass screens over a photo backdrop.
@@ -25,7 +26,7 @@ const lastName = () => ls('sh_last_name');
 const quickReady = (auth) => auth.allowPin !== false && !!lastEmail() && ls('sh_last_pin') === '1' && ls('sh_quick') !== '0';
 const okEmail = (e) => /^\S+@\S+\.\S+$/.test(e);
 const okPhone = (p) => String(p).replace(/\D/g, '').length >= 7;
-const mask = (e) => { const [u, d] = String(e).split('@'); return d ? `${u[0]}${'*'.repeat(Math.max(2, Math.min(6, u.length - 1)))}@${d}` : e; };
+const mask = (e) => { const [u, d] = String(e).split('@'); return d ? `${u[0]}${'•'.repeat(Math.max(2, Math.min(6, u.length - 1)))}@${d}` : e; };
 
 /** The shared screen: backdrop, logo, title and the glass card at the bottom. */
 export const LOOK = { photo: true, glass: 35, blur: 18, shade: 45 };
@@ -36,19 +37,72 @@ export function lookStyle(look, bgVersion) {
   return { '--ax-photo': photo, '--ax-glass': l.glass / 100, '--ax-blur': l.blur + 'px', '--ax-shade': l.shade / 100 };
 }
 
-function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look, bgVersion, preview, low }) {
+/** The official 369numis coin logo (the same file as the shop header's coin, the app's launch screen and the chat). */
+export function CoinLogo({ size = 84, className = 'ax-logo' }) {
+  return <img className={className} src="/img/numis-coin-logo-280.webp" srcSet="/img/numis-coin-logo-280.webp 1x, /img/numis-coin-logo.webp 2x" alt="369Numis" width={size} height={size} fetchpriority="high" decoding="async" />;
+}
+/** The look the shopper picked (Pearl White / Royal Green / Luxury Black), the same as the rest of the site. */
+export function loginLook(theme) {
+  const l = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-look')) || currentLook(theme);
+  return ['pearl', 'green', 'black'].includes(l) ? l : 'pearl';
+}
+
+const G_ERR = {
+  cancelled: 'Google sign-in was cancelled.', state: 'That Google sign-in took too long. Please try again.', off: 'Google sign-in is turned off.',
+  unverified: 'Google has not confirmed this email address. Sign in with an email code instead.',
+  conflict: 'This email is linked to a different Google account. Sign in with an email code instead.',
+  closed: 'New accounts are closed right now.', setup: 'The site is not set up yet.', disabled: 'This account cannot sign in.',
+  busy: 'Too many tries. Please wait a few minutes.', failed: 'Google sign-in did not work. Please try again or use an email code.'
+};
+/** The standard white "Continue with Google" button (the same in every look, as Google's brand rules ask). */
+function GoogleButton({ onError }) {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try { const r = await post('/auth/google/begin', { app: isApp() }); window.location.assign(r.url); }
+    catch (e) { setBusy(false); onError(e && e.message ? e.message : G_ERR.failed); }
+  };
+  return (
+    <button type="button" className="ax-google" onClick={go} disabled={busy} aria-busy={busy}>
+      {busy ? <span className="spin" aria-hidden="true" /> : (
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>
+      )}
+      <span>{t('Continue with Google')}</span>
+    </button>
+  );
+}
+
+/** Desktop only: the brand side of the two-column sign-in screen. */
+function SidePanel({ name }) {
+  return (
+    <aside className="ax-side" aria-hidden="true">
+      <CoinLogo size={150} className="ax-side-logo" />
+      <div className="ax-brand"><BrandWordmark name={name} /></div>
+      <p className="ax-side-tag">{t('Keep yesterday alive')}</p>
+      <ul>
+        <li><BadgeCheck size={18} />{t('Rare coins, banknotes and collectibles from trusted dealers')}</li>
+        <li><Fingerprint size={18} />{t('Passkey or fingerprint – no password to remember')}</li>
+        <li><ShieldCheck size={18} />{t('Your orders, invoices and wishlist in one place')}</li>
+      </ul>
+    </aside>
+  );
+}
+
+function Screen({ kicker, title, sub, chips, children, foot, wide, look, bgVersion, preview, low, side, vault }) {
   const { settings } = useApp();
   const b = settings?.branding || {};
   const lk = look || settings?.loginLook;
   const ver = bgVersion !== undefined ? bgVersion : b.loginBgVersion;
   const hasPhoto = !!ver || (lk ? lk.photo !== false : true);
+  const theme = loginLook(settings?.theme);
   return (
-    <div className={'ax' + (hasPhoto ? ' has-photo' : '') + (preview ? ' preview' : '')} style={lookStyle(lk, ver)}>
+    <div className={'ax lux lk-' + theme + (hasPhoto ? ' has-photo' : '') + (preview ? ' preview' : '') + (side && !preview ? ' split' : '') + (vault ? ' vault' : '')} style={lookStyle(lk, ver)}>
+      {side && !preview && <SidePanel name={b.appName} />}
       <div className="ax-col">
         <header className="ax-head">
           {kicker}
-          {!noLogo && <img className="ax-logo" src={`/brand/icon-192.png?v=${b.logoVersion || 0}`} alt="" />}
-          {!noLogo && <div className="ax-brand"><BrandWordmark name={b.appName} /></div>}
+          <CoinLogo />
+          <div className="ax-brand"><BrandWordmark name={b.appName} /></div>
           <h1>{title}</h1>
           {sub && <p>{sub}</p>}
           {chips}
@@ -64,12 +118,11 @@ function Screen({ kicker, title, sub, chips, children, foot, wide, noLogo, look,
 
 /** Home icon with "Back to shop" written under it. */
 function HomeLink({ className = '' }) {
-  return <a href="/" className={'ax-home ' + className}><span className="ax-home-ico"><Home size={18} /></span><small>Back to shop</small></a>;
+  return <a href="/" className={'ax-home ' + className}><span className="ax-home-ico"><Home size={18} /></span><small>{t('Back to shop')}</small></a>;
 }
 
 const signedOutNow = () => { try { return sessionStorage.getItem('sh_signed_out') === '1'; } catch (e) { return false; } };
 /** The fingerprint screen's look: the one the visitor picked, else Royal Green. */
-const bioLook = () => { const l = ls('sh_look'); return ['pearl', 'green', 'black'].includes(l) ? l : 'green'; };
 const BIO_TEXT = {
   ready: 'Touch to unlock',
   wait: 'Waiting for your fingerprint…',
@@ -86,7 +139,7 @@ function BioUnlock({ state, detail, onTouch, onPin, onOtp, canPin, web }) {
   const ver = settings?.branding?.loginBgVersion;
   const off = state === 'none' || state === 'unenrolled';
   return (
-    <div className={'bio lk-' + bioLook() + ' st-' + state} style={ver ? { '--bio-photo': `url(/api/login-bg?v=${ver})` } : undefined}>
+    <div className={'bio lk-' + loginLook(settings?.theme) + ' st-' + state} style={ver ? { '--bio-photo': `url(/api/login-bg?v=${ver})` } : undefined}>
       <div className="bio-col">
         <div className="bio-top"><HomeLink className="bio-home" /></div>
         <div className="bio-logo"><img src="/img/numis-coin-logo-280.webp" srcSet="/img/numis-coin-logo-280.webp 1x, /img/numis-coin-logo.webp 2x" alt="369Numis" width="280" height="280" fetchpriority="high" /></div>
@@ -180,6 +233,17 @@ export default function Login() {
     const t = setTimeout(() => { if (ls('sh_role') !== 'shopper') import('./Dashboard').catch(() => {}); }, 300);
     return () => clearTimeout(t);
   }, []);
+  // back from Google: a one-time ticket (signs in, only in the browser or app that started) or the reason it failed
+  const gDone = useRef(false);
+  useEffect(() => {
+    if (gDone.current) return;
+    gDone.current = true;
+    const gt = qs.get('gt'); const gerr = qs.get('gerr');
+    if (!gt && !gerr) return;
+    window.history.replaceState(null, '', '/login');
+    if (gerr) { setNote(G_ERR[gerr] || G_ERR.failed); return; }
+    run(async () => { done(await post('/auth/google/ticket', { ticket: gt })); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (timer <= 0) return undefined; const t = setTimeout(() => setTimer(timer - 1), 1000); return () => clearTimeout(t); }, [timer]);
 
   const done = (m) => {
@@ -304,8 +368,8 @@ export default function Login() {
   const toLogin = () => { setView('login'); setPin(''); setCode(''); setNote(''); };
   const partnerKicker = isPartner ? <span className="ax-badge"><i />Verified partner</span> : null;
   const switchFoot = setup ? null : isPartner
-    ? <button type="button" className="ax-link center" onClick={() => { setWho('collector'); toLogin(); }}><ArrowLeft size={15} /> Back to Collector Login</button>
-    : <button type="button" className="ax-pill" onClick={() => { setWho('partner'); toLogin(); }}><em>Partner</em><span>Dealer &amp; Consignor Login</span><ChevronRight size={16} /></button>;
+    ? <button type="button" className="ax-link center" onClick={() => { setWho('collector'); toLogin(); }}><ArrowLeft size={15} /> {t('Back to Collector Login')}</button>
+    : <button type="button" className="ax-pill" onClick={() => { setWho('partner'); toLogin(); }}><em>Partner</em><span>{t('Dealer & Consignor Login')}</span><ChevronRight size={16} /></button>;
 
   /* ---------- fingerprint / passkey ---------- */
   if (view === 'bio') {
@@ -321,13 +385,13 @@ export default function Login() {
   if (view === 'otp') {
     const add = (d) => { if (code.length >= 6) return; const c = code + d; setCode(c); if (c.length === 6) verify(c); };
     return (
-      <Screen low title="Verify Email OTP" sub={<>{purpose === 'login' ? <>If an account exists for <b className="ax-hl">{mask(sentTo || email)}</b>, we've emailed it a 6-digit code.</> : <>Enter the 6-digit code sent to <b className="ax-hl">{mask(sentTo || email)}</b></>} <button type="button" className="ax-edit" onClick={() => setView(purpose === 'register' ? 'register' : 'login')}>Edit</button></>}
+      <Screen low title={t('Verify Email OTP')} sub={<>{purpose === 'login' ? <>If an account exists for <b className="ax-hl">{mask(sentTo || email)}</b>, we've emailed it a 6-digit code.</> : <>Enter the 6-digit code sent to <b className="ax-hl">{mask(sentTo || email)}</b></>} <button type="button" className="ax-edit" onClick={() => setView(purpose === 'register' ? 'register' : 'login')}>Edit</button></>}
         foot={<button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <OtpInput value={code} onChange={setCode} onComplete={(c) => verify(c)} autoFocus={!isApp()} />
         {sending && <p className="ax-hint" aria-live="polite"><span className="spin ax-spin" /> Sending the code to your email…</p>}
         <div className="ax-resend">{timer > 0 ? <>Resend in <b>00:{String(timer).padStart(2, '0')}</b></> : <button type="button" onClick={() => (purpose === 'register' && who !== 'partner' && !setup ? collectorSignUp() : sendCode(purpose))} disabled={busy}>Resend code</button>}</div>
-        <p className="ax-tiny">Check spam if you don’t see the email.</p>
-        <Btn className="ax-go block" busy={busy} disabled={code.length !== 6} onClick={() => verify()}>{purpose === 'register' ? 'Verify Email & Register' : 'Verify Email & Continue'}</Btn>
+        <p className="ax-tiny">{t('Check spam if you don’t see the email.')}</p>
+        <Btn className="ax-go block" busy={busy} disabled={code.length !== 6} onClick={() => verify()}>{purpose === 'register' ? t('Verify Email & Register') : t('Verify Email & Continue')}</Btn>
         <Keypad onDigit={add} onBack={() => setCode(code.slice(0, -1))} left={<button type="button" onClick={() => setCode('')} aria-label="Clear">C</button>} disabled={busy} />
       </Screen>
     );
@@ -342,18 +406,17 @@ export default function Login() {
     const finger = auth.allowBiometric !== false && ((isApp() && bioState.enrolled) || (!isApp() && webauthnSupported() && ls('sh_last_passkey') === '1'));
     const dots = goal;
     return (
-      <Screen low title={quick ? `Welcome back${lastName() ? ', ' + lastName().split(' ')[0] : ''}` : 'Quick PIN Vault'} sub={quick ? 'Instant unlock for your collection & orders' : email}
-        kicker={quick && ls('sh_last_avatar') ? <div className="ax-me"><UserAvatar user={{ avatarData: ls('sh_last_avatar') }} size={64} /></div> : null}
-        noLogo={quick && !!ls('sh_last_avatar')}
+      <Screen low vault title={quick ? (lastName() ? t('Welcome back, {n}', { n: lastName().split(' ')[0] }) : t('Welcome back')) : t('Quick PIN Vault')}
+        sub={<>{quick ? t('Quick PIN Vault') : t('Enter your PIN')}{(email || lastEmail()) && <span className="ax-who">{mask(email || lastEmail())}</span>}</>}
         foot={quick
-          ? <div className="ax-foot-row"><HomeLink /><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>Use another account</button></div>
+          ? <div className="ax-foot-row"><HomeLink /><button type="button" className="ax-link" onClick={() => { setEmail(''); setView('login'); setPin(''); }}>{t('Use another account')}</button></div>
           : <button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <div className="ax-dots" role="status" aria-label={`PIN: ${pin.length} digits entered`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div>
-        <p className="ax-hint" aria-live="polite">{busy ? <><span className="spin ax-spin" /> Signing in…</> : `Enter your ${goal}-digit PIN`}</p>
+        <p className="ax-hint" aria-live="polite">{busy ? <><span className="spin ax-spin" /> Signing in…</> : t('Enter your {n}-digit PIN', { n: goal })}</p>
         <Keypad onDigit={add} onBack={() => setPin(pin.slice(0, -1))} disabled={busy}
           right={finger ? <button type="button" className="ax-finger" onClick={fingerprint} aria-label="Use fingerprint"><Fingerprint size={22} /></button> : null} />
         <div className="ax-pin-under">
-          <button type="button" className="hl" onClick={() => { lsSet('sh_pin6', 'otp'); setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>Forgot PIN? Use Email OTP</button>
+          <button type="button" className="hl" onClick={() => { lsSet('sh_pin6', 'otp'); setEmail(email || lastEmail()); setTab('otp'); setView(quick ? 'login' : 'reset'); setPin(''); }}>{t('Forgot PIN? Use Email OTP')}</button>
           {quick && <KeepSignedIn compact />}
         </div>
       </Screen>
@@ -380,11 +443,13 @@ export default function Login() {
     const plans = plansList.data?.plans || [];
     const ok = f.name.trim() && okEmail(email) && (setup || f.agree) && (isPartner || (okPhone(f.phone) && (!f.pin || f.pin.length === 6)));
     return (
-      <Screen kicker={partnerKicker} wide
+      <Screen kicker={partnerKicker} wide side
         title={setup ? 'Set up 369numis' : isPartner ? 'Become a Partner' : 'Create Collector Account'}
         sub={setup ? 'First account on this server: you become the site admin.' : isPartner ? 'Sell your notes & coins on the marketplace' : 'Build your verified numismatic collection'}
         foot={<>{!setup && <p className="ax-foot-text">Already have an account? <button type="button" onClick={toLogin}>Login</button></p>}{!setup && !partnerLink && switchFoot}</>}>
         <form onSubmit={(e) => { e.preventDefault(); if (isPartner || setup) sendCode('register'); else collectorSignUp(); }}>
+          {!isPartner && !setup && auth.google && <><GoogleButton onError={setNote} /><p className="ax-or"><span>{t('or fill in your details')}</span></p></>}
+          {note && view === 'register' && <div className="ax-note" role="alert">{note}</div>}
           {isPartner && !setup && <div className="ax-note"><Clock size={15} /><span>A new business opens <b>after the admin approves it</b>. Staff invited by a business join it at once.</span></div>}
           <label className="ax-label" htmlFor="ax-name">Full name</label>
           <div className="ax-field"><User size={16} /><input id="ax-name" className="ax-input" autoComplete="name" value={f.name} onChange={set('name')} maxLength={80} placeholder="Aarav Sharma" required /></div>
@@ -421,27 +486,28 @@ export default function Login() {
 
   /* ---------- sign in ---------- */
   return (
-    <Screen kicker={partnerKicker}
-      title={isPartner ? 'Dealer & Consignor Portal' : lastName() && email === lastEmail() ? `Welcome back, ${lastName().split(' ')[0]}` : 'Welcome, Collector'}
-      sub={isPartner ? 'Stock, bills & khata for certified coin and banknote sellers' : 'Buy & sell rare coins, vintage notes & world currency'}
+    <Screen kicker={partnerKicker} side
+      title={isPartner ? t('Dealer & Consignor Portal') : lastName() && email === lastEmail() ? t('Welcome back, {n}', { n: lastName().split(' ')[0] }) : t('Welcome, Collector')}
+      sub={isPartner ? t('Stock, bills & khata for certified coin and banknote sellers') : t('Buy & sell rare coins, vintage notes & world currency')}
       foot={<>{!isPartner && <HomeLink />}{!isApp() && <a href="/app" className="ax-link center ax-getapp"><Smartphone size={15} /> Get the Android app</a>}{switchFoot}</>}>
       {canBio && <>
-        <Btn className="ax-go block ax-passkey" busy={busy} onClick={fingerprint}><Fingerprint size={18} />{isApp() ? 'Sign in with fingerprint' : 'Sign in with passkey'}</Btn>
-        <p className="ax-or"><span>or use an email code</span></p>
+        <Btn className="ax-go block ax-passkey" busy={busy} onClick={fingerprint}><Fingerprint size={18} />{isApp() ? t('Sign in with fingerprint') : t('Sign in with passkey')}</Btn>
       </>}
+      {auth.google && !isPartner && <GoogleButton onError={setNote} />}
+      {(canBio || (auth.google && !isPartner)) && <p className="ax-or"><span>{t('or use an email code')}</span></p>}
       {pinOk && auth.allowPin !== false && <div className="ax-seg" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'otp'} className={tab === 'otp' ? 'on' : ''} onClick={() => setTab('otp')}>Email OTP</button>
-        <button type="button" role="tab" aria-selected={tab === 'pin'} className={tab === 'pin' ? 'on' : ''} onClick={() => setTab('pin')}>PIN</button>
+        <button type="button" role="tab" aria-selected={tab === 'otp'} className={tab === 'otp' ? 'on' : ''} onClick={() => setTab('otp')}>{t('Email OTP')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'pin'} className={tab === 'pin' ? 'on' : ''} onClick={() => setTab('pin')}>{t('PIN')}</button>
       </div>}
-      {note && <div className="ax-note">{note}</div>}
+      {note && <div className="ax-note" role="alert">{note}</div>}
       <form onSubmit={(e) => { e.preventDefault(); if (tab === 'otp' || !pinOk) sendCode('login'); else { setPin(''); setView('pin'); } }}>
-        <label className="ax-label" htmlFor="ax-login">{isPartner ? 'Email or username' : 'Email address'}</label>
+        <label className="ax-label" htmlFor="ax-login">{isPartner ? t('Email or username') : t('Email address')}</label>
         <div className="ax-field"><Mail size={16} /><input id="ax-login" className="ax-input" type="text" inputMode="email" autoCapitalize="none" autoComplete="username webauthn" placeholder={isPartner ? 'dealer@gmail.com or username' : 'you@gmail.com'} value={email} onChange={(e) => setEmail(e.target.value.trim())} required /></div>
-        <Btn className={(canBio ? 'ax-ghost' : 'ax-go') + ' block'} busy={busy} type="submit" disabled={!email}>{tab === 'otp' || !pinOk ? <>Continue with Email OTP <ArrowRight size={17} /></> : <>Continue with PIN <ArrowRight size={17} /></>}</Btn>
+        <Btn className={(canBio ? 'ax-ghost' : 'ax-go') + ' block'} busy={busy} type="submit" disabled={!email}>{tab === 'otp' || !pinOk ? <>{t('Continue with Email OTP')} <ArrowRight size={17} /></> : <>{t('Continue with PIN')} <ArrowRight size={17} /></>}</Btn>
       </form>
       <div className="ax-row-links">
-        {auth.allowPin !== false && pinOk ? <button type="button" onClick={() => setView('reset')}><Lock size={13} /> Forgot PIN?</button> : <span />}
-        {(auth.registrationOpen !== false || !isPartner) && <button type="button" className="hl" onClick={() => { setNote(''); setView('register'); }}>{isPartner ? 'Register as partner' : 'Create Account'}</button>}
+        {auth.allowPin !== false && pinOk ? <button type="button" onClick={() => setView('reset')}><Lock size={13} /> {t('Forgot PIN?')}</button> : <span />}
+        {(auth.registrationOpen !== false || !isPartner) && <button type="button" className="hl" onClick={() => { setNote(''); setView('register'); }}>{isPartner ? t('Register as partner') : t('Create Account')}</button>}
       </div>
       <KeepSignedIn />
       {isPartner && <p className="ax-tiny"><BadgeCheck size={13} /> Partner accounts are checked and approved by 369numis.</p>}

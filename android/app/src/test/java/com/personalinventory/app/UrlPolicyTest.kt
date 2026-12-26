@@ -56,4 +56,13 @@ class UrlPolicyTest {
         assertEquals("https://$host/x", p.extractAppLink("new https://$host/x old https://$old/y"))
         assertNull(UrlPolicy(host).extractAppLink("https://$old/p/abc"))
     }
+
+    @Test fun googleReturnTicketOpensLoginInTheApp() {
+        val t = "a".repeat(32)
+        assertEquals("https://$host/login?gt=$t", p.urlForIntent("numis369://login?gt=$t"))
+        assertNull(p.googleReturn("numis369://login?gt=short"))
+        assertNull(p.googleReturn("numis369://evil?gt=$t"))
+        assertNull(p.googleReturn("numis369://login?gt=$t%22onload"))
+        assertNull(p.googleReturn("https://$host/login?gt=$t"))
+    }
 }

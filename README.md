@@ -8,7 +8,7 @@ Inventory, purchases, sales, khata (customer and vendor balances), expenses and 
 |---|---|---|
 | Server (API, PDFs, emails, backups) | `server/` | Node.js 20+, Express, PostgreSQL |
 | Web app (phone and desktop layout) | `web/` → built into `server/public/` | React 18, Vite |
-| Android app | `android/` → `dist/369numis-3.5.1.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
+| Android app | `android/` → `dist/369numis-3.5.2.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
 | Windows server setup | `install-server.bat`, `deploy/windows/install.ps1` | IIS (URL Rewrite + ARR), win-acme SSL |
 
 ## Install on the Windows server
@@ -129,6 +129,7 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
 - **Android launch screen** (app 3.5.0): the system shows the coin on the colour of the shopper's look the instant the app opens; then the coin reveal plays (a gold ring draws on, a light band sweeps across, "369 NUMIS" and the tagline settle beneath) while the shop loads underneath. It goes as soon as the shop is ready, never later than 1.9 s; on a slow network it turns into a skeleton of the home screen instead of keeping the logo. Only on a cold start; still (no motion) when the phone has animations off or battery saver on. Details: [docs/ANDROID.md](docs/ANDROID.md#launch-screen).
   - Seller email and UPI id are no longer in the shop data for visitors who are not signed in (only "UPI accepted").
 - **369numis AI Smart Listing** – guided 9 steps (Photos → Enhance → Recognise → Details → Condition → Description & SEO → Price & stock → Preview → Publish), photo studio, collage, bottom-left watermark (originals never changed), "needs verification" for unsure answers, grade and gold/silver, new wording per part, price suggestions only from real sales and listings, duplicate warning, drafts kept on the device, Save as draft, AI Bulk Smart Listing (up to 100 photos → reviewed drafts) and Admin → AI Smart Listing settings. Details: [docs/SMART-LISTING.md](docs/SMART-LISTING.md).
+- **Sign-in (Luxury Editorial) and Google sign-in** – the official coin logo on every sign-in screen, the shopper's look (Pearl / Green / Black), a desktop two-column screen and a larger PIN Vault; "Continue with Google" checked on the server, linked by verified email (no duplicate accounts), with an Admin switch. Details: [docs/LOGIN.md](docs/LOGIN.md).
 - **369 AI Smart Listing – photo gallery** (Add / Edit product)
   - Add many photos at once: Gallery (multi-select, also in the app), Camera, or drag and drop; add more in several goes, up to 10 per product.
   - Thumbnail grid: move earlier / later (buttons, keyboard), make cover, remove, tag Front / Back / Detail; each photo shows its upload progress, a tick, or an error with Retry (a retry never makes a duplicate).

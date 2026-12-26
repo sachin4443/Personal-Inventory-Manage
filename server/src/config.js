@@ -35,6 +35,10 @@ function load() {
     publicUrl: String(get('PUBLIC_URL', 'http://localhost:5310')).replace(/\/+$/, ''),
     // Facebook / Instagram Graph API (changed only by tests)
     graphBase: String(get('GRAPH_BASE', 'https://graph.facebook.com')).replace(/\/+$/, ''),
+    // Google sign-in endpoints (changed only by tests)
+    googleAuthUrl: String(get('GOOGLE_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth')),
+    googleTokenUrl: String(get('GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token')),
+    googleCertsUrl: String(get('GOOGLE_CERTS_URL', 'https://www.googleapis.com/oauth2/v3/certs')),
     facebookBase: String(get('FACEBOOK_BASE', 'https://www.facebook.com')).replace(/\/+$/, ''),
     // Google Gemini and OpenAI (ChatGPT) APIs for post captions (changed only by tests)
     geminiBase: String(get('GEMINI_BASE', 'https://generativelanguage.googleapis.com')).replace(/\/+$/, ''),
