@@ -42,6 +42,8 @@ async function marketMode(b, wants) {
 async function answerFor(req, t, b, text) {
   let aiAllowed = true;
   try { limit(req, 'ask:' + t.id, 20, 10 * 60e3); } catch (e) { aiAllowed = false; } // past 20 a thread per 10 minutes: built-in answers only
+  // one visitor opening chat after chat cannot spend the month's AI budget: 30 AI answers an hour per address, then built-in answers
+  if (aiAllowed) { try { limit(req, 'askip:' + req.ip, 30, 60 * 60e3); } catch (e) { aiAllowed = false; } }
   const history = await db.many(`SELECT sender, text FROM chat_messages WHERE thread_id = $1 ORDER BY id DESC LIMIT 9`, [t.id]);
   const body = req.body || {};
   return assistant.reply({ b, userId: t.user_id ? Number(t.user_id) : null, thread: t, market: await marketMode(b, body.market === true), langHint: LANGS.includes(body.lang) ? body.lang : 'en', history: history.reverse().slice(0, -1), aiAllowed }, text);

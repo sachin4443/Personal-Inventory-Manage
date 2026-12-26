@@ -239,3 +239,22 @@ test('AI replies are used only when they check out', async () => {
   const usage = await srv.db.one(`SELECT count(*)::int AS n FROM ai_usage WHERE feature = 'assistant'`);
   assert.ok(usage.n >= 5, 'AI calls are counted under the assistant');
 });
+
+test('one visitor opening chat after chat cannot spend the AI budget', async () => {
+  const agent = require('../src/services/agent');
+  assert.equal((await owner.put('/api/admin/agent', { apiKey: 'sk-ant-api03-' + 'y'.repeat(30), model: 'claude-opus-5-5', effort: 'low' })).ok, true);
+  let calls = 0;
+  const reply = { reply: 'Collecting is fun.', source: 'guide', product_ids: [], confidence: 0.9, handoff: false, scope: 'in' };
+  agent.setClaudeFactory(() => ({ beta: { messages: { create: async () => { calls += 1; return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }] }; } } } }));
+  try {
+    // a new chat every 3 questions (the per-chat limit never kicks in), questions that are never cached
+    for (let i = 0; i < 40; i++) {
+      if (i % 3 === 0) { require('../src/middleware').resetLimits('chat:'); }
+      const key = i % 3 === 0 ? await open(visitor) : visitor._lastKey;
+      visitor._lastKey = key;
+      const m = await ask(visitor, key, `tell me something new about collecting number ${i} zx${i * 7919}`);
+      assert.ok(m.text, 'always an answer');
+    }
+    assert.equal(calls, 30, 'the AI is asked 30 times an hour per visitor, then the built-in answers take over');
+  } finally { agent.setClaudeFactory(null); }
+});

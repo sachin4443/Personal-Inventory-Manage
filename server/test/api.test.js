@@ -29,7 +29,8 @@ test('API calls need the X-SH header (CSRF) and a session', async () => {
 
 test('register with email OTP: first user becomes site admin and gets a business', async () => {
   const bad = await owner.post('/api/auth/otp/send', { email: 'nobody@example.com', purpose: 'login' });
-  assert.equal(bad.status, 404);
+  assert.equal(bad.status, 200, 'an unknown email gets the same answer as a real one (no account hints)');
+  assert.equal(srv.mailer.outbox.filter((m) => m.to === 'nobody@example.com').length, 0, 'but no mail is sent');
   const send = await owner.post('/api/auth/otp/send', { email: 'Owner@Example.com', purpose: 'register', name: 'Ram', businessName: 'Ram Traders' });
   assert.equal(send.ok, true);
   const again = await owner.post('/api/auth/otp/send', { email: 'owner@example.com', purpose: 'register', name: 'Ram' });
@@ -387,7 +388,11 @@ test('admin: branding, theme, SMTP (password never returned), registration switc
   const other = users.data.find((u) => u.email === 'other@example.com');
   await owner.put(`/api/admin/users/${other.id}`, { status: 'disabled' });
   const oc = new Client2(srv.base);
-  assert.equal((await oc.post('/api/auth/otp/send', { email: 'other@example.com', purpose: 'login' })).status, 403);
+  // asking for a code looks the same as for any account (no hint that it is disabled); signing in is refused
+  assert.equal((await oc.post('/api/auth/otp/send', { email: 'other@example.com', purpose: 'login' })).status, 200);
+  const dv = await oc.post('/api/auth/otp/verify', { email: 'other@example.com', purpose: 'login', code: lastCode(srv.mailer, 'other@example.com') });
+  assert.equal(dv.status, 403); assert.match(dv.error.message, /cannot sign in/);
+  assert.equal((await oc.get('/api/auth/me')).data.user, null, 'not signed in');
 });
 
 test('manifest, brand icons, logo upload and logout', async () => {

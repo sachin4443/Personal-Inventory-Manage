@@ -112,6 +112,28 @@ Also found and fixed while testing:
 6. **Admins and sellers:** each should add a passkey or PIN (More → Sign-in & security) — the app reminds them.
 7. **GitHub:** the `Security checks` workflow runs on every push; if it turns red, update the package it names.
 
+### Re-audit (26 Dec 2026): website, server and Android app
+
+Checked from outside (read-only requests to 369numis.shop, no attacks), in the code, and in the packages.
+
+| Area | Result |
+|---|---|
+| Security headers (live) | Good: strict Content-Security-Policy, HSTS 1 year, nosniff, frame protection, referrer and permissions policy. |
+| Secret files (live) | Good: `config.env`, `.env`, `.git`, `data/`, backups, `package.json`, `node_modules` all answer 404. Admin and stock APIs answer 401 without sign-in. |
+| Public settings (live) | Good: no keys, passwords or private emails in `/api/settings/public` or the page. |
+| HTTP → HTTPS (live) | Good: 301 to https. `www.369numis.shop` has no certificate (not a risk; visitors typing www just fail). |
+| TLS (live) | **Grade B** – old TLS 1.0/1.1 and weak ciphers. Fix ready: `harden-tls.bat` (needs you on the server). |
+| Account hints at sign-in (live) | **Still on the live site** until the 26 Dec update is deployed (fixed in code). |
+| SQL injection (code) | Good: every query uses parameters; the few built-in SQL pieces come from fixed lists, never from what a visitor types. |
+| XSS (code) | Good: no raw HTML in the web app; server pages escape text; links typed by the admin must start with `https://` or `/`. |
+| File paths (code) | Good: files are found through the database or a fixed list, never from a typed path. |
+| Cookies and cross-site requests (code) | Good: HttpOnly, Secure, SameSite on every cookie, and every change needs the app's own `X-SH` header. |
+| Server-side requests (code) | Good: the server only calls fixed addresses (AI services, Facebook, Cloudflare check). |
+| **AI budget (code)** | **Fixed now:** a visitor could open chat after chat and spend the month's AI budget. Now 30 AI answers an hour per visitor, then the built-in answers (test: `assistant.test.js`). |
+| Packages | Server: 0 known problems. Web: the build tool had warnings for its *developer preview server* only (never runs on the live site); moved to vite 6.4.6, now 0. |
+| Android app | Good: HTTPS only, no user-installed certificates trusted, certificate errors never ignored, not debuggable, no backups of app data, only this site may talk to the phone features, other links open outside the app. |
+| **Android signing key** | **Risk:** the APK is signed with a *debug* key (public password `android`) that lives in the build container. If it is lost, phones cannot update without uninstalling; if someone else gets it, they could sign a fake update. Fix: make your own release key on your PC (see ANDROID.md) – phones reinstall the app once. |
+
 ### Closure round (26 Dec 2026)
 
 - Browser test `test/e2e/signin.js` now passes: passkey first, no PIN pad on a new device, admin email code → PIN

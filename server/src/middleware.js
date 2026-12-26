@@ -111,7 +111,7 @@ function hit(key, limit, windowMs) {
   return b.count <= limit;
 }
 function limit(req, key, max, windowMs, msg) { if (!hit(key, max, windowMs)) throw tooMany(msg); }
-function resetLimits() { buckets.clear(); }
+function resetLimits(prefix) { if (!prefix) { buckets.clear(); return; } for (const k of [...buckets.keys()]) if (String(k).startsWith(prefix)) buckets.delete(k); } // tests: all, or one kind
 
 /** Blocks cross-site form posts: every state-changing /api call must carry X-SH: 1 (not settable cross-site without CORS). */
 function csrfGuard(req, res, next) {
