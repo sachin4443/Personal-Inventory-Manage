@@ -8,7 +8,7 @@ Inventory, purchases, sales, khata (customer and vendor balances), expenses and 
 |---|---|---|
 | Server (API, PDFs, emails, backups) | `server/` | Node.js 20+, Express, PostgreSQL |
 | Web app (phone and desktop layout) | `web/` → built into `server/public/` | React 18, Vite |
-| Android app | `android/` → `dist/369numis-3.5.0.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
+| Android app | `android/` → `dist/369numis-3.5.1.apk` | Kotlin, WebView, fingerprint (BiometricPrompt) |
 | Windows server setup | `install-server.bat`, `deploy/windows/install.ps1` | IIS (URL Rewrite + ARR), win-acme SSL |
 
 ## Install on the Windows server
@@ -128,6 +128,12 @@ The full guide, with troubleshooting, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT
   - The assistant wears the 369numis coin logo (the same picture as the sign-in screen and the app's launch screen): on the chat button, in the chat header next to "369 NUMIS", and beside every assistant reply. Small WebP files (64 and 128 px, 3–10 KB), sharp on every phone. The button's label is "369NUMIS — Ask anything". The app shows the same thing.
 - **Android launch screen** (app 3.5.0): the system shows the coin on the colour of the shopper's look the instant the app opens; then the coin reveal plays (a gold ring draws on, a light band sweeps across, "369 NUMIS" and the tagline settle beneath) while the shop loads underneath. It goes as soon as the shop is ready, never later than 1.9 s; on a slow network it turns into a skeleton of the home screen instead of keeping the logo. Only on a cold start; still (no motion) when the phone has animations off or battery saver on. Details: [docs/ANDROID.md](docs/ANDROID.md#launch-screen).
   - Seller email and UPI id are no longer in the shop data for visitors who are not signed in (only "UPI accepted").
+- **369 AI Smart Listing – photo gallery** (Add / Edit product)
+  - Add many photos at once: Gallery (multi-select, also in the app), Camera, or drag and drop; add more in several goes, up to 10 per product.
+  - Thumbnail grid: move earlier / later (buttons, keyboard), make cover, remove, tag Front / Back / Detail; each photo shows its upload progress, a tick, or an error with Retry (a retry never makes a duplicate).
+  - The AI reads up to 6 photos together (cover first, then front, back, detail) and fills the form; filled fields are listed under "AI-suggested – review before publishing" and each can be cleared. It never publishes, leaves a field empty when unsure, and if AI is off or fails the photos stay and the form is filled by hand.
+  - Server checks: JPG/PNG/WebP only, checked by the file's own bytes (an SVG or script renamed .jpg is refused), size limits per photo and per request, at most 6 photos per AI read, 30 files per product plus the plan's photo limit. GPS and camera details are removed from uploads; the photo itself is stored as taken (not re-encoded), as asked earlier, and screen-size copies are made from it.
+- **Agent-friendly**: `/llms.txt`, `/llms-full.txt`, Organization / WebSite + SearchAction / Product / Breadcrumb structured data, and 4 read-only WebMCP tools for in-browser AI agents (details: [docs/SEO.md](docs/SEO.md)).
 - **"369NUMIS — Ask anything" assistant** (details: [docs/ASSISTANT.md](docs/ASSISTANT.md))
   - Store answers come only from real data: the products in the shops (price, grade, stock, collections), the delivery, payment and return rules the cart uses, and, for a signed-in shopper, their own orders. It never shows a seller's email, UPI id or phone, or anyone else's orders.
   - Product search with filters: "British India notes under ₹1000", "which Deshmukh notes do you have?", "1000 se kam ke notes dikhao". Results come as product cards (photo, price, grade, stock) with a link to each piece.

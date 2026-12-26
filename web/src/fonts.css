@@ -1,0 +1,10 @@
+/* Inter: one variable file for every weight the site uses (400–800) instead of five files – the same typeface,
+   about 48 KB instead of 118 KB. Same family name, so type.css and every page are unchanged. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations'),
+       url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}

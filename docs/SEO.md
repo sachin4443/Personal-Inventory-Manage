@@ -61,3 +61,27 @@ Never: paid links, PBNs, link farms, bulk directories, comment/forum spam, exact
 ## Monthly report (fill from Search Console, GA4 and the Backlinks tab – never estimate)
 
 Indexed pages · clicks / impressions / CTR / position (brand vs non-brand) · orders from organic search · links won / lost / referring sites · Health: average score and products below 80 · Core Web Vitals report · next month's 3 priorities.
+
+## Agent-friendly (AI assistants and in-browser agents)
+
+- **Server-rendered pages**: product, collection, deal, shop and Learn pages carry their full content in the HTML
+  (the app replaces it once it starts), so crawlers and agents need no JavaScript.
+- **`/llms.txt`** (llmstxt.org format): what the site is, its live collections and deal pages, help/terms/contact,
+  the agent tools and contact details – only sections that have products and fields the admin filled in.
+  **`/llms-full.txt`** adds every public product with price and stock state.
+- **Structured data**: Organization (logo, `sameAs` = the footer's Facebook/Instagram/YouTube/X links, contactPoint)
+  on the home and product pages; WebSite with a **SearchAction** (`/?q={search_term_string}`); Product with price,
+  availability, grade and specifications; BreadcrumbList. Check a page at https://search.google.com/test/rich-results
+  after deploying.
+- **WebMCP tools** (`web/src/lib/webmcp.js`): in a browser that offers `navigator.modelContext`, the page registers
+  four **read-only** tools – `search_products`, `get_product`, `list_collections`, `get_policies`. They call the
+  public API **without cookies**, so an agent sees exactly what an anonymous visitor sees (no account, orders,
+  addresses, cost prices, stock counts or seller contact details). Other browsers never download this code.
+  Data: `/api/tools/search` and `/api/tools/collections` (live, same queries as the shop) plus the existing product
+  and help/terms endpoints.
+- **Limits and monitoring**: agent calls (header `X-Agent-Tool` or `/api/tools/*`) are limited to 60 a minute per
+  address, logged one line each (`[agent] …`, address hashed) and counted; admins see the counts at
+  `GET /api/admin/agent-tools-usage`.
+- **Not built yet (on purpose)**: action tools such as add_to_cart or track_order. They would need the shopper's own
+  sign-in and a confirmation each time; ask before adding them.
+- Tests: `server/test/agentready.test.js`, `server/test/e2e/webmcp.js`.

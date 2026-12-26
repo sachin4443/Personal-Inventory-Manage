@@ -373,7 +373,8 @@ test('AI agent: Claude, Gemini, ChatGPT – the next one is used when one fails,
 });
 
 test('AI Smart Listing: product details from a photo', async () => {
-  const img = Buffer.alloc(3000, 9).toString('base64');
+  const jpg = (fill) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(3000, fill)]).toString('base64');
+  const img = jpg(9);
   // no AI key: a clear message
   await owner.put('/api/admin/agent', { clearGeminiKey: true, clearOpenaiKey: true, clearKey: true });
   let r = await owner.post('/api/items/ai-listing', { mime: 'image/jpeg', image: img });
@@ -412,6 +413,23 @@ test('AI Smart Listing: product details from a photo', async () => {
   assert.match(r.data.by, /Gemini \(gemini-/);
   assert.equal((await owner.get('/api/admin/agent')).data.ai.gemini.model, 'gemini-2.5-flash');
   fake.gemini = 'ok'; require('../src/services/agent').resetGeminiRest();
+  // a gallery: front, back and a detail go to the AI together, in order, with what each one shows
+  aiCalls.length = 0;
+  const front = jpg(1); const back = jpg(2); const detail = jpg(3);
+  r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: front, role: 'front' }, { mime: 'image/jpeg', image: back, role: 'back' }, { mime: 'image/jpeg', image: detail, role: 'detail' }] });
+  assert.equal(r.status, 200, JSON.stringify(r.error));
+  assert.equal(r.data.photos, 3);
+  const g = aiCalls.find((c) => c.who === 'gemini' && c.body);
+  assert.deepEqual(g.body.contents[0].parts.filter((x) => x.inline_data).map((x) => x.inline_data.data), [front, back, detail], 'all photos, in order');
+  assert.match(JSON.stringify(g.body), /photo 1: front, photo 2: back, photo 3: close-up detail/);
+  // checked on the server, not only in the form: at most 6, real photos only (an SVG or a script named .jpg is refused)
+  const seven = Array.from({ length: 7 }, (_, n) => ({ mime: 'image/jpeg', image: jpg(n + 1) }));
+  assert.match((await owner.post('/api/items/ai-listing', { images: seven })).error.message, /up to 6 photos/);
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script>' + ' '.repeat(2000) + '</svg>').toString('base64');
+  r = await owner.post('/api/items/ai-listing', { images: [{ mime: 'image/jpeg', image: front }, { mime: 'image/jpeg', image: svg }] });
+  assert.equal(r.status, 400);
+  assert.match(r.error.message, /Photo 2: This is not a JPG, PNG or WebP photo/);
+  assert.equal((await owner.post('/api/items/ai-listing', { images: [] })).status, 400);
   // staff of another shop cannot use it without a business
   assert.equal((await new Client2(srv.base).post('/api/items/ai-listing', { mime: 'image/jpeg', image: img })).status, 401);
   await owner.put('/api/admin/agent', { clearGeminiKey: true });

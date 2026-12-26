@@ -145,7 +145,9 @@ test('crawlable pages: words, photos, specs and prices in the HTML; home descrip
   const body = p.html.slice(p.html.indexOf('<div class="ssr-page">'));
   assert.ok(body.length > 30, 'the page words are in the HTML');
   assert.match(body, /<h1>10 Rupees 786786 fancy note<\/h1>/);
-  assert.equal((body.match(/<img src="\/api\/shop\/[^"]+\/photo\/\d+\?w=720" alt="[^"]+– (front|back)"/g) || []).length, 2, 'front and back photos');
+  // front: the same image file (srcset/sizes) the app shows, high priority; back: a small lazy copy
+  assert.match(body, /<img src="\/api\/shop\/[^"]+\/photo\/\d+\?w=720" srcset="[^"]+ 1080w[^"]*" sizes="[^"]+" alt="[^"]+– front"[^>]*fetchpriority="high"/, 'front photo');
+  assert.match(body, /<img src="\/api\/shop\/[^"]+\/photo\/\d+\?w=240" alt="[^"]+– back"[^>]*loading="lazy"/, 'back photo');
   for (const t of ['<dt>Country</dt><dd>India</dd>', '<dt>Year</dt><dd>1985</dd>', '<dt>Grade</dt><dd>UNC</dd>', '<dt>Price</dt><dd>₹3,900</dd>', '<dt>Availability</dt><dd>In stock</dd>', '<dt>Seller</dt>']) assert.ok(body.includes(t), t);
   assert.ok(p.html.indexOf('<div class="ssr-page">') > p.html.indexOf('<div id="root">'), 'inside the app root, so the app replaces it');
   // og / twitter: a 1200×630 picture made from the product photos

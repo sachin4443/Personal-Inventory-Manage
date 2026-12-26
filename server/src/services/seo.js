@@ -146,10 +146,24 @@ function productHtml(i, host) {
     ['Seller', i.platform ? host : i.seller]].filter(([, x]) => x);
   return navHtml([['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, productPath(i.shop, i.id, i.name)]])
     + `<article><h1>${h(i.name)}</h1>`
-    + (i.photos.length ? `<div class="ssr-photos">${i.photos.slice(0, 2).map((f, k) => `<img src="${h(photoSrc(i, f, 720))}" alt="${h(photoAlt(i, k))}" width="720" height="720">`).join('')}</div>` : '')
+    // the first photo is the very same image (same sizes) the app shows and the page preloads: one download, on screen
+    // before the app has started; the second waits until it is scrolled to
+    + (i.photos.length ? `<div class="ssr-photos">${i.photos.slice(0, 2).map((f, k) => (k
+      ? `<img src="${h(photoSrc(i, f, 240))}" alt="${h(photoAlt(i, k))}" width="240" height="240" loading="lazy">` // small: full photos are in the sitemap and product data
+      : `<img src="${h(photoSrc(i, f, 720))}" srcset="${[480, 720, 1080, 1600].map((w) => `${h(photoSrc(i, f, w))} ${w}w`).join(', ')}" sizes="(max-width: 900px) 92vw, 55vw" alt="${h(photoAlt(i, k))}" width="720" height="720" fetchpriority="high">`)).join('')}</div>` : '')
     + `<dl>${specs.map(([k, x]) => `<dt>${h(k)}</dt><dd>${h(x)}</dd>`).join('')}</dl>`
     + (String(i.description || '').trim() ? `<p>${h(String(i.description).trim())}</p>` : '')
     + `</article>`;
+}
+
+/** Organization: the site, its logo, its official social pages (sameAs) and how to reach it – only fields the admin filled in. */
+function orgLd(s, site, base, logo) {
+  const f = settings.footerView(s.footer);
+  const sameAs = [f.facebook, f.instagram, f.youtube, f.x].filter(Boolean);
+  const contact = f.phone || f.whatsapp || f.email
+    ? { contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', ...(f.phone ? { telephone: f.phone } : f.whatsapp ? { telephone: '+' + f.whatsapp } : {}), ...(f.email ? { email: f.email } : {}), areaServed: 'IN', availableLanguage: ['English', 'Hindi'] } }
+    : {};
+  return { '@context': 'https://schema.org', '@type': 'Organization', name: site, url: base + '/', logo, ...(sameAs.length ? { sameAs } : {}), ...contact };
 }
 
 /* ---------------- one page ---------------- */
@@ -173,8 +187,10 @@ async function pageMeta(p, cfg) {
     return { ...out, title: known ? site : `Page not found – ${site}`, ogTitle: site, description: `${tagline}old coins, banknotes & collectibles`, canonical: base + p, robots: 'noindex,follow', ...(known ? {} : { status: 404 }) };
   }
   const cat = await catalogue();
-  const org = { '@context': 'https://schema.org', '@type': 'Organization', name: site, url: base + '/', logo };
-  const web = { '@context': 'https://schema.org', '@type': 'WebSite', name: site, url: base + '/' };
+  const org = orgLd(s, site, base, logo);
+  // the site search as a sitelinks search box / for agents: the shop's own search address
+  const web = { '@context': 'https://schema.org', '@type': 'WebSite', name: site, url: base + '/',
+    potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${base}/?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } };
 
   if (p === '/') {
     // "Real photos and clear condition details" only when every listed product has a photo and a grade
@@ -241,7 +257,7 @@ async function pageMeta(p, cfg) {
     return { ...out, type: 'product', title: productTitle(i, site), ogTitle: `${i.name} – ${i.seller}`, description: productDescription(i, host), canonical: base + canonical,
       ...(i.photos[0] ? { image: `${base}/og/p/${i.shop}/${i.id}.jpg?v=${ogItemVersion(i)}`, imageSize: [1200, 630], imageAlt: photoAlt(i, 0) } : { image: logo }),
       firstPhoto: i.photos[0] ? { shop: i.shop, id: i.photos[0] } : null,
-      ld: [productLd(i, base, host), crumbs(base, [['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, canonical]])],
+      ld: [productLd(i, base, host), crumbs(base, [['Home', '/'], [i.seller, `/shop/${i.shop}`], [i.name, canonical]]), org],
       body: productHtml(i, host) };
   }
   m = /^\/learn\/([a-z0-9-]{2,90})\/?$/.exec(p);
@@ -327,6 +343,50 @@ async function sitemap(cfg) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
+/**
+ * /llms.txt: a short plain-text map of the site for AI assistants and agents (llmstxt.org format) – what the site is,
+ * its sections with their addresses, the read-only tools a page offers, and how to reach it. Only real, public facts:
+ * live collections and deal pages, published articles, the contact details the admin filled in. `full` (llms-full.txt)
+ * adds every public product with its price and stock.
+ */
+async function llmsTxt(cfg, full = false) {
+  const base = cfg.publicUrl.replace(/\/$/, '');
+  const s = await settings.all();
+  const site = s.branding.appName || 'Shop';
+  const cat = await catalogue();
+  const f = settings.footerView(s.footer);
+  const line = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const out = [`# ${site}`, '', `> ${line(s.seo.homeDescription) || `${site} is an online marketplace in India for old and rare coins, banknotes and other numismatic collectibles. ${cat.multi ? 'Several verified sellers list their items here; each' : 'The'} seller confirms an order and sends an invoice before payment (UPI accepted).`}`, ''];
+  out.push(`Prices are in Indian rupees (₹). ${cat.items.length} products are listed${cat.multi ? ` by ${cat.shops.length} sellers` : ''}. Product pages carry schema.org Product data with price, availability and grade.`, '');
+  out.push('## Shop', `- [Home and full catalogue](${base}/): every product, with search, filters and categories`, `- [Search](${base}/?q=): add words after q=, e.g. ${base}/?q=british+india+rupee`);
+  for (const c of COLLECTIONS) { const n = cat.items.filter(c.test).length; if (n && n < cat.items.length) out.push(`- [${c.name}](${base}/collection/${c.slug}): ${n} products`); }
+  {
+    const B = require('../lib/buckets');
+    const ctx = await bucketCtx(s, cat, site);
+    for (const bk of B.BUCKETS) { if (bk.personal) continue; const n = B.pick(bk, cat.items, ctx).length; if (n) out.push(`- [${line(B.words(bk.name, ctx))}](${base}/deals/${bk.slug}): ${n} products`); }
+  }
+  if (cat.multi) for (const b of cat.shops) out.push(`- [${line(b.name)}](${base}/shop/${b.shop_slug}): seller's shop`);
+  const arts = await db.many('SELECT slug, title FROM articles WHERE published ORDER BY id');
+  out.push('', "## Collector's corner", `- [Collector's corner](${base}/corner): guides for collectors`);
+  if (arts.length) { out.push(`- [Learn](${base}/learn): articles`); for (const a of arts) out.push(`- [${line(a.title)}](${base}/learn/${a.slug})`); }
+  out.push('', '## Help and policies', `- [Help](${base}/help): ordering, payment, delivery and returns`, `- [Terms and conditions](${base}/terms)`, `- [Contact](${base}/contact)`, `- [Get the Android app](${base}/app)`, `- [Sitemap](${base}/sitemap.xml)`);
+  out.push('', '## For agents',
+    `- Pages offer read-only WebMCP tools to an in-browser agent: search_products, get_product, list_collections, get_policies. They return only what any visitor can see.`,
+    `- Public JSON: ${base}/api/market (catalogue), ${base}/api/settings/public (shop settings). Please keep requests modest; they are rate-limited.`,
+    '- Do not place orders or create accounts on a user\'s behalf without their explicit consent.');
+  const contact = [f.whatsapp && `WhatsApp +${f.whatsapp}`, f.phone && `phone ${f.phone}`, f.email && `email ${f.email}`].filter(Boolean);
+  const social = [f.facebook, f.instagram, f.youtube, f.x].filter(Boolean);
+  if (contact.length || social.length) out.push('', '## Contact', ...(contact.length ? [`- ${contact.join(', ')}`] : []), ...social.map((u) => `- ${u}`));
+  if (full) {
+    out.push('', '## Products', '');
+    for (const i of cat.items) {
+      const facts = [i.category, i.country, i.denomination, i.year_series, i.grade && `grade ${i.grade}`, i.price > 0 && money(i.currency, i.price), i.inStock ? 'in stock' : 'sold out'].filter(Boolean).map(line);
+      out.push(`- [${line(i.name)}](${base}${productPath(i.shop, i.id, i.name)}): ${facts.join(' · ')}`);
+    }
+  }
+  return out.join('\n') + '\n';
+}
+
 function robots(cfg) {
   const base = cfg.publicUrl.replace(/\/$/, '');
   return ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Allow: /api/shop/*/photo/', 'Allow: /api/shop/*/logo', 'Allow: /api/festival/image',
@@ -390,4 +450,4 @@ async function health() {
   };
 }
 
-module.exports = { ogSite, ogProduct, slugify, productPath, imagePath, photoAlt, COLLECTIONS, catalogue, invalidate, pageMeta, sitemap, robots, merchantFeed, health, productTitle, productDescription };
+module.exports = { llmsTxt, ogSite, ogProduct, slugify, productPath, imagePath, photoAlt, COLLECTIONS, catalogue, invalidate, pageMeta, sitemap, robots, merchantFeed, health, productTitle, productDescription };

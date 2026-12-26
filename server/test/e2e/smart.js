@@ -73,16 +73,17 @@ const gemini = http.createServer((req, res) => {
   /* 1. Add Item → AI Smart Listing: the phone's own camera; the photo is saved exactly as taken and AI fills in the details */
   await page.goto(srv.base + '/items/new');
   await page.waitForSelector('text=369numis AI Smart Listing');
-  const listIn = page.locator('.ai-smart input[type=file]');
+  // the gallery's Camera button opens the phone's camera
+  const listIn = page.locator('.ai-smart .pg input[type=file][capture]');
   if (await listIn.getAttribute('capture') !== 'environment') errors.push('Smart Listing does not open the camera');
   await listIn.setInputFiles({ name: 'tiny.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await draw(220, 160, 'ok'), 'base64') });
-  await page.waitForSelector('.ai-smart-msg.error');
-  if (!/too small \(220×160 px\)/.test(await page.locator('.ai-smart-msg').innerText())) errors.push('small photo message: ' + await page.locator('.ai-smart-msg').innerText());
+  await page.getByText(/too small \(220×160 px\)/).first().waitFor();
+  if (await page.locator('.pg-tile').count()) errors.push('a too small photo was added');
   const shotBuf = Buffer.from(await draw(1600, 1200, 'ok'), 'base64');
   await listIn.setInputFiles({ name: 'note.jpg', mimeType: 'image/jpeg', buffer: shotBuf });
   await page.waitForSelector('.ai-smart-msg.done', { timeout: 20000 });
   if ((await page.getByLabel(/Item name/).inputValue()) !== '10 Rupees 1986 Banknote') errors.push('name not filled');
-  if (await page.locator('.pending-photos .pp img').count() !== 1) errors.push('photo not kept for the new item');
+  if (await page.locator('.pg-tile img').count() !== 1) errors.push('photo not kept for the new item');
   await page.screenshot({ path: `${OUT}/smart-5-filled.png`, fullPage: true });
   await page.getByRole('button', { name: 'Save item' }).click();
   await page.waitForURL(/\/items\/\d+$/);
@@ -212,7 +213,10 @@ const gemini = http.createServer((req, res) => {
   if (!sh.files.length || !/image\/jpeg/.test(sh.files[0][1]) || sh.files[0][2] < 1000) errors.push('no photo shared: ' + JSON.stringify(sh));
   if (!/\/shop\/sita-coins\/p\//.test(sh.text)) errors.push('no link in shared text');
   const html = await (await fetch(`${srv.base}/shop/sita-coins/p/${id}`)).text();
-  if (!/og:image" content="[^"]+\/api\/shop\/sita-coins\/photo\//.test(html)) errors.push('product link preview has no photo');
+  // the link preview is the product's own 1200×630 picture made from its photo
+  const og = /og:image" content="([^"]+)"/.exec(html);
+  if (!og || !/\/og\/p\/sita-coins\/\d+\.jpg/.test(og[1])) errors.push('product link preview has no photo: ' + (og && og[1]));
+  else if (!/^image\/jpeg/.test((await fetch(og[1].replace(/^https?:\/\/[^/]+/, srv.base))).headers.get('content-type') || '')) errors.push('link preview picture does not load');
   const pub = (await new Client2(srv.base).get(`/api/shop/sita-coins/items/${id}`)).data.item;
   const originals = (await srv.db.many(`SELECT id FROM files WHERE kind = 'original'`)).map((r) => Number(r.id));
   if (pub.photos.some((p) => originals.includes(Number(p)))) errors.push('the shop lists an original');

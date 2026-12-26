@@ -40,6 +40,15 @@ const SORTS = {
 };
 
 /** WHERE + ORDER BY for the item list from query parameters (every filter of the Items filter menu). */
+const AI_MAX_PHOTOS = 6; // photos the AI reads in one go (the form keeps up to 10)
+/** JPG, PNG or WebP from the first bytes, else null. */
+function photoType(b) {
+  if (b.length >= 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))) return 'image/png';
+  if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
 function listFilter(bizId, q) {
   const where = ['i.business_id = $1']; const p = [bizId];
   const add = (sql, ...vals) => { let s2 = sql; for (const x of vals) { p.push(x); s2 = s2.replace('?', '$' + p.length); } where.push(s2); };
@@ -460,10 +469,22 @@ module.exports = function itemRoutes(cfg = {}) {
   // 369numis AI Smart Listing: the details of a product from its photo (a small JPEG, base64)
   r.post('/ai-listing', require('../middleware').requireAi, requireBiz('staff'), h(async (req) => {
     require('../middleware').limit(req, 'ai-listing:' + req.biz.id, 60, 60 * 60e3, 'Too many AI requests. Please wait a while.');
-    const mime = String(req.body.mime || 'image/jpeg');
-    const base64 = String(req.body.image || '').replace(/^data:[^,]*,/, '');
-    if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw bad('Use a JPG, PNG or WebP photo.');
-    if (base64.length < 2000 || base64.length > 1_800_000 || !/^[A-Za-z0-9+/=]+$/.test(base64)) throw bad('The photo could not be read. Try another one.');
+    // one photo ({ mime, image }) or a gallery ({ images: [{ mime, image, role }] }, up to 6: front, back, details)
+    const list = Array.isArray(req.body.images) ? req.body.images : [{ mime: req.body.mime, image: req.body.image }];
+    if (!list.length) throw bad('Add at least one photo.');
+    if (list.length > AI_MAX_PHOTOS) throw bad(`The AI reads up to ${AI_MAX_PHOTOS} photos at a time.`);
+    const images = list.map((x, n) => {
+      const mime = String((x && x.mime) || 'image/jpeg');
+      const base64 = String((x && x.image) || '').replace(/^data:[^,]*,/, '');
+      const which = list.length > 1 ? `Photo ${n + 1}: ` : '';
+      if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw bad(which + 'Use a JPG, PNG or WebP photo.');
+      if (base64.length < 2000 || base64.length > 1_800_000 || !/^[A-Za-z0-9+/=]+$/.test(base64)) throw bad(which + 'The photo could not be read. Try another one.');
+      // what the file really is, not what it says it is (an SVG, script or other file named .jpg is refused)
+      if (photoType(Buffer.from(base64.slice(0, 24), 'base64')) !== mime) throw bad(which + 'This is not a JPG, PNG or WebP photo.');
+      const role = ['front', 'back', 'detail'].includes(x && x.role) ? x.role : '';
+      return { mime, base64, role };
+    });
+    if (images.reduce((t, x) => t + x.base64.length, 0) > 7_000_000) throw bad('The photos are too large together. Try fewer photos.');
     const rows = await db.many('SELECT id, name, parent_id FROM categories WHERE business_id = $1 ORDER BY name', [req.biz.id]);
     const tops = rows.filter((c) => !c.parent_id);
     const categories = tops.map((c) => ({ id: c.id, name: c.name })); // sub categories are not used any more
@@ -471,7 +492,7 @@ module.exports = function itemRoutes(cfg = {}) {
     try {
       const agent = require('../services/agent');
       // inside the website's 2-minute limit, so a slow AI gives a clear message instead of a broken page
-      out = await agent.withDeadline(80_000, () => agent.analyzeItemPhoto({ mime, base64 }, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) }), who(req));
+      out = await agent.withDeadline(80_000, () => agent.analyzeItemPhoto(images.length === 1 ? images[0] : images, { categories, regions: numis.REGIONS, grades: numis.GRADES, governors: numis.GOVERNORS.filter((g) => !/^Other/.test(g)) }), who(req));
     } catch (e) { throw bad(e.transient ? e.message + ' – the AI is slow or busy right now, please try again in a minute.' : e.message, { transient: !!e.transient }); }
     const f = out.fields;
     const low = (x) => String(x || '').toLowerCase().trim();
@@ -479,12 +500,12 @@ module.exports = function itemRoutes(cfg = {}) {
     const pick = (list, val) => { const c = numis.canon(list, val); return list.includes(c) ? c : ''; };
     await activity.log(req, 'item.ai_listing', f.name, out.by, null);
     return {
-      by: out.by,
+      by: out.by, photos: images.length,
       confidence: ['high', 'medium', 'low'].includes(low(f.confidence)) ? low(f.confidence) : 'medium',
       fields: {
         name: f.name, categoryId: cat ? cat.id : '', categoryName: cat ? '' : f.category,
         region: pick(numis.REGIONS, f.region), country: f.country, denomination: f.denomination, yearSeries: f.yearSeries,
-        governor: pick(numis.GOVERNORS, f.governor), serialNo: f.serialNo, grade: pick(numis.GRADES, f.grade),
+        governor: pick(numis.GOVERNORS, f.governor), serialNo: f.serialNo, prefix: f.prefix, grade: pick(numis.GRADES, f.grade),
         description: [f.description, f.metal && !low(f.description).includes(low(f.metal)) ? `Metal: ${f.metal}.` : ''].filter(Boolean).join(' ')
       }
     };

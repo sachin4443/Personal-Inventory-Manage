@@ -119,7 +119,7 @@ function TileVisual({ id, n, srcs, interval = 4, rotate = true, animate = true }
   return (
     <span ref={ref} className={`tile-vis${animate ? '' : ' still'}`} aria-hidden="true">
       {shown.map((k) => (
-        <img key={k} src={srcs[k]} alt="" decoding="async" loading={n < 4 && k === 0 ? 'eager' : 'lazy'}
+        <img key={k} src={srcs[k]} alt="" decoding="async" loading={n < 4 && k === 0 ? 'eager' : 'lazy'} fetchPriority={n === 0 && k === 0 ? 'high' : undefined}
           className={k === cur || still ? 'on' : 'off'} width="320" height="320" />
       ))}
     </span>

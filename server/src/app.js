@@ -52,10 +52,15 @@ function createApp(cfg) {
     });
   }
   app.use(require('./services/monitor').middleware);
-  app.use(compression());
+  // every text answer – pages, CSS/JS and the API's JSON (catalogue, search, collections) – goes out compressed:
+  // Brotli when the browser takes it, else gzip, with "Vary: Accept-Encoding"; photos (already compressed), answers
+  // under 1 KB and the assistant's live stream ("no-transform") are sent as they are
+  app.use(compression({ threshold: 1024, brotli: { params: { [require('zlib').constants.BROTLI_PARAM_QUALITY]: 4 } } }));
   // bounce / complaint reports from the mail service: the raw body is needed to check its signature
   app.post('/api/mail/webhook/resend', express.raw({ type: '*/*', limit: '256kb' }), require('./routes/mailhook')(cfg));
-  app.use(express.json({ limit: '2mb' }));
+  // the AI Smart Listing sends a few small photos (up to 6, checked one by one in the route); everything else stays at 2 MB
+  const jsonBig = express.json({ limit: '8mb' }); const jsonStd = express.json({ limit: '2mb' });
+  app.use((req, res, next) => (req.path === '/api/items/ai-listing' ? jsonBig : jsonStd)(req, res, next));
   app.use((req, res, next) => db.actor.run({}, next)); // product history: who changed it (set in loadSession)
   app.use(loadSession());
 
@@ -71,6 +76,8 @@ function createApp(cfg) {
     res.type('text/plain').send(contacts.map((c) => 'Contact: ' + c).join('\n') + `\nExpires: ${expires}\nPreferred-Languages: en, hi\nCanonical: ${base}/.well-known/security.txt\nPolicy: ${base}/terms\n`);
   }, next));
   app.get('/robots.txt', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('text/plain').send(seo.robots(cfg)); });
+  // a plain-text map of the site for AI assistants (llmstxt.org); the -full one adds every product
+  app.get(['/llms.txt', '/llms-full.txt'], h(async (req, res) => { res.setHeader('Cache-Control', 'public, max-age=900'); res.type('text/plain; charset=utf-8').send(await seo.llmsTxt(cfg, req.path === '/llms-full.txt')); }));
   app.get('/sitemap.xml', h(async (req, res) => { res.setHeader('Cache-Control', 'public, max-age=900'); res.type('application/xml').send(await seo.sitemap(cfg)); }));
   app.get('/feeds/google-products.xml', h(async (req, res) => {
     if ((await settings.get('seo')).feed === false) { res.status(404).type('text').send('The product feed is turned off (Admin → SEO).'); return; }
@@ -97,9 +104,15 @@ function createApp(cfg) {
   }));
 
   /* ---------------- API ---------------- */
+  const agentUsage = new Map(); // tool → calls since start (admin: GET /api/admin/agent-tools-usage)
+  app.locals.agentUsage = agentUsage; app.locals.startedAt = new Date().toISOString();
   const api = express.Router();
   api.use(csrfGuard);
-  api.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  // Public shop data (product list, a product, public settings, articles): the browser may keep a copy but must ask the
+  // server every time ("no-cache" + ETag), so stock and prices are always current and an unchanged answer costs no body
+  // (304). "private": never kept by a shared cache. Everything else (accounts, admin, orders): never stored.
+  const REVALIDATE = /^\/(market|shop\/[a-z0-9-]+(\/items\/\d+)?|settings\/public|learn(\/[a-z0-9-]+)?)$/;
+  api.use((req, res, next) => { res.setHeader('Cache-Control', req.method === 'GET' && REVALIDATE.test(req.path) ? 'private, no-cache' : 'no-store'); next(); });
   // build = name of the web app's main script; open pages (also the Android app) reload when it changes
   let buildCache = { mtime: 0, build: null };
   const currentBuild = () => {
@@ -113,6 +126,16 @@ function createApp(cfg) {
   // build: the web app reloads when it changes; no version numbers or other details
   api.get('/health', h(async () => { await db.one('SELECT 1'); return { status: 'ok', build: currentBuild() }; }));
   api.get('/settings/public', h(async () => ({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg) })));
+  // AI agent tool calls (WebMCP tools send "X-Agent-Tool: <name>", and /api/tools is only for them): a tighter limit
+  // per address, a count per tool and one log line per call so heavy or odd use shows up in the server log
+  api.use((req, res, next) => {
+    const tool = String(req.headers['x-agent-tool'] || '').replace(/[^a-z_]/g, '').slice(0, 40) || (req.path.startsWith('/tools/') ? 'tools' + req.path.slice(6).replace(/[^a-z_/]/g, '') : '');
+    if (!tool) return next();
+    try { require('./middleware').limit(req, 'agent:' + req.ip, 60, 60e3, 'Too many agent requests. Please slow down.'); } catch (e) { console.warn(`[agent] limit ${tool}`); return next(e); }
+    agentUsage.set(tool, (agentUsage.get(tool) || 0) + 1);
+    console.log(`[agent] ${tool} ${req.method} ${req.path.slice(0, 80)} from ${require('crypto').createHash('sha256').update(String(req.ip)).digest('hex').slice(0, 8)}`);
+    next();
+  });
   api.use('/auth', require('./routes/auth')(cfg));
   api.use('/items/ref', require('./routes/reference')());
   api.use('/items/places', require('./routes/places')());
@@ -143,6 +166,7 @@ function createApp(cfg) {
   api.use('/shop', require('./routes/shop')(cfg));
   api.use('/orders', require('./routes/shop').orderRoutes(cfg));
   api.use('/market', require('./routes/shop').marketRoutes(cfg));
+  api.use('/tools', require('./routes/agenttools')(cfg)); // read-only data for in-browser AI agents (WebMCP)
   api.use('/me', require('./routes/me')(cfg));
   api.use('/reviews', require('./routes/reviews')());
   api.use('/feedback', require('./routes/feedback')(cfg));
@@ -315,8 +339,18 @@ function createApp(cfg) {
       const u = (w) => `/api/shop/${encodeURIComponent(meta.firstPhoto.shop)}/photo/${Number(meta.firstPhoto.id)}?w=${w}`;
       html = html.replace('</head>', `<link rel="preload" as="image" href="${u(720)}" imagesrcset="${[480, 720, 1080, 1600].map((w) => `${u(w)} ${w}w`).join(', ')}" imagesizes="(max-width: 900px) 92vw, 55vw" fetchpriority="high"></head>`);
     }
-    // the home page's largest picture is the coins banner: start it with the page instead of after the app has run
-    if (req.path === '/' && ['glass', 'royalblack', 'editorial'].includes((s.site && s.site.homeSkin) || 'glass')) {
+    // shop pages: the product list starts downloading with the page, alongside the app's code, instead of after it.
+    // Same request the app makes (fresh every time, never cached), so stock and prices are always current.
+    if ((req.path === '/' || req.path === '/wishlist' || /^\/(shop|deals|collection|series)\//.test(req.path)) && (!s.site || s.site.storefront !== false)) {
+      html = html.replace('</head>', () => '<link rel="preload" href="/api/market" as="fetch" crossorigin="anonymous"></head>');
+      // the home, deal and collection pages also look up the home shop (same request the page makes)
+      if (!/^\/shop\//.test(req.path)) html = html.replace('</head>', () => '<link rel="preload" href="/api/shop" as="fetch" crossorigin="anonymous"></head>');
+      // a product page also needs that product's details (the same request the page makes)
+      const pm = /^\/shop\/([a-z0-9-]{1,60})\/p\/(\d{1,12})(?:-[^/]*)?$/.exec(req.path);
+      if (pm) html = html.replace('</head>', () => `<link rel="preload" href="/api/shop/${pm[1]}/items/${pm[2]}" as="fetch" crossorigin="anonymous"></head>`);
+    }
+    // the home page's largest picture is the coins banner (also on the deal pages): start it with the page instead of after the app has run
+    if ((req.path === '/' || /^\/deals\//.test(req.path)) && ['glass', 'royalblack', 'editorial'].includes((s.site && s.site.homeSkin) || 'glass')) {
       // the compact hero's banner (phone and computer crops), or the admin's offer banner while it runs
       const hv = settings.heroView(s.hero);
       const pre = hv.promo
@@ -337,6 +371,8 @@ function createApp(cfg) {
     {
       const boot = JSON.stringify({ ...(await settings.publicView()), version: pkg.version, androidApp: !!apkPath(cfg), ...(res.statusCode === 404 ? { notFound: req.path.replace(/\/+$/, '') || '/' } : {}) }).replace(/</g, '\\u003c');
       html = html.replace('</head>', () => `<script type="application/json" id="sh-settings">${boot}</script></head>`); // a function: a "$" in the settings is not a pattern
+      // every page first asks who is signed in (the app waits for it): start that with the page, not after the app's code
+      html = html.replace('</head>', () => '<link rel="preload" href="/api/auth/me" as="fetch" crossorigin="anonymous"></head>');
     }
     html = html
       .replace(/__APP_NAME__/g, esc(s.branding.appName))

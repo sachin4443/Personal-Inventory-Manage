@@ -6,7 +6,6 @@ import { ArrowLeft } from 'lucide-react';
 import { useApp } from './store';
 import { post, get } from './api';
 import { closeTopSheet, Spinner } from './ui';
-import { ShopCart, MyOrders } from './pages/Shop';
 import { StoreHome, ShopOrMarket } from './pages/Store';
 import { gaPage } from './ga';
 import { startUpdateCheck, reloadIfStale } from './update';
@@ -29,6 +28,8 @@ const market = () => import('./pages/Market'); const AllCartsPage = L(market, 'A
 const InfoPage = L(() => import('./pages/InfoPages'), 'InfoPage'); const MenuPage = L(() => import('./pages/MenuPage'), 'MenuPage'); const GetAppPage = L(() => import('./pages/GetApp'), 'GetAppPage');
 const learn = () => import('./pages/Learn'); const LearnList = L(learn, 'LearnList'); const LearnArticle = L(learn, 'LearnArticle');
 const PinSheet = L(sett, 'PinSheet');
+// the cart, checkout and order screens: loaded when opened (the home page needs only the small helpers in shopCore)
+const shopPages = () => import('./pages/Shop'); const ShopCart = L(shopPages, 'ShopCart'); const MyOrders = L(shopPages, 'MyOrders');
 const Dashboard = L(() => import('./pages/Dashboard'));
 const AiReviewQueue = L(() => import('./pages/AiReview'), 'AiReviewQueue');
 const AiReviewItem = L(() => import('./pages/AiReview'), 'AiReviewItem');

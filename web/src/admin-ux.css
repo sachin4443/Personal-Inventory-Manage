@@ -128,6 +128,7 @@
 .ssr-grid a { display: flex; flex-direction: column; gap: 4px; color: inherit; }
 .ssr-grid img, .ssr-photos img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: #f4f1ea; border-radius: 10px; }
 .ssr-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 760px; }
+.ssr-photos img:first-child { grid-column: 1 / -1; } /* full width, like the product page: same image file as the app's */
 .ssr-page dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
 .ssr-page dt { font-weight: 700; }
 

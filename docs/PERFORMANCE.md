@@ -99,3 +99,73 @@ Everything is in one commit on branch `claude/sleepy-cray-ht1ie1`.
 1. `git revert <commit>` (or check out the previous commit), then run `install-server.bat` again.
 2. No database change was made, so nothing to restore there.
 3. `data/cache/img` holds only copies and can be deleted at any time; it is rebuilt on demand.
+
+## Round 2 (December 2026): loading, LCP and caching
+
+### How it was measured
+
+`server/test/e2e/perf.js` (test database, 16 products with real-size photos, all photo sizes made first like on a live
+shop after its first visitor). Chromium with Chrome DevTools throttling, not Lighthouse:
+- **phone**: 412×823 at 2× pixels, 150 ms latency, 1.6 Mbit/s, CPU 4× slower;
+- **computer**: 1366×900, 40 ms latency, 10 Mbit/s.
+
+```bash
+cd server
+DB_PASSWORD=<local postgres password> N=16 OUT=/tmp/perf.json node test/e2e/perf.js
+```
+
+"Photo" = the moment the first large product or banner picture (at least 200×200 px on screen) is fully shown.
+TTFB here is from a local server; on the live site it is about 1.1–1.3 s (see "Manual steps").
+
+### Before → after (phone, throttled)
+
+| Page | FCP | LCP | Photo shown | CLS | Downloaded |
+|---|---|---|---|---|---|
+| Home | 1.70 → 1.82 s | 3.60 → **3.26 s** | 3.24 s | 0 → 0 | 593 → **448 KB** |
+| Collection (deal page) | 1.57 → 1.83 s | 3.68 → **1.83 s** | – | 0 → 0 | 642 → **447 KB** |
+| Search | 1.72 → 1.84 s | 1.72 → 1.84 s | – | 0 → 0 | 842 → **562 KB** |
+| Product | 2.12 → 2.25 s | 4.45 → **2.25 s** | 4.38 s | 0 → 0 | see note |
+| Cart | 1.54 → 1.65 s | 1.54 → 1.65 s | – | 0.03 → 0.03 | 539 → **375 KB** |
+| Account | 1.54 → 1.65 s | 1.54 → 1.65 s | – | 0.03 → 0.03 | 532 → **458 KB** |
+
+Computer: every page has LCP under 0.7 s and the first photo under 0.75 s; CLS 0–0.01.
+Long session (the home page left open for an hour of rotating tiles, then 10 page changes): heap 3 → 3.3 → 4.4 MB,
+DOM nodes and listeners unchanged, no growing timers – no leak.
+
+Honest notes:
+- **FCP is 0.1–0.26 s later on the slow phone**: the two fonts are now preloaded, so the first paint already uses the
+  final fonts (no font swap) but the stylesheet shares the slow line with them. On the computer the difference is
+  10–20 ms.
+- **Product page**: the photo now shows at 4.4 s on the slow phone (it was not measured before; the old run credited
+  the page to the logo). On phones the large zoom copy is now loaded only for the photo on screen, after it shows.
+- Home LCP is the banner picture (24 KB AVIF): 3.26 s on this 1.6 Mbit/s profile; on ordinary 4G it is well under 2.5 s.
+
+### What changed (no feature, layout, copy, theme, language or animation changed)
+
+1. **Fonts**: one variable Inter file (all weights, 48 KB) in place of several; Devanagari only for Hindi pages; the two
+   above-the-fold fonts preloaded; `font-display: swap`.
+2. **Less JavaScript up front**: 593.8 → 487 KB raw (193 → 161 KB gzip). The 644-entry Hindi/Hinglish dictionary
+   loads only in those languages; cart, orders and the festival pop-up are separate files.
+3. **Data in parallel with the code**: the page asks for the catalogue, the shop and the sign-in state in its HTML
+   (`<link rel=preload as=fetch>`), so they arrive while the script downloads; product pages preload their product.
+4. **Product page**: the server-rendered first photo is the same file (same sizes) the app shows, so it downloads once
+   and appears before the app starts; the second only when scrolled to; a direct product link no longer draws the
+   hidden home page behind it; zoom copies wait until the photo is shown (phones: only the shown photo).
+5. **Images**: the first tile picture has high priority; everything below the fold is lazy with sizes set.
+6. **Caching**: `/assets` immutable for a year (unchanged); public shop data (`/api/market`, shop, product, settings,
+   learn) `private, no-cache` with ETag, so a repeat visit gets a tiny 304; everything with personal data `no-store`.
+7. **Compression**: every text answer – pages, CSS/JS and API JSON – Brotli (gzip fallback) with
+   `Vary: Accept-Encoding`; photos and answers under 1 KB are sent as they are (`server/test/compression.test.js`).
+8. **Android app**: a WebView, so it gets all of the above; it already uses the HTTP cache (`LOAD_DEFAULT`) and the
+   launch screen closes as soon as the page is ready.
+
+### Manual steps only you can do (needed for TTFB < 0.6 s on the live site)
+
+1. **CDN (e.g. Cloudflare, free plan)**: point the domain's DNS at Cloudflare (orange cloud on), SSL mode "Full (strict)",
+   Brotli and HTTP/3 on. Add a Cache Rule: cache `/assets/*`, `/img/*`, `/brand/*`, `/api/shop/*/photo/*` ("respect
+   origin" headers). Do **not** cache `/api/*` otherwise or HTML: they carry prices and stock and the server already
+   answers 304s for them.
+2. **TLS 1.3** on the server: run `harden-tls.bat` (see SECURITY.md); it removes a round trip from every new visit.
+3. Re-measure on the live site with PageSpeed Insights after both.
+
+Not tested: a real phone, Safari/Firefox, Lighthouse itself, the live server.

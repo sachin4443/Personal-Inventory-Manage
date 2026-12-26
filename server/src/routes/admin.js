@@ -429,6 +429,8 @@ module.exports = function adminRoutes(cfg) {
 
   /** Admin → AI usage: this month's calls, tokens and cost, the budget and the prices per service. */
   r.get('/ai-usage', h(() => require('../services/aiusage').report()));
+  // AI agent (WebMCP) tool calls since the server started, per tool
+  r.get('/agent-tools-usage', h((req) => ({ since: req.app.locals.startedAt || null, calls: Object.fromEntries(req.app.locals.agentUsage || []) })));
   r.put('/ai-budget', requireStepUp, h(async (req) => {
     const b = req.body || {};
     const num = (x, max, label) => {

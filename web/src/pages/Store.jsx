@@ -7,7 +7,6 @@ import {
   Package, ShoppingCart, Menu, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
 , Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag, Languages } from 'lucide-react';
-import { FestivalOffer } from './Offers';
 import { ScrollRow } from '../lib/ScrollRow';
 import { TrustBox } from '../lib/TrustBox';
 import { LangSwitch } from '../lib/LangSwitch';
@@ -29,7 +28,9 @@ import { ProductReviews } from '../lib/Reviews';
 import { CollectorFacts, CollectorActions, ProductQuestions, SaveSearchButton } from '../lib/Collector';
 import { bucketBySlug, bucketCtx, bucketItems, bucketWords } from '../lib/buckets';
 import { LookPicker } from '../components';
-import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './Shop';
+import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './shopCore';
+// the festival offer pop-up: its own small file, loaded after the page (it appears after a moment anyway)
+const FestivalOffer = lazy(() => import('./Offers').then((m) => ({ default: m.FestivalOffer })));
 const ShopChat = lazy(() => import('./ShopChat'));
 
 /* ======================================================================
@@ -151,10 +152,13 @@ function useScrollLock(on) {
 let marketCache = null;
 // a shopper opening the home page: the products start loading at once, together with the sign-in check (not after it)
 let marketEarly = null;
+let shopEarly = null;
 try {
   const p = window.location.pathname;
-  if ((p === '/' || p === '/wishlist' || p.startsWith('/shop/')) && localStorage.getItem('sh_role') !== 'biz') {
+  if ((p === '/' || p === '/wishlist' || /^\/(shop|deals|collection|series)\//.test(p)) && localStorage.getItem('sh_role') !== 'biz') {
     marketEarly = get('/market').then((data) => { marketCache = { at: Date.now(), data }; return data; }).catch(() => null);
+    // the home, deal and collection pages also need the home shop: asked at once too, not after the page appears
+    if (!p.startsWith('/shop/')) shopEarly = get('/shop').catch(() => null);
   }
 } catch (e) { /* no storage */ }
 function useMarket() {
@@ -170,7 +174,7 @@ const marketOn = (m) => m && m.enabled !== false && (m.shops || []).length > 0;
 let homeShop = null; // which shop is the home page: kept, so signing in does not show a blank page while it is asked again
 export function StoreHome({ fallback, collection, bucket }) {
   const m = useMarket();
-  const h0 = useLoad(() => get('/shop').then((r) => { homeShop = r; return r; }), []);
+  const h0 = useLoad(() => { const e = shopEarly; shopEarly = null; return (e ? e.then((r) => r || get('/shop')) : get('/shop')).then((r) => { homeShop = r; return r; }); }, []);
   const h = { loading: h0.loading, data: h0.data || homeShop };
   if ((m.loading && !m.data) || (h.loading && !h.data)) return <div className="boot-skel"><div className="skel" style={{ height: 168, borderRadius: 0 }} aria-hidden="true" /><SkelGrid n={6} /></div>;
   if (marketOn(m.data)) return <Storefront market initial={m.data} collection={collection} bucket={bucket} />;
@@ -193,6 +197,10 @@ const PRICE_RANGES = [['', 'Any price'], ['0-500', 'Under ₹500'], ['500-2000',
 
 export function Storefront({ slug, productId, productShop, home, market, initial, focusShop = '', collection = '', bucket = '' }) {
   const nav = useNavigate();
+  // opened straight at a product (a shared link): the page behind the product layer skips the big banner, so the
+  // product's own photo is not slowed down by a picture nobody can see; it appears as soon as the product is closed
+  const landedOnProduct = useRef(!!productId);
+  if (!productId) landedOnProduct.current = false;
   const loc = useLocation();
   const { me, settings } = useApp();
   const one = useCart(slug || '_market');
@@ -436,7 +444,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
       </section>}
 
-      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} />}
+      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && !(productId && landedOnProduct.current) && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} />}
       {RB_SKINS.has(skin) && homeView && <TrustStrip many={many} />}
 
       {wishPage && (
@@ -448,6 +456,8 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
+      {/* opened straight at a product: the home page behind the product layer is drawn once the product is closed */}
+      {!(productId && landedOnProduct.current) && <>
       {offerShops.length > 0 && !wishPage && !coll && (
         <section className="offer-ribbon" aria-label="Offers">
           <div className="offer-ribbon-in">
@@ -645,6 +655,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </section>
       )}
 
+      </>}
       <HashScroll ready={!!list.length || !items.length} />
       {!isApp() && <SiteFooter shop={heroShop || siteShop} name={heroShop ? heroShop.name : siteName} tagline={heroShop ? '' : settings?.branding?.tagline} market={market} slim={!!productId} home={heroAll && !productId} />}
 
@@ -653,7 +664,7 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         onCat={(name) => pickCat(name)}
         onColl={(k) => { nav(`/collection/${COLL_SLUG[k]}`); window.scrollTo(0, 0); }} />}
 
-      {!productId && <FestivalOffer />}
+      {!productId && <Suspense fallback={null}><FestivalOffer /></Suspense>}
       {cart.count > 0 && !productId && <CartFloat cart={cart} cur={cur} link={cartLink} />}
 
       {productId && <ProductView key={`${pShop}:${productId}`} slug={pShop} shop={shopBy.get(pShop) || (market ? null : raw.shop)} id={productId} items={list.some((x) => String(x.id) === String(productId) && x.shop === pShop) ? list : items}
@@ -1351,14 +1362,21 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
   const raf = useRef(0);
   const n = photos.length;
   useEffect(() => { setAt(0); if (track.current) track.current.scrollLeft = 0; }, [photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the shown photo first, the others when the browser is idle
+  // zoom copies (full size, large files): only once the photo on screen has loaded, so they never slow it down;
+  // the shown photo first, the others when the browser is idle (a tap on zoom loads its copy at once anyway)
+  const [shown, setShown] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setShown(true), 6000); return () => clearTimeout(t); }, []); // a photo that never reports loading
   useEffect(() => {
-    if (!n) return undefined;
+    if (!n || !shown) return undefined;
     warm(hiUrl(slug, photos[at]));
-    const rest = () => photos.forEach((p) => warm(hiUrl(slug, p)));
+    // phones, data saver and slow connections: only the photo on screen (each zoom copy is large); the next one when
+    // it is swiped to (this effect runs again for it)
+    const c = navigator.connection || {};
+    const thrifty = c.saveData || /(^|-)(2g|3g)$/.test(c.effectiveType || '') || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    const rest = () => { if (!thrifty) photos.forEach((p) => warm(hiUrl(slug, p))); };
     const id = window.requestIdleCallback ? window.requestIdleCallback(rest, { timeout: 1500 }) : setTimeout(rest, 400);
     return () => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id));
-  }, [slug, at, photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug, at, shown, photos.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
   if (!n) return <div className="pb-empty"><Package size={64} /><span className="small">{tx('No photo yet')}</span></div>;
   const go = (k) => {
@@ -1396,7 +1414,7 @@ function PhotoBoard({ slug, photos, name, onZoom }) {
           <button type="button" key={p} className="pb-slide" onClick={() => { hide(); onZoom(k); }} aria-label={`Zoom ${label(k)}`}
             onPointerMove={(e) => move(e, k)} onPointerLeave={hide}>
             <img src={photoUrl(slug, p, 720)} srcSet={[480, 720, 1080, 1600].map((w) => `${photoUrl(slug, p, w)} ${w}w`).join(', ')} sizes="(max-width: 900px) 92vw, 55vw"
-              alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} fetchpriority={k ? 'low' : 'high'} decoding="async" draggable={false} onLoad={loaded} onError={loaded} />
+              alt={`${name} – ${label(k)}`} loading={k ? 'lazy' : 'eager'} fetchpriority={k ? 'low' : 'high'} decoding="async" draggable={false} onLoad={(e) => { loaded(e); if (k === 0) setShown(true); }} onError={loaded} />
           </button>
         ))}
       </div>

@@ -32,7 +32,7 @@ function sri() {
 /** Preloads the two fonts the first screen needs (Inter 400 for text, Cormorant Garamond 700 for the wordmark and
     headings), so they arrive with the page instead of after the CSS; the fallback faces in type.css match their size. */
 function preloadFonts() {
-  const WANT = [/^inter-latin-400-normal-[^.]+\.woff2$/, /^cormorant-garamond-latin-700-normal-[^.]+\.woff2$/];
+  const WANT = [/^inter-latin-wght-normal-[^.]+\.woff2$/, /^cormorant-garamond-latin-700-normal-[^.]+\.woff2$/];
   return {
     name: 'preload-fonts',
     apply: 'build',
