@@ -6,9 +6,11 @@
 - **Order of the options:** passkey (website) or fingerprint (app), then **Continue with Google** (if turned on), then "or use an email code" with the **Email OTP | PIN** choice. After that come Forgot PIN?, Create account, Keep me signed in (with what it means), Back to shop and Dealer & Consignor Login.
 - **PIN Vault:** "Welcome back, Name", the email with most letters hidden, 6 gold dots, round keys and the fingerprint key (where set up). It signs in on its own after the 6th digit. "Forgot PIN? Use Email OTP" and "Use another account" are below the keys.
 - **Desktop (1024 px and wider):** the brand is on the left and the sign-in card on the right. The PIN Vault has a larger card and larger keys.
+- **Glass look:** every sign-in and sign-up screen (sign in, email code, PIN Vault, forgot PIN, create account, dealer & consignor, the fingerprint / passkey screen and the second step) has a clear frosted glass card. Under it is a blurred **white-gold photo of old banknotes with gold and silver coins** (`web/public/img/login-glass-m.webp` for phones, `login-glass-d.webp` for desktop, about 20 KB each), with a light tint in the theme colour. If the admin uploads their own wallpaper in Admin → Sign-in screen, that one is used instead.
 - **Languages:** the main words are in English, Hindi and Hinglish (files `web/src/pages/Login.jsx`, `web/src/login-lux.css` and `web/src/lib/i18n-dict.js`).
 
 ## Google sign-in: how to turn it on (free)
+The "Continue with Google" button appears on the sign-in screen (customers and dealers) and the create-account screen **only after** the steps below are done; until then it is hidden, so nobody sees a button that cannot work.
 1. Go to Google Cloud Console → APIs & Services → **OAuth consent screen**: app name 369numis, your support email. Keep only the scopes **openid, email and profile**.
 2. Go to Credentials → **Create credentials → OAuth client ID** → type **Web application**.
    - Authorised redirect URI: `https://369numis.shop/api/auth/google/callback`

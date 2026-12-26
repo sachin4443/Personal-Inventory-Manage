@@ -61,7 +61,8 @@ const CLIENT_ID = '123456-abcdef.apps.googleusercontent.com';
         const h1 = getComputedStyle(document.querySelector('.ax-head h1'));
         const g = document.querySelector('.ax-google');
         const logos = [...document.querySelectorAll('img.ax-logo, img.ax-side-logo')].filter((i) => i.offsetParent).map((i) => i.getAttribute('src'));
-        return { cls: ax.className, cardBg: card.backgroundColor, h1: h1.color, google: g && getComputedStyle(g).backgroundColor, googleTxt: g && g.textContent, logos,
+        const cs = getComputedStyle(document.querySelector('.ax-card'));
+        return { glass: (cs.backdropFilter || cs.webkitBackdropFilter || '').includes('blur'), bgImg: getComputedStyle(ax).backgroundImage, cls: ax.className, cardBg: card.backgroundColor, h1: h1.color, google: g && getComputedStyle(g).backgroundColor, googleTxt: g && g.textContent, logos,
           side: !!document.querySelector('.ax-side') && getComputedStyle(document.querySelector('.ax-side')).display !== 'none',
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 1, emoji: /[\u{1F600}-\u{1F64F}]/u.test(document.body.innerText) };
       });
@@ -69,6 +70,7 @@ const CLIENT_ID = '123456-abcdef.apps.googleusercontent.com';
       check(info.logos.length >= 1 && info.logos.every((s) => s.includes('numis-coin-logo')), `${look} ${w}: official logo missing ${info.logos}`);
       check(info.google === 'rgb(255, 255, 255)' && /Continue with Google/.test(info.googleTxt), `${look} ${w}: Google button not the standard white one (${info.google})`);
       check(!info.overflowX, `${look} ${w}: sideways scroll`);
+      check(info.glass && info.bgImg.includes(w >= 720 ? 'login-glass-d' : 'login-glass-m'), `${look} ${w}: glass ${info.glass} background ${info.bgImg.slice(0, 120)}`);
       check(!info.emoji, `${look} ${w}: emoji on the sign-in screen`);
       check(w >= 1024 ? info.side : !info.side, `${look} ${w}: desktop side panel ${info.side}`);
       // heading over the page background: the card colour approximates the backdrop under it
@@ -102,6 +104,18 @@ const CLIENT_ID = '123456-abcdef.apps.googleusercontent.com';
     if (w >= 1024) check(v.key >= 76 && v.cardW >= 440, `PIN Vault desktop: key ${v.key} card ${v.cardW}`);
     check(v.fits, `PIN Vault ${look} ${w}: sideways scroll`);
     await page.screenshot({ path: `${OUT}/loginlux-vault-${look}-${w}.png` });
+    await ctx.close();
+  }
+
+  // fingerprint / passkey screen: the same glass card and spheres in each look
+  for (const look of ['pearl', 'green', 'black']) {
+    const { ctx, page } = await open(412, 900, { fn: (l) => { localStorage.setItem('sh_look', l); localStorage.setItem('sh_last_passkey', '1'); localStorage.setItem('sh_last_email', 'sachin@example.com'); }, arg: look });
+    await page.goto(srv.base + '/login');
+    await page.waitForSelector('.bio-glass');
+    await page.waitForTimeout(500);
+    const b = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('.bio-glass')); return { cls: document.querySelector('.bio').className, glass: (cs.backdropFilter || cs.webkitBackdropFilter || '').includes('blur'), bgImg: getComputedStyle(document.querySelector('.bio')).backgroundImage, fits: document.documentElement.scrollWidth <= window.innerWidth + 1 }; });
+    check(b.cls.includes('lk-' + look) && b.glass && b.bgImg.includes('login-glass-m') && b.fits, `fingerprint screen ${look}: ${JSON.stringify(b)}`);
+    await page.screenshot({ path: `${OUT}/loginlux-bio-${look}-412.png` });
     await ctx.close();
   }
 

@@ -93,7 +93,8 @@ function Screen({ kicker, title, sub, chips, children, foot, wide, look, bgVersi
   const b = settings?.branding || {};
   const lk = look || settings?.loginLook;
   const ver = bgVersion !== undefined ? bgVersion : b.loginBgVersion;
-  const hasPhoto = !!ver || (lk ? lk.photo !== false : true);
+  // the glass look sits on the theme colour; a photo shows only when the admin uploaded their own wallpaper
+  const hasPhoto = !!ver;
   const theme = loginLook(settings?.theme);
   return (
     <div className={'ax lux lk-' + theme + (hasPhoto ? ' has-photo' : '') + (preview ? ' preview' : '') + (side && !preview ? ' split' : '') + (vault ? ' vault' : '')} style={lookStyle(lk, ver)}>
@@ -108,7 +109,7 @@ function Screen({ kicker, title, sub, chips, children, foot, wide, look, bgVersi
           {chips}
         </header>
         <div className={'ax-space' + (low ? ' low' : '')} />
-        <main className={'ax-card' + (wide ? ' wide' : '')}>{children}</main>
+        <div className="ax-stage"><main className={'ax-card' + (wide ? ' wide' : '')}>{children}</main></div>
         <div className="ax-space2" />
         {foot}
       </div>
@@ -139,11 +140,11 @@ function BioUnlock({ state, detail, onTouch, onPin, onOtp, canPin, web }) {
   const ver = settings?.branding?.loginBgVersion;
   const off = state === 'none' || state === 'unenrolled';
   return (
-    <div className={'bio lk-' + loginLook(settings?.theme) + ' st-' + state} style={ver ? { '--bio-photo': `url(/api/login-bg?v=${ver})` } : undefined}>
+    <div className={'bio glassy lk-' + loginLook(settings?.theme) + ' st-' + state + (ver ? ' has-photo' : '')} style={ver ? { '--bio-photo': `url(/api/login-bg?v=${ver})` } : undefined}>
       <div className="bio-col">
         <div className="bio-top"><HomeLink className="bio-home" /></div>
         <div className="bio-logo"><img src="/img/numis-coin-logo-280.webp" srcSet="/img/numis-coin-logo-280.webp 1x, /img/numis-coin-logo.webp 2x" alt="369Numis" width="280" height="280" fetchpriority="high" /></div>
-        <main className="bio-glass">
+        <div className="ax-stage bio-stage"><main className="bio-glass">
           <h1>Welcome Back, Collector</h1>
           <p className="bio-sub">Your collection awaits you.</p>
           <button type="button" className="bio-coin" onClick={onTouch} disabled={state === 'wait' || state === 'ok' || off}
@@ -155,7 +156,7 @@ function BioUnlock({ state, detail, onTouch, onPin, onOtp, canPin, web }) {
           <p className="bio-state" role="status" aria-live="polite">{BIO_TEXT[state]}</p>
           {detail && <p className="bio-detail">{detail}</p>}
           <p className="bio-secure"><Lock size={12} /> Secure access to your 369Numis account</p>
-        </main>
+        </main></div>
         <div className="bio-alt">
           {canPin && <button type="button" className="bio-pin" onClick={onPin}><KeyRound size={16} /> Use PIN instead</button>}
           <button type="button" className="bio-otp" onClick={onOtp}><Mail size={14} /> Sign in with Email OTP</button>
@@ -493,8 +494,8 @@ export default function Login() {
       {canBio && <>
         <Btn className="ax-go block ax-passkey" busy={busy} onClick={fingerprint}><Fingerprint size={18} />{isApp() ? t('Sign in with fingerprint') : t('Sign in with passkey')}</Btn>
       </>}
-      {auth.google && !isPartner && <GoogleButton onError={setNote} />}
-      {(canBio || (auth.google && !isPartner)) && <p className="ax-or"><span>{t('or use an email code')}</span></p>}
+      {auth.google && <GoogleButton onError={setNote} />}
+      {(canBio || auth.google) && <p className="ax-or"><span>{t('or use an email code')}</span></p>}
       {pinOk && auth.allowPin !== false && <div className="ax-seg" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'otp'} className={tab === 'otp' ? 'on' : ''} onClick={() => setTab('otp')}>{t('Email OTP')}</button>
         <button type="button" role="tab" aria-selected={tab === 'pin'} className={tab === 'pin' ? 'on' : ''} onClick={() => setTab('pin')}>{t('PIN')}</button>
