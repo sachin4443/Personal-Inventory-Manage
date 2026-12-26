@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, Menu, Plus, Minus, MessageCircle, Phone, MapPin, Share2, Search, Check, X, ChevronLeft, ChevronRight,
   ZoomIn, ZoomOut, LogIn, User, LayoutDashboard, Copy, ShieldCheck, Truck, BadgeCheck, SlidersHorizontal, ArrowLeft, Handshake, Store, Filter, Percent, Gift, Sparkles, HelpCircle, FileText, Heart
-, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag, Languages, UserPlus } from 'lucide-react';
+, Mail, Smartphone, UserRound, Users, History, Clock3, BookOpen, Gem, ChevronUp, Star, TrendingUp, Home, LayoutGrid, Tag, Languages, UserPlus, LogOut } from 'lucide-react';
 import { ScrollRow } from '../lib/ScrollRow';
 import { TrustBox } from '../lib/TrustBox';
 import { LangSwitch } from '../lib/LangSwitch';
@@ -21,13 +21,14 @@ import { AppBar } from './AppBar';
 import BrandWordmark from '../lib/BrandWordmark';
 import { SiteFooter, SocialIcons } from '../lib/SiteFooter';
 import { useMedia, DESKTOP } from '../lib/useMedia';
-import { CompactHero, TrustStrip, SignupBar, signupStyle } from '../lib/Hero';
+import { CompactHero, TrustStrip, SignupBar } from '../lib/Hero';
 import SearchSuggest, { rememberSearch } from '../lib/SearchSuggest';
 import { TileGrid } from '../lib/Tiles';
 import { ProductReviews } from '../lib/Reviews';
 import { CollectorFacts, CollectorActions, ProductQuestions, SaveSearchButton } from '../lib/Collector';
 import { bucketBySlug, bucketCtx, bucketItems, bucketWords } from '../lib/buckets';
 import { LookPicker } from '../components';
+import { useConfirm } from '../ui';
 import { useCart, useAllCarts, money, photoUrl, cardSrcSet, CARD_SIZES, Closed, deliveryLine } from './shopCore';
 // the festival offer pop-up: its own small file, loaded after the page (it appears after a moment anyway)
 const FestivalOffer = lazy(() => import('./Offers').then((m) => ({ default: m.FestivalOffer })));
@@ -444,9 +445,9 @@ export function Storefront({ slug, productId, productShop, home, market, initial
         </div>
       </section>}
 
-      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && !(productId && landedOnProduct.current) && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} signup={!me?.user && settings?.auth?.registrationOpen !== false} />}
+      {RB_SKINS.has(skin) && !heroShop && !wishPage && !q && !cat && !coll && !(productId && landedOnProduct.current) && <CompactHero hero={settings?.hero} market={market} seller={!!me?.business} />}
       {RB_SKINS.has(skin) && homeView && <TrustStrip many={many} />}
-      {homeView && !me?.user && settings?.auth?.registrationOpen !== false && !settings?.setup && <SignupBar />}
+      {homeView && !RB_SKINS.has(skin) && !me?.user && settings?.auth?.registrationOpen !== false && !settings?.setup && <SignupBar />}
 
       {wishPage && (
         <section className="wish-head">
@@ -843,11 +844,9 @@ function EdBottomNav({ app, cats, collections, cat, me, wishCount, onCat, onColl
       <nav className="ed-bnav" aria-label="Shop menu">
         <button type="button" className={here ? 'on' : ''} aria-current={here ? 'page' : undefined} onClick={() => { if (loc.pathname !== siteHome) nav(siteHome); onCat(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Home size={21} aria-hidden="true" /><span>{tx('Home')}</span></button>
         <button type="button" className={open ? 'on' : ''} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}><LayoutGrid size={21} aria-hidden="true" /><span>{tx('Categories')}</span></button>
-        {!me?.user && signupStyle() === 'tab' && <Link to="/login?signup=1" className="ed-bnav-signup"><span className="ed-bnav-plus"><UserPlus size={21} aria-hidden="true" /></span><span>{tx('Sign up')}</span></Link>}
         <Link to="/wishlist" className={loc.pathname === '/wishlist' ? 'on' : ''}><span className="ed-bnav-ico"><Heart size={21} aria-hidden="true" />{wishCount > 0 && <b className="ed-bnav-n">{wishCount}</b>}</span><span>{tx('Wishlist')}</span></Link>
-        {app
-          ? <Link to="/menu" className={loc.pathname === '/menu' ? 'on' : ''}><Menu size={21} aria-hidden="true" /><span>{tx('Menu')}</span></Link>
-          : <Link to={me?.user ? (me.business ? '/' : '/account') : '/login'}><UserRound size={21} aria-hidden="true" /><span>{me?.user ? tx('Account') : tx('Login')}</span></Link>}
+        {/* Login / Account and Logout are in the header on every screen, so the last slot is the full menu (web and app) */}
+        <Link to="/menu" className={loc.pathname === '/menu' ? 'on' : ''}><Menu size={21} aria-hidden="true" /><span>{tx('Menu')}</span></Link>
       </nav>
       {open && createPortal(
         <div className="ed-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
@@ -1039,10 +1038,23 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
       onCat={(c) => { setSugg(''); document.activeElement?.blur?.(); onCat(c); }}
       onOpen={(i) => { rememberSearch(q); setSugg(''); onOpen(i); }} onClose={() => { setSugg(''); document.activeElement?.blur?.(); }} />
   ) : null;
-  const { me, settings } = useApp();
-  const account = !me?.user ? <Link to="/login" className="store-login" aria-label={tx('Login')}><UserRound size={17} /><span>{tx('Login')}</span></Link>
-    : me.business ? <Link to="/" className="store-login" aria-label={tx('Dashboard')}><LayoutDashboard size={17} /><span>{tx('Dashboard')}</span></Link>
-      : <Link to="/account" className="store-login" aria-label={tx('My account')}><User size={17} /><span>{tx('My account')}</span></Link>;
+  const { me, settings, logout } = useApp();
+  const confirm = useConfirm();
+  // top-right account controls: signed out → Login + Sign up; signed in → My account (or Dashboard) + Logout.
+  // Icon with a short label under it, so both fit on a phone beside the 369 NUMIS name.
+  const regOpen = settings?.auth?.registrationOpen !== false && !settings?.setup;
+  const doLogout = async () => { if (await confirm({ title: tx('Sign out?'), message: tx('You can sign in again with your email code, PIN or fingerprint.'), ok: tx('Sign out') })) logout(); };
+  const account = !me?.user
+    ? <span className="hd-acct">
+        <Link to="/login" className="hd-ic" aria-label={tx('Login')}><UserRound size={20} aria-hidden="true" /><small>{tx('Login')}</small></Link>
+        {regOpen && <Link to="/login?signup=1" className="hd-ic hd-ic-gold" aria-label={tx('Sign up')}><UserPlus size={20} aria-hidden="true" /><small>{tx('Sign up')}</small></Link>}
+      </span>
+    : <span className="hd-acct">
+        {me.business
+          ? <Link to="/" className="hd-ic" aria-label={tx('Dashboard')}><LayoutDashboard size={20} aria-hidden="true" /><small>{tx('Dashboard')}</small></Link>
+          : <Link to="/account" className="hd-ic" aria-label={tx('My account')}><User size={20} aria-hidden="true" /><small>{tx('Account')}</small></Link>}
+        <button type="button" className="hd-ic" onClick={doLogout} aria-label={tx('Sign out')}><LogOut size={20} aria-hidden="true" /><small>{tx('Logout')}</small></button>
+      </span>;
   // the filter bar sticks just under this header: tell it the header's height (it changes with the width and the search row)
   const head = useRef(null);
   useEffect(() => {
@@ -1083,8 +1095,7 @@ function StoreHeader({ market, shop, base, count, cartLink, q, setQ, wa, wishCou
           {market && !me?.business && <Link to="/partner" className="store-login sell hide-phone" title="Sell your notes & coins on this site" aria-label={tx('Sell with us')}><Handshake size={17} /><span className="sell-long">{tx('Sell with us')}</span><span className="sell-short">Sell</span></Link>}
           {/* phones with the bottom menu: Login / Account and Wishlist are there, so not here as well (the app keeps
               the account here: its bottom menu has Menu instead) */}
-          {!me?.user && signupStyle() === 'header' && <Link to="/login?signup=1" className="store-login store-signup" aria-label={tx('Sign up')}><UserPlus size={17} aria-hidden="true" /><span>{tx('Sign up')}</span></Link>}
-          {!(phoneBar && !isApp()) && account}
+          {account}
           {!phoneBar && <Link to="/wishlist" className="store-cart store-wish" aria-label={`Wishlist, ${wishCount} item(s)`} title={tx('Wishlist')}><Heart size={20} /><Count n={wishCount} /></Link>}
           <Link to={cartLink} className="store-cart" aria-label={`Cart, ${count} item(s)`}><ShoppingCart size={21} /><Count n={count} /></Link>
           {wa && <a className="store-wa" href={`https://wa.me/${wa}?text=${encodeURIComponent('Namaste, I saw your website.')}`} target="_blank" rel="noreferrer" title="Chat with us on WhatsApp" aria-label="Chat with us on WhatsApp"><WhatsAppIcon /></a>}

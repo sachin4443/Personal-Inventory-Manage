@@ -38,7 +38,7 @@ const OUT = process.argv[2] || require('os').tmpdir(); const fails = []; const c
       await pg.screenshot({ path: `${OUT}/store-${tag}.png` });
       await pg.locator('.store-brand').first().click(); await pg.waitForTimeout(500);
       check(new URL(pg.url()).pathname === '/store', tag + ': logo stays on the website');
-      await pg.locator('.store-login', { hasText: 'Dashboard' }).first().click(); await pg.waitForTimeout(800);
+      await pg.locator('.store-login, .hd-ic', { hasText: 'Dashboard' }).first().click(); await pg.waitForTimeout(800);
       check(new URL(pg.url()).pathname === '/' && await pg.locator('.topbar').count() > 0, tag + ': Dashboard button returns to admin');
       await ctx.close();
     }

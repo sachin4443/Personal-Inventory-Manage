@@ -80,7 +80,7 @@ const CONTRAST = () => {
         const tag = `${w}-${look}-${lang}`;
         const { ctx, pg, errs } = await open(w, { look, lang });
         // header order and condense
-        const order = await pg.evaluate(() => [...document.querySelectorAll('.store-nav > *')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.classList.contains('store-wish') ? 'wish' : e.classList.contains('store-cart') ? 'cart' : e.classList.contains('store-wa') ? 'wa' : e.classList.contains('sell') ? 'sell' : e.classList.contains('store-login') ? 'account' : 'other'));
+        const order = await pg.evaluate(() => [...document.querySelectorAll('.store-nav > *')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.classList.contains('store-wish') ? 'wish' : e.classList.contains('store-cart') ? 'cart' : e.classList.contains('store-wa') ? 'wa' : e.classList.contains('sell') ? 'sell' : (e.classList.contains('store-login') || e.classList.contains('hd-acct')) ? 'account' : 'other'));
         const ix = (k) => order.indexOf(k);
         check(ix('account') >= 0 && ix('cart') > ix('account') && (ix('wish') < 0 || (ix('wish') > ix('account') && ix('wish') < ix('cart'))) && (ix('wa') < 0 || ix('wa') > ix('cart')), `${tag}: header order ${order}`);
         const h0 = await pg.evaluate(() => document.querySelector('.store-top').getBoundingClientRect().height);

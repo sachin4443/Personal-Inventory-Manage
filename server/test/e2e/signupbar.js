@@ -1,9 +1,10 @@
-/* Browser test: the home page shows a "Sign up" bar to signed-out visitors (Android app and phone/desktop web, all
-   three looks), it opens the create-account form straight away with generic placeholders (no sample name or email),
+/* Browser test: the header (top right) carries the account controls on every screen, in all three looks —
+   signed out: Login + Sign up icons; signed in: Account + Logout (Logout asks first, then signs out).
+   Sign up appears once per screen (no second copy in the banner or the bottom menu). It opens the create-account form straight away with generic placeholders (no sample name or email),
    and it is gone once signed in. Test database only.  Run: DB_PASSWORD=... node test/e2e/signupbar.js */
 const path = require('path');
 const S = path.resolve(__dirname, '..', '..');
-const { startServer, Client2, register } = require(S + '/test/helpers');
+const { startServer, Client2, register, lastCode } = require(S + '/test/helpers');
 const { chromium } = require('playwright');
 const OUT = process.env.SHOTS || require('os').tmpdir();
 
@@ -25,19 +26,27 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
         await ctx.addInitScript(([l, a]) => { localStorage.setItem('sh_look', l); if (a) window.SHNative = { isApp: true }; }, [look, app]);
         const page = await ctx.newPage();
         await page.goto(srv.base + '/');
-        const bar = page.locator('.signup-bar');
+        const bar = page.locator('.hd-acct a[href="/login?signup=1"]');
         await bar.waitFor({ timeout: 15000 });
         const info = await bar.evaluate((el) => {
-          const r = el.getBoundingClientRect(); const b = el.querySelector('.signup-go').getBoundingClientRect();
-          return { top: r.top, w: r.width, right: r.right, btnH: b.height, btnRight: b.right, vw: innerWidth, text: el.textContent };
+          const r = el.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, right: r.right, h: r.height, w: r.width, vw: innerWidth, text: el.textContent };
         });
-        check(info.top < h, `${w} ${look}: sign-up bar is below the first screen (top ${info.top})`);
-        check(info.right <= info.vw + 1 && info.btnRight <= info.vw + 1, `${w} ${look}: bar overflows`);
-        check(info.btnH >= 44, `${w} ${look}: button ${info.btnH}px high`);
+        check(info.top >= 0 && info.bottom <= 140, `${w} ${look}: Sign up is not at the top (top ${info.top})`);
+        check(info.right <= info.vw + 1, `${w} ${look}: Sign up overflows`);
+        check(info.h >= 44 && info.w >= 44, `${w} ${look}: Sign up is ${info.w}x${info.h}px`);
         check(/Sign up/.test(info.text), `${w} ${look}: no Sign up text`);
+        check(await page.locator('.hd-acct a[href="/login"]').isVisible(), `${w} ${look}: no Login at the top`);
+        const ups = await page.locator('a[href="/login?signup=1"]').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 0).length);
+        check(ups === 1, `${w} ${look}: ${ups} visible Sign up links (want 1)`);
+        // the 369 NUMIS name is not squeezed by the icons
+        const nameOk = await page.evaluate(() => { const b = document.querySelector('.store-brand'); const a = document.querySelector('.hd-acct'); return !b || !a || b.getBoundingClientRect().right <= a.getBoundingClientRect().left + 1; });
+        check(nameOk, `${w} ${look}: header icons overlap the brand name`);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+        check(!overflow, `${w} ${look}: page scrolls sideways`);
         await page.screenshot({ path: `${OUT}/signupbar-${look}-${w}${app ? '-app' : ''}.png` });
         if (look === 'pearl') {
-          await bar.locator('.signup-go').click();
+          await bar.click();
           await page.waitForSelector('#ax-name', { timeout: 15000 });
           const ph = await page.evaluate(() => ['ax-name', 'ax-email', 'ax-phone'].map((id) => document.getElementById(id)?.placeholder));
           check(ph[0] === 'Enter your name', `${w}: name placeholder "${ph[0]}"`);
@@ -50,19 +59,32 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
         await ctx.close();
       }
     }
-    // signed in: no bar
-    const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
-    const r = await owner.get('/api/auth/me').catch(() => null);
-    const cookie = owner.cookie || (owner.jar && owner.jar.header && owner.jar.header());
-    if (cookie) {
-      const [name, ...v] = String(cookie).split(';')[0].split('=');
-      await ctx.addCookies([{ name, value: v.join('='), url: srv.base }]);
+    // signed in (a customer): Account + Logout at the top; Logout asks, then signs out
+    const signedIn = async (email) => {
+      const c = new Client2(srv.base);
+      let r = await c.post('/api/auth/customer/register', { name: 'Test Buyer', email, phone: '9000000000', terms: true, consent: true });
+      if (r.ok && !c.cookie) r = await c.post('/api/auth/otp/verify', { email, purpose: 'register', code: lastCode(srv.mailer, email) });
+      check(!!c.cookie, 'could not make a signed-in customer ' + email);
+      return c;
+    };
+    for (const [w, app] of [[412, true], [1366, false]]) {
+      const cust = await signedIn(`buyer${w}@example.com`);
+      const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
+      await ctx.addInitScript((a) => { if (a) window.SHNative = { isApp: true }; }, app);
+      const [k, ...v] = String(cust.cookie).split(';')[0].split('=');
+      await ctx.addCookies([{ name: k, value: v.join('='), url: srv.base }]);
       const page = await ctx.newPage();
-      await page.goto(srv.base + '/shop');
-      await page.waitForTimeout(2500);
-      check(await page.locator('.signup-bar').count() === 0, 'signed-in user still sees the sign-up bar');
-    } else void r;
-    await ctx.close();
+      await page.goto(srv.base + '/');
+      await page.waitForSelector('.hd-acct button', { timeout: 15000 }).catch(() => {});
+      const t = await page.locator('.hd-acct').textContent();
+      check(/Account/.test(t) && /Logout/.test(t), `${w} signed in: header shows "${t}"`);
+      check(await page.locator('a[href="/login?signup=1"]').count() === 0, `${w} signed in: Sign up still shown`);
+      if (!/Logout/.test(t)) { await ctx.close(); continue; }
+      await page.locator('.hd-acct button', { hasText: 'Logout' }).click();
+      await page.getByRole('button', { name: 'Sign out' }).last().click();
+      await page.waitForSelector('.hd-acct a[href="/login"]', { timeout: 15000 }).catch(() => check(false, `${w}: still signed in after Logout`));
+      await ctx.close();
+    }
   } finally {
     await browser.close();
     await srv.stop();

@@ -2,6 +2,10 @@
    languages (English visitors never load it). */
 /* [hindi, hinglish] for each English text */
 const D = {
+  'Logout': ['लॉग आउट', 'Logout'],
+  'Sign out?': ['साइन आउट करें?', 'Sign out karein?'],
+  'Sign out': ['साइन आउट', 'Sign out'],
+  'You can sign in again with your email code, PIN or fingerprint.': ['आप ईमेल कोड, PIN या फ़िंगरप्रिंट से फिर साइन इन कर सकते हैं।', 'Aap email code, PIN ya fingerprint se dobara sign in kar sakte hain.'],
   'Welcome to 369NUMIS': ['369NUMIS में आपका स्वागत है', '369NUMIS mein aapka swagat hai'],
   'Create a free account to save your wishlist, track your orders and get price-drop alerts.': ['विशलिस्ट सहेजने, ऑर्डर ट्रैक करने और दाम घटने की सूचना पाने के लिए मुफ़्त खाता बनाएँ।', 'Wishlist save karne, orders track karne aur price-drop alerts ke liye free account banayein.'],
   'Maybe later': ['बाद में', 'Baad mein'],

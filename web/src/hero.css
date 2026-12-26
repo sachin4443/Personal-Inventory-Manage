@@ -63,62 +63,13 @@
 @media (min-width: 900px) { .signup-bar { max-width: 1200px; margin: 14px auto 4px; padding: 12px 18px; } .signup-txt { display: flex; align-items: baseline; gap: 10px; } }
 @media (max-width: 360px) { .signup-txt small { display: none; } }
 
-/* style: welcome card */
-.signup-card { margin: 12px; padding: 18px 16px 16px; border-radius: 18px; text-align: center;
-  border: 1px solid var(--g-edge, color-mix(in srgb, currentColor 14%, transparent));
-  background: var(--g-glass, color-mix(in srgb, var(--ui-primary, #1F6B52) 6%, transparent)); }
-.signup-card img { width: 56px; height: 56px; border-radius: 50%; }
-.signup-card h2 { margin: 8px 0 10px; font-size: 19px; }
-.signup-card ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin: 0 0 14px; padding: 0; list-style: none; font-size: 13px; }
-.signup-card li { display: inline-flex; align-items: center; gap: 5px; }
-.signup-card li svg { color: var(--g-gold, var(--ui-primary)); }
-.signup-card-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.signup-card-btns .btn { min-height: 46px; border-radius: 999px; font-weight: 700; }
-@media (min-width: 900px) { .signup-card { max-width: 560px; margin: 16px auto; } }
-
-/* style: bar above the phone bottom menu */
-.signup-sticky { position: fixed; left: 10px; right: 10px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 55;
-  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 16px; font-size: 14px; font-weight: 600;
-  color: var(--g-text, var(--text)); background: var(--g-hdr, var(--card, #fff)); border: 1px solid var(--g-edge, rgba(0, 0, 0, .1));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .18); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.signup-sticky > svg { flex: none; color: var(--g-gold, var(--ui-primary)); }
-.signup-sticky span { flex: 1; min-width: 0; }
-.signup-sticky .signup-go { flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 700; }
-.signup-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; }
-@media (min-width: 900px) { .signup-sticky { left: auto; right: 24px; bottom: 24px; max-width: 460px; } }
-@media (prefers-reduced-motion: no-preference) { .signup-sticky { animation: su-up .35s ease-out both; } @keyframes su-up { from { transform: translateY(16px); opacity: 0; } } }
-
-/* style: header button */
-.store .store-login.store-signup { font-weight: 700; }
-
-/* style: second button in the top banner */
-.hero2-act { display: flex; flex-wrap: wrap; gap: 10px; }
-.hero2-signup { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 700;
-  background: color-mix(in srgb, var(--g-card, #fff) 82%, transparent); color: var(--g-text, var(--text)); border: 1px solid var(--g-edge, rgba(0, 0, 0, .12));
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); text-decoration: none; }
-
-/* style: Sign up tab in the phone bottom menu (gold circle so it stands out) */
-.ed-bnav > a.ed-bnav-signup { color: var(--g-text, var(--text)); }
-.ed-bnav-plus { display: grid; place-items: center; width: 34px; height: 34px; margin-top: -14px; border-radius: 50%;
-  background: var(--g-gold, #C6A15B); color: #1A1407; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
-
-/* style: one-time welcome sheet */
-.su-sheet-back { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .42); }
-.su-sheet { position: relative; width: 100%; max-width: 480px; padding: 22px 20px calc(18px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; text-align: center;
-  color: var(--g-text, var(--text)); background: var(--g-hdr, var(--card, #fff)); display: grid; gap: 10px; justify-items: center; }
-.su-sheet img { width: 64px; height: 64px; border-radius: 50%; }
-.su-sheet h2 { margin: 4px 0 0; font-size: 20px; }
-.su-sheet p { margin: 0 0 6px; font-size: 15px; line-height: 1.45; opacity: .85; }
-.su-sheet .btn { width: 100%; min-height: 48px; border-radius: 999px; font-weight: 700; }
-.su-sheet-x { position: absolute; top: 6px; right: 6px; }
-@media (min-width: 900px) { .su-sheet-back { align-items: center; } .su-sheet { border-radius: 22px; } }
-@media (prefers-reduced-motion: no-preference) { .su-sheet { animation: su-up .3s ease-out both; } }
-
-/* style: small floating pill, bottom-left (the chat button is bottom-right) */
-.su-chip { position: fixed; left: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 55; display: inline-flex; align-items: center; gap: 7px;
-  min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none;
-  background: var(--g-gold, #C6A15B); color: #1A1407; box-shadow: 0 8px 22px rgba(0, 0, 0, .22); }
-@media (min-width: 900px) { .su-chip { bottom: 24px; left: 24px; } }
-.su-sheet { background: #FBF8F2; box-shadow: 0 -10px 40px rgba(0, 0, 0, .25); }
-:root[data-look="green"] .su-sheet { background: #0E3A2C; color: #F5F0E5; }
-:root[data-look="black"] .su-sheet { background: #16141B; color: #F5F0E5; }
+/* header account controls: Login + Sign up (signed out) / Account + Logout (signed in): icon with a small label under it */
+.hd-acct { display: inline-flex; align-items: center; gap: 2px; }
+:root .store-top .hd-ic { display: inline-grid; justify-items: center; align-content: center; gap: 2px; min-width: 48px; min-height: 48px; padding: 2px 6px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--g-text, var(--s-text, var(--text))); text-decoration: none; cursor: pointer; font: inherit; }
+:root .store-top .hd-ic small { font-size: 11px; font-weight: 700; line-height: 1.1; white-space: nowrap; letter-spacing: .01em; }
+:root .store-top .hd-ic:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+:root .store-top .hd-ic:focus-visible { outline: 2px solid var(--g-gold, #C6A15B); outline-offset: 2px; }
+/* Sign up stands out: gold icon disc */
+:root .store-top .hd-ic-gold svg { box-sizing: content-box; padding: 4px; border-radius: 50%; background: var(--g-gold, #C6A15B); color: #1A1407; width: 16px; height: 16px; }
+@media (max-width: 380px) { :root .store-top .hd-ic { min-width: 44px; padding: 2px 3px; } :root .store-top .hd-ic small { font-size: 10px; } }
