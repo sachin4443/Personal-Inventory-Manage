@@ -18,7 +18,8 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
     const ctx = await browser.newContext({ viewport: { width: w, height: h } });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
-    page.on('console', (m) => { if (m.type() === 'error' && !/401|403|404|429/.test(m.text())) errors.push(m.text()); });
+    // 400 = "Wrong PIN" (this test types wrong PINs on purpose); 401/403/429 = refused, as intended
+    page.on('console', (m) => { if (m.type() === 'error' && !/400|401|403|404|429/.test(m.text())) errors.push(m.text()); });
     return { ctx, page };
   };
   const shot = async (page, n) => { await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/signin-${n}.png` }); };
@@ -66,10 +67,31 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   // this browser is now trusted: signed out, the PIN tab is offered
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }));
   await page.goto(srv.base + '/login');
-  await page.locator('#ax-login').fill('owner@example.com');
-  await page.locator('#ax-login').blur();
-  await page.waitForTimeout(800);
+  // a trusted device that was signed out: "Welcome back" with the PIN pad (quick unlock), not the email box
+  await page.waitForSelector('text=Welcome back, Sachin');
+  check(await page.locator('.ax-keys').count() === 1, 'trusted device: no PIN pad');
   await shot(page, '4-trusted-device');
+  for (const d of '222222') await page.locator('.ax-keys button', { hasText: new RegExp(`^${d}$`) }).first().click();
+  await page.waitForTimeout(800);
+  check(await page.locator('text=Welcome back, Sachin').count() === 1, 'trusted device: wrong PIN let the admin in');
+  check(await page.evaluate(() => fetch('/api/items').then((r) => r.status)) === 401, 'trusted device: business open after a wrong PIN');
+  for (const d of '715391') await page.locator('.ax-keys button', { hasText: new RegExp(`^${d}$`) }).first().click();
+  await page.waitForSelector('text=Quick Actions', { timeout: 10000 });
+  check(await page.evaluate(() => fetch('/api/items').then((r) => r.status)) === 200, 'trusted device: PIN did not unlock');
+  // "Use another account" goes back to the email box
+  await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-SH': '1' } }));
+  await page.goto(srv.base + '/login');
+  await page.click('text=Use another account');
+  await page.waitForSelector('#ax-login');
+  check(await page.locator('#ax-login').isVisible(), 'Use another account: no email box');
+  // the PIN pad is never offered to a device that is not trusted (a fresh browser, same account)
+  {
+    const D = await open(412, 860);
+    await D.page.goto(srv.base + '/login');
+    await D.page.waitForSelector('#ax-login');
+    check(await D.page.locator('text=Welcome back').count() === 0 && await D.page.locator('.ax-keys').count() === 0, 'untrusted device shows the PIN pad');
+    await D.ctx.close();
+  }
 
   // 3. quick shop sign-up asks for an email code; the hidden bot field is not visible
   const C = await open(360, 780);
@@ -78,7 +100,11 @@ const OUT = process.env.SHOTS || require('os').tmpdir();
   await page.click('text=Create Account');
   await page.waitForTimeout(600);
   const hp = page.locator('.ax-hp');
-  if (await hp.count()) check(!(await hp.isVisible()), 'bot field visible');
+  // the bot trap: off-screen, see-through, out of the Tab order and hidden from screen readers (Playwright's isVisible
+  // counts an off-screen 1 px box as "visible", so measure it instead)
+  check(await hp.count() === 1, 'no bot field on sign-up');
+  const hpInfo = await hp.evaluate((e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return { off: r.right <= 0 || r.left >= innerWidth, op: s.opacity, tab: e.tabIndex, aria: e.getAttribute('aria-hidden') }; });
+  check(hpInfo.off && hpInfo.op === '0' && hpInfo.tab === -1 && hpInfo.aria === 'true', 'bot field can be seen or reached ' + JSON.stringify(hpInfo));
   await shot(page, '5-signup');
   check(/6-digit code/.test(await page.content()), 'sign-up does not say a code is emailed');
 

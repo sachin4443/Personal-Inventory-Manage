@@ -130,14 +130,15 @@ module.exports = function authRoutes(cfg) {
 
   async function findUser(email) { return db.one('SELECT * FROM users WHERE email = $1', [email]); }
 
-  /** Sign-in with the email or the username: returns the email (a username is looked up). */
+  /** Sign-in with the email or the username: returns the email (a username is looked up). An unknown username gives a
+      stand-in key ("u:<name>") so the code steps behave exactly as for a real account: the answer never tells a
+      stranger whether a username or email has an account. */
   async function loginEmail(raw) {
     const x = String(raw || '').trim();
     if (x.includes('@')) return v.email(x);
     if (!/^[A-Za-z0-9._]{3,30}$/.test(x)) throw bad('Enter your email or username.');
     const u = await db.one('SELECT email FROM users WHERE lower(username) = lower($1)', [x]);
-    if (!u) throw notFound('No account with this username. Use your email.');
-    return u.email;
+    return u ? u.email : 'u:' + x.toLowerCase();
   }
   const maskEmail = (e) => { const [l, d] = e.split('@'); return (l.length > 2 ? l[0] + '*'.repeat(Math.min(6, l.length - 2)) + l.slice(-1) : l[0] + '*') + '@' + d; };
 
@@ -175,9 +176,12 @@ module.exports = function authRoutes(cfg) {
     const a = await settings.get('auth');
     const user = await findUser(email);
     const payload = {};
+    // sign-in: the same answer whether or not the account exists (no account: a code is stored but never emailed, so
+    // the later "wrong code / N tries left" answers match too). A disabled account gets its code like anyone; only
+    // its inbox owner then learns that it cannot sign in.
+    const ghost = purpose === 'login' && !user;
     if (purpose === 'login') {
-      if (!user) throw notFound('No account with this email. Please register first.');
-      if (user.status !== 'active') throw forbidden('This account is disabled. Please contact the admin.');
+      /* nothing to check here */
     } else {
       if (user) throw conflict('This email is already registered. Please sign in.');
       const count = Number((await db.one('SELECT count(*)::int AS n FROM users')).n);
@@ -206,8 +210,10 @@ module.exports = function authRoutes(cfg) {
     await db.q(`UPDATE otp_codes SET consumed_at = now() WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL`, [email, purpose]);
     await db.q(`INSERT INTO otp_codes(email, purpose, code_hash, payload, expires_at) VALUES ($1,$2,$3,$4, now() + ($5 || ' minutes')::interval)`,
       [email, purpose, otpHash(email, code), payload, String(minutes)]);
-    await mailer.sendOtp(email, code, purpose, minutes);
-    return { sent: true, minutes, resendAfter: 60, to: String(req.body.email || '').includes('@') ? email : maskEmail(email) };
+    if (!ghost) await mailer.sendOtp(email, code, purpose, minutes);
+    const typed = String(req.body.email || '').includes('@');
+    // a username never gets the account's (masked) email back: that alone would confirm the username exists
+    return { sent: true, minutes, resendAfter: 60, to: typed ? email : '' };
   }));
 
   r.post('/otp/verify', h(async (req, res) => {
@@ -506,13 +512,9 @@ module.exports = function authRoutes(cfg) {
     limit(req, 'wa-ip:' + req.ip, 30, 15 * 60e3);
     if (req.body.email) limit(req, 'wa-mail:' + String(req.body.email).trim().toLowerCase(), 15, 15 * 60e3, 'Too many tries for this email. Please wait 15 minutes.');
     const { rpID } = rp();
-    let allow = [];
-    if (req.body.email) {
-      const email = await loginEmail(req.body.email);
-      allow = await db.many(`SELECT d.credential_id, d.transports FROM auth_devices d JOIN users u ON u.id = d.user_id WHERE u.email = $1 AND d.kind = 'webauthn'`, [email]);
-      if (!allow.length) throw bad('No fingerprint/passkey is set up for this email in this browser. Use the email code.');
-    }
-    const options = await wa.generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: allow.map((x) => ({ id: x.credential_id, transports: x.transports })) });
+    // always "discoverable": the phone / browser offers its own passkey for this site. An email is not looked up
+    // (a list of that account's passkeys would tell a stranger the account exists); passkeys are saved discoverable.
+    const options = await wa.generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: [] });
     const challengeId = await saveChallenge(null, 'wa-auth', options.challenge);
     return { options, challengeId };
   }));

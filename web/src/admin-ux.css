@@ -366,3 +366,7 @@
 .mfa-nudge span { flex: 1; }
 .mfa-nudge .mfa-x { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
 .mfa-nudge .mfa-x:focus-visible, .mfa-nudge .btn:focus-visible { outline: 2px solid var(--primary, #1f6f50); outline-offset: 2px; }
+/* the reminder keeps its own readable colours in every theme (a dark look's button colour made the × vanish) */
+:root:not(.zz) .mfa-nudge { background: #FFF4DC; color: #3D2E0A; border-bottom-color: rgba(61, 46, 10, .18); }
+:root:not(.zz) .mfa-nudge .mfa-x { color: #3D2E0A; background: transparent; }
+:root:not(.zz) .mfa-nudge .mfa-x:hover { background: rgba(61, 46, 10, .08); }

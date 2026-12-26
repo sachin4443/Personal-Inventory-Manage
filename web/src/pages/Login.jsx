@@ -203,7 +203,7 @@ export default function Login() {
         : { email, purpose: 'login' });
       setPurpose(p); setView('otp'); setTimer(r.resendAfter || 30); setSentTo(r.to || email);
       if (p !== 'login') setCode('');
-      toast(`Code sent to ${r.to || email}`, 'ok');
+      toast(p === 'login' ? 'If this account exists, a code is on its way' : `Code sent to ${r.to || email}`, 'ok');
     } catch (e) {
       if (p === 'login' && back !== 'otp') setView(back);
       throw e;
@@ -239,7 +239,7 @@ export default function Login() {
       catch (e) { if (e.status === 401) { await bio.clear(); setBioState({ available: true, enrolled: false }); } throw e; }
       return;
     }
-    const { options, challengeId } = await post('/auth/webauthn/login/options', email ? { email } : {});
+    const { options, challengeId } = await post('/auth/webauthn/login/options', {});
     const response = await startAuthentication({ optionsJSON: options });
     done(await post('/auth/webauthn/login/verify', { challengeId, response }));
   });
@@ -261,7 +261,7 @@ export default function Login() {
           throw e;
         }
       } else {
-        const { options, challengeId } = await post('/auth/webauthn/login/options', email ? { email } : {});
+        const { options, challengeId } = await post('/auth/webauthn/login/options', {});
         let response;
         try { response = await startAuthentication({ optionsJSON: options }); } catch (e) { setBioUi(e && e.name === 'NotAllowedError' ? 'ready' : 'fail'); return; }
         m = await post('/auth/webauthn/login/verify', { challengeId, response });
@@ -321,7 +321,7 @@ export default function Login() {
   if (view === 'otp') {
     const add = (d) => { if (code.length >= 6) return; const c = code + d; setCode(c); if (c.length === 6) verify(c); };
     return (
-      <Screen low title="Verify Email OTP" sub={<>Enter the 6-digit code sent to <b className="ax-hl">{mask(sentTo || email)}</b> <button type="button" className="ax-edit" onClick={() => setView(purpose === 'register' ? 'register' : 'login')}>Edit</button></>}
+      <Screen low title="Verify Email OTP" sub={<>{purpose === 'login' ? <>If an account exists for <b className="ax-hl">{mask(sentTo || email)}</b>, we've emailed it a 6-digit code.</> : <>Enter the 6-digit code sent to <b className="ax-hl">{mask(sentTo || email)}</b></>} <button type="button" className="ax-edit" onClick={() => setView(purpose === 'register' ? 'register' : 'login')}>Edit</button></>}
         foot={<button type="button" className="ax-link center" onClick={toLogin}><ArrowLeft size={15} /> Back to Login</button>}>
         <OtpInput value={code} onChange={setCode} onComplete={(c) => verify(c)} autoFocus={!isApp()} />
         {sending && <p className="ax-hint" aria-live="polite"><span className="spin ax-spin" /> Sending the code to your email…</p>}

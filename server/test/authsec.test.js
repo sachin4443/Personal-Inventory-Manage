@@ -297,3 +297,38 @@ test('security.txt, health without version details, admin settings never return 
   assert.equal((await admin.put('/api/admin/auth', { turnstileSiteKey: '', clearTurnstile: true })).ok, true);
   assert.doesNotMatch((await fetch(srv.base + '/login')).headers.get('content-security-policy'), /cloudflare/);
 });
+
+test('sign-in never tells a stranger whether an email or username has an account', async () => {
+  await admin.post('/api/auth/me', { username: 'boss_369' });
+  await srv.db.q(`DELETE FROM otp_codes WHERE email = 'boss@example.com'`); // earlier tests used up today's 10 codes (test database)
+  const out = srv.mailer.outbox;
+  const ask = async (who) => {
+    fresh(); await srv.db.q(`UPDATE otp_codes SET created_at = created_at - interval '2 minutes'`); // past the resend wait
+    const before = out.length;
+    const s = await new Client2(srv.base).post('/api/auth/otp/send', { email: who, purpose: 'login' });
+    return { status: s.status, keys: Object.keys(s.data || {}).sort().join(), minutes: s.data && s.data.minutes, to: s.data && s.data.to, mailed: out.length - before, msg: s.error && s.error.message };
+  };
+  // email: same answer, only the real account gets mail
+  const real = await ask('boss@example.com'); const none = await ask('nobody-here@example.com');
+  assert.deepEqual({ ...none, mailed: 0, to: 'x' }, { ...real, mailed: 0, to: 'x' }, 'same answer for a real and an unknown email');
+  assert.equal(real.mailed, 1); assert.equal(none.mailed, 0, 'no mail to an unknown address');
+  // username: same answer, and never the account's (masked) email back
+  const realU = await ask('boss_369'); const noneU = await ask('nobody_369');
+  assert.deepEqual({ ...noneU, mailed: 0 }, { ...realU, mailed: 0 }, 'same answer for a real and an unknown username');
+  assert.equal(realU.to, '', 'a username does not get the email back');
+  // wrong codes: the same messages, tries counted the same way
+  const wrong = async (who) => { const r = []; for (let i = 0; i < 2; i++) { fresh(); const v = await new Client2(srv.base).post('/api/auth/otp/verify', { email: who, purpose: 'login', code: '000000' }); r.push([v.status, v.error && v.error.message]); } return r; };
+  // the stored code is random, so 000000 is (almost surely) wrong for both
+  assert.deepEqual(await wrong('nobody-here@example.com'), await wrong('boss@example.com'), 'same wrong-code answers');
+  // PIN on a new device: the same refusal
+  fresh();
+  const p1 = await new Client2(srv.base).post('/api/auth/pin/login', { email: 'boss@example.com', pin: '715391' });
+  const p2 = await new Client2(srv.base).post('/api/auth/pin/login', { email: 'nobody-here@example.com', pin: '715391' });
+  assert.deepEqual([p2.status, p2.error.message], [p1.status, p1.error.message], 'same PIN refusal');
+  // passkey: the options never list an account's passkeys
+  fresh();
+  const w1 = await new Client2(srv.base).post('/api/auth/webauthn/login/options', { email: 'boss@example.com' });
+  const w2 = await new Client2(srv.base).post('/api/auth/webauthn/login/options', { email: 'nobody-here@example.com' });
+  assert.equal(w1.status, 200); assert.equal(w2.status, 200);
+  assert.deepEqual(w1.data.options.allowCredentials || [], []); assert.deepEqual(w2.data.options.allowCredentials || [], []);
+});

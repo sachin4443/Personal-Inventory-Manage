@@ -411,4 +411,10 @@ Write-Host "  Logs      : $log"
 Write-Host "  Settings  : $ConfigFile"
 Write-Host "  Backups   : $Data\backups (made every night)"
 Write-Host '  To update : get the new files, then run install-server.bat again.'
+# TLS 1.0 / 1.1 still on in Windows: point to the one-time hardening script (it changes Windows, so it is not run here)
+try {
+  $t10 = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.0\Server' -ErrorAction Stop
+  $tlsOld = $t10.Enabled -ne 0
+} catch { $tlsOld = $true }
+if ($tlsOld) { Write-Host '  HTTPS     : old TLS 1.0 / 1.1 are still allowed. Run harden-tls.bat once (then restart) for SSL Labs grade A.' -ForegroundColor Yellow }
 Write-Host ''

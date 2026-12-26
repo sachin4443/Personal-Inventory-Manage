@@ -60,11 +60,11 @@ test('username: set in profile, then sign in with it (PIN and email code)', asyn
   assert.equal((await fresh.post('/api/auth/pin/login', { email: 'collector_369', pin: '1111' })).status, 400, 'wrong PIN');
   const ok = await fresh.post('/api/auth/pin/login', { email: 'COLLECTOR_369', pin: '482613' });
   assert.equal(ok.data.user.email, 'd@example.com');
-  assert.equal((await fresh.post('/api/auth/pin/login', { email: 'nobody_here', pin: '482613' })).status, 404);
+  assert.equal((await fresh.post('/api/auth/pin/login', { email: 'nobody_here', pin: '482613' })).status, 403); // same refusal as for a real account: no hint whether the username exists
 
   // email code with the username: sent to the account's email, shown masked
   const s = await new Client2(srv.base).post('/api/auth/otp/send', { email: 'collector_369', purpose: 'login' });
-  assert.equal(s.data.to, 'd*@example.com');
+  assert.equal(s.data.to, ''); // a username never gets the account's email back (it would confirm the username exists)
   assert.equal(srv.mailer.outbox.at(-1).to, 'd@example.com');
   const code = /(\d{6})/.exec(srv.mailer.outbox.at(-1).text)[1];
   const v = await new Client2(srv.base).post('/api/auth/otp/verify', { email: 'collector_369', purpose: 'login', code });

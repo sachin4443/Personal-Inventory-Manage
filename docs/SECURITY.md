@@ -93,9 +93,15 @@ Also found and fixed while testing:
 
 ### Things only you can do
 
-1. **TLS check:** open https://www.ssllabs.com/ssltest/ and test `369numis.shop` (it is a passive check). If it shows
-   TLS 1.0 or 1.1, turn them off on the Windows server (for example with the free *IIS Crypto* tool → "Best Practices",
-   then restart). This affects every site on that IIS, so do it at a quiet time. The grade was **not** measured from here.
+1. **TLS (measured 26 Dec 2026, SSL Labs, not published): grade B.** Good: Let's Encrypt certificate, HSTS one
+   year, no Heartbleed. Bad: TLS 1.0 and 1.1 still accepted, no TLS 1.3, weak ciphers offered (RC4, 3DES, RSA key
+   exchange). These are Windows settings, not the app. **Fix:** run `harden-tls.bat` once on the server (right-click →
+   Run as administrator; `harden-tls.bat -WhatIf` first shows the plan). It saves the current settings to
+   `C:\SeetaramHisab\data\backups\schannel-<date>.reg`, turns off SSL 2/3, TLS 1.0/1.1 and RC4/DES/3DES/NULL for
+   incoming connections, turns on TLS 1.3 on Windows Server 2022+, and keeps only forward-secret ciphers. Then
+   **restart the server** and test again (grade A expected). It affects every site on that server and very old
+   devices (Android 4.3 and older); undo with `harden-tls.bat -Undo <that .reg file>`. The installer reminds you
+   while TLS 1.0 is still on. Not run on a real Windows server from here (syntax checked only).
 2. **Keep `C:\SeetaramHisab\config.env` safe** (a copy offline): its `SECRET_KEY` opens the encrypted backup copies and
    the saved keys. Without it those copies cannot be read.
 3. **Backups off the server:** Admin → Backups → set a copy folder on another disk or a synced cloud folder. Run
@@ -106,10 +112,26 @@ Also found and fixed while testing:
 6. **Admins and sellers:** each should add a passkey or PIN (More → Sign-in & security) — the app reminds them.
 7. **GitHub:** the `Security checks` workflow runs on every push; if it turns red, update the package it names.
 
+### Closure round (26 Dec 2026)
+
+- Browser test `test/e2e/signin.js` now passes: passkey first, no PIN pad on a new device, admin email code → PIN
+  second step (business closed until then, wrong PIN refused), a trusted device shows "Welcome back" with the PIN pad
+  after sign-out (wrong PIN refused, right PIN opens), "Use another account" goes back to the email box, and the
+  sign-up bot trap cannot be seen or reached with Tab.
+- The "×" on the admin's second-step reminder was unreadable in the Luxury Black look on computers (contrast 1:1):
+  fixed colours now; the themes check passes (142 pages).
+- Account enumeration closed at sign-in (see below), SSL Labs measured, `harden-tls.bat` added.
+
 ### Remaining risks (honest list)
 
-- The sign-in screen still says "No account with this email" for unknown emails (helpful to people, but it tells a
-  stranger whether an email has an account). Rate limits slow this down; say if you want a neutral message instead.
+- **Fixed (26 Dec):** sign-in no longer tells a stranger whether an email or username has an account. An unknown
+  email gets the same answer as a real one ("If an account exists… we've emailed it a 6-digit code"); a code is stored
+  but never mailed, so the wrong-code answers match too. A username never gets the account's email back. The PIN
+  refusal is the same for everyone, and passkey sign-in no longer lists an account's passkeys (the phone or browser
+  offers its own). Test: `authsec.test.js` → "sign-in never tells a stranger…".
+- **Still possible (accepted):** *sign-up* says "This email is already registered" (hiding it needs a different
+  sign-up flow); the email step takes slightly longer for a real account (mail is sent) than for an unknown one; a
+  second request for the same account within 60 s gets "please wait". All are rate-limited.
 - Rate limits are kept in the server's memory: a restart clears them (lockouts in the database stay).
 - Passkey registration and the Android fingerprint flow were tested only through the server API, not on a real phone.
 - Email codes still go through Gmail SMTP until you have an email service (pending).
