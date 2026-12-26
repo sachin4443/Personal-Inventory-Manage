@@ -123,11 +123,11 @@
   --lx-glass: rgba(255, 255, 255, .40); --lx-edge: rgba(255, 255, 255, .95); --lx-edge2: rgba(158, 121, 58, .18);
   --lx-field: linear-gradient(90deg, rgba(255, 255, 255, .78), rgba(243, 232, 207, .70)); --lx-inl: rgba(158, 121, 58, .30); }
 
-:root .ax.lux { --lx-img: url(/img/login-glass-m.webp); --lx-tint: linear-gradient(180deg, rgba(12, 10, 8, .48), rgba(10, 8, 6, .64)); }
-:root .ax.lux.lk-green { --lx-tint: linear-gradient(180deg, rgba(8, 52, 38, .56), rgba(4, 30, 22, .70)); }
-:root .ax.lux.lk-pearl { --lx-tint: linear-gradient(180deg, rgba(255, 252, 245, .42), rgba(250, 242, 226, .52)); }
-@media (min-width: 720px) { :root .ax.lux, .bio.glassy { --lx-img: url(/img/login-glass-d.webp); } }
-:root .ax.lux, :root .ax.lux.lk-pearl, :root .ax.lux.lk-green, :root .ax.lux.lk-black { background: var(--lx-tint), var(--lx-img) center / cover no-repeat; overflow-x: clip; }
+:root .ax.lux { --lx-img: url(/img/login-photo-m.webp); --lx-tint: linear-gradient(180deg, rgba(10, 9, 14, .50), rgba(8, 8, 12, .68)); }
+:root .ax.lux.lk-green { --lx-tint: linear-gradient(180deg, rgba(8, 52, 38, .58), rgba(4, 30, 22, .74)); }
+:root .ax.lux.lk-pearl { --lx-tint: linear-gradient(180deg, rgba(252, 248, 240, .78), rgba(240, 230, 210, .84)); }
+@media (min-width: 720px) { :root .ax.lux, .bio.glassy { --lx-img: url(/img/login-photo-d.webp); } }
+:root .ax.lux, :root .ax.lux.lk-pearl, :root .ax.lux.lk-green, :root .ax.lux.lk-black { background: var(--lx-tint), var(--lx-img) center top / cover no-repeat; overflow-x: clip; }
 :root .ax.lux.lk-pearl { background-color: #F3ECDF; } :root .ax.lux.lk-green { background-color: #0E3A2C; } :root .ax.lux.lk-black { background-color: #0B0B0D; }
 :root .ax.lux.has-photo { background: linear-gradient(160deg, var(--lx-shade), var(--lx-shade)), var(--ax-photo) center / cover no-repeat; }
 
@@ -150,11 +150,11 @@
 :root .ax.lux .ax-pill, :root .ax.lux .ax-home-ico { background: var(--lx-glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-color: var(--lx-edge); }
 
 /* fingerprint screen: same glass, same spheres, theme backdrop */
-.bio.glassy { --lx-img: url(/img/login-glass-m.webp); --lx-tint: linear-gradient(180deg, rgba(12, 10, 8, .48), rgba(10, 8, 6, .64));
+.bio.glassy { --lx-img: url(/img/login-photo-m.webp); --lx-tint: linear-gradient(180deg, rgba(10, 9, 14, .50), rgba(8, 8, 12, .68));
   background: var(--lx-tint), var(--lx-img) center / cover no-repeat; background-color: #0B0B0D; --lx-bg: radial-gradient(120% 80% at 0% 0%, #2B2535 0%, #141218 45%, #0B0B0D 100%);
   --lx-glass: rgba(38, 34, 48, .36); --lx-edge: rgba(255, 255, 255, .34); --lx-edge2: rgba(255, 255, 255, .08); }
-.bio.glassy.lk-green { background-color: #0E3A2C; --lx-tint: linear-gradient(180deg, rgba(8, 52, 38, .56), rgba(4, 30, 22, .70)); --lx-bg: radial-gradient(120% 80% at 0% 0%, #1F6B52 0%, #0E3A2C 50%, #06231A 100%); --lx-glass: rgba(14, 64, 47, .34); }
-.bio.glassy.lk-pearl { background-color: #F3ECDF; --lx-tint: linear-gradient(180deg, rgba(255, 252, 245, .42), rgba(250, 242, 226, .52)); --lx-bg: radial-gradient(120% 80% at 0% 0%, #FFFFFF 0%, #F6F0E4 50%, #E9DDC6 100%); --lx-glass: rgba(255, 255, 255, .40); --lx-edge: rgba(255, 255, 255, .95); --lx-edge2: rgba(158, 121, 58, .18); }
+.bio.glassy.lk-green { background-color: #0E3A2C; --lx-tint: linear-gradient(180deg, rgba(8, 52, 38, .58), rgba(4, 30, 22, .74)); --lx-bg: radial-gradient(120% 80% at 0% 0%, #1F6B52 0%, #0E3A2C 50%, #06231A 100%); --lx-glass: rgba(14, 64, 47, .34); }
+.bio.glassy.lk-pearl { background-color: #F3ECDF; --lx-tint: linear-gradient(180deg, rgba(252, 248, 240, .78), rgba(240, 230, 210, .84)); --lx-bg: radial-gradient(120% 80% at 0% 0%, #FFFFFF 0%, #F6F0E4 50%, #E9DDC6 100%); --lx-glass: rgba(255, 255, 255, .40); --lx-edge: rgba(255, 255, 255, .95); --lx-edge2: rgba(158, 121, 58, .18); }
 .bio.glassy:not(.has-photo)::before, .bio.glassy:not(.has-photo)::after { display: none; }
 .bio-stage { width: 100%; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
